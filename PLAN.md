@@ -20,10 +20,72 @@ completion.
 
 ## Next action
 
+- [x] `NOTES-MERGE-01` (2026-10-19, user: finish the shared-root snapshot): the shared-root snapshot
+  (`codex/shared-root-snapshot-2026-10-19`, 728cc76) is applied onto `origin/main` as
+  `codex/shared-root-notes`; no `src/viralscan` change. Append-only logs, decisions and learnings
+  keep both sides (no ID collisions). This file keeps both sides and every main row; where a row existed
+  on both sides (`PERF-PLAN-02`, `PERF-EXEC-01`, VR pilot, `AA-02`) main's text wins. Main's versions of
+  `analysis/viral_read_cleanup/pilot.py`, `docs/plans/2026-10-17-remaining-performance-candidates.md` and
+  `tests/fixtures/performance_original.py` win (the snapshot's are older or lint-regressed).
+  **Dropped:** `tests/test_tracka_host_programs.py` (its subject, `analysis/trackA_host_programs/`, is not
+  in this branch for size); the `TRACKA-HOST-01/02` rows below describe that excluded folder and are carried
+  as history only. Full suite 5,784 passed, 15 skipped, 79 deselected (markers), 0 failed.
 - [x] `PERF-PLAN-02`: draft and review actionable cards for all 27 remaining
   performance candidates; preserve completed B05/B07/B20. Plan:
   `docs/plans/2026-10-17-remaining-performance-candidates.md`. (Row text carried over
   from the main checkout's uncommitted PLAN.md; not re-reviewed here.)
+- [x] `TRACKA-HOST-01` (2026-10-19, user: implement agreed plan): implement
+  isolated GBCD/EBCD/gene-aligned DIVAS discovery and grouped held-out host-only
+  prediction on the five existing Track A datasets. Preserve frozen runs;
+  exclude HHV-6B TCR libraries, qualify upstream interfaces, retain metadata
+  gaps and unevaluable folds explicitly. Workflow and evidence:
+  `analysis/trackA_host_programs/`. Software checks: 20 focused tests, nine
+  real-engine synthetic checks, 134-job Snakemake dry-run, and read-only EBV
+  preparation (2,647 cells x 41,145 host genes). Private CVXR 1.0-15 and a
+  recorded DIVAS rank-one dimension correction; original sources retained.
+  Evidence: `analysis/trackA_host_programs/VALIDATION.md`. No new cohorts or
+  scheduler submissions; this does not establish scientific validity.
+- [~] `TRACKA-HOST-02`: benchmark a bounded real-data fitting pilot, review
+  scheduler resources, then execute the cohort workflow. Author cell types
+  remain required before mixed-population associations can support adjusted
+  sharing claims. Current unit counts cannot support formal shared inference
+  in two studies; descriptive cross-context programs and held-out prediction
+  are the exploratory endpoints. Full fitting and calibration are unrun.
+  Pilot completed 2026-10-19: `analysis/trackA_host_programs/pilot.smk`, existing
+  allocation 25833654, one CPU; EBV GSM4796271 and HSV-1 GSM3511335,
+  100 cells per study x 80 genes, rank 3, seed 1, 100 iterations, DIVAS nsim 40.
+  Each engine has a 900-second process-group timeout. No new scheduler jobs.
+  GBCD 37.37 s / 421.3 MiB (iteration warnings, rejected), EBCD 8.79 s /
+  364.2 MiB, DIVAS 489.93 s / 406.8 MiB; no timeouts. Fixed fresh/cached
+  iteration-warning qualification; 24 focused tests passed. Two historical
+  GBCD synthetic fits are also rejected under the corrected gate (7/9 eligible).
+  Evidence: `analysis/trackA_host_programs/PILOT.md` and
+  `validation/pilot_receipt.json` within that analysis. Next: bounded default-
+  iteration GBCD retry and cell/gene/DIVAS-simulation scaling; 80 genes cannot
+  establish full-cohort resources. Original pilot receipts preserved unchanged.
+  Follow-up completed after user resume: isolated GBCD retry at the default 500
+  iterations on the same cells/genes, same 900-second cap, output
+  `outputs/pilot-convergence-20261019-v1/` within that analysis. No new jobs.
+  Retry: 65.68 s / 419.7 MiB; still rejected for iteration warnings. Exact
+  input equality checked apart from maxiter; eight source inputs unchanged.
+  Current focused suite: 25 passed. Evidence: `validation/convergence_receipt.json`.
+  Next: diagnose GBCD warnings before accepting real-data programs, then
+  measured engine scaling. Full cohort fitting and biological claims remain unrun.
+  Diagnostic replay completed: `diagnose_gbcd.R` / `pilot.smk diagnose_gbcd`,
+  same 500-iteration request, one CPU and 900-second cap in the existing
+  allocation. Capture warning stacks and active iteration budgets without
+  modifying the pinned adapter or installed packages.
+  Root cause: both warnings in the 500-iteration fit arose from upstream's
+  fixed 25-iteration initializations. Added phase/budget records and a gate
+  that exempts only recorded initialization limits; unknown/terminal limits
+  still reject. Fresh `pilot-convergence-20261019-v2` passes (73.16 s,
+  419.5 MiB); the 100-iteration native control retains two terminal limits
+  and is rejected. Both runs preserve byte-identical signatures/memberships
+  relative to their earlier counterparts. Regression failed before the fix;
+  current focused suite: 32 passed. Evidence: `GBCD_DIAGNOSIS.md` and
+  `validation/diagnosis_receipt.json` within the analysis. Next: bounded engine
+  scaling before cohort execution; no new scheduler jobs or biological claims.
+
 
 - [x] `PERF-EXEC-01`: first-wave B07/B20/B05 complete; E01–E05 passed and E06
   assessed/deferred. 1,055 tests passed, one R skip; 125 independent exactness tests
@@ -144,6 +206,17 @@ must not inflate its numerator. Thresholds and the flag-only policy are unchange
 **2026-10-14 (arm P prep, `codex/translated-search-arm-p`):** arm P is prepared for every DSR library (`AA-03`) and piloted on one 5' library (`AA-04`); the shared index's host mask was found to be the plain one (`AA-04`), so **next up: decide `AA-05` (rebuild with the encoded mask) before any further arm-P runs**; `AA-02` stays `[~]`.
 
 **2026-10-14/15 (combined PalmDB reference, `codex/translated-search-palmdb`, Q155):** `AA-05` is superseded; the arm-P reference is PalmDB RdRP + the annotated proteins in one kallisto 0.50.0 index (`AA-06`, built and smoke-tested on EBV). **Next up:** the full-depth arm-P runs on all libraries against this index (submission pending; see `AA-06`), then read-level confirmation of suspicious hits.
+
+- [x] `EBV-LEIDEN-01` (2026-10-15, user request): replace the older EBV
+  host-state test's HDBSCAN/KMeans clustering with seeded Leiden on the host-PCA
+  neighbor graph; correct plot labels, regenerate the two depth-aware plots and
+  summary, and verify cell coverage. This is an exploratory method change, not
+  evidence of discrete biological states or a change to frozen Track A runs.
+  **Verified:** 13 clusters / 1,906 cells and 12 clusters / 1,006 depth-matched
+  cells at resolution 1.0, seed 42; every cell assigned, PCA and cell identities
+  preserved, seeded labels reproduced, both input h5ad hashes unchanged. Both
+  PDFs and the summary regenerated. Scanpy 1.11.5 + igraph 0.11.9; igraph and
+  texttable installed in `/tmp` only. Resolution sensitivity was not assessed.
 
 **2026-10-14 (user-requested translated protein search):** prepare an all-protein
 reference for the viruses in the local GTF corpus (RNA and DNA viruses), and
@@ -7554,3 +7627,51 @@ agents and stay `[~]`. Lint cleanup for VR-02 done in the port (E402/SIM115 `noq
   improvement claim. Temporary SAM disk28,626,864 bytes for100,000 fixture reads,
   scaling with input. Instrumented stdout-hash timing attempts retained but excluded
   from benefit claims. Fixed workers/search/scientific settings. C00 pending.
+
+## Computational bottleneck survey (2026-10-17)
+
+- [x] `PERF-EXEC-01` — execute E01–E05 of the byte-identity performance plan;
+  independently freeze original source/artifacts, qualify isolated B07/B20/B05,
+  then the combined implementation; assess B08/B24 only after first-wave gates.
+  Authorized 2026-10-17: local source/tests/receipts only; no SLURM, downloads,
+  deletion of retained data, commits, push, or publication. E01 passed: original
+  A/A matched 689 files; 675 existing tests passed. E02 passed: 123 exactness
+  tests, 689 matching files, 5.47x component gain. E03 passed: 141 focused tests,
+  689 matching files, 20.39x enrichment gain. E04 passed: 708 focused tests,
+  689 matching files, 1.77x summary gain, bounded retained em-cell exactness and
+  100,000-cell memory checks. E05 passed: combined fixtures/retained outputs match;
+  seven actual detection scenarios, 77 files with only four truthful build-hash
+  differences; 1,055 tests passed, one R skip, combined Python workload 4.21x faster.
+  E06 assessed: B08 showed no consistent paired reporting gain in the post-wave
+  pilot; B24 lacks equivalent build-gate/reference-byte qualification. Both deferred.
+  Portable oracles include frozen original helpers/schema; 125 tests reverified.
+  Mypy passed on all 54 original/current source files; data-governance and targeted
+  Ruff/format checks passed. Local binary goldens preserved and excluded from Git.
+  Final report/receipts: `execution/REPORT.md`, `execution/validation.json`.
+  B05 adds 13.96 MB traced allocation on the 100,000-cell probe, with a 32 MiB
+  retained CSR cache limit. Native/full-run and universal byte equivalence unclaimed.
+  All changes remain uncommitted; unrelated checkout changes preserved.
+  Evidence: `analysis/computational_bottlenecks_2026-10-17/execution/`.
+
+- [x] `PERF-SURVEY-01` — source-backed survey of package execution paths, bounded
+  synthetic profiling, reproducible receipts, and optimization priorities.
+  Scope: `analysis/computational_bottlenecks_2026-10-17/`; no production-code
+  changes, real-data reruns, downloads, SLURM submissions, or scientific claims.
+  Completed: `REPORT.md` covers 30 candidates; 56 source files / 806 Python
+  definitions inventoried; eight synthetic benchmark suites and the formatting
+  boundary/output-equivalence probe passed. Three-trial timings, profiles, source
+  hashes, seven checked historical job receipts, and packet verification are saved.
+  Native-tool/end-to-end production profiling remains explicitly unmeasured.
+
+- [x] `PERF-TRIAGE-01` — prioritize the surveyed candidates by benefit, effort,
+  and byte-identity risk; save a reviewed implementation/regression tracker in
+  `docs/plans/2026-10-17-performance-triage-byte-identical-outputs.md`.
+  Triage/probes only; production optimizations are not part of this step.
+  Completed: all 30 candidates triaged; B07, conditional B20, and B05 lead the
+  implementation order. Guarded B07 measured 5.75x on the synthetic component;
+  40,172 scalar cases, 24 exact-bit UMAP cases, and controlled TSV/HTML comparisons
+  passed. Sparse-reduction counterexamples demote direct B04/B06 rewrites.
+  Exact artifact gates, honest operational/provenance differences, baseline goldens,
+  isolated rollback, and remaining implementation checks are tracked in the plan.
+  Production source unchanged; implementation and native/end-to-end qualification
+  remain not started. Receipts: `analysis/computational_bottlenecks_2026-10-17/receipts/`.
