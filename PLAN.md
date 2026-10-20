@@ -24,7 +24,8 @@ completion.
   (`codex/shared-root-snapshot-2026-10-19`, 728cc76) is applied onto `origin/main` as
   `codex/shared-root-notes`; no `src/viralscan` change. Append-only logs, decisions and learnings
   keep both sides (no ID collisions). This file keeps both sides and every main row; where a row existed
-  on both sides (`PERF-PLAN-02`, `PERF-EXEC-01`, VR pilot, `AA-02`) main's text wins. Main's versions of
+  on both sides (`PERF-PLAN-02`, `PERF-EXEC-01`, VR pilot, `AA-02`) main's text wins and the snapshot's
+  duplicate row is dropped (follow-up fix for `PERF-EXEC-01`). Main's versions of
   `analysis/viral_read_cleanup/pilot.py`, `docs/plans/2026-10-17-remaining-performance-candidates.md` and
   `tests/fixtures/performance_original.py` win (the snapshot's are older or lint-regressed).
   **Dropped:** `tests/test_tracka_host_programs.py` (its subject, `analysis/trackA_host_programs/`, is not
@@ -7630,28 +7631,6 @@ agents and stay `[~]`. Lint cleanup for VR-02 done in the port (E402/SIM115 `noq
 
 ## Computational bottleneck survey (2026-10-17)
 
-- [x] `PERF-EXEC-01` — execute E01–E05 of the byte-identity performance plan;
-  independently freeze original source/artifacts, qualify isolated B07/B20/B05,
-  then the combined implementation; assess B08/B24 only after first-wave gates.
-  Authorized 2026-10-17: local source/tests/receipts only; no SLURM, downloads,
-  deletion of retained data, commits, push, or publication. E01 passed: original
-  A/A matched 689 files; 675 existing tests passed. E02 passed: 123 exactness
-  tests, 689 matching files, 5.47x component gain. E03 passed: 141 focused tests,
-  689 matching files, 20.39x enrichment gain. E04 passed: 708 focused tests,
-  689 matching files, 1.77x summary gain, bounded retained em-cell exactness and
-  100,000-cell memory checks. E05 passed: combined fixtures/retained outputs match;
-  seven actual detection scenarios, 77 files with only four truthful build-hash
-  differences; 1,055 tests passed, one R skip, combined Python workload 4.21x faster.
-  E06 assessed: B08 showed no consistent paired reporting gain in the post-wave
-  pilot; B24 lacks equivalent build-gate/reference-byte qualification. Both deferred.
-  Portable oracles include frozen original helpers/schema; 125 tests reverified.
-  Mypy passed on all 54 original/current source files; data-governance and targeted
-  Ruff/format checks passed. Local binary goldens preserved and excluded from Git.
-  Final report/receipts: `execution/REPORT.md`, `execution/validation.json`.
-  B05 adds 13.96 MB traced allocation on the 100,000-cell probe, with a 32 MiB
-  retained CSR cache limit. Native/full-run and universal byte equivalence unclaimed.
-  All changes remain uncommitted; unrelated checkout changes preserved.
-  Evidence: `analysis/computational_bottlenecks_2026-10-17/execution/`.
 
 - [x] `PERF-SURVEY-01` — source-backed survey of package execution paths, bounded
   synthetic profiling, reproducible receipts, and optimization priorities.
