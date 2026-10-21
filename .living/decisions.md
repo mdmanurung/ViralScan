@@ -2025,3 +2025,9 @@ This deliberately departs from the "prefer native viralscan commands" habit.
 - Claims stay component-level: B25 peak flat at 2.01 MB (7.96x/31.84x/63.68x lower at 8/32/64 MiB, 0.71-0.83x wall), B18 traced peak 0.47-0.73x (0.925x median wall over 7 pairs, 7/7 faster). Both in one loud window (load 11.5-19.1); no whole-run claim, and the quiet-host second timing session remains open.
 - Wave 3 candidates unchanged: B29, B17, the `_Molecule(slots=True)` follow-up (a further ~25 % off B18's high-rpm peak) and the B27 list-I/O question.
 - Tags: performance, scope, process
+
+### [2026-10-21] STAR-02: star_hostvirus hardening choices
+
+- Decision: the on-list default sits in `align_host_unmapped` (`resolve_whitelist`), not `align_cmd`, so `align_cmd` stays pure and gz lists are gunzipped where a work dir exists. viralscan strand maps 1:1 to `--soloStrand` (STAR help: Forward = read strand same as the RNA; the aligned read is the cDNA R2; 5' kits whose R2 is antisense are `reverse`). The 139 fallback moved to `viralscan/star_run.py`; `anello_align._run_star` is a 12-base wrapper so its tests are unchanged.
+- Summary rules: unit = QNAME (single-end BAM), per VIRUS| contig; `star_molecules` counts (CB, UB) over all reads with any record on the contig; primary = the read's flag-0x100-clear record. Pruned BAM drops HOST| partners (competition categories cannot be rebuilt from it).
+- Tags: star, scope
