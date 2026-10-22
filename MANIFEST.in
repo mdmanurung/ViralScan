@@ -45,6 +45,7 @@ include scripts/validate_v3_protocol.py
 prune tests
 prune docs/handoffs
 prune docs/plans
+prune docs/reviews
 prune docs/superpowers
 prune docs/vignettes
 exclude docs/manuscript_draft.md

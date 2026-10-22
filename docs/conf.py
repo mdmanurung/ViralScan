@@ -52,6 +52,9 @@ exclude_patterns = [
     "showcase_runbook.md",
     "plans/**",
     "handoffs/**",
+    "reviews/**",
+    # Draft retraction notice: not a published page (see notices/README.md).
+    "notices/CAT-30_retraction_DRAFT.md",
     "superpowers/**",
     "PUBLICATION_READINESS*.md",
     "IMPLEMENTATION_PLAN.md",
@@ -97,7 +100,7 @@ html_theme_options = {
     "logo_only": False,
     "prev_next_buttons_location": "bottom",
     "style_external_links": True,
-    "collapse_navigation": False,
+    "collapse_navigation": True,
     "sticky_navigation": True,
     "navigation_depth": 4,
 }

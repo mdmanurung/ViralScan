@@ -58,7 +58,7 @@ Reference modes are mutually exclusive:
 
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
-| `--technology STRING` | `-x` | `10xv3` | Single-cell technology (`kb --list` for all) |
+| `--technology STRING` | `-x` | `detected from reads` | Single-cell technology (`kb --list` for all). Chemistry is detected from the first 100k R1 reads; an explicit `-x` that the reads contradict stops the run. GEM-X 5' needs its on-list via `-w`. |
 | `--whitelist PATH` | `-w` | *(bundled)* | Barcode whitelist file |
 | `--strand {forward,reverse,unstranded,auto}` | | *(kb default)* | Read strandedness passed to `kb count --strand`. 10x 5′ libraries need `reverse` or `unstranded` (F-020). `auto` (opt-in) pilots all three on the first 1M read pairs per sample and picks `reverse` or `forward` if it keeps ≥0.8 of the unstranded pseudoalignment rate (larger ratio wins, tie → `unstranded`), else `unstranded`; recorded as `strand_inference` in `run_manifest.json` and reused on `--resume` |
 | `--cores N` | `-c` | `6` | CPU cores |
@@ -71,6 +71,7 @@ Reference modes are mutually exclusive:
 | `--cell-calling METHOD` | | `auto` | `auto`, `emptydrops`, `external`, `knee`, or `none`; `auto` uses an external list when supplied and otherwise EmptyDrops (needs R with DropletUtils; `Rscript` on `PATH`). `knee` is sensitivity-only and not for reported numbers: on real libraries it lands at the 10-molecule floor and calls empty droplets as cells |
 | `--called-cells-file PATH` | | *(none)* | External called-cell barcodes used by `auto` or required by `external` |
 | `--umap` | `-umap` | off | Generate UMAP plot |
+| `--scautoqc` / `--no-scautoqc` | | off | Add SCTK cell/cluster QC flags and QC-space UMAP coordinates to existing H5ADs in place; cells are retained |
 | `--visual` / `--no-visual` | `-v` | on | Generate visualisations |
 | `--host-filter ALIGNER` | | *(none)* | Optional irreversible host subtraction before quantification. V3 supports `starsolo` only. |
 | `--host-index PATH` | | *(none)* | Required with `--host-filter`; a full-host-genome STAR index directory. |
@@ -111,7 +112,15 @@ requires `pip install "viralscan[enrichment]"`.
 
 ### UMAP / QC parameters
 
-These flags affect only the optional `--umap` workflow.
+The count/feature cutoffs and embedding options below affect the optional `--umap` workflow.
+
+`--scautoqc` is independent of `--umap`: it annotates the initial and
+multimapping H5AD outputs in place. Ensembl-indexed features use Scanpy's
+BioMart queries on the first run, then cache annotations in the run output.
+With `--umap`, it also writes interactive
+QC-space UMAPs colored by cellwise QC, clusterwise QC, and QC cluster. SCTK
+flags never remove cells; in this mode the UMAP includes cells below the legacy
+`--min-counts` and `--min-genes` plotting cutoffs.
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -179,7 +188,7 @@ runs.
 | `--ncbi-api-key KEY` | | *(none)* | NCBI API key |
 | `--cache-dir PATH` | | `~/.cache/viralscan/` | Download cache root |
 | `--no-kb-ref` | | off | Stop after writing FASTA + GTF; skip `kb ref` |
-| `--genome-dlist FASTA` | | *(none)* | Full host genome used as kallisto D-list and for raw viral host-homology measurements; requires minimap2. **See the warning below — measured to be the weakest of the three host-control options** |
+| `--genome-dlist FASTA` | | *(none)* | Full host genome used as kallisto D-list and for raw viral host-homology measurements; requires minimap2. **See the note below — it had the lowest `p_unique` of the three measured arms and is not a substitute for host subtraction** |
 | `--anellovirus` / `--no-anellovirus` | | off | Explicitly include the expanded packaged Anelloviridae table in a host+virus reference |
 | `--allow-partial-panel` | | off | Permit an incomplete expanded panel and write the complete missing-accession report; default fails closed |
 | `--reference-panel anellovirus` | | *(none)* | Build a predefined Anelloviridae panel (bundled FASTA if cached, else NCBI download) |
@@ -199,36 +208,23 @@ directory replaces the index and t2g instead of silently keeping the old ones. A
 cDNA cache written by an earlier version (without the `release-N/` level) is
 downloaded again once.
 
-### ⚠ `--genome-dlist` is the weakest host-control option, not the strongest
+### `--genome-dlist` is not a substitute for host subtraction
 
-Measured on the same covid PBMC sample (`LUM-SJ-x213-g`, 1,203,332,091 reads),
-comparing three ways of removing host signal before viral quantification:
-
-| | no filter | `--genome-dlist` | `--host-filter starsolo` |
-|---|---:|---:|---:|
-| reads reaching viral quant | 1,203,332,091 | 1,203,332,091 | 120,405,696 |
-| `p_pseudoaligned` | 6.4 % | 4.5 % | 5.8 % |
-| **`p_unique`** | **2.1 %** | **0.6 %** | **4.4 %** |
-| quantified molecules | 21,613,840 | 8,404,326 | 5,308,302 |
-| called cells | 143,243 | 28,922 | 28,921 |
-
-D-list masking left most of the anellovirus artifact in place (the published covid *Alphatorquevirus* signal was an artefact of poly-G no-signal reads (≈90 %) and host-homologous reads (≈10 %) (F-005, F-019); low-level divergent anellovirus is not excluded) while cutting
-`p_unique` **3.5x** (2.1 % → 0.6 %), i.e. it destroyed uniquely-placed molecules
-to achieve very little. The reason is mechanical: a kallisto D-list masks shared
-k-mers by *exact match*, so it cannot see host sequence that has diverged even
-slightly. Divergent host sequence is exactly the case that produces the artifact
-in the first place.
-
-In the table above, `--host-filter starsolo` gave the highest `p_unique`
-(4.4 %) and `--genome-dlist` the lowest (0.6 %). The table does not include a
-combined host+virus *genome* reference arm, so this page does not rank that
-option against the other two; no ordering beyond the measured three is claimed.
-Prefer `--host-filter starsolo` over `--genome-dlist` for host subtraction, and
-use `--genome-dlist` only when the host genome FASTA is already on hand and its
+`--genome-dlist FASTA` passes the full host genome to `kb ref` as a D-list and
+writes raw per-virus host-homology measurements. A kallisto D-list masks shared
+k-mers by **exact match**, so it cannot remove host sequence that has diverged —
+the case that produces host-homologous viral signal. Prefer
+`--host-filter starsolo` when the goal is host subtraction; use
+`--genome-dlist` only when the host genome FASTA is already on hand and its
 host-homology measurements are the actual goal.
+
 With `--genome-dlist`, `host_homology_annotations.tsv` retains maximum identity,
-query coverage, aligned bases, and best host target for every viral sequence;
-the genome path and SHA-256 are frozen in the manifest.
+query coverage, aligned bases and best host target for every viral sequence; the
+genome path and SHA-256 are frozen in the manifest.
+
+The measured three-arm comparison behind this guidance, including what it does and
+does not rank, is in
+{ref}`Reference panel → Host control and reference strategies <host-control>`.
 
 Example:
 
@@ -346,8 +342,7 @@ and older/incomplete H5AD files reprocess the retained BUS input.
 detection, and UMAP workflow checkpoints, but complete invalidation and
 regeneration of every downstream method-dependent artifact is not yet release-
 gated. In particular, copied host-response outputs may be stale and must not be
-used without an explicit rerun and audit. This remains tracked as `SW-04` and
-`SW-05` in `PLAN.md`.
+used without an explicit rerun and audit.
 
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
@@ -612,6 +607,7 @@ the sections above add context. Do not edit between the markers.
 | `--strand STRAND` | *(none)* | Read strandedness passed to `kb count --strand`. Default (no flag): with the pinned kallisto 0.52.0 the effective behaviour is `unstranded` for every chemistry — kallisto 0.52.0 marks the 10x technologies strand-specific yet leaves the strand unset, so the legacy per-technology forward default no longer engages (upstream regression; kallisto <=0.51.1 defaulted 10x to forward). Set the flag explicitly for stranded quantification. 10x 5' libraries need `reverse` or `unstranded`: forward pseudoaligns only 6.5-8.9% of reads (F-020). `auto` (opt-in) pilots forward/reverse/unstranded on the first 1M read pairs of each sample and picks one; the choice is recorded in run_manifest.json. |
 | `--multimapping, --no-multimapping, -mm` | `True` | Take multimapping into account. Use --no-multimapping to disable. Default: True. |
 | `--umap, -umap` | `False` | Generate a UMAP plot. Significantly increases runtime. Default: off. |
+| `--scautoqc, --no-scautoqc` | `False` | Add optional SCTK scAutoQC cell/cluster flags and QC-space UMAP coordinates to H5AD outputs in place. Cells are retained. Requires sctk. Default: off. |
 | `--ncbi-accession, -acc NCBI_ACCESSION` | *(none)* | One or more NCBI nucleotide accessions (e.g. 'NC_002021.3'), comma-separated. ViralScan will download FASTA + GTF for each and build the index. Mutually exclusive with --reference / -fasta / -gtf. |
 | `--ncbi-email NCBI_EMAIL` | *(none)* | Contact email for NCBI E-utilities. Falls back to $NCBI_EMAIL. |
 | `--ncbi-api-key NCBI_API_KEY` | *(none)* | NCBI API key for higher E-utilities request rates with --ncbi-accession. Falls back to $NCBI_API_KEY. |
