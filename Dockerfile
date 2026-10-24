@@ -1,7 +1,8 @@
 # Release build requires the tested wheel as a separate, explicit BuildKit context:
 # docker build --build-context wheel=./dist -t viralscan:3.0.0rc1 .
 # The main context contains only this file, .dockerignore and the committed lock.
-FROM condaforge/miniforge3@sha256:1bfb5a539841983db847561c797f0ee6deca7c1a652b32d6eb457ada5d14069a
+# Base: miniforge3 26.7.2-0 (Ubuntu 24.04); the previous digest was Ubuntu 20.04 (EOL) and failed the image scan.
+FROM condaforge/miniforge3@sha256:569afc65b5338d35e276adf9a860025cd37a677659d19dcb71fc1d4c2063a94e
 
 LABEL maintainer="emma.vonk@hotmail.nl" \
       version="3.0.0rc1" \
