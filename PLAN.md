@@ -150,6 +150,7 @@ dated "Next action" log up to 42b59f8 are frozen in the reproducibility repo:
   **Open (package):** layout review by the user, a `environment.coverage.yml` solve in CI.
   2026-11-04 (`codex/lane-p2-docs`): the CI solve is added as `.github/workflows/coverage-env.yml` (micromamba solve of `environment.coverage.yml`, then `pyGenomeTracks`, `bamCoverage`, `samtools` and `gtf2bed` start; runs on PRs that touch the file, weekly, and by hand). Not triggered here. Open (package): the user's layout review only.
   **Moved 2026-11-02 to the reproducibility tracker as `COVMAP-01-RUN`:** a pyGenomeTracks run on a real library beyond HHV-6B AF157706.1. Flip this row to `[x]` when the package items and that row close.
+  2026-11-08: repro `COVMAP-01-RUN` closed (job 25956750, EBV GSM4796271, package 13ea776; three raw-layer PNG panels inspected, PDFs present; repro `analysis/round_2026-11-08/reconciliation.md`). Raw layer only: the deduplicated layer and host competition are not shown. Still open here: the user's layout review and the first green `coverage-env.yml` run.
 - [~] `REF-11-PREP` (2026-10-23, `codex/panel-archive-script`, user: keep the script): `scripts/make_panel_archive.py` builds the
   deterministic viral-annotation panel archive for Zenodo (zip in the `viralscan data fetch` layout + `PANEL_MANIFEST.json`,
   `SHA256SUMS`, DRAFT `zenodo_metadata.draft.json` with TODO values). Preparation only: nothing uploaded, no DOI reserved.
