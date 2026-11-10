@@ -802,6 +802,7 @@ the sections above add context. Do not edit between the markers.
 | `--host-fasta FASTA` | *(none)* | Full host-genome FASTA for --auto-evidence's competitive alignment. |
 | `--viral-fasta FASTA` | *(none)* | Viral-only FASTA for --auto-evidence. Default: viral.fa next to the kb index. |
 | `--programme-min-breadth N` | `2` | Distinct non-overlapping overlap groups required before a programme is called. Counted in overlap groups rather than genes because EBV's latent and lytic ORFs share exonic sequence: on the EBV LCL run a naive per-gene comparison gives a latent:lytic ratio of 1.15 in a cell line defined by latency. Must be >= 1. Default: 2. |
+| `--programme-mixed-veto PROGRAMME_MIXED_VETO` | `catalogue` | Latent veto that turns 'productive' into 'mixed': `any` (one latent molecule), `binomial` (load-aware, needs the virus's mixed_veto_p0) or `catalogue` (each virus's mixed_veto_rule; every virus ships `any`). Default: catalogue. |
 | `--programme-latent-min-breadth N` | `1` | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: 1. |
 | `--programme-min-umi X` | `0.0` | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: 0.0. |
 | `--programme-productive-min-molecules N` | `1` | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: 1. |
@@ -1073,6 +1074,7 @@ the row not estimable.
 | `--output, -o DIR` | *(none)* | Directory to write results/gene_program_*.tsv under (default: <run-dir>/posthoc/programs). |
 | `--programme-min-breadth N` | *(none)* | Distinct non-overlapping overlap groups required before a programme is called. Must be >= 1. Default: the run's own config (2 if it set none). |
 | `--programme-latent-min-breadth N` | *(none)* | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: the run's own config (1 if it set none). |
+| `--programme-mixed-veto PROGRAMME_MIXED_VETO` | *(none)* | Latent veto that turns 'productive' into 'mixed': `any` (one latent molecule), `binomial` (load-aware, needs the virus's mixed_veto_p0) or `catalogue` (each virus's mixed_veto_rule; every virus ships `any`). Default: the run's own config (catalogue if it set none). |
 | `--programme-min-umi X` | *(none)* | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: the run's own config (0.0 if it set none). |
 | `--programme-productive-min-molecules N` | *(none)* | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: the run's own config (1 if it set none). |
 | `--force` | `False` | Write into --output although it already holds files (same-named files are replaced; nothing is deleted). |

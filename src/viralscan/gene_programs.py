@@ -85,7 +85,7 @@ from __future__ import annotations
 import csv
 import importlib.resources
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -174,7 +174,18 @@ def load_catalogue(path: str | Path | None = None) -> list[Row]:
 
 
 #: Per-virus attributes that must agree on every catalogue row of a virus.
-_VIRUS_CONSTANT_COLUMNS = ("latency_observable_in_rna", "panel_completeness")
+_VIRUS_CONSTANT_COLUMNS = (
+    "latency_observable_in_rna",
+    "panel_completeness",
+    "mixed_veto_rule",
+    "mixed_veto_p0",
+)
+
+#: Rules for the latent veto that turns ``productive`` into ``mixed`` (PLAN PROG-MIXED-VETO-01).
+#: ``any``: one latent-veto molecule vetoes (the rule before this row). ``binomial``: veto only when
+#: P(X >= k | N, p0) < alpha, with k the latent-veto molecules and N all of the virus's unique molecules
+#: in the cell.
+MIXED_VETO_RULES = ("any", "binomial")
 
 
 def _virus_fact_problems(rows: list[Row]) -> list[str]:
@@ -212,6 +223,8 @@ def catalogue_virus_facts(rows: list[Row]) -> dict[str, dict[str, Any]]:
             {
                 "latency_observable": row["latency_observable_in_rna"] == "true",
                 "panel_completeness": row["panel_completeness"],
+                "mixed_veto_rule": row.get("mixed_veto_rule") or "any",
+                "mixed_veto_p0": row.get("mixed_veto_p0") or None,
             },
         )
         if row["programme"] == "productive" and row.get("kinetic_class") == "immediate_early":
@@ -487,13 +500,17 @@ def _decide(
     ie_only: bool = False,
     absence_assessable: bool = True,
     lat_veto: int | None = None,
+    veto_gate: bool = True,
 ) -> str:
     """``lat_veto`` is the latent breadth over markers not ``induced_in_lytic``; it alone
-    can turn ``productive`` into ``mixed``. ``None`` means every latent marker vetoes."""
+    can turn ``productive`` into ``mixed``. ``None`` means every latent marker vetoes.
+    ``veto_gate`` false (the binomial rule found the latent molecules explained by load) keeps ``productive``."""
     latent_called = lat >= latent_min_breadth and latency_observable
     veto_called = (
-        lat if lat_veto is None else lat_veto
-    ) >= latent_min_breadth and latency_observable
+        (lat if lat_veto is None else lat_veto) >= latent_min_breadth
+        and latency_observable
+        and veto_gate
+    )
     if prod >= min_breadth and veto_called:
         return "mixed"
     if prod >= min_breadth:
@@ -520,6 +537,10 @@ def call_cell_programme(
     productive_min_molecules: int = 1,
     reactivating_applicable: bool = True,
     absence_assessable: bool = True,
+    mixed_veto: str = "any",
+    mixed_veto_p0: float | None = None,
+    mixed_veto_alpha: float = 0.01,
+    cell_virus_molecules: Sequence[float] | None = None,
 ) -> list[dict[str, Any]]:
     """Assign a gene-programme state to each cell.
 
@@ -571,6 +592,14 @@ def call_cell_programme(
         ``indeterminate``: the markers that would show the absence are missing
         (audit D-02, PLAN PROG-14). Positive calls are unaffected.
 
+    mixed_veto, mixed_veto_p0, mixed_veto_alpha, cell_virus_molecules:
+        ``any`` (default) lets one latent-veto molecule turn ``productive`` into ``mixed``. ``binomial``
+        vetoes only when P(X >= k | N, ``mixed_veto_p0``) < ``mixed_veto_alpha`` per cell, with k the
+        unique latent-veto molecules and N ``cell_virus_molecules`` (all the virus's unique molecules,
+        one per row of the matrix). It needs both ``mixed_veto_p0`` in (0, 1) and
+        ``cell_virus_molecules`` (PLAN PROG-MIXED-VETO-01). Only the unique layer is gated; the
+        ``selected_*`` comparison layer keeps ``any``.
+
     Returns
     -------
     list of dicts with ``state``, ``productive_breadth``, ``latent_breadth``,
@@ -590,6 +619,20 @@ def call_cell_programme(
     if productive_min_molecules < 1:
         raise ValueError(f"productive_min_molecules must be >= 1, got {productive_min_molecules}.")
     # 1 means "any nonzero", so fractional multimap-allocated values still count.
+    if mixed_veto not in MIXED_VETO_RULES:
+        raise ValueError(f"mixed_veto must be one of {MIXED_VETO_RULES}, got {mixed_veto!r}.")
+    binomial = mixed_veto == "binomial"
+    if binomial:
+        if mixed_veto_p0 is None or not 0 < mixed_veto_p0 < 1:
+            raise ValueError(
+                f"mixed_veto 'binomial' needs mixed_veto_p0 in (0, 1), got {mixed_veto_p0!r}."
+            )
+        if not 0 < mixed_veto_alpha < 1:
+            raise ValueError(f"mixed_veto_alpha must be in (0, 1), got {mixed_veto_alpha}.")
+        if cell_virus_molecules is None or len(cell_virus_molecules) != unique_matrix.shape[0]:
+            raise ValueError(
+                "mixed_veto 'binomial' needs cell_virus_molecules, one value per cell."
+            )
     prod_floor = max(min_umi, productive_min_molecules if productive_min_molecules > 1 else 0)
     groups = {i: m.overlap_group for i, m in enumerate(markers)}
     productive_cols = [i for i, m in enumerate(markers) if m.is_productive]
@@ -620,6 +663,17 @@ def call_cell_programme(
             ie_only,
         )
 
+    def _veto_gate(cell: int) -> bool:
+        """The binomial rule: true when the cell's latent-veto molecules exceed what load explains."""
+        if not binomial:
+            return True
+        from scipy.stats import binom
+
+        row = unique_matrix[cell]
+        k = int(round(float(row[:, veto_cols].sum()))) if veto_cols else 0
+        n = max(int(round(float(cell_virus_molecules[cell]))), k)  # type: ignore[index]
+        return bool(k > 0 and binom.sf(k - 1, n, mixed_veto_p0) < mixed_veto_alpha)
+
     calls: list[dict[str, Any]] = []
     for cell in indices:
         prod, lat, lat_veto, ie_only = _breadths(unique_matrix, cell)
@@ -632,6 +686,7 @@ def call_cell_programme(
             ie_only,
             absence_assessable,
             lat_veto,
+            _veto_gate(cell),
         )
 
         sel_prod = sel_lat = sel_state = None

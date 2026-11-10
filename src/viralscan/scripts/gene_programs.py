@@ -160,6 +160,22 @@ def _panel_form(config: RunConfig) -> str:
 _CALL_ROW_BLOCK = 8192
 
 
+def _virus_molecules(adata: ad.AnnData, virus: str, identity: Any) -> np.ndarray:
+    """Unique molecules per cell over every gene of ``virus`` (N of the binomial veto)."""
+    if identity is None:
+        raise ValueError(
+            f"{virus}: the binomial veto needs the Virus Identity table to find its genes"
+        )
+    groups = identity.groups()
+    names = identity.virus_names()
+    key = virus if virus in groups else next((k for k, n in names.items() if n == virus), None)
+    if key is None:
+        raise ValueError(f"{virus}: not in the Virus Identity table; cannot count its molecules")
+    positions = {name: i for i, name in enumerate(adata.var_names)}
+    cols = [positions[g] for g in groups[key] if g in positions]
+    return np.asarray(adata.layers[EVIDENCE_LAYER][:, cols].sum(axis=1)).ravel()
+
+
 def run_one(
     adata: ad.AnnData,
     viruses: list[str],
@@ -170,6 +186,8 @@ def run_one(
     latent_min_breadth: int = 1,
     min_umi: float = 0.0,
     productive_min_molecules: int = 1,
+    mixed_veto: str = "catalogue",
+    mixed_veto_alpha: float = 0.01,
 ) -> pd.DataFrame:
     """Build the per-cell call table for the detected ``viruses``."""
     facts = catalogue_virus_facts(catalogue)
@@ -233,6 +251,15 @@ def run_one(
             )
 
         unique, selected = _marker_matrix(adata, resolved)
+        rule = info["mixed_veto_rule"] if mixed_veto == "catalogue" else mixed_veto
+        veto_kwargs: dict[str, Any] = {}
+        if rule == "binomial":
+            veto_kwargs = {
+                "mixed_veto": "binomial",
+                "mixed_veto_p0": float(info["mixed_veto_p0"] or 0) or None,
+                "mixed_veto_alpha": mixed_veto_alpha,
+                "cell_virus_molecules": _virus_molecules(adata, virus, identity),
+            }
         # Call in bounded row blocks so only one block's call dicts are alive at a
         # time; pruned rows are dropped immediately. State counts cover *all* calls
         # (kept or pruned), accumulated in global first-seen order, and are logged once.
@@ -252,6 +279,10 @@ def run_one(
                 min_umi=min_umi,
                 productive_min_molecules=productive_min_molecules,
                 absence_assessable=absence_ok,
+                **{
+                    k: (v[start:stop] if k == "cell_virus_molecules" else v)
+                    for k, v in veto_kwargs.items()
+                },
             )
             for barcode, call in zip(obs_names[start:stop], calls):
                 state_counts[call["state"]] = state_counts.get(call["state"], 0) + 1
@@ -324,6 +355,8 @@ def main(
         latent_min_breadth=int(getattr(config, "programme_latent_min_breadth", 1)),
         min_umi=float(getattr(config, "programme_min_umi", 0.0)),
         productive_min_molecules=int(getattr(config, "programme_productive_min_molecules", 1)),
+        mixed_veto=str(getattr(config, "programme_mixed_veto", "catalogue")),
+        mixed_veto_alpha=float(getattr(config, "programme_mixed_veto_alpha", 0.01)),
     )
     summary = summarise_programs(
         cells,

@@ -1023,6 +1023,17 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
+        "--programme-mixed-veto",
+        choices=["catalogue", "any", "binomial"],
+        default=None,
+        help=(
+            "Latent veto that turns 'productive' into 'mixed': `any` (one latent molecule), "
+            "`binomial` (load-aware, needs the virus's mixed_veto_p0) or `catalogue` (each virus's "
+            "mixed_veto_rule; every virus ships `any`). Default: the run's own config "
+            f"({DEFAULTS['programme_mixed_veto']} if it set none)."
+        ),
+    )
+    p.add_argument(
         "--programme-min-umi",
         type=float,
         default=None,
@@ -1845,6 +1856,16 @@ def _build_run_parser(subparsers: Any) -> None:
             "comparison gives a latent:lytic ratio of 1.15 in a cell line defined by "
             "latency. Must be >= 1. "
             f"Default: {DEFAULTS['programme_min_breadth']}."
+        ),
+    )
+    parser.add_argument(
+        "--programme-mixed-veto",
+        choices=["catalogue", "any", "binomial"],
+        default=DEFAULTS["programme_mixed_veto"],
+        help=(
+            "Latent veto that turns 'productive' into 'mixed': `any` (one latent molecule), "
+            "`binomial` (load-aware, needs the virus's mixed_veto_p0) or `catalogue` (each virus's "
+            f"mixed_veto_rule; every virus ships `any`). Default: {DEFAULTS['programme_mixed_veto']}."
         ),
     )
     parser.add_argument(

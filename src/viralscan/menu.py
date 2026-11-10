@@ -235,6 +235,7 @@ def _run_rerun_programs(args: argparse.Namespace) -> None:
         "programme_min_breadth",
         "programme_latent_min_breadth",
         "programme_min_umi",
+        "programme_mixed_veto",
         "programme_productive_min_molecules",
     ):
         if getattr(args, key) is not None:
@@ -1416,6 +1417,10 @@ def _build_run_config(
                 args, "programme_latent_min_breadth", DEFAULTS["programme_latent_min_breadth"]
             ),
             "programme_min_umi": getattr(args, "programme_min_umi", DEFAULTS["programme_min_umi"]),
+            "programme_mixed_veto": getattr(
+                args, "programme_mixed_veto", DEFAULTS["programme_mixed_veto"]
+            ),
+            "programme_mixed_veto_alpha": DEFAULTS["programme_mixed_veto_alpha"],
             "programme_productive_min_molecules": getattr(
                 args,
                 "programme_productive_min_molecules",

@@ -230,6 +230,8 @@ class RunConfig:
     programme_min_breadth: int = DEFAULTS["programme_min_breadth"]
     programme_latent_min_breadth: int = DEFAULTS["programme_latent_min_breadth"]
     programme_min_umi: float = DEFAULTS["programme_min_umi"]
+    programme_mixed_veto: str = DEFAULTS["programme_mixed_veto"]
+    programme_mixed_veto_alpha: float = DEFAULTS["programme_mixed_veto_alpha"]
     programme_productive_min_molecules: int = DEFAULTS["programme_productive_min_molecules"]
     # Anellovirus alignment branch (ANDET-09). anello_index is resolved from the
     # kb index's directory (anello_star/) unless given; None means no index.
@@ -422,6 +424,20 @@ class RunConfig:
                 f"programme_latent_min_breadth must be >= 1, got {programme_latent_min_breadth}."
             )
         programme_min_umi = float(cfg_in.get("programme_min_umi", DEFAULTS["programme_min_umi"]))
+        programme_mixed_veto = str(
+            cfg_in.get("programme_mixed_veto", DEFAULTS["programme_mixed_veto"])
+        )
+        if programme_mixed_veto not in ("catalogue", "any", "binomial"):
+            raise ValueError(
+                f"programme_mixed_veto must be catalogue, any or binomial, got {programme_mixed_veto!r}."
+            )
+        programme_mixed_veto_alpha = float(
+            cfg_in.get("programme_mixed_veto_alpha", DEFAULTS["programme_mixed_veto_alpha"])
+        )
+        if not 0 < programme_mixed_veto_alpha < 1:
+            raise ValueError(
+                f"programme_mixed_veto_alpha must be in (0, 1), got {programme_mixed_veto_alpha}."
+            )
         if programme_min_umi < 0:
             raise ValueError(f"programme_min_umi must be >= 0, got {programme_min_umi}.")
         programme_productive_min_molecules = int(
@@ -669,6 +685,8 @@ class RunConfig:
             programme_min_breadth=programme_min_breadth,
             programme_latent_min_breadth=programme_latent_min_breadth,
             programme_min_umi=programme_min_umi,
+            programme_mixed_veto=programme_mixed_veto,
+            programme_mixed_veto_alpha=programme_mixed_veto_alpha,
             programme_productive_min_molecules=programme_productive_min_molecules,
             anello_align=anello_align,
             anello_index=anello_index,
