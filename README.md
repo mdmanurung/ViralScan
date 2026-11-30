@@ -68,7 +68,7 @@ is built with Sphinx from `docs/` (`pip install ".[docs]"`, then
   command takes `--run-dir RUN` with an optional `--sample`. `viralscan run --help`
   lists 16 options; `--help-all` lists all of them.
 - `run --kb-params auto` fills `-x` and `--strand` from the detector, tchem and the
-  strand pilot. Without it, `run` needs `--strand` unless tchem confirms a 3' chemistry.
+  strand pilot; it needs tchem installed. Without it, `run` needs `--strand` unless tchem confirms a 3' chemistry.
 - Six `viral_summary.tsv` columns have new names, and `results/viral_summary_core.tsv`
   holds the 12 core columns.
 - `viralscan.open_run` and `viralscan.compute` are the stable Python entry points.
@@ -178,8 +178,8 @@ single-dash spellings (`-s1 -s2 -gtf -fasta -ref ...`) were removed in 3.0 (see
 viralscan run -t transcripts.txt -i index.idx -o output/ --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz --kb-params auto
 ```
 
-`--kb-params auto` fills `-x` and `--strand` from the built-in detector, tchem and the strand pilot, and
-stops (exit 2) when they disagree. Without it, `run` stops unless tchem confirms a 3' chemistry; pass
+`--kb-params auto` fills `-x` and `--strand` from the built-in detector, tchem and the strand pilot. It
+accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 2. Without tchem it always stops, so pass `-x` and `--strand` yourself when tchem is not installed. Without `--kb-params auto`, `run` stops unless tchem confirms a 3' chemistry; pass
 `--strand forward|reverse|unstranded|auto` (and `-x`) to choose yourself. For 10x 5' or an unconfirmed
 library, read `viralscan check chemistry` first. tchem is a separate download, see
 [Installation](docs/installation.md#tchem-chemistry-second-opinion).

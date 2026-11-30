@@ -1067,7 +1067,7 @@ already placed. This branch aligns **every** host-unmapped read to the panel's
 own anellovirus genomes with STARsolo and reports what it finds. That covers
 reads kallisto never placed.
 
-It runs when all three hold: `--anello-align` (the default), `--host-filter
+It runs when all three hold: `--anello-align` (off by default; pass it to opt in), `--host-filter
 starsolo`, and an `anello_star/` index next to the kb index (built by
 `scripts/build_bundled_panel_ref.py`, or `--anello-star-only` for an existing
 build). Otherwise `alignment_status` in `viral_summary.tsv` says which was
@@ -1619,7 +1619,8 @@ depth it is `not_estimable` and no null curve is drawn. Standalone callers witho
 a mask are explicitly labelled `all_barcodes`.
 
 Only the PNG applies a 0.5 display floor and a 50,000-rank cap, both labelled.
-Neither changes the TSV. The standalone `scripts/super_expressors.py` summary
+Neither changes the TSV. The standalone `scripts/super_expressors.py` summary (in the
+ViralScan-reproducibility repository since `REPO-SPLIT-01`, not in the package)
 resolves `--called-cells-file`, then `<run>/results/called_cells.tsv`, or stops with an error.
 `--denominator viral_positive_called` reproduces the historical subset statistic
 with a warning. Its final `denominator_kind` column distinguishes that statistic
