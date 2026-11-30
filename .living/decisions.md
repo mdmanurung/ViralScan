@@ -1021,3 +1021,29 @@ accession). `scripts/star_confirm.read_summary` now only reads the TSV. Without 
 - 2026-10-27: merge conflicts on parallel PRs are resolved by merging main into the branch, never by rebase + force-push (classifier blocks force-push; branch history stays intact).
 
 <!-- 2026-10-27 batch 4e (D64/D69): 31 experiment-only entries live only in the reproducibility repo copy (https://github.com/mdmanurung/ViralScan-reproducibility/blob/main/.living/decisions.md); this copy keeps package and shared entries -->
+- 2026-10-27: DISC-12 closed under its frozen rules: `prioritized` removed (no k under rule 2); 0.05/4 defaults stay, labelled uncalibrated; no-covid preview published only as fenced exploratory context (F-029).
+
+### [2026-11-26] simpleaf comparator uses the cat42d viral cDNAs verbatim
+- **Context**: CMP-SIMPLEAF-01 needs a spliced+intronic simpleaf index matching the cat42d panel.
+- **Decision**: host = Ensembl 116 GRCh38 primary assembly + 116 GTF (spliced+intronic); viral = the 6175 cat42d viral cDNA records added with --spliced.
+- **Why**: combined.gtf is in transcript coordinates, and viral_panel.gtf lacks exon records for 2461 of the 6175 viral transcripts; verbatim cDNAs give both tools identical viral targets.
+- **Alternatives**: rebuilt viral GTF from panel.t2g spans (loses splicing); whole viral genomes as unspliced (adds targets ViralScan does not count).
+- **Supersedes**: none
+
+### [2026-11-26] Simpleaf-like allocation: in-ViralScan EM first, simpleaf backend after 3.0
+- **Context**: EBV SRR12682296: EBV-2 share of EBV molecules is 16.1% (host-conservative), 10.4% (em-cell), 2.6% (simpleaf parsimony-em), 0.6% (unique only). em-cell equal-splits classes with no cell-local unique support.
+- **Decision (user)**: add an alevin-fry-style per-cell EM method (EM-CELL-AF-01), validated against simpleaf on EBV/HHV-6B/KSHV; default unchanged. Scope a --quantifier simpleaf backend as a post-3.0 project. Sibling cross-map ratio moves to unique molecules (SIBLING-UNIQUE-01). hostresponse uses only called cells (HOSTRESP-CALLED-01).
+- **Why**: the gap is in ViralScan allocation, not kallisto/bustools; unique evidence puts EBV-2 under 1%.
+- **Alternatives**: em-global (measured, job 26140421); kb/bustools parameters (cannot change allocation: kb only emits classes).
+- **Supersedes**: none
+
+### [2026-11-26] Specificity default via G5; CVE exception; 3.0.0 without G6
+- **Decision (user)**: (1) add em-cell-af to the G5 multimap_allocation grid by a DEV amendment row before G3 sign-off; the default is still picked at G5 by Q75 on planted ground truth; no default change before G5. (2) REL-11: reviewed .grype.yaml exception for CVE-2026-119170 (base python 3.14.10) with a review-by date. (3) Reopen R3.5: the 3.0.0 software tag ships after G3-G5; the G6 manuscript no longer blocks it. Sibling note uses unique molecules (T2, decided earlier).
+- **Why**: planning workflow wf_d1f69a6e-669 (3 tuning planners, 2 release planners, 4 reviewers, cross-check); EBV numbers have no ground truth, G5a planted strata do.
+- **Supersedes**: R3.5 (manuscript blocks 3.0.0) for the software tag.
+
+### [2026-11-27] Parameter experiments and a probabilistic consensus of viral read calls (explore)
+- **Context**: user asked to find best parameters (simpleaf resolution/index; ViralScan multimap methods) and whether a probabilistic consensus across methods is possible.
+- **Decision**: yes, as a dependence-aware latent-class (Dawid-Skene family) model over per-molecule calls, with the evidence-step genome alignment as the orthogonal annotator; validated on a fresh held-out-strain simulation, airway mocks (negatives) and single-strain libraries (sibling bleed). Development data only, labelled explore; no default is picked from it before G5 (Q75).
+- **Why**: k-mer methods share an index, so errors correlate; only truth-bearing yardsticks show whether a consensus beats the best single method.
+- **Supersedes**: none
