@@ -138,8 +138,10 @@ jobs:
           python -m pip install "snakemake>=9,<10" pytest numpy pandas scipy scikit-learn anndata scanpy matplotlib plotly jinja2 pyyaml "requests>=2.28"
           python -m pip install --no-deps -e .
           snakemake --version
+      # -m overrides pyproject's addopts, which deselect `integration`; the dry-run tests
+      # carry that marker but need only snakemake (CI-TOOLS-01).
       - name: Snakefile dry-run DAG tests
-        run: pytest tests/test_snakefile_dag.py -v
+        run: pytest tests/test_snakefile_dag.py -m "not network" -v
 
   notebooks:
     name: Vignettes (nbmake, CI-runnable)
@@ -210,8 +212,13 @@ jobs:
       - uses: mamba-org/setup-micromamba@4b9113af4fba0e9e1124b252dd6497a419e7396d  # v1.11.0
         with:
           environment-name: viralscan-it
+          # Tool pins follow environment.yml where it pins them; kallisto, bustools, cd-hit,
+          # r-base and DropletUtils let the full-profile, discovery and emptyDrops tests run
+          # instead of skipping (CI-TOOLS-01).
           create-args: >-
-            python=3.11 kb-python snakemake-minimal minimap2 samtools blast kraken2 star
+            python=3.11 kb-python=0.30.2 kallisto=0.52.0 bustools=0.45.1
+            snakemake-minimal minimap2 samtools blast kraken2 star cd-hit=4.8.1
+            r-base=4.5.3 bioconductor-dropletutils=1.30.0
             deeptools pygenometracks bedops
             pytest responses numpy pandas scipy scikit-learn anndata scanpy
             matplotlib plotly jinja2 pyyaml requests
@@ -223,7 +230,12 @@ jobs:
         run: python -m pip install --no-deps -e .
 
       - name: Run integration tests (offline subset)
-        run: pytest -m "integration and not network" -v
+        run: pytest -m "integration and not network" -v -rs
+
+      # The unit job has no samtools, minimap2, STAR, R or ngs_tools, so the unit tests
+      # gated on them skip there; this env has them (CI-TOOLS-01). -rs lists what still skips.
+      - name: Run tool-gated unit tests
+        run: pytest tests/ -q -rs -p no:cacheprovider
 
   environment-lock:
     name: Replay the committed conda lock (REL-03)
