@@ -1843,9 +1843,7 @@ def _kb_params_strand(
     """
     from viralscan import kbparams
 
-    rec = kbparams.recommend_kb_parameters(
-        s1, s2, pilot_rates=rates, **_advice_kwargs(args, block)
-    )
+    rec = kbparams.recommend_kb_parameters(s1, s2, pilot_rates=rates, **_advice_kwargs(args, block))
     record_manifest_block(output_dir, "kb_params", sample, rec.as_block())
     _kb_params_require(rec, ("strand",), sample)
     return str(rec.strand.value)
