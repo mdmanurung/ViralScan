@@ -212,12 +212,13 @@ jobs:
       - uses: mamba-org/setup-micromamba@4b9113af4fba0e9e1124b252dd6497a419e7396d  # v1.11.0
         with:
           environment-name: viralscan-it
-          # kallisto/bustools/cd-hit pins follow environment.yml, so the full-profile and
-          # discovery tests run instead of skipping (CI-TOOLS-01). R goes in its own env below:
-          # r-base + DropletUtils did not solve next to these tools (2026-11-30, pinned or not).
+          # kallisto, bustools and cd-hit put the binaries the full-profile and discovery tests
+          # need on PATH (CI-TOOLS-01). Unpinned like the rest of this env: the environment.yml
+          # pins (kallisto 0.52.0, bustools 0.45.1) did not solve next to python 3.11,
+          # matplotlib and pygenometracks (2026-11-30). R goes in its own env below.
           create-args: >-
-            python=3.11 kb-python=0.30.2 kallisto=0.52.0 bustools=0.45.1
-            snakemake-minimal minimap2 samtools blast kraken2 star cd-hit=4.8.1
+            python=3.11 kb-python kallisto bustools
+            snakemake-minimal minimap2 samtools blast kraken2 star cd-hit
             deeptools pygenometracks bedops
             pytest responses numpy pandas scipy scikit-learn anndata scanpy
             matplotlib plotly jinja2 pyyaml requests
