@@ -177,17 +177,17 @@
             <td class="number" title="{{ r.basis }}">
               {% if r.pct is none %}NA
               {% elif r.pct > 1.0 %}
-              <span class="badge badge-high">{{ "%.2f"|format(r.pct) }}%</span>
+              <span class="badge badge-high">{{ r.pct|fmtnum("%.2f") }}%</span>
               {% else %}
-              {{ "%.2f"|format(r.pct) }}%
+              {{ r.pct|fmtnum("%.2f") }}%
               {% endif %}
               {% if r.basis != 'called cells' %}<small>({{ r.basis }})</small>{% endif %}
             </td>
             <td class="number">
-              {% if s.pct_infected_barcodes is none %}NA{% else %}{{ "%.2f"|format(s.pct_infected_barcodes) }}%
+              {% if s.pct_infected_barcodes is none %}NA{% else %}{{ s.pct_infected_barcodes|fmtnum("%.2f") }}%
               <small>({{ s.infected_barcodes }} / {{ s.n_barcodes }})</small>{% endif %}
             </td>
-            <td class="number">{% if s.viral_molecules_per_10k_est is none %}NA{% else %}{{ "%.2f"|format(s.viral_molecules_per_10k_est) }}{% endif %}</td>
+            <td class="number">{% if s.viral_molecules_per_10k_est is none %}NA{% else %}{{ s.viral_molecules_per_10k_est|fmtnum("%.2f") }}{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -263,7 +263,7 @@
             <td><span class="badge {{ 'badge-found' if row.detected else 'badge-none' }}">{{ row.virus_name }}</span></td>
             <td class="number">{{ row.observed_molecules }}</td>
             <td>{{ '✓' if row.detected else '✗' }}</td>
-            <td class="number">{% if row.capture_measured %}{{ "%.3g"|format(row.capture) }}{% else %}not measured ({{ row.capture_status }}){% endif %}</td>
+            <td class="number">{% if row.capture_measured %}{{ row.capture|fmtnum("%.3g") }}{% else %}not measured ({{ row.capture_status }}){% endif %}</td>
             <td class="number">{{ row.lod95_per_10k|fmtnum("%.5g") }}</td>
             <td class="number">{{ row.lod95_molecules|fmtnum("%.4g") }}</td>
             <td class="number">{{ row.lod95_expected_observed_molecules|fmtnum("%.4g") }}</td>
@@ -374,10 +374,10 @@
           <tr>
             <td>{{ row.virus_name }}</td>
             <td><code>{{ row.gene_id }}</code></td>
-            <td class="number">{{ "%.3g"|format(row.viral_molecules_unique) }}</td>
-            <td class="number">{{ "%.3g"|format(row.viral_molecules_ambiguous_allocated) }}</td>
-            <td class="number">{{ "%.3g"|format(row.host_virus_ambiguous_molecules) }}</td>
-            <td class="number">{{ "%.3g"|format(row.viral_molecules_total_est) }}</td>
+            <td class="number">{{ row.viral_molecules_unique|fmtnum("%.3g") }}</td>
+            <td class="number">{{ row.viral_molecules_ambiguous_allocated|fmtnum("%.3g") }}</td>
+            <td class="number">{{ row.host_virus_ambiguous_molecules|fmtnum("%.3g") }}</td>
+            <td class="number">{{ row.viral_molecules_total_est|fmtnum("%.3g") }}</td>
             <td>{{ row.evidence_tier }}</td>
           </tr>
           {% endfor %}
@@ -431,10 +431,10 @@
             <td>{{ row.cell_type }}</td>
             <td class="number">{{ row.n_infected }}</td>
             <td class="number">{{ row.n_total }}</td>
-            <td class="number">{{ "%.2f"|format(row.pct) }}%</td>
-            <td class="number">{{ "%.3g"|format(row.OR) }}</td>
-            <td class="number">{{ "%.3g"|format(row.pvalue) }}</td>
-            <td class="number">{{ "%.3g"|format(row.padj) }}</td>
+            <td class="number">{{ row.pct|fmtnum("%.2f") }}%</td>
+            <td class="number">{{ row.OR|fmtnum("%.3g") }}</td>
+            <td class="number">{{ row.pvalue|fmtnum("%.3g") }}</td>
+            <td class="number">{{ row.padj|fmtnum("%.3g") }}</td>
           </tr>
           {% endfor %}
         </tbody>

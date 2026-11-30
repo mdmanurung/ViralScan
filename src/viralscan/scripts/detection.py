@@ -2170,6 +2170,8 @@ def _format_number_or_na(value, fmt: str) -> str:
     """
     if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
         return "NA"
+    if isinstance(value, (float, np.floating)) and np.isnan(value):
+        return "NA"
     return fmt % value
 
 

@@ -78,6 +78,9 @@ def test_combined_row_keeps_its_numbers(tmp_path):
         ("NA", "NA"),
         (None, "NA"),
         (True, "NA"),
+        (float("nan"), "NA"),
+        (np.float64("nan"), "NA"),
+        (float("inf"), "inf"),
     ],
 )
 def test_format_number_or_na(value, expected):
@@ -89,3 +92,23 @@ def test_format_number_or_na(value, expected):
 )
 def test_tristate_mark(value, expected):
     assert D._tristate_mark(value) == expected
+
+
+def test_no_table_cell_formats_a_field_as_a_raw_number():
+    """Every row or stat field in report.html.j2 goes through fmtnum (LANE1-FIXUP-01).
+
+    A raw ``"%.3g"|format(row.x)`` crashes the whole report when ``x`` is ``"NA"``.
+    The two headline percentages divide integers the template has already checked.
+    """
+    from pathlib import Path
+
+    import viralscan
+
+    template = (Path(viralscan.__file__).parent / "templates" / "report.html.j2").read_text()
+    raw = re.findall(r'"%[^"]*"\|format\(([^)]*)\)', template)
+    assert sorted(raw) == sorted(
+        [
+            "per_cell_count_called / n_called_cells * 100",
+            "per_cell_count / n_barcodes * 100",
+        ]
+    )
