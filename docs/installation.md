@@ -39,8 +39,9 @@ analysis need neither.
 
 [tchem](https://github.com/Tussl-Co/TusslChemistry) (Apache-2.0, a Rust binary) reads the first reads
 of a sample and names its chemistry. `run` uses it to confirm a 3' library: without tchem, `run` stops
-(exit 2) unless you pass `--strand`, and `--kb-params auto` has one signal fewer. ViralScan was
-validated against **v0.1.0**, the only release, and the container images pin it. No conda or PyPI
+(exit 2) unless you pass `--strand`, and `--kb-params auto` always stops, because it accepts a value only
+when tchem agrees with the detector or the strand pilot. ViralScan was tested with **v0.1.0**, the
+only release (a tested version, not a validation claim), and the container images pin it. No conda or PyPI
 package exists, so install the release asset and check it against the digest printed here. These
 digests were copied from the release's published `.sha256` files on 2026-11-26; do not replace them
 with a digest downloaded next to the archive.
