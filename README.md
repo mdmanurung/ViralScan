@@ -179,7 +179,7 @@ viralscan run -t transcripts.txt -i index.idx -o output/ --r1 sample_1.fastq.gz 
 ```
 
 `--kb-params auto` fills `-x` and `--strand` from the built-in detector, tchem and the strand pilot. It
-accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 2. Without tchem it always stops, so pass `-x` and `--strand` yourself when tchem is not installed. Without `--kb-params auto`, `run` stops unless tchem confirms a 3' chemistry; pass
+accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 1 (a runtime stop: the strand is checked after the output directory exists). Without tchem it always stops, so pass `-x` and `--strand` yourself when tchem is not installed. Without `--kb-params auto`, `run` stops unless tchem confirms a 3' chemistry; pass
 `--strand forward|reverse|unstranded|auto` (and `-x`) to choose yourself. For 10x 5' or an unconfirmed
 library, read `viralscan check chemistry` first. tchem is a separate download, see
 [Installation](docs/installation.md#tchem-chemistry-second-opinion).

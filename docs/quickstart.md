@@ -86,7 +86,7 @@ viralscan run \
 ```
 
 `--kb-params auto` fills `-x` and `--strand` from the built-in detector, tchem and the strand pilot. It
-accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 2. Without tchem it always stops. tchem is a separate download
+accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 1 (a runtime stop: the strand is checked after the output directory exists). Without tchem it always stops. tchem is a separate download
 ([Installation](installation.md#tchem-chemistry-second-opinion)); without it, pass `-x` and `--strand` yourself.
 
 The sample directory is inferred from the R1 filename before the first

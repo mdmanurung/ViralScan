@@ -78,7 +78,7 @@ viralscan run \
 ```
 
 `--kb-params auto` fills `-x` and `--strand` from the built-in detector, tchem and
-the strand pilot. It accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 2. Without tchem it always stops, so without tchem pass `-x` and
+the strand pilot. It accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 1 (a runtime stop: the strand is checked after the output directory exists). Without tchem it always stops, so without tchem pass `-x` and
 `--strand` yourself. `run --help` lists the 16 essential options and
 `run --help-all` the rest. The sample directory comes from the R1 file name before
 the first underscore, so this run writes `output/sample/`.
