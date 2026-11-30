@@ -223,6 +223,7 @@ def test_reference_flags_are_shared_by_tsv_and_html_without_filtering(tmp_path):
     from jinja2 import Environment, FileSystemLoader
 
     env = Environment(loader=FileSystemLoader(str(ROOT / "src" / "viralscan" / "templates")))
+    detection.install_report_filters(env)
     html = env.get_template("report.html.j2").render(
         virus_stats=stats,
         virus_facts=facts,
