@@ -2161,6 +2161,31 @@ def infected_cell_count(per_cell_df, detected_names=None, called_only=False):
     return int(per_cell_df["barcode"].nunique())
 
 
+def _format_number_or_na(value, fmt: str) -> str:
+    """Format a real number with ``fmt``; anything else (``"NA"``, None) prints as ``NA``.
+
+    LOD95-DEPTH-01 writes ``"NA"`` into the depth fields of a virus-only or
+    identity-unavailable run, so the report must not apply a numeric format to them
+    (REPORT-NA-01).
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        return "NA"
+    return fmt % value
+
+
+def _tristate_mark(value) -> str:
+    """``✓`` for true, ``✗`` for false, ``NA`` otherwise (``"NA"`` is a truthy string)."""
+    if isinstance(value, (bool, np.bool_)):
+        return "✓" if value else "✗"
+    return "NA"
+
+
+def install_report_filters(env) -> None:
+    """Register the filters ``report.html.j2`` needs on a Jinja2 ``Environment``."""
+    env.filters["fmtnum"] = _format_number_or_na
+    env.filters["tristate"] = _tristate_mark
+
+
 def generate_html_report(
     virus_stats,
     per_cell_df,
@@ -2190,6 +2215,7 @@ def generate_html_report(
 
     template_path = os.path.join(os.path.dirname(__file__), "..", "templates")
     env = Environment(loader=FileSystemLoader(template_path), autoescape=True)
+    install_report_filters(env)
     if detected_names is None:
         detected_names = [v for v, s in virus_stats.items() if s.get("detected", True)]
 

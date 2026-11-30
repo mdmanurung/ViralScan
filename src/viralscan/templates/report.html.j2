@@ -264,13 +264,13 @@
             <td class="number">{{ row.observed_molecules }}</td>
             <td>{{ '✓' if row.detected else '✗' }}</td>
             <td class="number">{% if row.capture_measured %}{{ "%.3g"|format(row.capture) }}{% else %}not measured ({{ row.capture_status }}){% endif %}</td>
-            <td class="number">{{ "%.5g"|format(row.lod95_per_10k) }}</td>
-            <td class="number">{{ "%.4g"|format(row.lod95_molecules) }}</td>
-            <td class="number">{{ "%.4g"|format(row.lod95_expected_observed_molecules) }}</td>
-            <td>{{ '✓' if row.depth_sufficient else '✗' }}</td>
+            <td class="number">{{ row.lod95_per_10k|fmtnum("%.5g") }}</td>
+            <td class="number">{{ row.lod95_molecules|fmtnum("%.4g") }}</td>
+            <td class="number">{{ row.lod95_expected_observed_molecules|fmtnum("%.4g") }}</td>
+            <td>{{ row.depth_sufficient|tristate }}</td>
             <td>{{ '✓' if row.informative_negative else '✗' }}</td>
             <td>{{ row.negative_blockers }}</td>
-            <td class="number">{{ "%.4f"|format(row.p_detect_at_1_per_10k) }}</td>
+            <td class="number">{{ row.p_detect_at_1_per_10k|fmtnum("%.4f") }}</td>
           </tr>
           {% endfor %}
         </tbody>
