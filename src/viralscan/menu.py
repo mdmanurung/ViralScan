@@ -56,6 +56,7 @@ from viralscan.run_safety import (
     RunSafetyError,
     acquire_run_lock,
     clear_run_complete,
+    record_manifest_block,
     record_resume_attempt,
     record_strand_inference,
     recorded_strand_inference,
@@ -1246,11 +1247,13 @@ def _kb_done(output_dir: Path, sample: str) -> bool:
     return (output_dir / sample / "log" / "kb.done").is_file()
 
 
-def _strand_advice(
-    args: argparse.Namespace, s1: str, s2: str | None, block: dict[str, Any] | None
-) -> str:
-    """The ``kbparams`` advice for one sample, reusing the detection and tchem call already made."""
-    from viralscan import chemistry, kbparams, tchem
+def _advice_kwargs(args: argparse.Namespace, block: dict[str, Any] | None) -> dict[str, Any]:
+    """``recommend_kb_parameters`` keywords; reuse a saved detection and tchem call if any.
+
+    ``block`` is the sample's ``chemistry_detection`` block. With its ``tchem`` entry the
+    advice neither re-reads the reads nor re-runs tchem (KBPARAMS-02).
+    """
+    from viralscan import chemistry, tchem
 
     kwargs: dict[str, Any] = {
         "tchem_mode": getattr(args, "tchem", "auto"),
@@ -1264,6 +1267,16 @@ def _strand_advice(
         op = tchem.Opinion(saved["status"], saved["reason"], call)
         kwargs["detect"] = lambda _paths: [det]
         kwargs["second_opinion"] = lambda *_a, **_k: op
+    return kwargs
+
+
+def _strand_advice(
+    args: argparse.Namespace, s1: str, s2: str | None, block: dict[str, Any] | None
+) -> str:
+    """The ``kbparams`` advice for one sample, reusing the detection and tchem call already made."""
+    from viralscan import chemistry, kbparams, tchem
+
+    kwargs = _advice_kwargs(args, block)
     try:
         rec = kbparams.recommend_kb_parameters(s1, s2, **kwargs)
     except (chemistry.ChemistryError, tchem.TchemError, OSError) as exc:
@@ -1813,6 +1826,31 @@ def _build_kb_ref(
     return transcripts, index, f1
 
 
+def _kb_params_strand(
+    args: argparse.Namespace,
+    output_dir: Path,
+    sample: str,
+    s1: str,
+    s2: str,
+    rates: dict[str, float],
+    block: dict[str, Any] | None,
+) -> str:
+    """The ``--kb-params auto`` strand for one sample; records the advice in the manifest.
+
+    Reuses the run's chemistry detection and tchem call (``block``), so neither runs
+    again. The advice goes to ``run_manifest.json`` under ``kb_params`` before the run
+    stops on anything but ``accepted`` (KBPARAMS-02).
+    """
+    from viralscan import kbparams
+
+    rec = kbparams.recommend_kb_parameters(
+        s1, s2, pilot_rates=rates, **_advice_kwargs(args, block)
+    )
+    record_manifest_block(output_dir, "kb_params", sample, rec.as_block())
+    _kb_params_require(rec, ("strand",), sample)
+    return str(rec.strand.value)
+
+
 def _resolve_auto_strand(
     args: argparse.Namespace, output_dir: Path, sample: str, s1: str, s2: str, index: str, t2g: str
 ) -> tuple[str, dict[str, float]]:
@@ -2159,18 +2197,9 @@ def _run_subcommand(args: argparse.Namespace) -> None:
         if args.strand == "auto" or kb_auto:
             chosen, rates = _resolve_auto_strand(args, output_dir, out, s1, s2, index, transcripts)
             if kb_auto:
-                from viralscan import kbparams
-
-                rec = kbparams.recommend_kb_parameters(
-                    s1,
-                    s2,
-                    pilot_rates=rates,
-                    tchem_mode=getattr(args, "tchem", "auto"),
-                    tchem_bin=getattr(args, "tchem_bin", None),
-                    tchem_whitelists=getattr(args, "tchem_whitelists", None),
+                chosen = _kb_params_strand(
+                    args, output_dir, out, s1, s2, rates, chemistry_blocks.get(out)
                 )
-                _kb_params_require(rec, ("strand",), out)
-                chosen = str(rec.strand.value)
             sample_args = argparse.Namespace(**{**vars(args), "strand": chosen})
         run_config = _build_run_config(
             sample_args, outs, index, transcripts, s1, s2, checked=checked_options

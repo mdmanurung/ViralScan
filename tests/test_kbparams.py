@@ -142,3 +142,93 @@ def test_explicit_strand_gate_defers_to_kb_params_auto(tmp_path):
     args.kb_params = "off"
     with pytest.raises(SystemExit):
         menu._require_explicit_strand(args, tmp_path, {})
+
+
+# KBPARAMS-02: the per-sample strand step reuses the run's detection and tchem call,
+# records its advice, and the recorded pilot pins the strand on --resume.
+
+
+def _chemistry_block(strand="forward"):
+    det = Detection("10xv2", "bundled on-list", "test", 26, None, 10, 1000)
+    call = TchemCall("match", "high", "10x 3' v2", "error_under_3pct", None, None, strand, "test")
+    return {**det.as_block(), "tchem": Opinion("agree", "tchem agree", call).as_block()}
+
+
+def _no_rerun(monkeypatch):
+    from viralscan import chemistry, tchem
+
+    def boom(*_a, **_k):
+        raise AssertionError("detector or tchem ran again")
+
+    monkeypatch.setattr(chemistry, "detect", boom)
+    monkeypatch.setattr(tchem, "second_opinion", boom)
+
+
+def _args():
+    import argparse
+
+    return argparse.Namespace(tchem="auto", tchem_bin=None, tchem_whitelists=None)
+
+
+def _manifest(tmp_path, options, strand_inference=None):
+    import json
+
+    from viralscan.run_safety import RUN_MANIFEST
+
+    body = {"options": options}
+    if strand_inference is not None:
+        body["strand_inference"] = strand_inference
+    (tmp_path / RUN_MANIFEST).write_text(json.dumps(body))
+
+
+def _read_manifest(tmp_path):
+    import json
+
+    from viralscan.run_safety import RUN_MANIFEST
+
+    return json.loads((tmp_path / RUN_MANIFEST).read_text())
+
+
+def test_kb_params_strand_reuses_the_detection_and_records_the_advice(monkeypatch, tmp_path):
+    from viralscan import menu
+
+    _no_rerun(monkeypatch)
+    _manifest(tmp_path, {"kb_params": "auto"})
+    chosen = menu._kb_params_strand(
+        _args(), tmp_path, "s", "r1", "r2", PILOT_FWD, _chemistry_block("forward")
+    )
+    assert chosen == "forward"
+    block = _read_manifest(tmp_path)["kb_params"]["s"]
+    assert block["status"] == "accepted"
+    assert block["strand"]["value"] == "forward"
+    assert block["evidence"]["strand_pilot"]["rates"] == PILOT_FWD
+
+
+def test_a_refused_strand_still_records_why(monkeypatch, tmp_path):
+    from viralscan import menu
+
+    _no_rerun(monkeypatch)
+    _manifest(tmp_path, {"kb_params": "auto"})
+    with pytest.raises(SystemExit):  # tchem says forward, the pilot says reverse
+        menu._kb_params_strand(
+            _args(), tmp_path, "s", "r1", "r2", PILOT_REV, _chemistry_block("forward")
+        )
+    assert _read_manifest(tmp_path)["kb_params"]["s"]["strand"]["status"] == "conflict"
+
+
+@pytest.mark.parametrize(
+    "options, reused",
+    [
+        ({"kb_params": "auto", "strand": None}, True),
+        ({"kb_params": "auto"}, True),
+        ({"strand": "auto"}, True),
+        ({"kb_params": "auto", "strand": "reverse"}, False),
+        ({"kb_params": "off", "strand": None}, False),
+    ],
+)
+def test_recorded_pilot_pins_the_strand_on_resume(tmp_path, options, reused):
+    from viralscan.run_safety import recorded_strand_inference
+
+    block = {"choice": "forward", "rates": PILOT_FWD}
+    _manifest(tmp_path, options, {"s": block})
+    assert recorded_strand_inference(tmp_path, "s") == (block if reused else None)
