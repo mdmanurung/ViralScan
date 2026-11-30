@@ -148,7 +148,9 @@ def software_identity() -> dict[str, Any]:
 
 # Options recorded in the manifest but never hashed. C-12: resource options, so a SLURM
 # resubmission with another allocation can still --resume. `kb_params` only fills -x and
-# --strand, and those are hashed themselves (CONTRACT-FP-01).
+# --strand. -x is filled before the manifest is built, so it is hashed. The strand is chosen
+# per sample after that, so it is not hashed: the recorded `strand_inference` pilot pins it
+# on --resume (`recorded_strand_inference`, KBPARAMS-02).
 _INFORMATIONAL_OPTIONS = frozenset({"cores", "kb_params"})
 _HASHED_KEYS = (
     "schema_version",
@@ -413,7 +415,13 @@ def recorded_strand_inference(output_dir: Path, sample: str) -> Optional[dict[st
     if not path.is_file():
         return None
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    if (manifest.get("options") or {}).get("strand") != "auto":
+    options = manifest.get("options") or {}
+    # --kb-params auto leaves --strand unset and pilots per sample, so its recorded pilot
+    # pins the strand on --resume just as --strand auto's does (KBPARAMS-02).
+    auto = options.get("strand") == "auto" or (
+        options.get("kb_params") == "auto" and options.get("strand") in (None, "")
+    )
+    if not auto:
         return None
     return (manifest.get("strand_inference") or {}).get(sample)
 
