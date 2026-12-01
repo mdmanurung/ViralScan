@@ -165,10 +165,10 @@ a number:
 - `input_fingerprints` / `input_paths`: the exact FASTQ, index, `t2g`, GTF and
   external-list bytes.
 - `options`: the run's configured thresholds and methods.
-- `defaults_status`: `provisional` on every `3.0.0.devN` build, because the
-  detection defaults are not yet validated against the truth panel. Numbers from
-  such a run are provisional; the field becomes `final` from the release
-  candidate.
+- `defaults_status`: `provisional` on every pre-release build (`devN`, `bN`, `rcN`), because the
+  defaults, including the multimap method, are not yet validated against the
+  truth panel. Numbers from such a run are provisional; the field becomes
+  `final` once G5 has closed and the defaults are approved (`DEF-FREEZE-01`).
 - `chemistry_sanity`: post-count library checks, including failed or
   unavailable checks.
 - `reference_catalogue` / `catalogue_drift`: whether the packaged virus
