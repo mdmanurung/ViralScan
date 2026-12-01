@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ViralScan fetch-sra manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "viralscan_version",
+    "created_utc",
+    "accession",
+    "status",
+    "refusal",
+    "runs",
+    "experiments",
+    "subset",
+    "advice",
+    "files",
+    "tool_versions",
+    "settings"
+  ],
+  "properties": {
+    "schema_version": { "const": "3.0.0" },
+    "viralscan_version": { "type": "string", "minLength": 1 },
+    "created_utc": { "type": "string" },
+    "accession": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["complete", "refused"] },
+    "refusal": { "type": "array", "items": { "type": "string" } },
+    "runs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["run", "experiment", "urls", "md5", "bytes", "read_count"],
+        "properties": {
+          "run": { "type": "string", "minLength": 1 },
+          "experiment": { "type": "string" },
+          "urls": { "type": "array", "items": { "type": "string" } },
+          "md5": { "type": "array", "items": { "type": "string" } },
+          "bytes": { "type": "array", "items": { "type": "integer" } },
+          "read_count": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    "experiments": {
+      "type": "object",
+      "description": "experiment -> run accessions in the order to concatenate lanes (runs are not merged).",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    },
+    "subset": {
+      "type": "object",
+      "required": ["spots", "samples"],
+      "properties": {
+        "spots": { "type": "integer", "minimum": 1 },
+        "samples": { "type": "object" }
+      }
+    },
+    "advice": { "type": "object" },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["run", "role", "path", "source", "sha256_decompressed", "n_spots"],
+        "properties": {
+          "run": { "type": "string" },
+          "role": { "type": "string" },
+          "path": { "type": "string" },
+          "source": { "enum": ["ena", "sra-toolkit"] },
+          "sha256_decompressed": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "n_spots": { "type": "integer", "minimum": 0 },
+          "ena_md5": { "type": "string" },
+          "url": { "type": "string" }
+        }
+      }
+    },
+    "tool_versions": { "type": "object" },
+    "run_command": { "type": ["string", "null"] },
+    "kb_args": { "type": "array", "items": { "type": "string" } },
+    "settings": { "type": "object" }
+  }
+}

@@ -792,6 +792,32 @@ def _run_check_whitelist_subcommand(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def _run_fetch_sra_subcommand(args: argparse.Namespace) -> None:
+    """Fetch an accession's reads; every refusal or failure is one ERROR line, exit 1."""
+    from viralscan import sra
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    manifest = sra.fetch_sra(
+        args.accession,
+        Path(args.output),
+        index=args.index,
+        t2g=args.t2g,
+        cores=args.cores,
+        max_sra_gb=args.max_sra_gb,
+        tmp_dir=Path(args.tmp_dir) if args.tmp_dir else None,
+        force=args.force,
+        tchem_mode=args.tchem,
+        tchem_bin=args.tchem_bin,
+        tchem_whitelists=args.tchem_whitelists,
+    )
+    log.info(
+        "Fetched %d FASTQ files; manifest %s",
+        len(manifest["files"]),
+        Path(args.output) / sra.MANIFEST,
+    )
+    print(manifest["run_command"])
+
+
 def _run_check_chemistry_subcommand(args: argparse.Namespace) -> None:
     """Print the library diagnosis; exit 1 when it is unresolved or conflicting."""
     from viralscan import chemistry, chemistry_check
@@ -1985,6 +2011,10 @@ def _run_subcommand(args: argparse.Namespace) -> None:
             force=args.force,
         )
         log.info("Viral annotation data is available at %s", data_dir)
+        return
+
+    if getattr(args, "_subcommand", None) == "fetch-sra":
+        _run_fetch_sra_subcommand(args)
         return
 
     if getattr(args, "_subcommand", None) == "data":

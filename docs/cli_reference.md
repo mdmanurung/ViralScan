@@ -6,7 +6,7 @@ the installed version. This page documents the public CLI as of ViralScan
 
 <!-- BEGIN GENERATED: subcommands -->
 
-`run`, `data`, `data fetch`, `translated`, `evidence`, `evidence-plot`, `status`, `demo`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
+`run`, `data`, `data fetch`, `fetch-sra`, `translated`, `evidence`, `evidence-plot`, `status`, `demo`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
 
 <!-- END GENERATED -->
 
@@ -633,6 +633,44 @@ table below.
 
 ---
 
+## `viralscan fetch-sra` — reads from an SRA, ENA or GEO accession
+
+```
+viralscan fetch-sra ACCESSION -o DIR [-i index.idx -t t2g.txt] [--max-sra-gb N] [--tmp-dir DIR] [--force]
+```
+
+Gives `kb count` the automatic per-accession setup that scRecounter gives STARsolo (PLAN `FETCH-SRA-01`).
+`ACCESSION` is an SRR/ERR/DRR, SRX, SRP, SRS, PRJ or SAMN accession (resolved through ENA) or a GSM/GSE
+accession (run list from NCBI E-utils, then ENA; set `NCBI_API_KEY` for the faster NCBI rate).
+
+1. **Subset.** The first 1,000,000 spots of one run per experiment. ENA files are streamed and cut early,
+   so nothing is downloaded in full; SRA-only runs use `fastq-dump -X`.
+2. **Roles.** The file with the shorter mean read length is R1 (barcode and UMI), the longer is R2 (cDNA).
+   With three or more files, those under 26 bp are technical (index) reads and get the names `I1`, `I2`.
+   Equal lengths fall back to file order and the manifest says so. Single-end runs are refused.
+3. **Advice.** The `-x`, `-w` and `--strand` come from the same signals as `run --kb-params auto`:
+   the chemistry detector, the tchem second opinion and the 1M-pair strand pilot. The pilot needs
+   `-i` and `-t`; without them the command stops after the chemistry and downloads nothing. The fetch
+   refuses (exit 1, reason in `fetch_manifest.json` with `status: refused`) unless every parameter is
+   `accepted`, so tchem must be installed. Chemistries with no kb-bundled on-list (10x GEM-X 5',
+   Multiome) are refused; fetch those reads another way and pass your own `-w` to `run`.
+4. **Download.** Each run goes to `DIR/<run>/fastq/<run>_R1.fastq.gz` and `<run>_R2.fastq.gz`. ENA FASTQ
+   over HTTPS is first, with the ENA md5 checked. A run with no ENA FASTQ, or one whose ENA download
+   fails after 3 retries, uses the SRA Toolkit (`prefetch`, `vdb-validate`, `fasterq-dump
+   --split-files --include-technical`, temp files under `--tmp-dir`, default `$TMPDIR`). A file with
+   fewer reads than the archive lists is rejected. If a run still fails, every FASTQ of the fetch is
+   removed and the command exits 1; there is no truncated fallback.
+5. **Record.** `DIR/fetch_manifest.json` holds the runs, URLs, ENA md5, tool versions, the roles, the
+   advice and the sha256 of each **decompressed** FASTQ (never the `.gz` bytes). `experiments` lists the
+   runs of each experiment in the order to concatenate lanes; runs are not merged, and each run is one
+   sample for `viralscan run`.
+
+The command prints the `viralscan run` line to use. `--max-sra-gb N` refuses a fetch whose expected size
+exceeds N GB (default: no cap). Free space must be at least 3 x the expected size in the temp directory
+(SRA Toolkit route) and 1 x in `DIR`, unless `--force`. Flags: see the generated table below.
+
+---
+
 ## `viralscan build star-index` — host + viral STAR index
 
 Builds the single STAR index used by `viralscan run --star-confirm`. It prefixes the host and viral FASTA/GTF
@@ -906,6 +944,28 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--resume` | `False` | Resume only when run_manifest.json exactly matches this invocation and the run was made by the same ViralScan version. |
 | `--overwrite` | `False` | Explicitly replace a non-empty output directory after confirmation. |
 | `--yes, -y` | `False` | Answer the --overwrite confirmation; does not imply overwrite or resume. |
+| `--verbose` | `False` | Enable DEBUG-level logging. |
+| `--quiet` | `False` | Suppress INFO messages. |
+
+<!-- END GENERATED -->
+
+### viralscan fetch-sra
+
+<!-- BEGIN GENERATED: fetch-sra -->
+
+| Flag | Default | Help |
+|------|---------|------|
+| `accession` | *required* | SRR/ERR/DRR, SRX, SRP, SRS, PRJ, SAMN, GSM or GSE. |
+| `--output, -o DIR` | *required* | Output directory. |
+| `--index, -i INDEX` | *(none)* | kallisto index (enables the strand pilot). |
+| `--t2g, -t T2G` | *(none)* | t2g file (enables the strand pilot). |
+| `--cores, -c CORES` | `4` | Threads for the strand pilot. |
+| `--max-sra-gb N` | *(none)* | Refuse when the expected download exceeds N GB (default: no cap). |
+| `--tmp-dir DIR` | *(none)* | Scratch space for subsets and SRA Toolkit temp files (default: $TMPDIR). |
+| `--force` | `False` | Skip the free-space check and replace a finished fetch in --output. |
+| `--tchem TCHEM` | `auto` | TusslChemistry (tchem) second opinion on the chemistry. auto (default): use it when a tchem binary is found, otherwise skip silently; require: stop when it is missing or unusable; off: skip. A disagreement with -x, or a tchem verdict of ambiguous/no_match, stops the run unless --force-technology. |
+| `--tchem-bin PATH` | *(none)* | tchem executable (default: $VIRALSCAN_TCHEM, then PATH). |
+| `--tchem-whitelists DIR` | *(none)* | Directory of tchem barcode lists (default: $VIRALSCAN_TCHEM_WHITELISTS). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
