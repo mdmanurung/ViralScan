@@ -16,6 +16,10 @@ MULTIMAP_METHODS = (
     "em-cell-af",
     HOST_CONSERVATIVE_EM_CELL_AF,
 )
+# Methods that run the EM and so read --multimap-em-max-iter and --multimap-em-tol.
+EM_MULTIMAP_METHODS = frozenset(
+    {"em-global", "em-cell", "em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
+)
 # CLI-facing names (PLAN Q72-Q74). The parser resolves an alias to its canonical engine name at parse
 # time, so configs, manifests, outputs and the protocol grid only ever record canonical names.
 # Canonical names (including the expert-only unique-weighted, sibling-weighted, em-global) stay accepted

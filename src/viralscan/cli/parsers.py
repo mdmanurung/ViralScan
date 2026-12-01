@@ -805,14 +805,14 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         type=_positive_int,
         default=None,
         metavar="N",
-        help="(em only) Maximum EM iterations. Default: preserves existing config value.",
+        help="(EM methods) Maximum EM iterations. Default: preserves existing config value.",
     )
     p.add_argument(
         "--multimap-em-tol",
         type=_positive_float,
         default=None,
         metavar="TOL",
-        help="(em only) EM convergence tolerance. Default: preserves existing config value.",
+        help="(EM methods) EM convergence tolerance. Default: preserves existing config value.",
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="rerun-multimap")
@@ -2391,7 +2391,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         type=int,
         default=DEFAULTS["multimap_em_max_iter"],
         help=(
-            "Maximum EM iterations for --multimap-method em. "
+            "Maximum EM iterations for the EM methods (conservative-em, em, em-global, em-cell-af). "
             f"Default: {DEFAULTS['multimap_em_max_iter']}."
         ),
     )
@@ -2400,7 +2400,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         type=float,
         default=DEFAULTS["multimap_em_tol"],
         help=(
-            "EM convergence tolerance for --multimap-method em. "
+            "EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). "
             f"Default: {DEFAULTS['multimap_em_tol']}."
         ),
     )

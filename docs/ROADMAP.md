@@ -116,7 +116,7 @@ These decide whether the defaults are validated.
 |---|---|---|---|
 | `D-INF` | `infected_min_molecules` | 2.0 | per-cell sensitivity and false-positive rate at 1, 2 and 3 molecules |
 | `D-MINCELL` | `detection_min_cells`, `detection_threshold` | 1, 1 | host-only and host-homology negatives |
-| `D-MM` | multimap allocation | `host-conservative` | planted ambiguous molecules |
+| `D-MM` | multimap allocation | `host-conservative-em-cell-af` (alias `conservative-em`) | planted ambiguous molecules |
 | `D-CC` | `emptydrops_lower`, `emptydrops_fdr` | 100, 0.01 | called-cell sweep |
 | `D-PROG` | `programme_productive_min_molecules`, `programme_mixed_veto` | 1, `catalogue` | held-out lytic control |
 | `D-TIER` | evidence-tier cutoffs (wire or keep staged) | `uncalibrated` | G5 training negatives |
