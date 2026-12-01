@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from viralscan.defaults import (
+    AF_RESOLUTIONS,
     CELL_CALLING_METHODS,
     DEFAULTS,
     MULTIMAP_METHOD_ALIASES,
@@ -823,6 +824,16 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
             "(em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous "
             "molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). "
             "0 disables. Default: preserves existing config value (off)."
+        ),
+    )
+    p.add_argument(
+        "--multimap-af-resolution",
+        choices=AF_RESOLUTIONS,
+        default=None,
+        metavar="{cb-umi,parsimony}",
+        help=(
+            "(em-cell-af and its hybrid) Molecule resolution: cb-umi or parsimony. Default: preserves the "
+            "existing config value. A change re-reads the BUS file (no layer swap)."
         ),
     )
     _add_verbosity_args(p)
@@ -2431,6 +2442,19 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
             "(em-cell-af) Cells with fewer than N molecules are not fitted: their "
             "ambiguous molecules are split equally, as alevin-fry resolves cells below its "
             "--small-thresh (default 100) without EM. Default: off (every cell is fitted)."
+        ),
+    )
+    parser.add_argument(
+        "--multimap-af-resolution",
+        choices=AF_RESOLUTIONS,
+        default=None,
+        metavar="{cb-umi,parsimony}",
+        help=(
+            "How --multimap-method em-cell-af (and the host-conservative-em-cell-af default) resolves molecules. 'cb-umi' (the default when "
+            "unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports "
+            "alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged "
+            "and each component is covered by the fewest genes (see "
+            "docs/v3_counting_contract.md). Explore option; the EM methods em-cell-af and host-conservative-em-cell-af only."
         ),
     )
     parser.add_argument(

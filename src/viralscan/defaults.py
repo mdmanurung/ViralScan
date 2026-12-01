@@ -45,6 +45,14 @@ MULTIMAP_METHOD_ALIASES = {
 # Methods that act on --multimap-af-small-thresh (they call em_cell_af_abundances).
 AF_SMALL_THRESH_METHODS = ("em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF)
 MULTIMAP_PRIMARY_CALLS = ("selected-method",)
+# Molecule resolution of `em-cell-af` (PLAN EMAF-PARSIMONY-01): `cb-umi` intersects the ECs of one
+# corrected CB-UMI (every other method); `parsimony` ports alevin-fry's per-cell UMI graph. Not a
+# DEFAULTS entry on purpose: an unset flag stays None and adds no manifest option, so run
+# fingerprints do not change (the pattern of --strand).
+AF_RESOLUTIONS = ("cb-umi", "parsimony")
+DEFAULT_AF_RESOLUTION = "cb-umi"
+# Methods whose molecules may be parsimony-resolved.
+AF_RESOLUTION_METHODS = ("em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF)
 
 # Cell-calling: which barcodes are real (non-empty-droplet) cells, so viral rates
 # are reported over called cells (primary) as well as all barcodes (secondary).

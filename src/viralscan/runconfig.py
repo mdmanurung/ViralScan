@@ -24,7 +24,13 @@ from typing import Any, Union
 
 import yaml
 
-from viralscan.defaults import DEFAULTS, HOSTRESPONSE_MAX_SEEDS
+from viralscan.defaults import (
+    AF_RESOLUTION_METHODS,
+    AF_RESOLUTIONS,
+    DEFAULT_AF_RESOLUTION,
+    DEFAULTS,
+    HOSTRESPONSE_MAX_SEEDS,
+)
 from viralscan.hostresponse_contract import validate_evaluation
 from viralscan.sensitivity import CaptureScope
 
@@ -178,6 +184,8 @@ class RunConfig:
     # EMAF-SMALL-01: None = off (every cell fitted); N >= 1 = cells under N molecules are not fitted.
     multimap_af_small_thresh: int | None = None
     multimap_molecule_assignments: bool = DEFAULTS["multimap_molecule_assignments"]
+    # EMAF-PARSIMONY-01: opt-in; the key is left out of config.yaml while it is "cb-umi" (to_dict).
+    multimap_af_resolution: str = DEFAULT_AF_RESOLUTION
     cell_types: Union[str, None] = None
     data_cache_dir: Union[str, None] = None
     host_index: Union[str, None] = None
@@ -353,6 +361,24 @@ class RunConfig:
                 )
             if multimap_af_small_thresh == 0:
                 multimap_af_small_thresh = None  # alevin-fry's 0 disables the rule
+        multimap_af_resolution = cfg_in.get("multimap_af_resolution") or DEFAULT_AF_RESOLUTION
+        if multimap_af_resolution not in AF_RESOLUTIONS:
+            raise ValueError(
+                f"multimap_af_resolution must be one of {', '.join(AF_RESOLUTIONS)}, "
+                f"got {multimap_af_resolution!r}."
+            )
+        if multimap_af_resolution != DEFAULT_AF_RESOLUTION:
+            method_in = cfg_in.get("multimap_method", DEFAULTS["multimap_method"])
+            if method_in not in AF_RESOLUTION_METHODS:
+                raise ValueError(
+                    f"multimap_af_resolution={multimap_af_resolution} applies to "
+                    f"--multimap-method {'/'.join(AF_RESOLUTION_METHODS)} only, not {method_in}."
+                )
+            if _coerce_bool(cfg_in.get("multimap_molecule_assignments") or False):
+                raise ValueError(
+                    f"multimap_af_resolution={multimap_af_resolution} cannot write "
+                    "molecule_assignments: a merged molecule has no single CB-UMI row."
+                )
         multimap_primary_call = cfg_in.get(
             "multimap_primary_call", DEFAULTS["multimap_primary_call"]
         )
@@ -562,6 +588,7 @@ class RunConfig:
             "multimap_em_max_iter": multimap_em_max_iter,
             "multimap_em_tol": multimap_em_tol,
             "multimap_af_small_thresh": multimap_af_small_thresh,
+            "multimap_af_resolution": multimap_af_resolution,
             "hostresponse_cv": hr_cv,
             "hostresponse_groups": hr_groups,
             "hostresponse_cv_folds": hr_folds,
@@ -793,6 +820,8 @@ class RunConfig:
         out = asdict(self)
         if not out["scautoqc"]:
             del out["scautoqc"]  # opt-in key: absent unless enabled, so config.yaml is unchanged
+        if out["multimap_af_resolution"] == DEFAULT_AF_RESOLUTION:
+            del out["multimap_af_resolution"]  # same rule (EMAF-PARSIMONY-01)
         return out
 
     def to_yaml(self, path: Union[str, Path]) -> None:

@@ -38,7 +38,9 @@ from viralscan.cli.parsers import (  # noqa: F401  (private builders re-exported
 )
 from viralscan.contract import COUNT_SCHEMA_VERSION, LAYOUT_VERSION
 from viralscan.defaults import (
+    AF_RESOLUTION_METHODS,
     AF_SMALL_THRESH_METHODS,
+    DEFAULT_AF_RESOLUTION,
     DEFAULTS,
     EM_MULTIMAP_METHODS,
 )
@@ -442,6 +444,12 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
             log.info("[%s] molecule_assignments.tsv.gz present: full multimap rerun", rel)
             use_em = True
 
+        # EMAF-PARSIMONY-01: the stored layers were built from the source's molecules, so a
+        # changed resolution needs the BUS file again.
+        if run_config.multimap_af_resolution != cfg.multimap_af_resolution:
+            log.info("[%s] molecule resolution changes: full multimap rerun", rel)
+            use_em = True
+
         if not use_em:
             # Fast path: layers pre-stored; just overwrite counts_ambiguous_allocated in h5ad.
             # Resolve the h5ad inside the *copy*. The copied config.yaml still
@@ -508,6 +516,7 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
         source_dir=source_dir,
         new_method=new_method,
         af_small_thresh=getattr(args, "multimap_af_small_thresh", None),
+        af_resolution=_rerun_overrides(args).get("multimap_af_resolution"),
     ):
         log.warning(
             "no %s at %s to re-stamp; provenance still names the source run's allocation method",
@@ -528,6 +537,11 @@ def _rerun_overrides(args: argparse.Namespace) -> dict[str, Any]:
         overrides["multimap_em_tol"] = args.multimap_em_tol
     if getattr(args, "multimap_af_small_thresh", None) is not None:
         overrides["multimap_af_small_thresh"] = args.multimap_af_small_thresh or None
+    if getattr(args, "multimap_af_resolution", None) is not None:
+        overrides["multimap_af_resolution"] = args.multimap_af_resolution
+    elif args.multimap_method not in AF_RESOLUTION_METHODS:
+        # A parsimony source run rerun with another method falls back to cb-umi (EMAF-PARSIMONY-01).
+        overrides["multimap_af_resolution"] = DEFAULT_AF_RESOLUTION
     return overrides
 
 
@@ -569,7 +583,12 @@ def _backfill_identity_table(run_config: RunConfig) -> None:
 
 
 def _rewrite_run_manifest(
-    run_root: Path, *, source_dir: Path, new_method: str, af_small_thresh: int | None = None
+    run_root: Path,
+    *,
+    source_dir: Path,
+    new_method: str,
+    af_small_thresh: int | None = None,
+    af_resolution: str | None = None,
 ) -> bool:
     """Re-stamp the run manifest for the method the rerun just applied.
 
@@ -604,6 +623,12 @@ def _rewrite_run_manifest(
             manifest["options"]["multimap_af_small_thresh"] = af_small_thresh
         else:
             manifest["options"].pop("multimap_af_small_thresh", None)
+    if af_resolution is not None and isinstance(manifest.get("options"), dict):
+        # EMAF-PARSIMONY-01: the default resolution is recorded as no key, like an unset flag.
+        if af_resolution == DEFAULT_AF_RESOLUTION:
+            manifest["options"].pop("multimap_af_resolution", None)
+        else:
+            manifest["options"]["multimap_af_resolution"] = af_resolution
     manifest["layout_version"] = LAYOUT_VERSION  # the copy is rewritten by this version
     manifest["completion_marker"] = True
     # input_paths (C-04) is run-location metadata, not part of the derived fingerprint.
@@ -1102,6 +1127,7 @@ def _warn_ignored_flags(args: argparse.Namespace) -> None:
         "multimap_em_max_iter",
         "multimap_em_tol",
         "multimap_af_small_thresh",
+        "multimap_af_resolution",
         "multimap_molecule_assignments",
     )
     if not args.multimapping:
@@ -1641,6 +1667,9 @@ def _run_config_options(
         "multimap_em_max_iter": args.multimap_em_max_iter,
         "multimap_em_tol": args.multimap_em_tol,
         "multimap_af_small_thresh": getattr(args, "multimap_af_small_thresh", None),
+        # EMAF-PARSIMONY-01: unset means cb-umi; RunConfig.to_dict leaves the default out of config.yaml.
+        "multimap_af_resolution": getattr(args, "multimap_af_resolution", None)
+        or DEFAULT_AF_RESOLUTION,
         "multimap_molecule_assignments": getattr(
             args, "multimap_molecule_assignments", DEFAULTS["multimap_molecule_assignments"]
         ),

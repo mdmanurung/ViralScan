@@ -330,6 +330,29 @@ def load_transcripts(transcript_file, t2g_file):
     return transcripts, t2g_map
 
 
+def read_ec_transcripts(
+    ec_file: str, transcripts: list, t2g_map: dict, gene_ids: list
+) -> tuple[dict[int, tuple[int, ...]], dict[int, int]]:
+    """Transcript labels of each EC, and the transcript -> gene index map (EMAF-PARSIMONY-01).
+
+    Only for ``--multimap-af-resolution parsimony``, which builds alevin-fry's transcript-level
+    graph. ``read_ec`` has already rejected any transcript that cannot be mapped to a gene.
+    """
+    gene_id_to_idx = {gid: i for i, gid in enumerate(gene_ids)}
+    ec_transcripts: dict[int, tuple[int, ...]] = {}
+    transcript_gene: dict[int, int] = {}
+    with open(ec_file) as f:
+        for line in f:
+            parts = line.strip().split("\t")
+            if len(parts) < 2:
+                continue
+            members = sorted({int(x) for x in parts[1].split(",") if x.isdigit()})
+            for j in members:
+                transcript_gene[j] = gene_id_to_idx[t2g_map[transcripts[j]]]
+            ec_transcripts[int(parts[0])] = tuple(members)
+    return ec_transcripts, transcript_gene
+
+
 def read_ec(ec_file, transcripts, t2g_map, gene_ids):
     """
     Read the EC file (from kb count) and create a mapping.
@@ -711,6 +734,12 @@ def run(ctx, done_file):
             if identity is not None
             else None
         )
+        parsimony = config.multimap_af_resolution == "parsimony"
+        ec_transcripts, transcript_gene = (
+            read_ec_transcripts(ec_file, transcripts, t2g_map, gene_ids)
+            if parsimony
+            else (None, None)
+        )
         layers = build_multimap_layers(
             bus_df=Path(txt_file),
             barcode_to_idx=barcode_to_idx,
@@ -731,6 +760,9 @@ def run(ctx, done_file):
                 else None
             ),
             gene_names=gene_ids if config.multimap_molecule_assignments else None,
+            af_resolution=config.multimap_af_resolution,
+            ec_transcripts=ec_transcripts,
+            transcript_gene=transcript_gene,
         )
         corrected_matrix = layers.unique + layers.corrected
         adata, viral_counts = create_new_h5ad(

@@ -21,7 +21,7 @@ from typing import Any, Optional
 
 from viralscan import __version__, virus_catalog, virus_identity
 from viralscan.contract import LAYOUT_VERSION, SCHEMA_VERSION
-from viralscan.defaults import DEFAULTS
+from viralscan.defaults import DEFAULT_AF_RESOLUTION, DEFAULTS
 from viralscan.errors import ViralScanError
 from viralscan.manifest_io import (
     RUN_MANIFEST as RUN_MANIFEST,
@@ -244,6 +244,8 @@ def build_run_manifest(args: Any) -> dict[str, Any]:
         and not (key == "multimap_af_small_thresh" and value == 0)
         # An unset option with no DEFAULTS entry (--strand, --read-filter, ...) adds no key.
         and not (value is None and key not in DEFAULTS)
+        # An explicit default UMI resolution is the same run as an unset flag (EMAF-PARSIMONY-01).
+        and not (key == "multimap_af_resolution" and value == DEFAULT_AF_RESOLUTION)
         and (
             isinstance(value, (str, int, float, bool, type(None)))
             or (

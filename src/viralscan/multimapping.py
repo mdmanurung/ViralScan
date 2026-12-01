@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import gzip
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -15,12 +15,16 @@ import pandas as pd
 from scipy import sparse
 
 from viralscan.defaults import (
+    AF_RESOLUTION_METHODS,
+    AF_RESOLUTIONS,
     AF_SMALL_THRESH_METHODS,
+    DEFAULT_AF_RESOLUTION,
     DEFAULT_MULTIMAP_METHOD,
     HOST_CONSERVATIVE_EM_CELL_AF,
     MULTIMAP_METHODS,
 )
 from viralscan.runconfig import RunConfig
+from viralscan.umi_parsimony import PUG_LARGE_GRAPH_THRESH, iter_parsimony_molecules
 from viralscan.utils import get_layer, strip_gem_group
 
 MOLECULE_ASSIGNMENT_COLUMNS = (
@@ -607,6 +611,9 @@ def build_multimap_layers(
     molecule_assignments: Path | None = None,
     gene_names: Sequence[str] | None = None,
     af_small_thresh: int | None = None,
+    af_resolution: str = DEFAULT_AF_RESOLUTION,
+    ec_transcripts: Mapping[int, Sequence[int]] | None = None,
+    transcript_gene: Mapping[int, int] | None = None,
 ) -> MultimapLayers:
     """Build selected and diagnostic multimapper correction layers.
 
@@ -639,11 +646,28 @@ def build_multimap_layers(
     ``MOLECULE_ASSIGNMENT_COLUMNS`` and the *selected* method's per-gene weights, in a second pass
     over the same BUS input; it needs ``gene_names`` (one per gene index). The weights of the
     ambiguous molecules sum, per cell and gene, to ``corrected``. It never changes a count layer.
+
+    ``af_resolution="parsimony"`` (PLAN EMAF-PARSIMONY-01, ``em-cell-af`` only) resolves molecules with
+    alevin-fry's per-cell UMI graph instead of the CB-UMI intersection (:mod:`viralscan.umi_parsimony`).
+    ``ec_transcripts`` (EC -> transcript indices) and ``transcript_gene`` give it alevin-fry's
+    transcript-level graph; without them the EC gene sets are the labels (``parsimony-gene-em``).
     """
     if molecule_assignments is not None and gene_names is None:
         raise ValueError("molecule_assignments needs gene_names")
     if method not in MULTIMAP_METHODS:
         raise ValueError(f"Unknown multimap method: {method}")
+    # --- EMAF-PARSIMONY-01: opt-in molecule resolution (begin) ---
+    if af_resolution not in AF_RESOLUTIONS:
+        raise ValueError(f"Unknown multimap_af_resolution: {af_resolution}")
+    if af_resolution == "parsimony" and (
+        method not in AF_RESOLUTION_METHODS or molecule_assignments is not None
+    ):
+        raise ValueError(
+            "multimap_af_resolution=parsimony applies to --multimap-method "
+            f"{'/'.join(AF_RESOLUTION_METHODS)} only and cannot write molecule_assignments "
+            "(a merged molecule has no single CB-UMI row)."
+        )
+    # --- EMAF-PARSIMONY-01 (end) ---
     if pseudocount <= 0:
         raise ValueError(f"multimap_pseudocount must be > 0, got {pseudocount}.")
     if method == "sibling-weighted" and sibling_groups is None:
@@ -752,7 +776,28 @@ def build_multimap_layers(
             for row in ordered.itertuples(index=False)
         )
 
-    molecule_iter = iter_cb_umi_molecules(bus_records(), barcode_to_idx, ec_map, audit_counter)
+    # --- EMAF-PARSIMONY-01: opt-in molecule resolution (begin) ---
+    umi_resolution_stats: Counter[str] = Counter()
+    if af_resolution == "parsimony":
+        if ec_transcripts is not None and transcript_gene is not None:
+            ec_labels = {
+                ec: tuple(sorted(set(ec_transcripts[ec]))) for ec in ec_map if ec in ec_transcripts
+            }
+            label_gene: Mapping[int, int] | None = transcript_gene
+        else:
+            ec_labels = {ec: tuple(sorted(set(genes))) for ec, genes in ec_map.items()}
+            label_gene = None
+        molecule_iter = iter_parsimony_molecules(
+            bus_records(),
+            barcode_to_idx,
+            ec_labels,
+            label_gene,
+            audit_counter,
+            stats=umi_resolution_stats,
+        )
+    else:
+        molecule_iter = iter_cb_umi_molecules(bus_records(), barcode_to_idx, ec_map, audit_counter)
+    # --- EMAF-PARSIMONY-01 (end) ---
 
     for cell_idx, distinct_key in molecule_iter:
         # Molecules are already projected to distinct compatible genes. Reuse the
@@ -926,6 +971,22 @@ def build_multimap_layers(
         "tolerance": em_tol if use_em else None,
         "sibling_identity_available": sibling_identity_available,
     }
+    # --- EMAF-PARSIMONY-01 (begin) ---
+    if af_resolution == "parsimony":
+        method_diagnostics["umi_resolution"] = {
+            "mode": "parsimony",
+            "label_level": "gene"
+            if ec_transcripts is None or transcript_gene is None
+            else "transcript",
+            "large_graph_thresh": PUG_LARGE_GRAPH_THRESH,
+            "cells": umi_resolution_stats["cells"],
+            "cb_umis_with_genes": umi_resolution_stats["cb_umis_with_genes"],
+            "nodes": umi_resolution_stats["nodes"],
+            "molecules": umi_resolution_stats["molecules"],
+            "multi_vertex_components": umi_resolution_stats["multi_vertex_components"],
+            "large_components": umi_resolution_stats["large_components"],
+        }
+    # --- EMAF-PARSIMONY-01 (end) ---
     if use_em:
         # Resolve multimappers by iterated EM over the pooled ECs, then allocate
         # each cell's records by the converged abundances. Also recompute the
