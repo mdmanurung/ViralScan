@@ -637,7 +637,8 @@ table below.
 
 Builds the single STAR index used by `viralscan run --star-confirm`. It prefixes the host and viral FASTA/GTF
 with `HOST|` / `VIRUS|`, runs `STAR --runMode genomeGenerate`, and writes `star_hostvirus_index.json` (input
-sha256 values, STAR version, exact arguments, contig counts). `run` refuses an index without that manifest.
+sha256 values, STAR version, exact arguments, contig counts, viral exons synthesized). `run` refuses an index without that manifest.
+STAR builds genes from `exon` lines only, and most viral GTFs are CDS-only, so the viral GTF first gets one `exon` over the `gene` row of every gene that has none (the span `kb ref` indexes), so STAR and kb count the same viral genes. The host GTF is copied as given. Indexes built before this (manifest schema `/1`) are refused by `run`; rebuild them with `--force`. `--kb-t2g <ref>/panel.t2g` stops the build when the STAR viral gene set differs from kb's. `--prepare-only` writes `<out-dir>/reference/` and stops, with no STAR run.
 Output: `<out-dir>/reference/` and `<out-dir>/index/`. A human genome plus the full panel took about 77 GB RAM
 and ~50 min; this is a one-off build, so do not run it on a login node.
 
@@ -654,6 +655,8 @@ viralscan build star-index --host-fasta GRCh38.fa --host-gtf GRCh38.gtf \
 | `--threads N` | `-c` | `8` | STAR threads |
 | `--ram-bytes N` | | `85000000000` | STAR `--limitGenomeGenerateRAM` |
 | `--force` | | off | Rebuild over an existing `<out-dir>/index` (only if it holds a star-index manifest) |
+| `--kb-t2g PATH` | | *(none)* | kb `t2g` of the same viral GTF; the build stops if the viral gene sets differ |
+| `--prepare-only` | | off | Write `<out-dir>/reference/` and stop (no index) |
 
 See the Output reference for what `--star-confirm` adds and does not do. In particular, HHV-6A/6B/7 telomeric repeat reads exceed STAR's 100-locus cap and are absent from every `star_*` column (`star_host_competing` is a lower bound), and `star_molecules` is a Unique-mode, repeat-depleted lower bound.
 
@@ -1238,6 +1241,8 @@ the row not estimable.
 | `--cores, -c, --threads N` | `8` | STAR threads. Default: 8. (--threads is an alias.) |
 | `--ram-bytes RAM_BYTES` | `85000000000` | STAR --limitGenomeGenerateRAM in bytes. GRCh38 + 2,343 viral genomes needed about 77 GB RAM and ~50 min. Default: 85000000000. |
 | `--force` | `False` | Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest). |
+| `--kb-t2g PATH` | *(none)* | t2g of the kb index built from the same viral GTF (<ref>/panel.t2g). The viral gene set STAR will see must equal kb's, or the build stops before STAR runs. |
+| `--prepare-only` | `False` | Write <out-dir>/reference/ (hostvirus.fa and hostvirus.gtf, with an exon for every CDS-only viral gene) and stop; no STAR run, no index. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 

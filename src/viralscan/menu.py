@@ -1469,7 +1469,7 @@ def _run_star_index(args: argparse.Namespace) -> None:
     configure_logging(verbose=args.verbose, quiet=args.quiet)
     from viralscan.validation import missing_tools
 
-    if missing_tools(("STAR",)):
+    if not args.prepare_only and missing_tools(("STAR",)):
         _die(
             "'viralscan build star-index' requires 'STAR' on PATH. See https://github.com/alexdobin/STAR"
         )
@@ -1477,10 +1477,14 @@ def _run_star_index(args: argparse.Namespace) -> None:
         index = star_hostvirus.star_index(
             args.host_fasta, args.host_gtf, args.viral_fasta, args.viral_gtf, args.out_dir,
             args.threads, args.ram_bytes, args.force,
+            kb_t2g=args.kb_t2g, prepare_only=args.prepare_only,
         )  # fmt: skip
     except (FileExistsError, FileNotFoundError, ValueError) as exc:
         _die(str(exc))
-    log.info("STAR host+virus index written to %s", index)
+    if args.prepare_only:
+        log.info("STAR host+virus reference written to %s (no index built)", index)
+    else:
+        log.info("STAR host+virus index written to %s", index)
 
 
 def _count_lines(path: str) -> int:

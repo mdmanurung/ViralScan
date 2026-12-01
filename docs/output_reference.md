@@ -1110,6 +1110,8 @@ index holding the host genome (`HOST|` contigs) and the viral panel (`VIRUS|`), 
 visible. Barcodes are corrected against the chemistry's on-list; `--strand` maps to `--soloStrand`
 (`unstranded` when unset).
 
+The index must come from ViralScan with `STAR-CDS-EXON-01` (manifest schema `/2`): the build adds an `exon` to every CDS-only viral gene, as kb indexes it. An older index has STAR genes only for exon-annotated viral genes (for example 16 of 96 for EBV-1), so its `star_*` columns undercount; `run` refuses it, and `viralscan build star-index --force` rebuilds it.
+
 - `star_hostvirus/viral.bam` (+ `.bai`): the `VIRUS|`-only records, coordinate-sorted, with `CB`/`UB`
   tags. The full BAM and STAR's temporary directory are deleted after summarising.
 - `star_hostvirus/star_read_fates.tsv.gz` (`STAR-FATE-01`): one row per read with a `VIRUS|` record,
