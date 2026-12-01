@@ -527,7 +527,7 @@ def _download_file(
     part = dest.with_name(dest.name + ".part")
     for attempt in range(RETRIES + 1):
         try:
-            digest = hashlib.md5()  # noqa: S324 (ENA publishes md5)
+            digest = hashlib.md5(usedforsecurity=False)  # noqa: S324 (ENA publishes md5)
             with get(url, stream=True, timeout=60) as resp, open(part, "wb") as out:
                 if resp.status_code != 200:
                     last = f"HTTP {resp.status_code}"
