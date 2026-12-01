@@ -15,6 +15,7 @@ import pandas as pd
 from scipy import sparse
 
 from viralscan.defaults import (
+    AF_SMALL_THRESH_METHODS,
     DEFAULT_MULTIMAP_METHOD,
     HOST_CONSERVATIVE_EM_CELL_AF,
     MULTIMAP_METHODS,
@@ -998,7 +999,7 @@ def build_multimap_layers(
                     else unsupported_ecs(counts, row),
                 )
                 cell_diagnostics.append(diagnostic)
-            if method == "em-cell-af" and af_small_thresh:
+            if method in AF_SMALL_THRESH_METHODS and af_small_thresh:
                 method_diagnostics["af_small_thresh"] = int(af_small_thresh)
                 method_diagnostics["af_small_cells"] = sum(
                     item["fallback_reason"] == "small_cell_equal_split" for item in cell_diagnostics

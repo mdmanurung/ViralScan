@@ -61,6 +61,9 @@ after CB-UMI resolution, so `N` is not the same unit) is not fitted, and each of
 molecules splits equally over its genes. alevin-fry's fast path is winner-take-all and discards a
 UMI whose best genes tie; ViralScan keeps one unit per molecule instead. Unset, every cell is
 fitted and outputs do not change; the option is not part of the run fingerprint until it is set.
+It applies to `em-cell-af` and to the default `host-conservative-em-cell-af`. For the default, the
+molecule count is unique molecules plus the classes the EM would fit; host-virus molecules are not
+counted, and they still give viral genes no mass in a small cell.
 
 The opt-in `sibling-weighted` variant uses cell-local unique gene support plus
 the configured pseudocount only when every compatible gene is viral and belongs

@@ -81,7 +81,7 @@ removed in 3.0 and now fail with the replacement named; see [migration.md](migra
 | `--multimap-pseudocount FLOAT` | | `1.0` | Positive pseudocount for `unique-weighted` |
 | `--multimap-em-max-iter N` | | `100` | Maximum iterations for `em-global`, `em-cell` or `em-cell-af` |
 | `--multimap-em-tol FLOAT` | | `1e-6` | Convergence tolerance for `em-global`, `em-cell` or `em-cell-af` (per-gene change in molecules for `em-cell-af`) |
-| `--multimap-af-small-thresh N` | | off | `em-cell-af` only: a cell with fewer than `N` molecules is not fitted and its ambiguous molecules split equally (alevin-fry `--small-thresh` analogue; opt-in) |
+| `--multimap-af-small-thresh N` | | off | `em-cell-af` and the default `host-conservative-em-cell-af` (its fitted classes): a cell with fewer than `N` molecules is not fitted and its ambiguous molecules split equally (alevin-fry `--small-thresh` analogue; opt-in) |
 | `--cell-calling METHOD` | | `auto` | `auto`, `emptydrops`, `external`, `knee`, or `none`; `auto` uses an external list when supplied and otherwise EmptyDrops on the host transcriptome only (needs R with DropletUtils; `Rscript` on `PATH`). `knee` is sensitivity-only and not for reported numbers: on real libraries it lands at the 10-molecule floor and calls empty droplets as cells |
 | `--called-cells-file PATH` | | *(none)* | External called-cell barcodes used by `auto` or required by `external` |
 | `--umap` | | off | Generate UMAP plot |
@@ -865,10 +865,10 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--emptydrops-lower EMPTYDROPS_LOWER` | `100` | Total-UMI ceiling below which a barcode is taken as ambient RNA by DropletUtils::emptyDrops (its `lower` argument). Only used with emptyDrops cell calling. Default: 100. |
 | `--knee-min-umi KNEE_MIN_UMI` | `10.0` | Lowest total UMI count a barcode needs to enter the barcode-rank knee estimate. Must be > 0. Only used with --cell-calling knee, which is sensitivity-only. Default: 10.0. |
 | `--cell-caller-rscript CELL_CALLER_RSCRIPT` | `Rscript` | Rscript executable that runs emptyDrops (needs R and DropletUtils). Only used with emptyDrops cell calling. Default: Rscript. |
-| `--multimap-method {conservative,em,equal}` | `host-conservative` | How to allocate multi-gene EC counts. 'conservative' excludes host-virus ambiguous EC mass from viral genes (recommended for combined host+virus references); 'em' iterates the allocation using cell-local evidence; 'equal' splits reads equally (fast, unbiased first pass). Use 'viralscan rerun multimap' to switch methods after the run without redoing the pseudoalignment. Default: conservative. |
+| `--multimap-method {conservative-em,conservative,em,equal}` | `host-conservative-em-cell-af` | How to allocate multi-gene EC counts. 'conservative-em' excludes host-virus ambiguous EC mass from viral genes and shares virus-virus and host-host ambiguous mass by a per-cell EM that follows each gene's unique support (recommended for combined host+virus references); 'conservative' excludes host-virus ambiguous EC mass from viral genes and splits the rest equally (the default before 2026-12-01); 'em' iterates the allocation using cell-local evidence; 'equal' splits reads equally (fast, unbiased first pass). Use 'viralscan rerun multimap' to switch methods after the run without redoing the pseudoalignment. Default: conservative-em. |
 | `--multimap-pseudocount MULTIMAP_PSEUDOCOUNT` | `1.0` | Positive pseudocount used by --multimap-method unique-weighted. Default: 1.0. |
-| `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for --multimap-method em. Default: 100. |
-| `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for --multimap-method em. Default: 1e-06. |
+| `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for the EM methods (conservative-em, em, em-global, em-cell-af). Default: 100. |
+| `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). Default: 1e-06. |
 | `--multimap-af-small-thresh N` | *(none)* | (em-cell-af) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally, as alevin-fry resolves cells below its --small-thresh (default 100) without EM. Default: off (every cell is fitted). |
 | `--multimap-molecule-assignments, --no-multimap-molecule-assignments` | `False` | Write results/molecule_assignments.tsv.gz: one row per corrected CB-UMI molecule with its EC ids, status (unique/ambiguous/unresolved), compatible genes and the selected --multimap-method's per-gene weights. Optional, off by default, and it changes no count. Needs one extra pass over the BUS text; the file is large on deep samples. Default: False. |
 | `--cell-type-labels CELL_TYPES` | *(none)* | Path to a CSV (barcode,cell_type) providing cell-type labels for per-type viral enrichment in the HTML report. Optional. |
@@ -1012,11 +1012,11 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 |------|---------|------|
 | `--run-dir RUN_DIR` | *required* | Completed source RUN ROOT (holds run_manifest.json and one folder per sample), not a sample folder. The whole run is copied into the new result directory; the source is never modified. |
 | `--output, -o OUTPUT` | *(none)* | New result directory; must not already be non-empty (default: <run-dir>/posthoc/multimap_<method>). |
-| `--multimap-method {conservative,em,equal}` | *required* | Multimapping resolution method to apply: conservative, em or equal (see 'viralscan run --help' for what each does). |
+| `--multimap-method {conservative-em,conservative,em,equal}` | *required* | Multimapping resolution method to apply: conservative-em, conservative, em or equal (see 'viralscan run --help' for what each does). |
 | `--cores, -c CORES` | `6` | Number of cores for snakemake workers. Default: 6. |
-| `--multimap-em-max-iter N` | *(none)* | (em only) Maximum EM iterations. Default: preserves existing config value. |
-| `--multimap-em-tol TOL` | *(none)* | (em only) EM convergence tolerance. Default: preserves existing config value. |
-| `--multimap-af-small-thresh N` | *(none)* | (em-cell-af only) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). 0 disables. Default: preserves existing config value (off). |
+| `--multimap-em-max-iter N` | *(none)* | (EM methods) Maximum EM iterations. Default: preserves existing config value. |
+| `--multimap-em-tol TOL` | *(none)* | (EM methods) EM convergence tolerance. Default: preserves existing config value. |
+| `--multimap-af-small-thresh N` | *(none)* | (em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). 0 disables. Default: preserves existing config value (off). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 

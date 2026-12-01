@@ -189,7 +189,13 @@ def test_em_flags_do_not_warn_under_the_hybrid_default(run_argv, caplog):
 
 
 @pytest.mark.parametrize(
-    ("method", "warns"), [("em-global", True), ("em-cell", True), ("em-cell-af", False)]
+    ("method", "warns"),
+    [
+        ("em-global", True),
+        ("em-cell", True),
+        ("em-cell-af", False),
+        ("host-conservative-em-cell-af", False),
+    ],
 )
 def test_af_small_thresh_warns_outside_em_cell_af(run_argv, caplog, method, warns):
     argv = run_argv + ["--multimap-method", method, "--multimap-af-small-thresh", "100"]

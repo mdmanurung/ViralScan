@@ -820,7 +820,7 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         default=None,
         metavar="N",
         help=(
-            "(em-cell-af only) Cells with fewer than N molecules are not fitted: their ambiguous "
+            "(em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous "
             "molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). "
             "0 disables. Default: preserves existing config value (off)."
         ),
