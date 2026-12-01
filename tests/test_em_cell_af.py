@@ -154,3 +154,49 @@ def test_last_round_reallocates_thresholded_mass():
     fitted = em_cell_af_abundances({(0, 1, 2): 3.0}, unique, 100, 1e-6)
     assert fitted[2] == 0.0
     assert np.isclose(fitted.sum(), 13.0)
+
+
+# EMAF-SMALL-01: alevin-fry resolves a cell below --small-thresh without EM (src/quant.rs,
+# `c.reads.len() < config.tiny_cell_thresh`). Here C0 has 20 molecules and C1 has 14.
+
+
+def test_small_thresh_none_and_zero_leave_results_identical() -> None:
+    base = _build(SIBLING_BUS, "em-cell-af").corrected.toarray()
+    for thresh in (None, 0):
+        got = _build(SIBLING_BUS, "em-cell-af", af_small_thresh=thresh)
+        np.testing.assert_array_equal(got.corrected.toarray(), base)
+        assert "af_small_thresh" not in got.method_diagnostics
+
+
+def test_small_cell_splits_equally_and_a_large_cell_is_still_fitted() -> None:
+    base = _build(SIBLING_BUS, "em-cell-af").corrected.toarray()
+    got = _build(SIBLING_BUS, "em-cell-af", af_small_thresh=15)
+    out = got.corrected.toarray()
+    np.testing.assert_allclose(out[0], base[0])  # 20 molecules: not below 15, fitted
+    np.testing.assert_allclose(out[1], [2.0, 2.0])  # 14 < 15: 4 ambiguous molecules split equally
+    assert base[1, 1] == pytest.approx(4.0, abs=1e-2)  # fitted, B takes all of them
+    assert got.method_diagnostics["af_small_thresh"] == 15
+    assert got.method_diagnostics["af_small_cells"] == 1
+    assert "small_cell_equal_split" in got.method_diagnostics["cell_models"]["fallback_reasons"]
+
+
+def test_small_thresh_is_strictly_below_the_cell_size() -> None:
+    # C1 has 14 molecules: thresh 14 does not make it small, thresh 15 does.
+    at = _build(SIBLING_BUS, "em-cell-af", af_small_thresh=14).corrected.toarray()
+    np.testing.assert_allclose(at[1], [0.0, 4.0], atol=1e-2)
+
+
+def test_small_thresh_conserves_molecules() -> None:
+    got = _build(SIBLING_BUS, "em-cell-af", af_small_thresh=1000)
+    total = got.corrected.toarray() + got.unique.toarray()
+    np.testing.assert_allclose(total.sum(axis=1), [20.0, 14.0])
+    assert got.corrected.sum() == pytest.approx(14.0)  # every ambiguous molecule kept
+
+
+def test_function_returns_zeros_for_a_small_cell_only_when_set() -> None:
+    classes, unique = {(0, 1): 3.0}, np.array([2.0, 0.0])
+    diagnostics: dict = {}
+    small = em_cell_af_abundances(classes, unique, 100, 1e-6, diagnostics, small_thresh=6)
+    assert not small.any() and diagnostics["fallback_reason"] == "small_cell_equal_split"
+    assert em_cell_af_abundances(classes, unique, 100, 1e-6, small_thresh=5).any()  # 5 is not < 5
+    assert em_cell_af_abundances(classes, unique, 100, 1e-6).any()

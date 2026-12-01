@@ -175,6 +175,8 @@ class RunConfig:
     multimap_primary_call: str = DEFAULTS["multimap_primary_call"]
     multimap_em_max_iter: int = DEFAULTS["multimap_em_max_iter"]
     multimap_em_tol: float = DEFAULTS["multimap_em_tol"]
+    # EMAF-SMALL-01: None = off (every cell fitted); N >= 1 = cells under N molecules are not fitted.
+    multimap_af_small_thresh: int | None = None
     multimap_molecule_assignments: bool = DEFAULTS["multimap_molecule_assignments"]
     cell_types: Union[str, None] = None
     data_cache_dir: Union[str, None] = None
@@ -342,6 +344,15 @@ class RunConfig:
         multimap_em_tol = float(cfg_in.get("multimap_em_tol", DEFAULTS["multimap_em_tol"]))
         if not multimap_em_tol > 0:
             raise ValueError(f"multimap_em_tol must be > 0, got {multimap_em_tol}.")
+        multimap_af_small_thresh = cfg_in.get("multimap_af_small_thresh")
+        if multimap_af_small_thresh is not None:
+            multimap_af_small_thresh = int(multimap_af_small_thresh)
+            if multimap_af_small_thresh < 0:
+                raise ValueError(
+                    f"multimap_af_small_thresh must be >= 0, got {multimap_af_small_thresh}."
+                )
+            if multimap_af_small_thresh == 0:
+                multimap_af_small_thresh = None  # alevin-fry's 0 disables the rule
         multimap_primary_call = cfg_in.get(
             "multimap_primary_call", DEFAULTS["multimap_primary_call"]
         )
@@ -550,6 +561,7 @@ class RunConfig:
             "multimap_primary_call": multimap_primary_call,
             "multimap_em_max_iter": multimap_em_max_iter,
             "multimap_em_tol": multimap_em_tol,
+            "multimap_af_small_thresh": multimap_af_small_thresh,
             "hostresponse_cv": hr_cv,
             "hostresponse_groups": hr_groups,
             "hostresponse_cv_folds": hr_folds,

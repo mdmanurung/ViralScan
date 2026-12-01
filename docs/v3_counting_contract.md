@@ -54,6 +54,14 @@ fixes the sibling split. G5 still compares the methods on planted truth; `--mult
 restores the earlier default. `multimap_diagnostics` records `model_scope: cell` and `cell_models` (cells
 with at least one fitted class) and no `global_model`; `counts_host_viral_selected` is zero.
 
+`--multimap-af-small-thresh N` (off by default) mirrors `alevin-fry quant --small-thresh`
+(default 100 there; `src/quant.rs`, a cell with `c.reads.len() < tiny_cell_thresh` skips EM). A
+cell with fewer than `N` molecules (unique plus ambiguous; ViralScan has no per-cell read count
+after CB-UMI resolution, so `N` is not the same unit) is not fitted, and each of its ambiguous
+molecules splits equally over its genes. alevin-fry's fast path is winner-take-all and discards a
+UMI whose best genes tie; ViralScan keeps one unit per molecule instead. Unset, every cell is
+fitted and outputs do not change; the option is not part of the run fingerprint until it is set.
+
 The opt-in `sibling-weighted` variant uses cell-local unique gene support plus
 the configured pseudocount only when every compatible gene is viral and belongs
 to the same non-empty `sibling_group` in the run's Virus Identity table. It

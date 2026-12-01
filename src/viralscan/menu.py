@@ -520,6 +520,8 @@ def _rerun_overrides(args: argparse.Namespace) -> dict[str, Any]:
         overrides["multimap_em_max_iter"] = args.multimap_em_max_iter
     if args.multimap_em_tol is not None:
         overrides["multimap_em_tol"] = args.multimap_em_tol
+    if getattr(args, "multimap_af_small_thresh", None) is not None:
+        overrides["multimap_af_small_thresh"] = args.multimap_af_small_thresh or None
     return overrides
 
 
@@ -1085,6 +1087,7 @@ def _warn_ignored_flags(args: argparse.Namespace) -> None:
         "multimap_pseudocount",
         "multimap_em_max_iter",
         "multimap_em_tol",
+        "multimap_af_small_thresh",
         "multimap_molecule_assignments",
     )
     if not args.multimapping:
@@ -1618,6 +1621,7 @@ def _run_config_options(
         "multimap_primary_call": args.multimap_primary_call,
         "multimap_em_max_iter": args.multimap_em_max_iter,
         "multimap_em_tol": args.multimap_em_tol,
+        "multimap_af_small_thresh": getattr(args, "multimap_af_small_thresh", None),
         "multimap_molecule_assignments": getattr(
             args, "multimap_molecule_assignments", DEFAULTS["multimap_molecule_assignments"]
         ),

@@ -430,3 +430,14 @@ def test_resume_across_versions_is_refused_and_says_why(tmp_path, monkeypatch) -
     assert new["run_fingerprint"] != old["run_fingerprint"]
     with pytest.raises(RunSafetyError, match=r"made by ViralScan 0\.0\.test.*same version"):
         prepare_output_directory(out, new, resume=True, overwrite=False, yes=False)
+
+
+def test_af_small_thresh_is_fingerprinted_only_when_set(tmp_path: Path) -> None:
+    """EMAF-SMALL-01: unset leaves the manifest and fingerprint as before the option existed."""
+    base = build_run_manifest(_args(tmp_path))
+    unset = build_run_manifest(_args(tmp_path, multimap_af_small_thresh=None))
+    assert "multimap_af_small_thresh" not in unset["options"]
+    assert unset["run_fingerprint"] == base["run_fingerprint"]
+    on = build_run_manifest(_args(tmp_path, multimap_af_small_thresh=100))
+    assert on["options"]["multimap_af_small_thresh"] == 100
+    assert on["run_fingerprint"] != base["run_fingerprint"]

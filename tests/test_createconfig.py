@@ -515,3 +515,21 @@ class TestNumericRangeValidation:
             _minimal_cfg_in(cores=1, se_threshold=0, umap_n_neighbors=2, min_counts=0, min_genes=0)
         )
         assert cfg["cores"] == 1 and cfg["umap_n_neighbors"] == 2
+
+
+class TestAfSmallThresh:
+    """EMAF-SMALL-01: opt-in tiny-cell rule for em-cell-af; None (off) is the default."""
+
+    def test_unset_is_none_and_is_written_to_the_config(self) -> None:
+        cfg = RunConfig.from_snakemake_config(_minimal_cfg_in())
+        assert cfg.multimap_af_small_thresh is None
+
+    def test_a_value_is_kept_and_zero_means_off(self) -> None:
+        on = RunConfig.from_snakemake_config(_minimal_cfg_in(multimap_af_small_thresh="100"))
+        off = RunConfig.from_snakemake_config(_minimal_cfg_in(multimap_af_small_thresh=0))
+        assert on.multimap_af_small_thresh == 100
+        assert off.multimap_af_small_thresh is None
+
+    def test_a_negative_value_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="multimap_af_small_thresh must be >= 0"):
+            RunConfig.from_snakemake_config(_minimal_cfg_in(multimap_af_small_thresh=-1))

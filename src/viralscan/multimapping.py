@@ -435,6 +435,8 @@ def em_cell_af_abundances(
     max_iter: int,
     tol: float,
     diagnostics: dict[str, Any] | None = None,
+    *,
+    small_thresh: int | None = None,
 ) -> np.ndarray:
     """Fit one cell's gene abundances the way alevin-fry's per-cell EM does (``em-cell-af``).
 
@@ -463,6 +465,14 @@ def em_cell_af_abundances(
       (1e-6), so the fit is tighter than alevin-fry's. This is not the relative L1 rule of ``em-cell``.
     * ``AF_MIN_ITER`` (2) holds unless ``max_iter`` is smaller.
 
+    Tiny cells (opt-in, PLAN EMAF-SMALL-01): ``small_thresh=N`` mirrors ``alevin-fry quant
+    --small-thresh`` (``src/quant.rs`` ``c.reads.len() < config.tiny_cell_thresh``; alevin-fry's default
+    is 100, so the compared simpleaf runs had it on). A cell with fewer than ``N`` molecules (unique plus
+    ambiguous; ViralScan has no per-cell read count after CB-UMI resolution) is not fitted: the function
+    returns zeros and the caller splits each ambiguous molecule equally. alevin-fry's fast path is
+    winner-take-all and discards a UMI whose genes tie; ViralScan keeps one unit per molecule instead.
+    ``None`` or ``0`` leaves every cell fitted (the default).
+
     Deviations from alevin-fry, on purpose:
 
     * Molecule conservation. alevin-fry drops a class whose abundances sum to 0 and the mass below
@@ -472,8 +482,9 @@ def em_cell_af_abundances(
       for classes of more than 100 genes.
     * Float64 here, float32 in alevin-fry.
     * Molecules are the CB-UMI resolution of ViralScan (intersection of equivalence classes), not
-      alevin-fry's UMI graph (parsimony) resolution, and every cell is fitted: alevin-fry resolves a
-      cell with fewer reads than ``tiny_cell_thresh`` by winner-take-all (cr-like) instead of EM.
+      alevin-fry's UMI graph (parsimony) resolution, and every cell is fitted unless ``small_thresh``
+      is set: alevin-fry resolves a cell with fewer reads than ``tiny_cell_thresh`` by
+      winner-take-all (cr-like) instead of EM.
 
     Returns a dense vector over all genes, zero outside the cell's ambiguous classes.
     """
@@ -483,6 +494,12 @@ def em_cell_af_abundances(
         if diagnostics is not None:
             diagnostics.update(
                 iterations=0, converged=True, fallback_reason="no_ambiguous_molecules"
+            )
+        return fitted
+    if small_thresh and float(unique.sum()) + float(sum(ec_counts.values())) < small_thresh:
+        if diagnostics is not None:
+            diagnostics.update(
+                iterations=0, converged=True, fallback_reason="small_cell_equal_split"
             )
         return fitted
     support = np.fromiter(sorted({g for genes in ec_counts for g in genes}), dtype=np.intp)
@@ -588,6 +605,7 @@ def build_multimap_layers(
     sibling_groups: dict[int, str] | None = None,
     molecule_assignments: Path | None = None,
     gene_names: Sequence[str] | None = None,
+    af_small_thresh: int | None = None,
 ) -> MultimapLayers:
     """Build selected and diagnostic multimapper correction layers.
 
@@ -611,6 +629,10 @@ def build_multimap_layers(
     from the run identity table, never from gene-name inference. The host-virus
     boundary counts resolved CB-UMIs with both classes before allocation, once
     per molecule; it cannot observe fragments removed by host filtering.
+
+    ``af_small_thresh`` (``em-cell-af`` and methods built on it; PLAN EMAF-SMALL-01) leaves a cell with
+    fewer than that many molecules unfitted and splits its ambiguous molecules equally (see
+    :func:`em_cell_af_abundances`); ``None`` fits every cell.
 
     ``molecule_assignments`` (SW-03) writes one gzip TSV row per on-list molecule with its
     ``MOLECULE_ASSIGNMENT_COLUMNS`` and the *selected* method's per-gene weights, in a second pass
@@ -947,7 +969,12 @@ def build_multimap_layers(
                 diagnostic: dict[str, Any] = {}
                 if method in {"em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}:
                     fitted = em_cell_af_abundances(
-                        counts, row, em_max_iter, em_tol, diagnostics=diagnostic
+                        counts,
+                        row,
+                        em_max_iter,
+                        em_tol,
+                        diagnostics=diagnostic,
+                        small_thresh=af_small_thresh,
                     )
                 else:
                     fitted = em_cell_abundances(
@@ -971,6 +998,11 @@ def build_multimap_layers(
                     else unsupported_ecs(counts, row),
                 )
                 cell_diagnostics.append(diagnostic)
+            if method == "em-cell-af" and af_small_thresh:
+                method_diagnostics["af_small_thresh"] = int(af_small_thresh)
+                method_diagnostics["af_small_cells"] = sum(
+                    item["fallback_reason"] == "small_cell_equal_split" for item in cell_diagnostics
+                )
             method_diagnostics["cell_models"] = {
                 "n_cells": len(cell_diagnostics),
                 "n_converged": sum(bool(item["converged"]) for item in cell_diagnostics),
