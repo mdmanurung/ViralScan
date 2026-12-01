@@ -859,6 +859,7 @@ No open rows; done rows are in the PLAN archive (see Next action).
 - [~] `REL-11` — security CI exists; audit the locked product environment rather
   than the scanner job, add OCI scanning, a full SBOM, dependency/data licence
   report, and reviewed vulnerability exceptions.
+  - 2026-12-01 (docs only): the image audit workflow ("Image audit (no publish)", run 46705162932, `main` @ 6b6ede32) **passed**: job "Build and scan the product image" concluded success. It is the first pass since 2026-11-04, and the first run after `IMAGE-CVE-01` (#259) merged. Cleared for the owner's REL-11 sign-off on the OSV and grype exceptions (`docs/plans/2026-12-01-owner-steps.md`); the exceptions themselves stay the owner's call. Re-run it after any Dockerfile or lock change.
   - 2026-10-12 (software part): `scripts/audit_locks.py` audits the locked environments against OSV
     (network, no credentials); output in `analysis/release_checks/2026-10-12/rel11_lock_audit.txt`.
     `uv.lock`: 201 PyPI-registry packages, all hashed, no git/url/path sources, `uv lock --check` passes.
