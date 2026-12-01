@@ -27,6 +27,11 @@ See the [output reference](output_reference.md) for the v3 schema and the
 - **Pass `--strand` for 5' and unconfirmed chemistries.** `run` without `--strand` exits 2 unless
   tchem confirms a 3' chemistry. Use `--strand forward|reverse|unstranded|auto`, or `--kb-params auto`
   to let the built-in detector, tchem and the strand pilot choose and stop on disagreement.
+- **The default multimap method changed** (2026-12-01) from `host-conservative` to
+  `host-conservative-em-cell-af`. Counts of viral molecules change wherever sibling or host-host ambiguous
+  classes exist (on EBV SRR12682296, EBV-2 falls from 16.1 % to a few percent of EBV molecules). To reproduce an
+  earlier run, pass `--multimap-method conservative`. A run keeps the method recorded in its manifest;
+  `viralscan rerun multimap --multimap-method conservative` switches a finished run back.
 - **The infected-cell rule is stricter.** `--infected-min-molecules` defaults to 2.0, so `pct_infected_barcodes`
   and the infected-cell counts fall for cells with a single molecule. To reproduce an earlier run, pass
   `--infected-min-molecules 1`. The new default has not been validated against the truth panel.

@@ -112,8 +112,8 @@ class TestBuildMultimapLayers:
         assert corrected[0, 0] == 4.0
         assert corrected[1, 0] == 2.0
 
-    def test_default_method_is_host_conservative(self) -> None:
-        assert DEFAULTS["multimap_method"] == "host-conservative"
+    def test_default_method_is_host_conservative_em_cell_af(self) -> None:
+        assert DEFAULTS["multimap_method"] == "host-conservative-em-cell-af"
         bus_df, barcode_to_idx, ec_map, viral_gene_indices, unique_counts = _toy_inputs()
         common = dict(
             n_cells=2,
@@ -124,10 +124,10 @@ class TestBuildMultimapLayers:
         )
         default_result = build_multimap_layers(bus_df, barcode_to_idx, ec_map, **common)
         explicit = build_multimap_layers(
-            bus_df, barcode_to_idx, ec_map, method="host-conservative", **common
+            bus_df, barcode_to_idx, ec_map, method="host-conservative-em-cell-af", **common
         )
-        # Calling with no method selects the default (host-conservative), which keeps
-        # host-virus ambiguous mass off viral genes.
+        # Calling with no method selects the default, which keeps host-virus ambiguous
+        # mass off viral genes and fits the other classes by the per-cell EM.
         np.testing.assert_allclose(default_result.corrected.toarray(), explicit.corrected.toarray())
 
     def test_unique_weighted_favors_high_unique_host_evidence(self) -> None:

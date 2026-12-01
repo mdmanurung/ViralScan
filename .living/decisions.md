@@ -1047,3 +1047,10 @@ accession). `scripts/star_confirm.read_summary` now only reads the TSV. Without 
 - **Decision**: yes, as a dependence-aware latent-class (Dawid-Skene family) model over per-molecule calls, with the evidence-step genome alignment as the orthogonal annotator; validated on a fresh held-out-strain simulation, airway mocks (negatives) and single-strain libraries (sibling bleed). Development data only, labelled explore; no default is picked from it before G5 (Q75).
 - **Why**: k-mer methods share an index, so errors correlate; only truth-bearing yardsticks show whether a consensus beats the best single method.
 - **Supersedes**: none
+
+### [2026-12-01] Default multimap method becomes host-conservative-em-cell-af
+- **Context**: EBV SRR12682296: EBV-2 is 16.1% of EBV molecules under host-conservative (equal split of sibling classes) against a 396:1 unique-molecule ratio; em-cell-af gives 4.1% but shares host-virus ambiguous mass into viral genes, which risks host-homology false positives on combined host+virus indexes.
+- **Decision (user)**: add `host-conservative-em-cell-af` (alias `conservative-em`): host-virus classes as host-conservative, all other ambiguous classes by the em-cell-af per-cell EM fitted on those classes only. It is the package default (MULTIMAP-DEFAULT-01). `host-conservative` and `em-cell-af` stay selectable.
+- **Why**: keeps the host exclusion and fixes the sibling split. G5 still compares the methods on planted truth.
+- **Alternatives**: em-cell-af as-is (leaks host-virus mass to viral genes); keep host-conservative (EBV-2 inflated); em-cell-af only on virus-only indexes (two behaviours by index type).
+- **Supersedes**: the "no default change before G5" part of the 2026-11-26 decision "Specificity default via G5; CVE exception; 3.0.0 without G6".

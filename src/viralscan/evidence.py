@@ -252,7 +252,11 @@ def _target_assignment(
     if target and distinct <= target_genes:
         return "unique_target", 1.0, "candidate_unique"
     if host and target:
-        weight = 0.0 if method == "host-conservative" else len(target) / len(distinct)
+        weight = (
+            0.0
+            if method in {"host-conservative", "host-conservative-em-cell-af"}
+            else len(target) / len(distinct)
+        )
         return "host_virus_ambiguous", weight, "candidate_host_virus_ambiguous"
     if target:
         return (

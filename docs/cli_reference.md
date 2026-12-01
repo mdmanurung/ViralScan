@@ -26,13 +26,15 @@ or reuses the reference, then dispatches the Snakemake workflow.
 For host-aware viral detection, the recommended workflow is to build a combined
 host+virus reference with `viralscan build ref`, then pass its `index.idx` and
 `t2g.txt` to this command. The default multimapping method is
-`conservative` (canonical name `host-conservative`), which keeps host-virus ambiguous EC mass out of primary
-viral estimates — the conservative choice for combined host+virus references where
-host-virus cross-homology can create candidate evidence. Use
-`--multimap-method equal` for an explicit equal-allocation comparison, or
-`--multimap-method em` for iterated, cell-local allocation. `--multimap-method` shows three options
-(`conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
-names `host-conservative`, `equal` and `em-cell`, and run manifests, `config.yaml`, h5ad `uns` and outputs
+`conservative-em` (canonical name `host-conservative-em-cell-af`; default since 2026-12-01). It keeps host-virus
+ambiguous EC mass out of primary viral estimates, as `conservative` does, and shares the virus-virus and
+host-host ambiguous mass by a per-cell EM that follows each gene's unique support. This is the conservative
+choice for combined host+virus references where host-virus cross-homology can create candidate evidence.
+`--multimap-method conservative` gives the earlier default (host-virus mass kept off viral genes, the rest
+split equally), `--multimap-method equal` an explicit equal-allocation comparison, and
+`--multimap-method em` iterated, cell-local allocation. `--multimap-method` shows four options
+(`conservative-em`, `conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
+names `host-conservative-em-cell-af`, `host-conservative`, `equal` and `em-cell`, and run manifests, `config.yaml`, h5ad `uns` and outputs
 record only the canonical name. The expert values `unique-weighted`, `sibling-weighted`, `em-global`, `em-cell-af` (a per-cell EM that mirrors the allocation of alevin-fry and simpleaf; see [the counting contract](v3_counting_contract.md)) (and the
 canonical names themselves) are still accepted but not listed. `em-global` can leave a small residue on a gene with zero unique support at extreme count ratios and its tolerance matters; see
 [the counting contract](v3_counting_contract.md) before using it.
@@ -435,7 +437,7 @@ skipping the expensive pseudoalignment (`kb count`). The source tree is copied
 to a new output directory (default `<run-dir>/posthoc/multimap_<method>`); the
 run's own outputs are never modified. For `equal`,
 `host-conservative`, and `unique-weighted`, a schema-valid v3 H5AD can use its
-pre-stored allocation layers without BUS reprocessing. `em-global`, `em-cell`, `em-cell-af`,
+pre-stored allocation layers without BUS reprocessing. `em-global`, `em-cell`, `em-cell-af`, `host-conservative-em-cell-af`,
 and older/incomplete H5AD files reprocess the retained BUS input.
 
 **Development limitation:** the current command refreshes multimapping,
@@ -463,7 +465,7 @@ viralscan rerun multimap --run-dir out/ --multimap-method conservative   # -> ou
 viralscan rerun multimap --run-dir out/ -o out_em/ --multimap-method em --cores 8
 ```
 
-**Tip:** the default (`conservative`) is the safe choice; use
+**Tip:** the default (`conservative-em`) is the safe choice; use
 `equal` for an equal-allocation comparison or `em` for iterated cell-local
 allocation. Always validate the new result tree before analysis.
 
@@ -863,7 +865,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--emptydrops-lower EMPTYDROPS_LOWER` | `100` | Total-UMI ceiling below which a barcode is taken as ambient RNA by DropletUtils::emptyDrops (its `lower` argument). Only used with emptyDrops cell calling. Default: 100. |
 | `--knee-min-umi KNEE_MIN_UMI` | `10.0` | Lowest total UMI count a barcode needs to enter the barcode-rank knee estimate. Must be > 0. Only used with --cell-calling knee, which is sensitivity-only. Default: 10.0. |
 | `--cell-caller-rscript CELL_CALLER_RSCRIPT` | `Rscript` | Rscript executable that runs emptyDrops (needs R and DropletUtils). Only used with emptyDrops cell calling. Default: Rscript. |
-| `--multimap-method {conservative,em,equal}` | `host-conservative` | How to allocate multi-gene EC counts. 'conservative' excludes host-virus ambiguous EC mass from viral genes (recommended for combined host+virus references); 'em' iterates the allocation using cell-local evidence; 'equal' splits reads equally (fast, unbiased first pass). Use 'viralscan rerun multimap' to switch methods after the run without redoing the pseudoalignment. Default: conservative. |
+| `--multimap-method {conservative-em,conservative,em,equal}` | `host-conservative-em-cell-af` | How to allocate multi-gene EC counts. 'conservative-em' excludes host-virus ambiguous EC mass from viral genes and shares virus-virus and host-host ambiguous mass by a per-cell EM that follows each gene's unique support (recommended for combined host+virus references); 'conservative' excludes host-virus ambiguous EC mass from viral genes and splits the rest equally (the default before 2026-12-01); 'em' iterates the allocation using cell-local evidence; 'equal' splits reads equally (fast, unbiased first pass). Use 'viralscan rerun multimap' to switch methods after the run without redoing the pseudoalignment. Default: conservative-em. |
 | `--multimap-pseudocount MULTIMAP_PSEUDOCOUNT` | `1.0` | Positive pseudocount used by --multimap-method unique-weighted. Default: 1.0. |
 | `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for --multimap-method em. Default: 100. |
 | `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for --multimap-method em. Default: 1e-06. |
@@ -1009,7 +1011,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 |------|---------|------|
 | `--run-dir RUN_DIR` | *required* | Completed source RUN ROOT (holds run_manifest.json and one folder per sample), not a sample folder. The whole run is copied into the new result directory; the source is never modified. |
 | `--output, -o OUTPUT` | *(none)* | New result directory; must not already be non-empty (default: <run-dir>/posthoc/multimap_<method>). |
-| `--multimap-method {conservative,em,equal}` | *required* | Multimapping resolution method to apply: conservative, em or equal (see 'viralscan run --help' for what each does). |
+| `--multimap-method {conservative-em,conservative,em,equal}` | *required* | Multimapping resolution method to apply: conservative-em, conservative, em or equal (see 'viralscan run --help' for what each does). |
 | `--cores, -c CORES` | `6` | Number of cores for snakemake workers. Default: 6. |
 | `--multimap-em-max-iter N` | *(none)* | (em only) Maximum EM iterations. Default: preserves existing config value. |
 | `--multimap-em-tol TOL` | *(none)* | (em only) EM convergence tolerance. Default: preserves existing config value. |

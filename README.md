@@ -37,8 +37,9 @@ is built with Sphinx from `docs/` (`pip install ".[docs]"`, then
   human-infecting viruses, kept as the bundled cache (a Zenodo archive follows once its DOI is registered)
 - **Host-aware reference building** with `viralscan build ref` for combined
   host + virus kallisto indexes
-- **Molecule-aware multimapping** uses `host-conservative` by default so
-  host–virus ambiguity does not create viral evidence; `equal`,
+- **Molecule-aware multimapping** uses `host-conservative-em-cell-af` by default: host–virus
+  ambiguity does not create viral evidence (as in `host-conservative`) and virus–virus and
+  host–host ambiguity is shared by a per-cell EM that follows unique support; `host-conservative`, `equal`,
   `unique-weighted`, `em-global`, hierarchical `em-cell`, and `em-cell-af` (a per-cell EM that
   mirrors alevin-fry and simpleaf) are explicit alternatives
 - **Per-cell and per-virus summary tables** (`viral_summary.tsv`,
@@ -274,9 +275,9 @@ per-virus host-homology metrics; this full-genome build is intentionally an
 explicit, compute-intensive mode.
 
 Then quantify with the generated files. The default
-`--multimap-method conservative` (recorded as `host-conservative`) keeps host-virus ambiguous
-equivalence-class mass out of primary viral estimates (use `equal` for an
-explicit equal-allocation comparison):
+`--multimap-method conservative-em` (recorded as `host-conservative-em-cell-af`) keeps host-virus ambiguous
+equivalence-class mass out of primary viral estimates and shares the other ambiguous mass by a per-cell EM
+(`conservative` gives the earlier equal split; `equal` is an explicit equal-allocation comparison):
 
 ```bash
 viralscan run \
@@ -380,7 +381,7 @@ See also [what ViralScan cannot tell you](docs/limitations.md).
   long-read, and single-nucleus-specific models are experimental or future work.
 - **Cross-homology with host sequence** can create candidate viral evidence when a transcriptome
   reference lacks competing intronic or intergenic host sequence. The default
-  `host-conservative` method allocates mixed host-virus molecules only among compatible host
+  `host-conservative-em-cell-af` method (like `host-conservative`) allocates mixed host-virus molecules only among compatible host
   genes and keeps their ambiguity visible. Use full-host-genome competition and
   `viralscan evidence` for read-level diagnostics; neither alone confirms infection.
 - **Ambient RNA** from high-burden cells is not corrected. In samples with extreme

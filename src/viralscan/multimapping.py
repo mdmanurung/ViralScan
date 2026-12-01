@@ -16,6 +16,7 @@ from scipy import sparse
 
 from viralscan.defaults import (
     DEFAULT_MULTIMAP_METHOD,
+    HOST_CONSERVATIVE_EM_CELL_AF,
     MULTIMAP_METHODS,
 )
 from viralscan.runconfig import RunConfig
@@ -422,6 +423,12 @@ AF_INIT_OFFSET = 0.5  # EmInitType::Informative: alpha0 = (unique + 0.5) * 1e-3.
 AF_INIT_SCALE = 1e-3
 
 
+def _is_host_virus_class(genes: tuple[int, ...], viral_gene_indices: set[int]) -> bool:
+    """True when the class mixes viral and host genes (a host-virus ambiguous class)."""
+    n_viral = sum(gene in viral_gene_indices for gene in genes)
+    return 0 < n_viral < len(genes)
+
+
 def em_cell_af_abundances(
     ec_counts: dict[tuple[int, ...], float],
     unique_per_gene: np.ndarray,
@@ -624,8 +631,11 @@ def build_multimap_layers(
         raise ValueError("Sibling membership must refer only to indexed viral genes.")
 
     # EM-only accumulators (collected during the single pass, resolved afterwards)
-    use_em = method in {"em-global", "em-cell", "em-cell-af"}
-    cell_model = method in {"em-cell", "em-cell-af"}
+    # host-conservative-em-cell-af: host-virus classes follow host-conservative (viral genes get
+    # nothing); every other ambiguous class is fitted by the alevin-fry-style per-cell EM.
+    hybrid = method == HOST_CONSERVATIVE_EM_CELL_AF
+    use_em = method in {"em-global", "em-cell", "em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
+    cell_model = method in {"em-cell", "em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
     ambiguous_records: list[tuple[int, tuple[int, ...], float]] = []
     em_ec_counts: dict[tuple[int, ...], float] = {}
 
@@ -900,7 +910,7 @@ def build_multimap_layers(
         # from the same allocation so confidence tiers stay consistent.
         unique_per_gene = np.asarray(unique.sum(axis=0)).reshape(-1)
         global_diagnostics: dict[str, Any] = {}
-        if method == "em-cell-af":
+        if method in {"em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}:
             # alevin-fry's model has no sample-level state: no global fit, no `global_model` entry.
             theta = np.zeros(n_genes)
         else:
@@ -927,13 +937,15 @@ def build_multimap_layers(
         if cell_model:
             per_cell_ec: dict[int, dict[tuple[int, ...], float]] = {}
             for cell_idx, ec_genes, count in ambiguous_records:
+                if hybrid and _is_host_virus_class(ec_genes, viral_gene_indices):
+                    continue  # host-virus classes are not fitted: they follow host-conservative
                 counts = per_cell_ec.setdefault(cell_idx, {})
                 counts[ec_genes] = counts.get(ec_genes, 0.0) + count
             cell_diagnostics: list[dict[str, Any]] = []
             for cell_idx, counts in per_cell_ec.items():
                 row = unique.getrow(cell_idx).toarray().reshape(-1)
                 diagnostic: dict[str, Any] = {}
-                if method == "em-cell-af":
+                if method in {"em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}:
                     fitted = em_cell_af_abundances(
                         counts, row, em_max_iter, em_tol, diagnostics=diagnostic
                     )
@@ -954,7 +966,9 @@ def build_multimap_layers(
                     compatible,
                     fitted[compatible],
                     # em-cell-af has no equal-split rule: every class is fitted.
-                    set() if method == "em-cell-af" else unsupported_ecs(counts, row),
+                    set()
+                    if method in {"em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
+                    else unsupported_ecs(counts, row),
                 )
                 cell_diagnostics.append(diagnostic)
             method_diagnostics["cell_models"] = {
@@ -974,6 +988,16 @@ def build_multimap_layers(
 
         for cell_idx, ec_genes, count in ambiguous_records:
             gidx = np.asarray(ec_genes, dtype=int)
+            if hybrid and _is_host_virus_class(ec_genes, viral_gene_indices):
+                # host-conservative: equal split over the host genes; viral genes get zero.
+                for g in gidx:
+                    if int(g) not in viral_gene_indices:
+                        corr_rows.append(cell_idx)
+                        corr_cols.append(int(g))
+                        corr_data.append(
+                            count / sum(int(x) not in viral_gene_indices for x in gidx)
+                        )
+                continue
             if cell_model:
                 compatible, fitted, unsupported = cell_theta[cell_idx]
                 w = fitted[np.searchsorted(compatible, gidx)]
@@ -1030,7 +1054,12 @@ def build_multimap_layers(
         def selected_weights(cell: int, genes: tuple[int, ...]) -> np.ndarray:
             if method == "equal":
                 return equal_weights(genes)
-            if method == "host-conservative":
+            if method == HOST_CONSERVATIVE_EM_CELL_AF and not _is_host_virus_class(
+                genes, viral_gene_indices
+            ):
+                compatible, fitted, _ = em_cell_theta[cell]
+                return fitted_weights(fitted[np.searchsorted(compatible, genes)], genes)
+            if method in {"host-conservative", HOST_CONSERVATIVE_EM_CELL_AF}:
                 is_viral = [gene in viral_gene_indices for gene in genes]
                 mixed = any(is_viral) and not all(is_viral)
                 eligible = np.array([not (mixed and v) for v in is_viral], dtype=float)

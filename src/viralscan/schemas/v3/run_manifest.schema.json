@@ -42,7 +42,8 @@
         "sibling-weighted",
         "em-global",
         "em-cell",
-        "em-cell-af"
+        "em-cell-af",
+        "host-conservative-em-cell-af"
       ]
     },
     "reference_fingerprint": {

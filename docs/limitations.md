@@ -31,8 +31,8 @@ a control or measured capture supports the negative. `indeterminate` is not a ne
 
 ## Allocation and thresholds are model choices
 
-Multimapping reads are allocated by a stated method (default `host-conservative`: host-virus
-ambiguous reads get weight zero for viral genes). The infected-cell rule (`--infected-min-molecules`,
+Multimapping reads are allocated by a stated method (default `host-conservative-em-cell-af`: host-virus
+ambiguous reads get weight zero for viral genes; other ambiguous reads follow a per-cell EM). The infected-cell rule (`--infected-min-molecules`,
 default 2.0) and the detection gate (`--detection-min-cells`, `--detection-threshold`) are defaults
 that have not been validated against the truth panel; `defaults_status` in `run_manifest.json` says
 `provisional` until they are. Report the values you used.

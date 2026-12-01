@@ -89,7 +89,7 @@ The panel covers the following virus families and genera (non-exhaustive):
 Host signal can reach viral features through shared k-mers. There are three
 supported ways to handle it, and they trade different things. For routine
 host-aware work, use the combined host + virus index with the default
-`--multimap-method host-conservative`.
+`--multimap-method conservative-em`.
 
 ### Combined host + virus index (recommended)
 
@@ -107,7 +107,7 @@ Host and virus compete in one k-mer space, so a fragment compatible with both
 stays visible as a host–virus ambiguous molecule. Nothing is deleted: the
 ambiguity appears in `multimap_evidence.tsv` and in the count layers
 (`counts_host_viral_ambiguous`, `counts_host_viral_selected`), and the default
-`host-conservative` method keeps mixed host–virus mass out of primary viral
+`host-conservative-em-cell-af` method keeps mixed host–virus mass out of primary viral
 estimates. The cost is that some viral molecules remain ambiguous and are
 reported as such rather than as unique.
 
@@ -165,7 +165,7 @@ SHA-256 are frozen in the manifest.
 
 | Goal | Option |
 |---|---|
-| Routine host-aware quantification | Combined host + virus index, default `host-conservative` allocation |
+| Routine host-aware quantification | Combined host + virus index, default `host-conservative-em-cell-af` allocation |
 | Extra conservative removal of genome-level host reads, accepting irreversible loss | `--host-filter starsolo` with a pre-built STAR index |
 | Raw host-homology measurements for the reference | `--genome-dlist`, read as observations, not as a host-control performance claim |
 
@@ -230,7 +230,7 @@ NCBI requires a contact email when a sequence has to be downloaded; pass
 
 For host-aware competitive mapping, use `viralscan build ref` and include
 both the host transcriptome and viral accessions in one index. The default
-`--multimap-method host-conservative` then keeps host-virus ambiguous signal
+`--multimap-method conservative-em` then keeps host-virus ambiguous signal
 out of primary viral counts:
 
 ```bash

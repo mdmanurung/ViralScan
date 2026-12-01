@@ -216,7 +216,7 @@ is measurable from inside a run:
    20 %, 0.013. <!-- viralscan-claim:capture-cliff-substitution-model status=validated_v3 --> Real recall can be lower. **Capture is the term that decides
    your negative**, and it does not appear anywhere in a count matrix.
 
-3. **Allocation survival.** The default `host-conservative` multimap method
+3. **Allocation survival.** The default `host-conservative-em-cell-af` multimap method
    credits host–virus-ambiguous molecules *zero* to the virus.
 
 Read `informative_negative` in `results/sensitivity.tsv`. It is `false` unless
@@ -462,7 +462,7 @@ viral feature. The main culprits are:
 
 The recommended mitigation is a combined host + virus reference built with
 `viralscan build ref` (competitive mapping). By default, multimapping uses the
-`host-conservative` method: if a multi-gene equivalence class is compatible with
+`host-conservative-em-cell-af` method (`host-conservative` for host-virus classes; virus-virus and host-host classes are shared by a per-cell EM): if a multi-gene equivalence class is compatible with
 both host and viral genes, its molecule mass is allocated only among the
 compatible host genes. This prevents that mixed ambiguity from creating viral
 molecule support while preserving diagnostic evidence in
@@ -508,7 +508,7 @@ Host pre-subtraction is an optional advanced filter. It maps reads to the full
 host genome **before** viral quantification and discards fragments that align;
 the remaining reads are passed to `kb count`. For routine host-aware analysis,
 prefer the combined host + virus reference plus the default
-`--multimap-method host-conservative`. Use pre-subtraction when you want an extra
+`--multimap-method conservative-em`. Use pre-subtraction when you want an extra
 conservative filter or need to remove host-aligned reads before viral
 quantification. The trade-offs between the combined index, pre-subtraction and
 genome D-list masking are documented in one place:
@@ -557,7 +557,7 @@ When `--host-filter` is not supplied, no pre-subtraction is performed.
 ### Which option should I choose?
 
 For most 10x experiments, start with a combined host + virus reference and the
-default `host-conservative` multimapping. Use STARsolo pre-subtraction only when
+default `host-conservative-em-cell-af` multimapping. Use STARsolo pre-subtraction only when
 its irreversible information loss is acceptable, and use `--genome-dlist` only
 when the host genome FASTA is already on hand and its host-homology measurements
 are the actual goal. The measured comparison and its limits are in
