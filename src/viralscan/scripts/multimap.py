@@ -465,9 +465,7 @@ def create_new_h5ad(
     return adata, viral_counts
 
 
-def stamp_gene_identity(
-    adata, gene_ids, table: Optional[VirusIdentityTable], output: str
-) -> None:
+def stamp_gene_identity(adata, gene_ids, table: Optional[VirusIdentityTable], output: str) -> None:
     """Publish index composition and roles from the single run identity source.
 
     Viral roles are curated reference roles, never inferred biological claims.
@@ -725,6 +723,7 @@ def run(ctx, done_file):
             pseudocount=config.multimap_pseudocount,
             em_max_iter=config.multimap_em_max_iter,
             em_tol=config.multimap_em_tol,
+            af_small_thresh=config.multimap_af_small_thresh,
             sibling_groups=sibling_groups,
             molecule_assignments=(
                 Path(output) / "results" / "molecule_assignments.tsv.gz"

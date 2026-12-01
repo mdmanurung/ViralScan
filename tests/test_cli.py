@@ -745,6 +745,23 @@ class TestRerunRunManifest:
         assert written["run_fingerprint"] != "old-fingerprint"
         assert written["derived_from"] == str(tmp_path / "src")
 
+    def test_manifest_records_the_rerun_small_thresh(self, tmp_path):
+        from viralscan.menu import _rewrite_run_manifest
+
+        root = self._run_root(tmp_path)
+        path = root / "run_manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["options"] = {"multimap_method": "em-cell-af", "multimap_af_small_thresh": 50}
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        def options_after(**kw):
+            _rewrite_run_manifest(root, source_dir=tmp_path, new_method="em-cell-af", **kw)
+            return json.loads(path.read_text(encoding="utf-8"))["options"]
+
+        assert options_after()["multimap_af_small_thresh"] == 50  # unset keeps the source value
+        assert options_after(af_small_thresh=100)["multimap_af_small_thresh"] == 100
+        assert "multimap_af_small_thresh" not in options_after(af_small_thresh=0)
+
     def test_a_sample_directory_holds_no_manifest(self, tmp_path):
         """Guards the regression: rewriting per sample finds nothing to rewrite."""
         from viralscan.menu import _rewrite_run_manifest

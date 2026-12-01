@@ -188,6 +188,22 @@ def test_em_flags_do_not_warn_under_the_hybrid_default(run_argv, caplog):
     assert "--multimap-em-tol ignored" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("method", "warns"),
+    [
+        ("em-global", True),
+        ("em-cell", True),
+        ("em-cell-af", False),
+        ("host-conservative-em-cell-af", False),
+    ],
+)
+def test_af_small_thresh_warns_outside_em_cell_af(run_argv, caplog, method, warns):
+    argv = run_argv + ["--multimap-method", method, "--multimap-af-small-thresh", "100"]
+    with caplog.at_level("WARNING"):
+        menu._warn_ignored_flags(build_parser().parse_args(argv))
+    assert ("--multimap-af-small-thresh ignored" in caplog.text) is warns
+
+
 def test_default_flags_do_not_warn(run_argv, caplog):
     with caplog.at_level("WARNING"):
         menu._warn_ignored_flags(build_parser().parse_args(run_argv))

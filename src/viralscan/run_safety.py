@@ -240,6 +240,8 @@ def build_run_manifest(args: Any) -> dict[str, Any]:
         for key, value in sorted(vars(args).items())
         if key not in excluded
         and not (key == "scautoqc" and value is False)
+        # 0 means off, the same as unset: the outputs are identical (EMAF-SMALL-01).
+        and not (key == "multimap_af_small_thresh" and value == 0)
         # An unset option with no DEFAULTS entry (--strand, --read-filter, ...) adds no key.
         and not (value is None and key not in DEFAULTS)
         and (

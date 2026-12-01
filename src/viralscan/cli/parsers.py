@@ -814,6 +814,17 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         metavar="TOL",
         help="(EM methods) EM convergence tolerance. Default: preserves existing config value.",
     )
+    p.add_argument(
+        "--multimap-af-small-thresh",
+        type=_nonneg_int,
+        default=None,
+        metavar="N",
+        help=(
+            "(em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous "
+            "molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). "
+            "0 disables. Default: preserves existing config value (off)."
+        ),
+    )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="rerun-multimap")
 
@@ -829,6 +840,13 @@ def _positive_int(value: str) -> int:
     number = int(value)
     if number < 1:
         raise argparse.ArgumentTypeError(f"must be >= 1, got {value}")
+    return number
+
+
+def _nonneg_int(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"must be >= 0, got {value}")
     return number
 
 
@@ -2402,6 +2420,17 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         help=(
             "EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). "
             f"Default: {DEFAULTS['multimap_em_tol']}."
+        ),
+    )
+    parser.add_argument(
+        "--multimap-af-small-thresh",
+        type=_nonneg_int,
+        default=None,
+        metavar="N",
+        help=(
+            "(em-cell-af) Cells with fewer than N molecules are not fitted: their "
+            "ambiguous molecules are split equally, as alevin-fry resolves cells below its "
+            "--small-thresh (default 100) without EM. Default: off (every cell is fitted)."
         ),
     )
     parser.add_argument(

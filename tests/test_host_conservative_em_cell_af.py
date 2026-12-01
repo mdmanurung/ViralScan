@@ -177,3 +177,27 @@ def test_rerun_round_trip_takes_the_full_rerun(tmp_path: Path) -> None:
     config = RunConfig.from_yaml(tmp_path / "rerun" / "SAMPLE" / "config.yaml")
     assert config.multimap_method == METHOD
     assert run.called
+
+
+# EMAF-SMALL-01: the tiny-cell rule applies to the hybrid. C0 has 3 unique B and a 4-molecule
+# {B,C} class, so B would take all 4 if fitted; C0 also holds 2 {A,B} host-virus molecules.
+SMALL_BUS = _bus([("C0", 3, 1), ("C0", 4, 4), ("C0", 2, 5)])
+
+
+def test_small_thresh_splits_a_tiny_cell_equally_and_keeps_host_virus_at_zero() -> None:
+    fitted = _build(SMALL_BUS).corrected.toarray()
+    assert fitted[0, 1] > 3.9  # fitted: unique support sends the sibling class to B
+    small = _build(SMALL_BUS, af_small_thresh=100)
+    got = small.corrected.toarray()
+    assert got[0, 1] == pytest.approx(2.0)  # {B,C} split equally
+    assert got[0, 2] == pytest.approx(2.0)
+    assert got[0, 0] == pytest.approx(2.0)  # {A,B} all to the host gene A
+    assert small.host_viral_selected.sum() == 0.0
+    assert small.method_diagnostics["af_small_thresh"] == 100
+    assert small.method_diagnostics["af_small_cells"] == 1
+
+
+def test_small_thresh_below_the_cell_size_changes_nothing() -> None:
+    base = _build(SMALL_BUS).corrected.toarray()
+    same = _build(SMALL_BUS, af_small_thresh=2).corrected.toarray()
+    np.testing.assert_allclose(base, same)

@@ -26,15 +26,13 @@ or reuses the reference, then dispatches the Snakemake workflow.
 For host-aware viral detection, the recommended workflow is to build a combined
 host+virus reference with `viralscan build ref`, then pass its `index.idx` and
 `t2g.txt` to this command. The default multimapping method is
-`conservative-em` (canonical name `host-conservative-em-cell-af`; default since 2026-12-01). It keeps host-virus
-ambiguous EC mass out of primary viral estimates, as `conservative` does, and shares the virus-virus and
-host-host ambiguous mass by a per-cell EM that follows each gene's unique support. This is the conservative
-choice for combined host+virus references where host-virus cross-homology can create candidate evidence.
-`--multimap-method conservative` gives the earlier default (host-virus mass kept off viral genes, the rest
-split equally), `--multimap-method equal` an explicit equal-allocation comparison, and
-`--multimap-method em` iterated, cell-local allocation. `--multimap-method` shows four options
-(`conservative-em`, `conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
-names `host-conservative-em-cell-af`, `host-conservative`, `equal` and `em-cell`, and run manifests, `config.yaml`, h5ad `uns` and outputs
+`conservative` (canonical name `host-conservative`), which keeps host-virus ambiguous EC mass out of primary
+viral estimates — the conservative choice for combined host+virus references where
+host-virus cross-homology can create candidate evidence. Use
+`--multimap-method equal` for an explicit equal-allocation comparison, or
+`--multimap-method em` for iterated, cell-local allocation. `--multimap-method` shows three options
+(`conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
+names `host-conservative`, `equal` and `em-cell`, and run manifests, `config.yaml`, h5ad `uns` and outputs
 record only the canonical name. The expert values `unique-weighted`, `sibling-weighted`, `em-global`, `em-cell-af` (a per-cell EM that mirrors the allocation of alevin-fry and simpleaf; see [the counting contract](v3_counting_contract.md)) (and the
 canonical names themselves) are still accepted but not listed. `em-global` can leave a small residue on a gene with zero unique support at extreme count ratios and its tolerance matters; see
 [the counting contract](v3_counting_contract.md) before using it.
@@ -79,10 +77,11 @@ removed in 3.0 and now fail with the replacement named; see [migration.md](migra
 | `--strand {forward,reverse,unstranded,auto}` | | *(required unless tchem confirms 3′)* | Read strandedness passed to `kb count --strand`. Without the flag the run stops and prints `kbparams` advice, unless tchem confirms a 3′ chemistry (a `10x 3'` or `Drop-seq` layout); a confirmed 3′ run then keeps `unstranded` under the pinned kallisto. 10x 5′ libraries need `reverse` or `unstranded` (F-020). On `--resume` the check is skipped when the manifest records a strand or kb already finished. `auto` (opt-in) pilots all three on the first 1M read pairs per sample and picks `reverse` or `forward` if it keeps ≥0.8 of the unstranded pseudoalignment rate (larger ratio wins, tie → `unstranded`), else `unstranded`; recorded as `strand_inference` in `run_manifest.json` and reused on `--resume` |
 | `--cores N` | `-c` | `6` | CPU cores |
 | `--multimapping` / `--no-multimapping` | | on | Multimapping correction |
-| `--multimap-method METHOD` | | `conservative-em` (`host-conservative-em-cell-af`) | Multimapper allocation: `conservative-em`, `conservative`, `em`, or `equal` |
+| `--multimap-method METHOD` | | `host-conservative` | Multimapper allocation: `conservative`, `em`, or `equal` |
 | `--multimap-pseudocount FLOAT` | | `1.0` | Positive pseudocount for `unique-weighted` |
 | `--multimap-em-max-iter N` | | `100` | Maximum iterations for `em-global`, `em-cell` or `em-cell-af` |
 | `--multimap-em-tol FLOAT` | | `1e-6` | Convergence tolerance for `em-global`, `em-cell` or `em-cell-af` (per-gene change in molecules for `em-cell-af`) |
+| `--multimap-af-small-thresh N` | | off | `em-cell-af` and the default `host-conservative-em-cell-af` (its fitted classes): a cell with fewer than `N` molecules is not fitted and its ambiguous molecules split equally (alevin-fry `--small-thresh` analogue; opt-in) |
 | `--cell-calling METHOD` | | `auto` | `auto`, `emptydrops`, `external`, `knee`, or `none`; `auto` uses an external list when supplied and otherwise EmptyDrops on the host transcriptome only (needs R with DropletUtils; `Rscript` on `PATH`). `knee` is sensitivity-only and not for reported numbers: on real libraries it lands at the 10-molecule floor and calls empty droplets as cells |
 | `--called-cells-file PATH` | | *(none)* | External called-cell barcodes used by `auto` or required by `external` |
 | `--umap` | | off | Generate UMAP plot |
@@ -437,7 +436,7 @@ skipping the expensive pseudoalignment (`kb count`). The source tree is copied
 to a new output directory (default `<run-dir>/posthoc/multimap_<method>`); the
 run's own outputs are never modified. For `equal`,
 `host-conservative`, and `unique-weighted`, a schema-valid v3 H5AD can use its
-pre-stored allocation layers without BUS reprocessing. `em-global`, `em-cell`, `em-cell-af`, `host-conservative-em-cell-af`,
+pre-stored allocation layers without BUS reprocessing. `em-global`, `em-cell`, `em-cell-af`,
 and older/incomplete H5AD files reprocess the retained BUS input.
 
 **Development limitation:** the current command refreshes multimapping,
@@ -451,10 +450,11 @@ used without an explicit rerun and audit. This remains tracked as `SW-04` and
 |------|-------|---------|-------------|
 | `--run-dir PATH` | | *(required)* | Completed source run; its own outputs are never modified. |
 | `--output PATH` | `-o` | `<run-dir>/posthoc/multimap_<method>` | New result directory; it must not already be non-empty. |
-| `--multimap-method METHOD` | | *(required)* | Multimapping resolution method: `conservative-em`, `conservative`, `em`, or `equal` |
+| `--multimap-method METHOD` | | *(required)* | Multimapping resolution method: `conservative`, `em`, or `equal` |
 | `--cores N` | `-c` | `6` | Total CPU budget; native workers (kb, bustools, STAR, ...) are bounded to it |
 | `--multimap-em-max-iter N` | | *(preserve)* | (EM methods) Maximum iterations; omit to keep the existing config value |
 | `--multimap-em-tol TOL` | | *(preserve)* | (EM methods) Convergence tolerance; omit to keep the existing config value |
+| `--multimap-af-small-thresh N` | | *(preserve)* | (`em-cell-af`) Cells under `N` molecules are split equally, not fitted; `0` turns it off; omit to keep the existing config value |
 | `--verbose` | | off | Enable DEBUG-level logging |
 | `--quiet` | | off | Suppress INFO messages |
 
@@ -465,7 +465,7 @@ viralscan rerun multimap --run-dir out/ --multimap-method conservative   # -> ou
 viralscan rerun multimap --run-dir out/ -o out_em/ --multimap-method em --cores 8
 ```
 
-**Tip:** the default (`conservative-em`) is the safe choice; use
+**Tip:** the default (`conservative`) is the safe choice; use
 `equal` for an equal-allocation comparison or `em` for iterated cell-local
 allocation. Always validate the new result tree before analysis.
 
@@ -869,6 +869,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--multimap-pseudocount MULTIMAP_PSEUDOCOUNT` | `1.0` | Positive pseudocount used by --multimap-method unique-weighted. Default: 1.0. |
 | `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for the EM methods (conservative-em, em, em-global, em-cell-af). Default: 100. |
 | `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). Default: 1e-06. |
+| `--multimap-af-small-thresh N` | *(none)* | (em-cell-af) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally, as alevin-fry resolves cells below its --small-thresh (default 100) without EM. Default: off (every cell is fitted). |
 | `--multimap-molecule-assignments, --no-multimap-molecule-assignments` | `False` | Write results/molecule_assignments.tsv.gz: one row per corrected CB-UMI molecule with its EC ids, status (unique/ambiguous/unresolved), compatible genes and the selected --multimap-method's per-gene weights. Optional, off by default, and it changes no count. Needs one extra pass over the BUS text; the file is large on deep samples. Default: False. |
 | `--cell-type-labels CELL_TYPES` | *(none)* | Path to a CSV (barcode,cell_type) providing cell-type labels for per-type viral enrichment in the HTML report. Optional. |
 | `--host-filter ALIGNER` | *(none)* | Optional advanced host-subtraction pre-step before viral quantification. Removes reads that align to the host genome, reducing false positives. V3 supports 'starsolo' (full-genome STAR alignment) because it preserves exact fragment identity. Requires --host-index. Usually not needed when using a combined host+virus reference. |
@@ -1015,6 +1016,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--cores, -c CORES` | `6` | Number of cores for snakemake workers. Default: 6. |
 | `--multimap-em-max-iter N` | *(none)* | (EM methods) Maximum EM iterations. Default: preserves existing config value. |
 | `--multimap-em-tol TOL` | *(none)* | (EM methods) EM convergence tolerance. Default: preserves existing config value. |
+| `--multimap-af-small-thresh N` | *(none)* | (em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). 0 disables. Default: preserves existing config value (off). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
