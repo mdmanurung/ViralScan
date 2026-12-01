@@ -82,6 +82,7 @@ removed in 3.0 and now fail with the replacement named; see [migration.md](migra
 | `--multimap-em-max-iter N` | | `100` | Maximum iterations for `em-global`, `em-cell` or `em-cell-af` |
 | `--multimap-em-tol FLOAT` | | `1e-6` | Convergence tolerance for `em-global`, `em-cell` or `em-cell-af` (per-gene change in molecules for `em-cell-af`) |
 | `--multimap-af-small-thresh N` | | off | `em-cell-af` and the default `host-conservative-em-cell-af` (its fitted classes): a cell with fewer than `N` molecules is not fitted and its ambiguous molecules split equally (alevin-fry `--small-thresh` analogue; opt-in) |
+| `--multimap-af-resolution {cb-umi,parsimony}` | | *(unset = `cb-umi`)* | Molecule resolution of `em-cell-af` and the default `host-conservative-em-cell-af`. `parsimony` ports alevin-fry's per-cell UMI graph (explore option; see the counting contract) |
 | `--cell-calling METHOD` | | `auto` | `auto`, `emptydrops`, `external`, `knee`, or `none`; `auto` uses an external list when supplied and otherwise EmptyDrops on the host transcriptome only (needs R with DropletUtils; `Rscript` on `PATH`). `knee` is sensitivity-only and not for reported numbers: on real libraries it lands at the 10-molecule floor and calls empty droplets as cells |
 | `--called-cells-file PATH` | | *(none)* | External called-cell barcodes used by `auto` or required by `external` |
 | `--umap` | | off | Generate UMAP plot |
@@ -455,6 +456,7 @@ used without an explicit rerun and audit. This remains tracked as `SW-04` and
 | `--multimap-em-max-iter N` | | *(preserve)* | (EM methods) Maximum iterations; omit to keep the existing config value |
 | `--multimap-em-tol TOL` | | *(preserve)* | (EM methods) Convergence tolerance; omit to keep the existing config value |
 | `--multimap-af-small-thresh N` | | *(preserve)* | (`em-cell-af`) Cells under `N` molecules are split equally, not fitted; `0` turns it off; omit to keep the existing config value |
+| `--multimap-af-resolution {cb-umi,parsimony}` | | *(preserve)* | (`em-cell-af` and `host-conservative-em-cell-af`) Molecule resolution; a change re-reads the BUS file instead of swapping a stored layer |
 | `--verbose` | | off | Enable DEBUG-level logging |
 | `--quiet` | | off | Suppress INFO messages |
 
@@ -870,6 +872,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for the EM methods (conservative-em, em, em-global, em-cell-af). Default: 100. |
 | `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). Default: 1e-06. |
 | `--multimap-af-small-thresh N` | *(none)* | (em-cell-af) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally, as alevin-fry resolves cells below its --small-thresh (default 100) without EM. Default: off (every cell is fitted). |
+| `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | How --multimap-method em-cell-af (and the host-conservative-em-cell-af default) resolves molecules. 'cb-umi' (the default when unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged and each component is covered by the fewest genes (see docs/v3_counting_contract.md). Explore option; the EM methods em-cell-af and host-conservative-em-cell-af only. |
 | `--multimap-molecule-assignments, --no-multimap-molecule-assignments` | `False` | Write results/molecule_assignments.tsv.gz: one row per corrected CB-UMI molecule with its EC ids, status (unique/ambiguous/unresolved), compatible genes and the selected --multimap-method's per-gene weights. Optional, off by default, and it changes no count. Needs one extra pass over the BUS text; the file is large on deep samples. Default: False. |
 | `--cell-type-labels CELL_TYPES` | *(none)* | Path to a CSV (barcode,cell_type) providing cell-type labels for per-type viral enrichment in the HTML report. Optional. |
 | `--host-filter ALIGNER` | *(none)* | Optional advanced host-subtraction pre-step before viral quantification. Removes reads that align to the host genome, reducing false positives. V3 supports 'starsolo' (full-genome STAR alignment) because it preserves exact fragment identity. Requires --host-index. Usually not needed when using a combined host+virus reference. |
@@ -1017,6 +1020,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--multimap-em-max-iter N` | *(none)* | (EM methods) Maximum EM iterations. Default: preserves existing config value. |
 | `--multimap-em-tol TOL` | *(none)* | (EM methods) EM convergence tolerance. Default: preserves existing config value. |
 | `--multimap-af-small-thresh N` | *(none)* | (em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). 0 disables. Default: preserves existing config value (off). |
+| `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | (em-cell-af and its hybrid) Molecule resolution: cb-umi or parsimony. Default: preserves the existing config value. A change re-reads the BUS file (no layer swap). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 

@@ -65,6 +65,25 @@ It applies to `em-cell-af` and to the default `host-conservative-em-cell-af`. Fo
 molecule count is unique molecules plus the classes the EM would fit; host-virus molecules are not
 counted, and they still give viral genes no mass in a small cell.
 
+`--multimap-af-resolution parsimony` (PLAN `EMAF-PARSIMONY-01`, explore, `em-cell-af` and the default `host-conservative-em-cell-af`, unset means `cb-umi`)
+replaces the CB-UMI intersection with a port of alevin-fry's parsimony resolution
+(`quant -r parsimony-em`, v0.19.0 `src/pugutils.rs`; design note
+`docs/plans/2026-12-01-emaf-parsimony.md`). Per cell, nodes are (transcript set of an EC, UMI) with the
+summed BUS read `count`. Two nodes are linked when their transcript sets overlap and their UMIs are equal or
+differ at one position; a one-edit edge points from the UMI with at least twice the reads of the other, else it
+runs both ways. Each weakly connected component is covered greedily by the largest arborescence that one
+transcript explains. A covered set is one molecule whose genes are the intersection of its transcript sets,
+projected to genes. A component above 1000 vertices uses alevin-fry's cr-like rule per UMI. The BUS `count` is
+audit-only under `cb-umi` and directs edges under `parsimony`. Differences from `cb-umi`: the `unique` layer and
+the audit change as well (one-edit UMIs of one gene merge into one molecule); a CB-UMI whose ECs do not overlap
+is two molecules, not a collision, so only a CB-UMI with no gene-bearing EC is unresolved; `input_molecules`
+counts post-resolution molecules plus those unresolved CB-UMIs. Differences from alevin-fry: ties between
+equal-size arborescences resolve in sorted vertex order (alevin-fry's order depends on a hash), and no cell takes
+the tiny-cell winner-take-all path. `multimap_diagnostics.umi_resolution` records the mode, label level and
+component counts. `--multimap-molecule-assignments` and other methods are refused with it, and
+`quantification_unit` keeps its schema value. `rerun multimap` re-reads the BUS file when the resolution
+changes.
+
 The opt-in `sibling-weighted` variant uses cell-local unique gene support plus
 the configured pseudocount only when every compatible gene is viral and belongs
 to the same non-empty `sibling_group` in the run's Virus Identity table. It
