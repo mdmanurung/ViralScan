@@ -38,6 +38,7 @@ from viralscan.cli.parsers import (  # noqa: F401  (private builders re-exported
 )
 from viralscan.contract import COUNT_SCHEMA_VERSION, LAYOUT_VERSION
 from viralscan.defaults import (
+    AF_SMALL_THRESH_METHODS,
     DEFAULTS,
     EM_MULTIMAP_METHODS,
 )
@@ -502,7 +503,12 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
             hint=hint,
         )
 
-    if not _rewrite_run_manifest(output_dir, source_dir=source_dir, new_method=new_method):
+    if not _rewrite_run_manifest(
+        output_dir,
+        source_dir=source_dir,
+        new_method=new_method,
+        af_small_thresh=getattr(args, "multimap_af_small_thresh", None),
+    ):
         log.warning(
             "no %s at %s to re-stamp; provenance still names the source run's allocation method",
             RUN_MANIFEST,
@@ -562,7 +568,9 @@ def _backfill_identity_table(run_config: RunConfig) -> None:
         _die(f"Cannot build the Virus Identity table for {run_config.output}: {exc}")
 
 
-def _rewrite_run_manifest(run_root: Path, *, source_dir: Path, new_method: str) -> bool:
+def _rewrite_run_manifest(
+    run_root: Path, *, source_dir: Path, new_method: str, af_small_thresh: int | None = None
+) -> bool:
     """Re-stamp the run manifest for the method the rerun just applied.
 
     The manifest sits at the **root** of the result tree, one level above the
@@ -590,6 +598,12 @@ def _rewrite_run_manifest(run_root: Path, *, source_dir: Path, new_method: str) 
     # Keep the recorded option in step with the allocation the copy now holds.
     if isinstance(manifest.get("options"), dict) and "multimap_method" in manifest["options"]:
         manifest["options"]["multimap_method"] = new_method
+    # A rerun --multimap-af-small-thresh N replaces the source's value; 0 means off, so drop the key.
+    if af_small_thresh is not None and isinstance(manifest.get("options"), dict):
+        if af_small_thresh:
+            manifest["options"]["multimap_af_small_thresh"] = af_small_thresh
+        else:
+            manifest["options"].pop("multimap_af_small_thresh", None)
     manifest["layout_version"] = LAYOUT_VERSION  # the copy is rewritten by this version
     manifest["completion_marker"] = True
     # input_paths (C-04) is run-location metadata, not part of the derived fingerprint.
@@ -1097,6 +1111,11 @@ def _warn_ignored_flags(args: argparse.Namespace) -> None:
             changed("multimap_em_max_iter", "multimap_em_tol"),
             "they only apply to the EM methods "
             f"({', '.join(sorted(EM_MULTIMAP_METHODS))}), not {method}",
+        )
+    if args.multimapping and method not in AF_SMALL_THRESH_METHODS:
+        warn(
+            changed("multimap_af_small_thresh"),
+            f"it only applies to --multimap-method {', '.join(AF_SMALL_THRESH_METHODS)}, not {method}",
         )
     resolved = _resolve_cell_calling(
         getattr(args, "cell_calling", DEFAULTS["cell_calling"]),

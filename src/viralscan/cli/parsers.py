@@ -2428,7 +2428,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=None,
         metavar="N",
         help=(
-            "(em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their "
+            "(em-cell-af) Cells with fewer than N molecules are not fitted: their "
             "ambiguous molecules are split equally, as alevin-fry resolves cells below its "
             "--small-thresh (default 100) without EM. Default: off (every cell is fitted)."
         ),

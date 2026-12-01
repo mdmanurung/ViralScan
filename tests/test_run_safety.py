@@ -441,3 +441,11 @@ def test_af_small_thresh_is_fingerprinted_only_when_set(tmp_path: Path) -> None:
     on = build_run_manifest(_args(tmp_path, multimap_af_small_thresh=100))
     assert on["options"]["multimap_af_small_thresh"] == 100
     assert on["run_fingerprint"] != base["run_fingerprint"]
+
+
+def test_af_small_thresh_zero_equals_unset(tmp_path: Path) -> None:
+    """EMAF-SMALL-01: 0 means off, so it must not change the fingerprint."""
+    base = build_run_manifest(_args(tmp_path))
+    zero = build_run_manifest(_args(tmp_path, multimap_af_small_thresh=0))
+    assert "multimap_af_small_thresh" not in zero["options"]
+    assert zero["run_fingerprint"] == base["run_fingerprint"]

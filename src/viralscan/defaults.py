@@ -42,6 +42,8 @@ MULTIMAP_METHOD_ALIASES = {
     "em": "em-cell",
     "equal": "equal",
 }
+# Methods that act on --multimap-af-small-thresh (they call em_cell_af_abundances).
+AF_SMALL_THRESH_METHODS = ("em-cell-af",)
 MULTIMAP_PRIMARY_CALLS = ("selected-method",)
 
 # Cell-calling: which barcodes are real (non-empty-droplet) cells, so viral rates
