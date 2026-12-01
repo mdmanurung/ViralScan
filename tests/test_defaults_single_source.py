@@ -57,7 +57,7 @@ def test_runconfig_field_defaults_equal_defaults_table():
 
 def test_multimap_method_default_is_canonical():
     assert _run_parser().get_default("multimap_method") == DEFAULTS["multimap_method"]
-    assert DEFAULTS["multimap_method"] == "host-conservative"
+    assert DEFAULTS["multimap_method"] == "host-conservative-em-cell-af"
 
 
 @pytest.mark.parametrize(

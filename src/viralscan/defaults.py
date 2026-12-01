@@ -4,7 +4,8 @@ from typing import Any
 
 # Host-response multi-seed regression uses a fixed seed list this long (scripts/hostresponse.DEFAULT_SEEDS).
 HOSTRESPONSE_MAX_SEEDS = 6
-DEFAULT_MULTIMAP_METHOD = "host-conservative"
+HOST_CONSERVATIVE_EM_CELL_AF = "host-conservative-em-cell-af"
+DEFAULT_MULTIMAP_METHOD = HOST_CONSERVATIVE_EM_CELL_AF
 MULTIMAP_METHODS = (
     "equal",
     "host-conservative",
@@ -13,6 +14,11 @@ MULTIMAP_METHODS = (
     "em-global",
     "em-cell",
     "em-cell-af",
+    HOST_CONSERVATIVE_EM_CELL_AF,
+)
+# Methods that run the EM and so read --multimap-em-max-iter and --multimap-em-tol.
+EM_MULTIMAP_METHODS = frozenset(
+    {"em-global", "em-cell", "em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
 )
 # CLI-facing names (PLAN Q72-Q74). The parser resolves an alias to its canonical engine name at parse
 # time, so configs, manifests, outputs and the protocol grid only ever record canonical names.
@@ -24,7 +30,14 @@ MULTIMAP_METHODS = (
 # G5 pick makes it the default.
 # `em-cell-af` (PLAN EM-CELL-AF-01) is an expert value like em-global: a per-cell EM that mirrors
 # alevin-fry's (simpleaf's) allocation of ambiguous molecules. It has no alias and is not listed in --help.
+# `host-conservative-em-cell-af` (PLAN MULTIMAP-DEFAULT-01) is the default since 2026-12-01 (user decision,
+# overriding the 2026-11-26 "no default change before G5" decision). Host-virus ambiguous classes follow
+# `host-conservative` (viral genes get no mass); every other ambiguous class is allocated by the em-cell-af
+# per-cell EM. Alias `conservative-em`. On EBV SRR12682296 host-conservative gave EBV-2 16.1 % of EBV
+# molecules against a 396:1 unique ratio (equal sibling split); the hybrid fixes that. The old default
+# stays selectable as `--multimap-method conservative`.
 MULTIMAP_METHOD_ALIASES = {
+    "conservative-em": HOST_CONSERVATIVE_EM_CELL_AF,
     "conservative": "host-conservative",
     "em": "em-cell",
     "equal": "equal",

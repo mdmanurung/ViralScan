@@ -17,6 +17,8 @@ same gene. More than one is ambiguous evidence.
 
 Allocation conserves one unit: `equal` splits over genes; `host-conservative` sends
 mixed host-virus mass only to compatible hosts and otherwise splits normally;
+`host-conservative-em-cell-af` (the default) treats mixed host-virus classes the same way and fits every
+other ambiguous class with the `em-cell-af` per-cell EM, host-virus classes excluded from the fit;
 `unique-weighted` uses cell-local unique support plus a documented pseudocount;
 `em-global` uses one sample model; `em-cell` uses cell-local unique support shrunk
 toward the sample model. If a cell has no local unique support for any gene
@@ -37,8 +39,20 @@ alevin-fry's iteration limit (100). `--multimap-em-tol` is its per-gene absolute
 uses 1e-2; ViralScan keeps its own default of 1e-6). Differences from alevin-fry: ViralScan resolves
 molecules by intersecting equivalence classes, not by alevin-fry's UMI graph, and it fits every cell,
 where alevin-fry resolves cells below its tiny-cell read threshold by winner-take-all. The default
-`host-conservative` allocation does not change. Source: alevin-fry `src/em.rs`
+changed on 2026-12-01 (see below). Source: alevin-fry `src/em.rs`
 (`SparseCellCounts::em`, `em_update`).
+
+Default change (2026-12-01, PLAN `MULTIMAP-DEFAULT-01`, user decision). The default is
+`host-conservative-em-cell-af`; before it was `host-conservative`, and the 2026-11-26 decision had held
+the default until G5. Host-virus ambiguous classes keep the `host-conservative` rule (viral genes get no
+mass). Every other ambiguous class is allocated by `em_cell_af_abundances`, fitted per cell on those
+classes only, with the cell's unique molecules as fixed mass. Reason: on EBV SRR12682296 `host-conservative`
+gives EBV-2 16.1 % of EBV molecules against a 396:1 unique-molecule ratio (it splits sibling classes
+equally), `em-cell-af` gives 4.1 % but also shares host-virus mass into viral genes, which risks
+host-homology false positives on combined host+virus indexes. The hybrid keeps the host exclusion and
+fixes the sibling split. G5 still compares the methods on planted truth; `--multimap-method conservative`
+restores the earlier default. `multimap_diagnostics` records `model_scope: cell` and `cell_models` (cells
+with at least one fitted class) and no `global_model`; `counts_host_viral_selected` is zero.
 
 The opt-in `sibling-weighted` variant uses cell-local unique gene support plus
 the configured pseudocount only when every compatible gene is viral and belongs
@@ -46,7 +60,7 @@ to the same non-empty `sibling_group` in the run's Virus Identity table. It
 normalizes weights over those compatible genes only. Mixed host-virus sets,
 cross-group sets and genes without a curated sibling group retain equal splits.
 Absent identity metadata fails closed for this variant. This method does not
-change the default `host-conservative` allocation or claim to identify an absent
+change the default allocation or claim to identify an absent
 sibling. No sample-wide prior or non-compatible gene receives molecule mass.
 
 Gene-less ECs: an EC with no gene in the transcript-to-gene map (or absent from it, including an

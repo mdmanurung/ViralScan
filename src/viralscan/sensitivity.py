@@ -32,7 +32,7 @@ Three terms decide whether a virus that **is** present gets reported:
    measured capture. **Capture is the term that decides whether a negative is
    informative**, and it is invisible in a count matrix.
 
-3. **Allocation survival.** The default ``host-conservative`` multimap method
+3. **Allocation survival.** The default ``host-conservative-em-cell-af`` multimap method
    credits host-virus-ambiguous molecules *zero* to the virus
    (``multimapping.build_layers``). Measured on the bundled EBV LCL run that
    costs 1.03 % of viral molecules; against host endogenous viral elements it is

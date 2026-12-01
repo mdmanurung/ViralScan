@@ -39,6 +39,7 @@ from viralscan.cli.parsers import (  # noqa: F401  (private builders re-exported
 from viralscan.contract import COUNT_SCHEMA_VERSION, LAYOUT_VERSION
 from viralscan.defaults import (
     DEFAULTS,
+    EM_MULTIMAP_METHODS,
 )
 from viralscan.errors import ViralScanError
 from viralscan.outputs import (
@@ -432,7 +433,7 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
             output=str(output_dir / rel) + os.sep, **_rerun_overrides(args)
         )
 
-        use_em = new_method in {"em-global", "em-cell", "em-cell-af"}
+        use_em = new_method in EM_MULTIMAP_METHODS
         swapped = False
         if not use_em and (sample_dir / "results" / "molecule_assignments.tsv.gz").exists():
             # Its per-molecule weights belong to the old method and a layer swap never re-reads
@@ -1088,10 +1089,11 @@ def _warn_ignored_flags(args: argparse.Namespace) -> None:
     )
     if not args.multimapping:
         warn(changed(*multimap_flags), "--no-multimapping skips the multimap step")
-    elif not str(method).startswith("em-"):
+    elif str(method) not in EM_MULTIMAP_METHODS:
         warn(
             changed("multimap_em_max_iter", "multimap_em_tol"),
-            f"they only apply to --multimap-method em-*, not {method}",
+            "they only apply to the EM methods "
+            f"({', '.join(sorted(EM_MULTIMAP_METHODS))}), not {method}",
         )
     resolved = _resolve_cell_calling(
         getattr(args, "cell_calling", DEFAULTS["cell_calling"]),

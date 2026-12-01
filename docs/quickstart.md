@@ -98,9 +98,10 @@ Drop-seq). For 10x 5' or an unconfirmed library, pass `--strand forward|reverse|
 
 Defaults worth knowing:
 
-- `--multimap-method conservative` (recorded as `host-conservative`) keeps host–virus ambiguous molecule mass
-  out of primary viral estimates. This is the conservative choice for a combined
-  reference. `--multimap-method equal` is an explicit equal-allocation
+- `--multimap-method conservative-em` (recorded as `host-conservative-em-cell-af`, the default) keeps
+  host–virus ambiguous molecule mass out of primary viral estimates and shares the other ambiguous classes by a
+  per-cell EM. This is the conservative choice for a combined reference. `--multimap-method conservative`
+  (`host-conservative`, the default before 2026-12-01) splits those classes equally. `--multimap-method equal` is an explicit equal-allocation
   comparison, not a better default; `em` is iterated cell-local allocation.
 - `--cell-calling auto` uses an external list when `--called-cells-file` is
   supplied and otherwise runs EmptyDrops on the host transcriptome only (never on viral reads). The called-cell set is the denominator

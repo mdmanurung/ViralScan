@@ -418,7 +418,9 @@ class TestRerunMultimapEmCellAf:
 
             assert create_help().multimap_method == "em-cell-af"
 
-    @pytest.mark.parametrize("method", ["em-cell-af", "em-global", "em-cell"])
+    @pytest.mark.parametrize(
+        "method", ["em-cell-af", "em-global", "em-cell", "host-conservative-em-cell-af"]
+    )
     def test_em_methods_take_the_full_rerun_and_write_the_method(
         self, tmp_path: Path, method: str
     ) -> None:

@@ -755,12 +755,14 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
             "Re-run the multimapping step with a different algorithm for an existing run,\n"
             "skipping the expensive pseudoalignment (kb count).\n\n"
             "For conservative / equal: the layers are pre-stored in every multimap h5ad,\n"
-            "so the switch is instant (no bus-file reprocessing). For em, the BUS file is\n"
+            "so the switch is instant (no bus-file reprocessing). For em and conservative-em,\n"
+            "the BUS file is\n"
             "reprocessed (slower, still skips\n"
             "kb count). Detection and UMAP are regenerated in the new result directory; "
             "host-response analyses must be rerun separately.\n\n"
-            "Methods: conservative (default; keeps host-virus ambiguous mass off viral\n"
-            "genes), em (iterated, cell-local allocation), equal (equal split).\n\n"
+            "Methods: conservative-em (default; keeps host-virus ambiguous mass off viral\n"
+            "genes and shares the rest by a per-cell EM), conservative (same host-virus rule,\n"
+            "equal split elsewhere), em (iterated, cell-local allocation), equal (equal split).\n\n"
             "Examples:\n"
             "  viralscan rerun multimap --run-dir out/ --multimap-method conservative\n"
             "  viralscan rerun multimap --run-dir out/ -o out_em/ "
@@ -787,7 +789,7 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         type=_multimap_method,
         metavar=_MULTIMAP_METHOD_METAVAR,
         help=(
-            "Multimapping resolution method to apply: conservative, em or equal "
+            "Multimapping resolution method to apply: conservative-em, conservative, em or equal "
             "(see 'viralscan run --help' for what each does)."
         ),
     )
@@ -803,14 +805,14 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         type=_positive_int,
         default=None,
         metavar="N",
-        help="(em only) Maximum EM iterations. Default: preserves existing config value.",
+        help="(EM methods) Maximum EM iterations. Default: preserves existing config value.",
     )
     p.add_argument(
         "--multimap-em-tol",
         type=_positive_float,
         default=None,
         metavar="TOL",
-        help="(em only) EM convergence tolerance. Default: preserves existing config value.",
+        help="(EM methods) EM convergence tolerance. Default: preserves existing config value.",
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="rerun-multimap")
@@ -2364,12 +2366,15 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=DEFAULTS["multimap_method"],
         help=(
             "How to allocate multi-gene EC counts. "
-            "'conservative' excludes host-virus ambiguous EC mass from viral genes "
-            "(recommended for combined host+virus references); "
+            "'conservative-em' excludes host-virus ambiguous EC mass from viral genes and "
+            "shares virus-virus and host-host ambiguous mass by a per-cell EM that follows each "
+            "gene's unique support (recommended for combined host+virus references); "
+            "'conservative' excludes host-virus ambiguous EC mass from viral genes and splits "
+            "the rest equally (the default before 2026-12-01); "
             "'em' iterates the allocation using cell-local evidence; "
             "'equal' splits reads equally (fast, unbiased first pass). "
             "Use 'viralscan rerun multimap' to switch methods after the run without "
-            "redoing the pseudoalignment. Default: conservative."
+            "redoing the pseudoalignment. Default: conservative-em."
         ),
     )
     parser.add_argument(
@@ -2386,7 +2391,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         type=int,
         default=DEFAULTS["multimap_em_max_iter"],
         help=(
-            "Maximum EM iterations for --multimap-method em. "
+            "Maximum EM iterations for the EM methods (conservative-em, em, em-global, em-cell-af). "
             f"Default: {DEFAULTS['multimap_em_max_iter']}."
         ),
     )
@@ -2395,7 +2400,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         type=float,
         default=DEFAULTS["multimap_em_tol"],
         help=(
-            "EM convergence tolerance for --multimap-method em. "
+            "EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). "
             f"Default: {DEFAULTS['multimap_em_tol']}."
         ),
     )

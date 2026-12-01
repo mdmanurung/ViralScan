@@ -176,6 +176,18 @@ def test_ignored_flags_warn(run_argv, caplog):
     assert "--multimap-em-tol ignored" in text
 
 
+def test_em_flags_do_not_warn_under_the_hybrid_default(run_argv, caplog):
+    argv = run_argv + ["--multimap-em-max-iter", "50", "--multimap-em-tol", "0.1"]
+    with caplog.at_level("WARNING"):
+        menu._warn_ignored_flags(build_parser().parse_args(argv))
+    assert "multimap-em" not in caplog.text
+    with caplog.at_level("WARNING"):
+        menu._warn_ignored_flags(
+            build_parser().parse_args(argv + ["--multimap-method", "conservative"])
+        )
+    assert "--multimap-em-tol ignored" in caplog.text
+
+
 def test_default_flags_do_not_warn(run_argv, caplog):
     with caplog.at_level("WARNING"):
         menu._warn_ignored_flags(build_parser().parse_args(run_argv))

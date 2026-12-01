@@ -230,7 +230,7 @@ Separate the evidence by where the molecules came from:
 
 - **Unique support** is unambiguous molecule evidence.
 - **Allocated ambiguous support** is a model estimate. For a combined host +
-  virus reference, the default `host-conservative` method sends mixed
+  virus reference, the default `host-conservative-em-cell-af` method sends mixed
   host–virus molecule mass only to compatible host genes, keeping it out of
   primary viral estimates. `host_viral_ambig_fraction` reports how much of the
   virus's signal was host–virus ambiguous.
