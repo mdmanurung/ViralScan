@@ -1192,7 +1192,7 @@ The one exception is `rerun multimap`, which copies the whole run and so writes
 | `discover run` | `<sample>/posthoc/discovery/` (`candidates.tsv`, `cell_taxon.h5ad`, `qc.json`, `provenance.json`; `discover states` adds `candidate_states.tsv`) |
 | `translated` | `<sample>/posthoc/translated/` (`counts/`, `summary.all.json`, `summary.cells.json`, `barcode_check.json`, `translated_receipt.json`, `translated_complete.json`; exploratory, never changes `detected`) |
 
-`run --hostresponse` and `--auto-evidence` are part of the run itself and still write
+`run --host-h5ad` and `--auto-evidence` are part of the run itself and still write
 `<sample>/results/hostresponse/` and `results/evidence/<genus>/`.
 
 ### Post-hoc records (`posthoc/records/`, PLAN `EVID-01`)
@@ -1216,7 +1216,7 @@ whatever its outcome. The record's `verb` is the canonical name from before the 
 - **Index.** `posthoc/records/index.json` is rebuilt from the records after each attempt and by `status`. It
   is a view: delete it and `status` rebuilds it. Records are written to a temp file and renamed, so a crash
   never leaves half a record.
-- **Not covered.** `run --discover`, `run --hostresponse` and `--auto-evidence` run inside `run` and are part
+- **Not covered.** `run --discover`, `run --host-h5ad` and `--auto-evidence` run inside `run` and are part
   of the run's own provenance. A record does not make a rerun reuse anything; it only reports what ran.
 
 ## `viralscan evidence` output
