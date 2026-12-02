@@ -11,13 +11,18 @@ Steps, in order:
    ``accepted`` refuses the fetch, so no parameter is picked silently.
 5. :func:`download_run` downloads every run in full (ENA over HTTPS with the ENA md5, else
    ``prefetch`` + ``vdb-validate`` + ``fasterq-dump``). A failed run removes its partial
-   FASTQs; there is no truncated fallback.
+   FASTQs; there is no truncated fallback. Each run is checked against its experiment's
+   read roles (file keys and mean read lengths) and refused on a mismatch.
 6. :func:`fetch_sra` writes ``fetch_manifest.json``: run accessions, URLs, ENA md5, tool
    versions and the sha256 of each DECOMPRESSED FASTQ (never the ``.gz`` bytes).
 
 The R1/R2 role rule (shorter read is the barcode read, reads under 26 bp are technical) and the
 prefetch/validate/fasterq-dump sequence follow the approach of scRecounter (Arc Institute, MIT).
 No scRecounter code is copied.
+
+Limits: a failed multi-run fetch removes the files of every run it had finished in that
+attempt (no resume); a rerun downloads all runs again. FASTQs of an earlier finished fetch
+that ``--force`` is replacing are set aside first and put back when the new fetch fails.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -66,6 +72,8 @@ SCHEMA_VERSION = "3.0.0"
 
 _ENA_ACCESSION = re.compile(r"^([SED]R[RXPS]\d{6,}|PRJ[EDN][A-Z]\d+|SAM[NED]A?\d+)$")
 _GEO_ACCESSION = re.compile(r"^(GSM|GSE)\d+$")
+_RUN_ID = re.compile(r"^[SED]RR\d+$")
+_EXPERIMENT_ID = re.compile(r"^[SED]RX\d+$")
 _FILE_KEY = re.compile(r"_(\d)\.f(?:ast)?q(?:\.gz)?$")
 
 
@@ -113,6 +121,12 @@ def _int(text: Optional[str]) -> Optional[int]:
     return int(text) if text.isdigit() else None
 
 
+def _checked_ids(run: str, experiment: str) -> None:
+    """Refuse ids that could escape a path or reach a command line."""
+    if not _RUN_ID.match(run) or (experiment and not _EXPERIMENT_ID.match(experiment)):
+        raise SraError(f"unexpected run or experiment accession {run!r} / {experiment!r}")
+
+
 def _https(url: str) -> str:
     return url if url.startswith("http") else f"https://{url}"
 
@@ -123,6 +137,7 @@ def parse_ena_filereport(text: str) -> list[RunRecord]:
     for row in csv.DictReader(io.StringIO(text), delimiter="\t"):
         if not (row.get("run_accession") or "").strip():
             continue
+        _checked_ids(row["run_accession"].strip(), (row.get("experiment_accession") or "").strip())
         urls = [_https(u) for u in (row.get("fastq_ftp") or "").split(";") if u]
         md5 = [m for m in (row.get("fastq_md5") or "").split(";") if m]
         sizes = [int(b) for b in (row.get("fastq_bytes") or "").split(";") if b.isdigit()]
@@ -157,6 +172,7 @@ def parse_runinfo(text: str) -> list[RunRecord]:
         run = (row.get("Run") or "").strip()
         if not run:
             continue
+        _checked_ids(run, (row.get("Experiment") or "").strip())
         size_mb = _int(row.get("size_MB"))
         runs.append(
             RunRecord(
@@ -176,7 +192,16 @@ def parse_runinfo(text: str) -> list[RunRecord]:
 
 
 def parse_esearch_ids(payload: dict[str, Any]) -> list[str]:
-    return [str(i) for i in payload.get("esearchresult", {}).get("idlist", [])]
+    """Ids of an esearch answer; refuse when the hit count exceeds the ids returned."""
+    result = payload.get("esearchresult", {})
+    ids = [str(i) for i in result.get("idlist", [])]
+    count = _int(str(result.get("count", "")))
+    if count is not None and count > len(ids):
+        raise SraError(
+            f"NCBI lists {count} SRA records but returned {len(ids)}; the result would be "
+            "truncated. Fetch a narrower accession (one SRX or SRR at a time)"
+        )
+    return ids
 
 
 # --------------------------------------------------------------------------------------
@@ -396,7 +421,15 @@ def _versions(tools: Iterable[str]) -> dict[str, Optional[str]]:
 def _run_tool(cmd: list[str]) -> None:
     from viralscan.run_safety import run_in_group
 
-    run_in_group(cmd, capture_output=True)
+    try:
+        run_in_group(cmd, capture_output=True)
+    except subprocess.CalledProcessError as exc:
+        tail = (exc.stderr or b"").decode(errors="replace").strip().splitlines()[-1:]
+        raise SraError(
+            f"{cmd[0]} exited {exc.returncode}" + (f": {tail[0]}" if tail else "")
+        ) from exc
+    except OSError as exc:
+        raise SraError(f"{cmd[0]} could not run: {exc}") from exc
 
 
 def fetch_subset(
@@ -581,6 +614,22 @@ def download_run(
     tool: Callable[[list[str]], None] = _run_tool,
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[dict[str, Any]]:
+    """:func:`_download_run` with file-system errors reported as :class:`SraError`."""
+    try:
+        return _download_run(rec, roles, run_dir, tmp_root, download, tool, sleep)
+    except OSError as exc:
+        raise SraError(f"{rec.run}: {type(exc).__name__}: {exc}") from exc
+
+
+def _download_run(
+    rec: RunRecord,
+    roles: Roles,
+    run_dir: Path,
+    tmp_root: Path,
+    download: Callable[..., None],
+    tool: Callable[[list[str]], None],
+    sleep: Callable[[float], None],
+) -> list[dict[str, Any]]:
     """Download one run in full into ``run_dir/fastq`` and return its file records.
 
     ENA first; if ENA has no FASTQ, or its download fails after the retries, the SRA Toolkit
@@ -598,14 +647,14 @@ def download_run(
     try:
         if rec.has_ena_fastq:
             try:
-                return _from_ena(rec, names, fastq, created, download, sleep)
-            except SraError as exc:
+                return _from_ena(rec, names, fastq, created, download, sleep, roles)
+            except (SraError, OSError) as exc:
                 for p in created:
                     p.unlink(missing_ok=True)
                 created.clear()
                 log.warning("ENA download of %s failed (%s); trying the SRA Toolkit", rec.run, exc)
                 _need_sra_tools(f"ENA failed for {rec.run}: {exc}")
-        return _from_sra(rec, names, fastq, tmp_root, created, tool)
+        return _from_sra(rec, names, fastq, tmp_root, created, tool, roles)
     except BaseException:
         for p in created:
             p.unlink(missing_ok=True)
@@ -629,7 +678,13 @@ def _from_ena(
     created: list[Path],
     download: Callable[..., None],
     sleep: Callable[[float], None],
+    roles: Roles,
 ) -> list[dict[str, Any]]:
+    keys = {file_key(u) for u in rec.urls}
+    if keys != set(names):
+        raise SraError(
+            f"{rec.run} has read files {sorted(keys)} but its experiment has {sorted(names)}"
+        )
     records = []
     for url, md5 in zip(rec.urls, rec.md5, strict=True):
         role = names[file_key(url)]
@@ -638,6 +693,7 @@ def _from_ena(
         download(url, dest, md5, sleep=sleep)
         records.append(_file_record(dest, role, "ena", url=url, ena_md5=md5))
     _check_spots(rec, records, exact=True)
+    _check_roles(rec, records, names, roles)
     return records
 
 
@@ -648,6 +704,7 @@ def _from_sra(
     tmp_root: Path,
     created: list[Path],
     tool: Callable[[list[str]], None],
+    roles: Roles,
 ) -> list[dict[str, Any]]:
     _need_sra_tools(f"{rec.run} has no usable ENA FASTQ")
     with tempfile.TemporaryDirectory(prefix=f"viralscan_{rec.run}_", dir=tmp_root) as tmp:
@@ -661,6 +718,11 @@ def _from_sra(
         tool(["fasterq-dump", "--split-files", "--include-technical", "--temp", str(work),
               "--outdir", str(out), str(sra)])  # fmt: skip
         found = {file_key(p.name): p for p in sorted(out.glob("*.fastq"))}
+        if set(found) != set(names):
+            raise SraError(
+                f"fasterq-dump wrote read files {sorted(found)} for {rec.run}; "
+                f"its experiment has {sorted(names)}"
+            )
         records = []
         for key, src in found.items():
             role = names.get(key)
@@ -671,7 +733,41 @@ def _from_sra(
             _gzip_to(src, dest)
             records.append(_file_record(dest, role, "sra-toolkit", accession=rec.run))
     _check_spots(rec, records, exact=False)
+    _check_roles(rec, records, names, roles)
     return records
+
+
+def _head_mean_length(path: Path, n_spots: int = strand.PILOT_READS) -> float:
+    """Mean read length of the first ``n_spots`` reads of a (gzipped) FASTQ."""
+    total = n = 0
+    with gzip.open(path, "rb") as fh:
+        for i, line in enumerate(fh):
+            if i >= 4 * n_spots:
+                break
+            if i % 4 == 1:
+                total += len(line.rstrip(b"\r\n"))
+                n += 1
+    if n == 0:
+        raise SraError(f"{path} holds no reads")
+    return total / n
+
+
+def _check_roles(
+    rec: RunRecord, records: list[dict[str, Any]], names: dict[str, str], roles: Roles
+) -> None:
+    """The run's own read lengths must give the roles its experiment's subset gave."""
+    key_of = {role: key for key, role in names.items()}
+    lengths = {key_of[r["role"]]: _head_mean_length(Path(r["path"])) for r in records}
+    mine = assign_roles(lengths)
+    if (mine.r1, mine.r2, sorted(mine.technical)) != (
+        roles.r1,
+        roles.r2,
+        sorted(roles.technical),
+    ):
+        raise SraError(
+            f"{rec.run} has mean read lengths {mine.mean_lengths} but its experiment's "
+            f"roles came from {roles.mean_lengths}; refusing to name R1/R2 for it"
+        )
 
 
 def _check_spots(rec: RunRecord, records: list[dict[str, Any]], *, exact: bool) -> None:
@@ -692,24 +788,61 @@ def _check_spots(rec: RunRecord, records: list[dict[str, Any]], *, exact: bool) 
 
 
 def run_command(
-    run_files: list[dict[str, Any]], rec: kbparams.KbRecommendation, index: str, t2g: str
+    run_files: list[dict[str, Any]],
+    rec: kbparams.KbRecommendation,
+    index: str,
+    t2g: str,
+    experiments: Optional[dict[str, list[str]]] = None,
 ) -> str:
-    """The exact ``viralscan run`` line for the fetched runs (one sample per run)."""
-    r1 = ",".join(f["path"] for f in run_files if f["role"] == "R1")
-    r2 = ",".join(f["path"] for f in run_files if f["role"] == "R2")
-    parts = [
-        "viralscan run",
-        f"-i {index}",
-        f"-t {t2g}",
-        "-o <output-dir>",
-        f"--r1 {r1}",
-        f"--r2 {r2}",
-    ]
-    parts += [f"-x {rec.technology.value}", f"--strand {rec.strand.value}"]
-    # run derives kb's on-list (or none, for Drop-seq) from -x; only a real list path is passed
-    if rec.whitelist.value not in (None, "", "None"):
-        parts.append(f"-w {rec.whitelist.value}")
-    return " ".join(parts)
+    """One ``viralscan run`` line per experiment; its runs are lanes of one sample.
+
+    ``experiments`` maps experiment to run accessions; without it all files form one line.
+    Paths are shell-quoted. ``<output-dir>`` is a placeholder the reader replaces.
+    """
+    groups = experiments or {"": sorted({f.get("run", "") for f in run_files})}
+    lines = []
+    for exp, members in groups.items():
+        mine = [f for f in run_files if f.get("run", "") in members]
+        r1 = ",".join(f["path"] for f in mine if f["role"] == "R1")
+        r2 = ",".join(f["path"] for f in mine if f["role"] == "R2")
+        out = f"<output-dir>/{exp}" if len(groups) > 1 else "<output-dir>"
+        parts = [
+            "viralscan run",
+            f"-i {shlex.quote(index)}",
+            f"-t {shlex.quote(t2g)}",
+            f"-o {out}",
+            f"--r1 {shlex.quote(r1)}",
+            f"--r2 {shlex.quote(r2)}",
+            f"-x {shlex.quote(str(rec.technology.value))}",
+            f"--strand {shlex.quote(str(rec.strand.value))}",
+        ]
+        # run derives kb's on-list (or none, for Drop-seq) from -x; only a real list path is passed
+        if rec.whitelist.value not in (None, "", "None"):
+            parts.append(f"-w {shlex.quote(str(rec.whitelist.value))}")
+        lines.append(" ".join(parts))
+    return "\n".join(lines)
+
+
+def _set_aside(outdir: Path, runs: list[RunRecord], stash: Path) -> list[str]:
+    """Move each run's existing ``fastq`` dir into ``stash``; return the runs moved."""
+    moved = []
+    for r in runs:
+        src = outdir / r.run / "fastq"
+        if src.is_dir() and any(src.iterdir()):
+            (stash / r.run).parent.mkdir(parents=True, exist_ok=True)
+            src.rename(stash / r.run)
+            moved.append(r.run)
+    return moved
+
+
+def _put_back(outdir: Path, stash: Path, moved: list[str]) -> None:
+    """Undo :func:`_set_aside` after a failed fetch; the failed attempt's leftovers go."""
+    for run in moved:
+        now = outdir / run / "fastq"
+        if now.exists():
+            shutil.rmtree(now)
+        (stash / run).rename(now)
+    shutil.rmtree(stash, ignore_errors=True)
 
 
 def fetch_sra(
@@ -782,9 +915,14 @@ def fetch_sra(
     for r in runs:
         manifest["experiments"].setdefault(r.experiment or r.run, []).append(r.run)
 
-    def write() -> None:
-        require_schema_valid(manifest, "fetch_manifest.schema.json", outdir / MANIFEST)
-        (outdir / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    # A refusal must not overwrite the manifest of an earlier finished fetch (--force).
+    kept_old = old.exists() and json.loads(old.read_text()).get("status") == "complete"
+
+    def write(name: str = MANIFEST) -> None:
+        require_schema_valid(manifest, "fetch_manifest.schema.json", outdir / name)
+        part = outdir / (name + ".part")
+        part.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        part.replace(outdir / name)
 
     # Advice: one subset per experiment; every experiment must give the same parameters.
     chosen: Optional[kbparams.KbRecommendation] = None
@@ -812,28 +950,39 @@ def fetch_sra(
                 ]
             if reasons:
                 manifest["refusal"] = [f"{exp}: {x}" for x in reasons]
-                write()
+                write("fetch_manifest.refused.json" if kept_old else MANIFEST)
                 raise SraError("refusing to download: " + " | ".join(manifest["refusal"]))
             chosen = rec
 
     assert chosen is not None
-    # Full download.
+    # Full download. FASTQs of an earlier fetch are set aside and put back on failure.
+    stash = outdir / ".fetch_previous"
+    if stash.exists():
+        raise SraError(
+            f"{stash} is left from an interrupted fetch; move its contents back or delete it"
+        )
+    moved = _set_aside(outdir, runs, stash)
     done: list[Path] = []
     try:
         for r in runs:
             got = downloader(r, roles_by_exp[r.experiment or r.run], outdir / r.run, tmp_root)
             done.extend(Path(f["path"]) for f in got)
             manifest["files"].extend({"run": r.run, **f} for f in got)
+        manifest["status"] = "complete"
+        manifest["refusal"] = []
+        manifest["tool_versions"] = _versions(
+            ("kb", "kallisto", "prefetch", "fasterq-dump", "tchem")
+        )
+        manifest["tool_versions"]["requests"] = importlib.metadata.version("requests")
+        manifest["run_command"] = run_command(
+            manifest["files"], chosen, index or "", t2g or "", manifest["experiments"]
+        )
+        manifest["kb_args"] = chosen.kb_args()
+        write()
     except BaseException:
         for p in done:
             p.unlink(missing_ok=True)
+        _put_back(outdir, stash, moved)
         raise
-    manifest["status"] = "complete"
-    manifest["refusal"] = []
-    manifest["tool_versions"] = _versions(("kb", "kallisto", "prefetch", "fasterq-dump", "tchem"))
-    manifest["tool_versions"]["requests"] = importlib.metadata.version("requests")
-    run_files = manifest["files"]
-    manifest["run_command"] = run_command(run_files, chosen, index or "", t2g or "")
-    manifest["kb_args"] = chosen.kb_args()
-    write()
+    shutil.rmtree(stash, ignore_errors=True)
     return manifest

@@ -401,3 +401,227 @@ def test_resolve_srr12682296_via_ena() -> None:
     (run,) = sra.resolve("SRR12682296")
     assert run.experiment == "SRX9162428"
     assert len(run.urls) == 2 and run.read_count == 127045580
+
+
+# -- review fixes (PLAN FETCH-SRA-01) ---------------------------------------------------
+
+
+def _fetch_many(tmp_path: Path, monkeypatch, runs, texts, advice=None, **kw: Any):
+    def downloader(r, roles, run_dir, tmp_root):
+        return sra.download_run(r, roles, run_dir, tmp_root, download=_fake_download_factory(texts))
+
+    monkeypatch.setattr(sra, "advise", advice or (lambda *a, **k: (_accepted(), True)))
+    return sra.fetch_sra(
+        "SRP1",
+        tmp_path / "out",
+        index="i.idx",
+        t2g="t2g.txt",
+        tmp_dir=tmp_path / "tmp",
+        resolver=lambda acc: runs,
+        subsetter=_subsetter(tmp_path),
+        downloader=downloader,
+        **kw,
+    )
+
+
+def test_tool_failure_becomes_sra_error(monkeypatch) -> None:
+    import subprocess
+
+    def boom(cmd, **_):
+        raise subprocess.CalledProcessError(2, cmd, stderr=b"line1\nbad accession\n")
+
+    monkeypatch.setattr("viralscan.run_safety.run_in_group", boom)
+    with pytest.raises(sra.SraError, match="prefetch exited 2: bad accession"):
+        sra._run_tool(["prefetch", "SRR1"])
+    monkeypatch.setattr(
+        "viralscan.run_safety.run_in_group", lambda *a, **k: (_ for _ in ()).throw(OSError("nope"))
+    )
+    with pytest.raises(sra.SraError, match="could not run"):
+        sra._run_tool(["prefetch", "SRR1"])
+
+
+def test_ena_oserror_falls_back_to_sra_and_tool_failure_is_one_error(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import subprocess
+
+    rec = _rec()
+    roles = sra.assign_roles({"1": 26.0, "2": 90.0})
+    calls: list[str] = []
+
+    def disk_full(url: str, dest: Path, md5: str, **_: Any) -> None:
+        raise OSError("disk full")
+
+    def failing_run(cmd, **_):
+        calls.append(cmd[0])
+        raise subprocess.CalledProcessError(1, cmd, stderr=b"")
+
+    monkeypatch.setattr("viralscan.validation.missing_tools", lambda tools: [])
+    monkeypatch.setattr("viralscan.run_safety.run_in_group", failing_run)
+    with pytest.raises(sra.SraError, match="prefetch exited 1"):
+        sra.download_run(rec, roles, tmp_path / "SRR1", tmp_path, download=disk_full)
+    assert calls == ["prefetch"]
+    assert list((tmp_path / "SRR1" / "fastq").iterdir()) == []
+
+
+def test_force_failure_keeps_earlier_good_fastqs(tmp_path: Path, monkeypatch) -> None:
+    run = _rec(run="SRR1", read_count=4)
+    texts = {run.urls[0]: _fastq(4, 26), run.urls[1]: _fastq(4, 90, "C")}
+    first = _fetch_many(tmp_path, monkeypatch, [run], texts)
+    r1 = Path(first["files"][0]["path"])
+    before = r1.read_bytes()
+    old_manifest = (tmp_path / "out" / sra.MANIFEST).read_text()
+
+    def bad_downloader(r, roles, run_dir, tmp_root):
+        # a half-written new file, then failure
+        (run_dir / "fastq").mkdir(parents=True, exist_ok=True)
+        (run_dir / "fastq" / "SRR1_R1.fastq.gz").write_bytes(b"partial")
+        raise sra.SraError("boom")
+
+    monkeypatch.setattr(sra, "advise", lambda *a, **k: (_accepted(), True))
+    with pytest.raises(sra.SraError, match="boom"):
+        sra.fetch_sra(
+            "SRR1",
+            tmp_path / "out",
+            index="i",
+            t2g="t",
+            force=True,
+            tmp_dir=tmp_path / "tmp",
+            resolver=lambda acc: [run],
+            subsetter=_subsetter(tmp_path),
+            downloader=bad_downloader,
+        )
+    assert r1.read_bytes() == before
+    assert (tmp_path / "out" / sra.MANIFEST).read_text() == old_manifest
+    assert not (tmp_path / "out" / ".fetch_previous").exists()
+
+
+def test_force_success_replaces_and_clears_stash(tmp_path: Path, monkeypatch) -> None:
+    run = _rec(run="SRR1", read_count=4)
+    texts = {run.urls[0]: _fastq(4, 26), run.urls[1]: _fastq(4, 90, "C")}
+    _fetch_many(tmp_path, monkeypatch, [run], texts)
+    again = _fetch_many(tmp_path, monkeypatch, [run], texts, force=True)
+    assert again["status"] == "complete"
+    assert not (tmp_path / "out" / ".fetch_previous").exists()
+    assert len(list((tmp_path / "out" / "SRR1" / "fastq").iterdir())) == 2
+
+
+def test_refusal_does_not_overwrite_finished_manifest(tmp_path: Path, monkeypatch) -> None:
+    run = _rec(run="SRR1", read_count=4)
+    texts = {run.urls[0]: _fastq(4, 26), run.urls[1]: _fastq(4, 90, "C")}
+    _fetch_many(tmp_path, monkeypatch, [run], texts)
+    bad = _accepted()
+    bad.technology = kbparams.Param(None, kbparams.CONFLICT, ["disagree"])
+    with pytest.raises(sra.SraError, match="conflict"):
+        _fetch_many(
+            tmp_path, monkeypatch, [run], texts, advice=lambda *a, **k: (bad, True), force=True
+        )
+    assert json.loads((tmp_path / "out" / sra.MANIFEST).read_text())["status"] == "complete"
+    assert (tmp_path / "out" / "fetch_manifest.refused.json").exists()
+
+
+def test_run_with_other_read_lengths_than_its_experiment_is_refused(
+    tmp_path: Path, monkeypatch
+) -> None:
+    run1 = _rec(run="SRR1", read_count=4)
+    run2 = _rec(
+        run="SRR2", read_count=4, urls=["https://h/SRR2_1.fastq.gz", "https://h/SRR2_2.fastq.gz"]
+    )
+    # run 2 has the long read in file 1: its own roles are swapped
+    texts = {
+        run1.urls[0]: _fastq(4, 26),
+        run1.urls[1]: _fastq(4, 90),
+        run2.urls[0]: _fastq(4, 90),
+        run2.urls[1]: _fastq(4, 26),
+    }
+    with pytest.raises(sra.SraError, match="mean read lengths"):
+        _fetch_many(tmp_path, monkeypatch, [run1, run2], texts)
+    assert not list((tmp_path / "out").rglob("*.fastq.gz"))
+
+
+def test_run_with_other_file_keys_is_refused_not_keyerror(tmp_path: Path) -> None:
+    rec = _rec(urls=["https://h/SRR1_1.fastq.gz", "https://h/SRR1_3.fastq.gz"])
+    roles = sra.assign_roles({"1": 26.0, "2": 90.0})
+    with pytest.raises(sra.SraError, match="read files"):
+        sra.download_run(
+            rec, roles, tmp_path / "SRR1", tmp_path, download=_fake_download_factory({})
+        )
+
+
+def test_swapped_equal_length_reads_are_refused_when_tchem_disagrees(
+    tmp_path: Path, monkeypatch
+) -> None:
+    def equal_subset(rec: sra.RunRecord, dest: Path, n: int) -> dict[str, Path]:
+        dest.mkdir(parents=True, exist_ok=True)
+        out = {}
+        for key in ("1", "2"):
+            out[key] = dest / f"{rec.run}_{key}.fastq"
+            out[key].write_text(_fastq(5, 50))
+        return out
+
+    seen: list[str] = []
+
+    def advice(r1: Path, r2: Path, **_: Any):
+        seen.append(r1.name)  # file order puts _1 first
+        bad = _accepted()
+        bad.technology = kbparams.Param(None, kbparams.CONFLICT, ["detector and tchem disagree"])
+        return bad, True
+
+    monkeypatch.setattr(sra, "advise", advice)
+    with pytest.raises(sra.SraError, match="conflict"):
+        sra.fetch_sra(
+            "SRR1",
+            tmp_path / "out",
+            index="i",
+            t2g="t",
+            tmp_dir=tmp_path / "tmp",
+            resolver=lambda acc: [_rec()],
+            subsetter=equal_subset,
+            downloader=lambda *a, **k: pytest.fail("must not download"),
+        )
+    assert seen == ["SRR1_1.fastq"]
+    written = json.loads((tmp_path / "out" / sra.MANIFEST).read_text())
+    assert "file order" in written["subset"]["samples"]["SRX1"]["roles"]["basis"]
+
+
+def test_run_command_is_one_quoted_line_per_experiment() -> None:
+    files = [
+        {"run": "SRR1", "role": "R1", "path": "/d x/SRR1_R1.fastq.gz"},
+        {"run": "SRR1", "role": "R2", "path": "/d x/SRR1_R2.fastq.gz"},
+        {"run": "SRR2", "role": "R1", "path": "/d/SRR2_R1.fastq.gz"},
+        {"run": "SRR2", "role": "R2", "path": "/d/SRR2_R2.fastq.gz"},
+        {"run": "SRR3", "role": "R1", "path": "/d/SRR3_R1.fastq.gz"},
+        {"run": "SRR3", "role": "R2", "path": "/d/SRR3_R2.fastq.gz"},
+    ]
+    cmd = sra.run_command(
+        files, _accepted(), "my idx; rm", "t", {"SRX1": ["SRR1"], "SRX2": ["SRR2", "SRR3"]}
+    )
+    lines = cmd.splitlines()
+    assert len(lines) == 2
+    assert "-i 'my idx; rm'" in lines[0]
+    assert "--r1 '/d x/SRR1_R1.fastq.gz'" in lines[0] and "SRR2" not in lines[0]
+    assert "--r1 /d/SRR2_R1.fastq.gz,/d/SRR3_R1.fastq.gz" in lines[1]
+    assert "-o <output-dir>/SRX2" in lines[1]
+
+
+def test_truncated_esearch_is_refused() -> None:
+    def get_text(url: str, params: dict[str, str], **_: Any) -> str:
+        return json.dumps({"esearchresult": {"count": "600", "idlist": ["1", "2"]}})
+
+    with pytest.raises(sra.SraError, match="truncated"):
+        sra.resolve("GSE1", get_text)
+    assert sra.parse_esearch_ids({"esearchresult": {"count": "2", "idlist": ["1", "2"]}}) == [
+        "1",
+        "2",
+    ]
+
+
+def test_bad_run_id_is_refused() -> None:
+    head = (
+        "Run,Experiment,Sample,SRAStudy,spots,bases,LibraryLayout,Platform,ScientificName,size_MB\n"
+    )
+    with pytest.raises(sra.SraError, match="unexpected run"):
+        sra.parse_runinfo(head + "../../etc,SRX1,,,1,1,PAIRED,ILLUMINA,x,1\n")
+    tsv = "run_accession\texperiment_accession\nSRR1; rm -rf x\tSRX1\n"
+    with pytest.raises(sra.SraError, match="unexpected run"):
+        sra.parse_ena_filereport(tsv)
