@@ -620,7 +620,8 @@ No open rows; done rows are in the PLAN archive (see Next action).
         - [x] DEV-026 (2026-10-06): the `datasets` planting_rule no longer says
           "planted-minus-twin difference" (it read as rate subtraction); the
           DEF-00 amendment doc marks D18 resolved;
-      - run SCI-05.
+      - [x] 2026-12-02 (`codex/g3-amend-schema-copy`, PR #195): `src/viralscan/schemas/v3/validation_protocol.schema.json` is a byte copy of the repro G3 chain tip schema (`schemas/v3/validation_protocol.schema.json` at `codex/dev-infected-min2` 07f3f12b; file sha256 `7332788c5115eb6195bf666944f06f38492c5cbe44c1b3a3331248d8b2e7835d`; the protocol pin `frozen_inputs.schema_sha256` 9f33e690... is the canonical digest of that schema). It carries the amendment (DEV-034..DEV-044: W10a/W10b and VIRTUS removed, `host-conservative-em-cell-af` allocation, harmonization digests `5f5597e3...` / `ab6f98df...`). `docs/workflow_comparison.md` already matches the repro generator (`gen_workflow_comparison.py --check` exits 0). PR #275 carries the same three allocation constants and two digest lines, so the two PRs merge in either order without conflict. Merge together with the user's G3 sign-off; then move the repro `provenance/PACKAGE_BASE_SHA`. Nothing is frozen; the protocol stays `draft`.
+      - run SCI-05 (round 13: Codex + Biomni max on the amendment, then user sign-off).
 - [~] `DEF-02` — **priority after F-020**, because every 5′ run so far used
   about 7–9 % of its reads. The Chemistry module (`MECH-D`), covering:
   - auto-detection and fail-closed checks (Q6);
