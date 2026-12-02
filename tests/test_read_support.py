@@ -50,6 +50,7 @@ def test_dust_masks_a_homopolymer_and_leaves_random_sequence() -> None:
     assert rs.dust_mask(SEQ).isupper()
 
 
+@pytest.mark.local_only
 @pytest.mark.skipif(not shutil.which("sdust"), reason="sdust not installed")
 def test_dust_matches_sdust() -> None:
     rng = random.Random(5)

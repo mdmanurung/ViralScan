@@ -26,6 +26,7 @@ def test_partition_comparison_accepts_renumbering_but_detects_splits():
     assert partitions(rows) != partitions(split)
 
 
+@pytest.mark.local_only
 @pytest.mark.research
 def test_shipped_partitions_and_independence_match_full_regeneration(tmp_path):
     cache = Path(os.environ.get("VIRALSCAN_TEST_NCBI_CACHE", DEFAULT_CACHE_DIR))

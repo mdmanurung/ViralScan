@@ -207,6 +207,7 @@ def _read_fasta(path: Path) -> str:
     return "".join(ln.strip().upper() for ln in path.read_text().splitlines() if ln[:1] != ">")
 
 
+@pytest.mark.local_only
 @pytest.mark.parametrize("gtf_name, accession, prefix, pairs", PAIRS)
 def test_repeat_copies_share_their_31mers(gtf_name, accession, prefix, pairs) -> None:
     """The evidence for merging: the smaller copy's 31-mers all occur in the larger copy.

@@ -281,6 +281,7 @@ class TestRealPanelResolution:
             "VIRUS_GENE_ID_ALIASES (concatenated), or raise the floor deliberately."
         )
 
+    @pytest.mark.local_only
     def test_bundled_panel(self) -> None:
         gtfs = glob.glob("src/viralscan/data/*.gtf")
         if not gtfs:
@@ -291,6 +292,7 @@ class TestRealPanelResolution:
         assert len(gene_ids) > 2000, "bundled GTFs not found; test would pass vacuously"
         self._assert_mostly_resolved(gene_ids, floor=0.02)
 
+    @pytest.mark.local_only
     def test_starsolo_packaged_panel(self) -> None:
         gtf = "references/starsolo/all_virus_serratus_plus_anellovirus/viral_genome.gtf"
         try:
