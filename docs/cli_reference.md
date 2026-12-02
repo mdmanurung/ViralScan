@@ -26,13 +26,15 @@ or reuses the reference, then dispatches the Snakemake workflow.
 For host-aware viral detection, the recommended workflow is to build a combined
 host+virus reference with `viralscan build ref`, then pass its `index.idx` and
 `t2g.txt` to this command. The default multimapping method is
-`conservative` (canonical name `host-conservative`), which keeps host-virus ambiguous EC mass out of primary
-viral estimates — the conservative choice for combined host+virus references where
-host-virus cross-homology can create candidate evidence. Use
+`conservative-em` (canonical name `host-conservative-em-cell-af`), which keeps host-virus ambiguous EC mass out of
+primary viral estimates and shares virus-virus and host-host ambiguous mass by a per-cell EM. This is the
+conservative choice for combined host+virus references where
+host-virus cross-homology can create candidate evidence. `--multimap-method conservative` keeps the
+earlier default (host-virus mass excluded, the rest split equally). Use
 `--multimap-method equal` for an explicit equal-allocation comparison, or
-`--multimap-method em` for iterated, cell-local allocation. `--multimap-method` shows three options
-(`conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
-names `host-conservative`, `equal` and `em-cell`, and run manifests, `config.yaml`, h5ad `uns` and outputs
+`--multimap-method em` for iterated, cell-local allocation. `--multimap-method` shows four options
+(`conservative-em`, `conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
+names `host-conservative-em-cell-af`, `host-conservative`, `em-cell` and `equal`, and run manifests, `config.yaml`, h5ad `uns` and outputs
 record only the canonical name. The expert values `unique-weighted`, `sibling-weighted`, `em-global`, `em-cell-af` (a per-cell EM that mirrors the allocation of alevin-fry and simpleaf; see [the counting contract](v3_counting_contract.md)) (and the
 canonical names themselves) are still accepted but not listed. `em-global` can leave a small residue on a gene with zero unique support at extreme count ratios and its tolerance matters; see
 [the counting contract](v3_counting_contract.md) before using it.
@@ -77,7 +79,7 @@ removed in 3.0 and now fail with the replacement named; see [migration.md](migra
 | `--strand {forward,reverse,unstranded,auto}` | | *(required unless tchem confirms 3′)* | Read strandedness passed to `kb count --strand`. Without the flag the run stops and prints `kbparams` advice, unless tchem confirms a 3′ chemistry (a `10x 3'` or `Drop-seq` layout); a confirmed 3′ run then keeps `unstranded` under the pinned kallisto. 10x 5′ libraries need `reverse` or `unstranded` (F-020). On `--resume` the check is skipped when the manifest records a strand or kb already finished. `auto` (opt-in) pilots all three on the first 1M read pairs per sample and picks `reverse` or `forward` if it keeps ≥0.8 of the unstranded pseudoalignment rate (larger ratio wins, tie → `unstranded`), else `unstranded`; recorded as `strand_inference` in `run_manifest.json` and reused on `--resume` |
 | `--cores N` | `-c` | `6` | CPU cores |
 | `--multimapping` / `--no-multimapping` | | on | Multimapping correction |
-| `--multimap-method METHOD` | | `host-conservative` | Multimapper allocation: `conservative`, `em`, or `equal` |
+| `--multimap-method METHOD` | | `host-conservative-em-cell-af` | Multimapper allocation: `conservative-em` (the default), `conservative`, `em`, or `equal` |
 | `--multimap-pseudocount FLOAT` | | `1.0` | Positive pseudocount for `unique-weighted` |
 | `--multimap-em-max-iter N` | | `100` | Maximum iterations for `em-global`, `em-cell` or `em-cell-af` |
 | `--multimap-em-tol FLOAT` | | `1e-6` | Convergence tolerance for `em-global`, `em-cell` or `em-cell-af` (per-gene change in molecules for `em-cell-af`) |
@@ -467,7 +469,7 @@ viralscan rerun multimap --run-dir out/ --multimap-method conservative   # -> ou
 viralscan rerun multimap --run-dir out/ -o out_em/ --multimap-method em --cores 8
 ```
 
-**Tip:** the default (`conservative`) is the safe choice; use
+**Tip:** `conservative-em` (the `run` default) and `conservative` are the safe choices; use
 `equal` for an equal-allocation comparison or `em` for iterated cell-local
 allocation. Always validate the new result tree before analysis.
 
@@ -503,7 +505,7 @@ completed multimap step (`log/multimap.done`). Results are written to
 | `--use-hvg` / `--no-use-hvg` | | on | Use highly variable genes as features; `--no-use-hvg` uses all genes |
 | `--stab-min-prob P` | | from config or `0.6` | Min selection probability to call a gene stably associated |
 | `--top-n-genes N` | | from config or `50` | Top N stable genes to pass to pathway enrichment |
-| `--min-umi N` | | from config or `10` | Min selected-method viral molecule estimate for the per-cell raw candidate-support label |
+| `--min-molecules N` | | from config or `10` | Min selected-method viral molecule estimate for the per-cell raw candidate-support label |
 | `--label {raw,cpm,fraction}` | | `raw` | Candidate-support label (see **Depth-confound controls** below) |
 | `--depth-match` | | off | Restrict each virus to a depth-matched cohort to reduce measured depth imbalance; residual confounding can remain |
 | `--mito-control` / `--no-mito-control` | | on | Add per-cell %mito as a covariate to the per-gene E-values |

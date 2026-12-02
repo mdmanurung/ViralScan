@@ -350,6 +350,7 @@ class TestMenuWiring:
     reason="needs the real tchem binary: set VIRALSCAN_TCHEM, VIRALSCAN_TCHEM_WHITELISTS and "
     "VIRALSCAN_TCHEM_TEST_R1/_R2/_X (a real library and the -x it should agree with)",
 )
+@pytest.mark.local_only
 def test_real_binary_agrees_on_a_real_library():
     op = tchem.second_opinion(
         os.environ.get("VIRALSCAN_TCHEM_TEST_X"),
