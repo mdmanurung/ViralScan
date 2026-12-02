@@ -418,7 +418,8 @@ bins, with distinct molecules, calls and libraries per locus, recurrent loci fir
 `read_support_summary.tsv` (Q137 provisional flags per molecule and per call; columns in `docs/output_reference.md`;
 loci in `src/viralscan/data/read_support_loci.tsv`; `python -m viralscan.read_support <evidence dir> -o <dir>` recomputes
 them read-only). Flags remove no reads and change no detection threshold. Raw BAMs and raw-read verdict
-tables remain diagnostic artifacts. DSR postprocessing writes separate `molecule_read_verdicts.tsv.gz` and
+tables remain diagnostic artifacts. The package writes no read-verdict table. The DSR post-processing in the
+ViralScan-reproducibility repository writes separate `molecule_read_verdicts.tsv.gz` and
 `molecule_read_verdict_summary.tsv`; call-level complexity and genome structure use UMI-deduplicated QC.
 Legacy evidence with only raw QC must be regenerated before it can support those checks.
 
