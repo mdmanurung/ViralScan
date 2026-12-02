@@ -1,5 +1,7 @@
 # Release roadmap to 3.0.0 and publication (2026-12-01)
 
+> Status update 2026-12-02: package PRs #276, #277, #278, #279, #280, #281, #282, #283 and #284 are merged; #195 and #275 are open. The command-level steps for the owner are in `docs/plans/2026-12-02-owner-packets.md`. Rows below that say "open, CI pending" for #277 or "draft" for #276 are history.
+
 This page lists every open blocker to the `v3.0.0b1` tag, the `3.0.0` tag and publication. It refreshes `docs/plans/2026-11-25-release-3.0.0-unified-plan.md` against `origin/main` at `6b6ede32` (2026-12-01). It decides nothing: each impactful choice stays the user's, and no gate, tag or PyPI step is done here.
 
 Science status below is tracker text only (`unsupported: no inspected figure`). Sources: package `PLAN.md`, repro `PLAN.md` on `origin/main` plus branch `codex/backend-factorial`, open PRs in both repos, `docs/plans/2026-07-22-viralscan-v3-correctness-and-publication.md`, `.github/workflows/`.
@@ -10,11 +12,11 @@ Science status below is tracker text only (`unsupported: no inspected figure`). 
 - **Default multimap method.** `host-conservative-em-cell-af` since #273 (merged 2026-12-01, output-changing). `run_safety.DEFAULTS_STATUS` is `"provisional"` and is stamped as `defaults_status` in every `run_manifest.json`. It covers `multimap_method` with every other default. The stamp flips to `final` only at `DEF-FREEZE-01`, after G5 and the user's approval of row `D-MM`. This PR makes CHANGELOG, `docs/migration.md`, `docs/limitations.md`, `docs/v3_counting_contract.md`, `docs/output_reference.md` and `docs/results.md` say so. Two of them said "`3.0.0.devN`" and "final from the release candidate"; both were stale.
 - **Opt-ins.** `--multimap-af-small-thresh` (#272) and `--multimap-af-resolution parsimony` (#274) are merged, off by default, outside the run fingerprint when unset.
 - **Open package PRs.**
-  - #277 (STAR-CDS-EXON-01): `star-index` makes no exon for CDS-only viral genes. Open, not draft, CI pending.
-  - #276 (FETCH-SRA-01): draft, `Preliminary security scan` fails, real-data check on Slurm 26183468 and 26183469 not done.
+  - #277 (STAR-CDS-EXON-01): merged 2026-12-01.
+  - #276 (FETCH-SRA-01): merged 2026-12-02.
   - #275 (protocol primary allocation, repro DEV-044): draft, pairs with repro #42.
   - #195 (packaged G3 schema): open, waits for repro #35.
-- **Open repro PRs.** #41 (DEV-042) and #42 (DEV-044) are draft and mergeable. #35 (G3 amendment 0.4.0) is draft and CONFLICTING. #26 and #38 are CONFLICTING. #22, #23, #25, #27, #28, #36 and #37 are mergeable and need triage before the re-pin.
+- **Open repro PRs.** #41 (DEV-042) and #42 (DEV-044) are draft and mergeable. #35 (G3 amendment 0.4.0) is draft and, on 2026-12-02, MERGEABLE. #26 and #38 are CONFLICTING. #22, #23, #25, #27, #28, #36 and #37 are mergeable and need triage before the re-pin.
 - **Backend factorial.** `CMP-STAR2P-01` runs on `codex/backend-factorial` (repro). The STAR arms (A3 to A5) undercount CDS-only EBV genes (16 of 96 genes carry exon lines), so STARsolo reports EBV-2 at about 80 % of EBV molecules against 4 % for kb. The fix is #277; A3 to A5 rerun on a rebuilt index after it merges. Descriptive only; STAR stays labels-only (`STAR-GATE-01`).
 - **Disk-full incident and group-1 cleanup.** Reported by the main session on 2026-12-01. Neither repo records it, so cause, paths and what was deleted are not in this plan. `[EVIDENCE NEEDED]` the main session should add one line to repro `PLAN.md` that says what was lost and whether any run needs a rerun. `df` on 2026-12-01 showed `/exports/archive` at 11 % used (84 G free), so that mount is not full now.
 - **Repo settings (read with `gh api`).** Environments: `github-pages`, `testpypi` (no reviewers, no deployment-ref policy). No `pypi` environment. `main` has no branch protection (HTTP 404). Release publishing needs an environment named `pypi` for stable tags only.
@@ -24,15 +26,15 @@ Science status below is tracker text only (`unsupported: no inspected figure`). 
 
 | id | blocker | gate | owner | status | evidence | next action |
 |---|---|---|---|---|---|---|
-| STAR-CDS-EXON-01 | `star-index` drops CDS-only viral genes, so STAR arms undercount | G5b, CMP-STAR2P-01 | agent | open, CI pending | PR #277 | Merge when CI is green; rerun A3 to A5 on the rebuilt index |
-| FETCH-SRA-01 | `fetch-sra` verb, real-data check outstanding | none (feature) | agent | draft, security scan red | PR #276; Slurm 26183468, 26183469 | Read the scan failure, fix, check EBV and HHV-6B outputs, un-draft. Not a b1 blocker |
+| STAR-CDS-EXON-01 | `star-index` drops CDS-only viral genes, so STAR arms undercount | G5b, CMP-STAR2P-01 | agent | merged (#277, 2026-12-01) | PR #277 | Rerun A3 to A5 on the rebuilt index |
+| FETCH-SRA-01 | `fetch-sra` verb | none (feature) | agent | merged (#276, 2026-12-02) | PR #276 | none |
 | VERIFY-MERGED | Full suite on fresh `main` after the post-b1-bump merges | G1, G2 | agent | open | PLAN row; CI green at `6b6ede32` | Run the suite as 3 foreground chunks on the tag candidate SHA |
-| SDIST-DOCS | `docs/migration.md`, `release_policy.md`, `evidence_unit.md` are outside the sdist ship scope | G2 | agent (user ruling if scope grows) | open | `config/public_ship_scope.json`; STB-03 | Add the three files with ship-scope entries, or write the decision that they ship as release assets only |
-| HYG-14 / HYG-15 | Skip markers that can never run in a clean checkout; hand prose of `cli_reference.md` not checked against argparse | G6a | agent | open | PLAN rows | Audit skips; extend `gen_cli_reference.py --check` |
+| SDIST-DOCS | `docs/migration.md`, `release_policy.md`, `evidence_unit.md` are outside the sdist ship scope | G2 | agent (user ruling if scope grows) | done in #280 | `config/public_ship_scope.json`; STB-03 | Add the three files with ship-scope entries, or write the decision that they ship as release assets only |
+| HYG-14 / HYG-15 | Skip markers that can never run in a clean checkout; hand prose of `cli_reference.md` not checked against argparse | G6a | agent | done in #281 | PLAN rows | Audit skips; extend `gen_cli_reference.py --check` |
 | BR-STALE | Merged `codex/*` branches and worktrees | none | agent local, user for remote deletes | open | PLAN row | Prune local; list remote deletes for approval |
 | DEFAULTS-DOCS | Hybrid default stamped provisional in prose | G5 | agent | done in this PR | `run_safety.py:103`; six docs | none |
 | DEF-FREEZE-EDITS | The freeze commit must also fix `tests/test_run_complete_marker.py:104` and the `run_safety.py:102` comment ("final from rc") | G5 | agent | open | `run_safety.py:102` | Edit at the freeze, not before: a source edit changes the software hash |
-| REL-11-BUMP | Fixed versions exist for all 8 OSV entries; `uv.lock` tornado already pins 6.6, so entry 7 is stale | G2 | agent (`uv lock`), user (conda lock rebuild) | open | `docs/plans/2026-12-01-owner-steps.md`, REL-11 | `uv lock --upgrade-package` for certifi, gitpython, virtualenv, filelock, pillow (check `matplotlib` with 13.0.0); delete entry 7; the conda lock (setuptools, tornado) is the user's |
+| REL-11-BUMP | Fixed versions exist for most OSV entries | G2 | agent (`uv lock`), user (conda lock rebuild) | `uv.lock` bumps done in #280 and #282; 7 entries remain (5 are Python 3.10 leftovers); conda lock is the user's | `docs/plans/2026-12-01-owner-steps.md`, REL-11 | `uv lock --upgrade-package` for certifi, gitpython, virtualenv, filelock, pillow (check `matplotlib` with 13.0.0); delete entry 7; the conda lock (setuptools, tornado) is the user's |
 | FIRSTRUN-KB | Re-time the full-host 372-accession `build-ref`; one end-to-end `run --kb-params auto` | G2, G5b | agent plus Slurm | open | PLAN row; `B1-FUNC-01` Slurm 26137394 to 26137396 | Read the `B1-FUNC-01` steps.tsv outputs; submit the timing job |
 | REL-11-ACCOUNT | Account for each exception in text the user can sign | G2 | agent | drafted | `docs/plans/2026-12-01-owner-steps.md` | User signs (group c) |
 | REPRO-PR-TRIAGE | Seven mergeable repro PRs from 2026-11-02 to 2026-11-04 | G5 | agent (read), user (merge) | open | `gh pr list -R mdmanurung/ViralScan-reproducibility` | Summarise each as merge, rebase or close; user approves |

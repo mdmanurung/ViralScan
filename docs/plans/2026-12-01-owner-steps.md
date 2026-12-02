@@ -1,5 +1,7 @@
 # Owner steps for the b1 tag, pre-filled (2026-12-01)
 
+> Status update 2026-12-02: `docs/plans/2026-12-02-owner-packets.md` holds the current commands and counts. Since this page was written, #280 and #282 bumped `uv.lock`, and `security/reviewed_exceptions.yaml` now has 7 entries (5 on `uv.lock` for the Python 3.10 branch and below Python 3.11.5), so the table below shows the earlier 8-entry state. #277 is merged.
+
 Every section below is a draft for the owner. Nothing here is signed, pushed or published. Text in `<angle brackets>` is for the owner to fill. An agent prepared this page from `CITATION.cff`, `pyproject.toml`, `git shortlog` of both repos, `security/reviewed_exceptions.yaml`, `.grype.yaml`, `.github/workflows/release.yml` and `.github/workflows/image-audit.yml` at `origin/main` `6b6ede32`.
 
 ## Authors (REL-15) — candidate, needs user confirmation
