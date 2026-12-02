@@ -4,7 +4,7 @@ import gzip
 
 import pytest
 
-from viralscan.whitelist_preflight import (
+from viralscan.chemistry import (
     check_whitelist,
     load_whitelist,
     whitelist_match_rate,
@@ -109,3 +109,41 @@ class TestCheckWhitelist:
         bcs = [_bc(i) for i in range(20)]
         r1 = _write_fastq(tmp_path / "r1.fastq", bcs)
         assert check_whitelist(r1, set(bcs), "dropseq").cb_len == 12
+
+
+class TestFoldedIntoChemistry:
+    """PLAN WHITELIST-FOLD-01: the preflight lives in chemistry; the old path re-exports it."""
+
+    def test_old_module_reexports_same_objects(self):
+        from viralscan import chemistry, whitelist_preflight
+
+        for name in whitelist_preflight.__all__:
+            assert getattr(whitelist_preflight, name) is getattr(chemistry, name)
+
+    def test_defaults_match_chemistry_constants(self):
+        from viralscan import chemistry
+
+        assert chemistry.DEFAULT_SAMPLE == chemistry.SAMPLE_READS == 100_000
+        assert chemistry.DEFAULT_MIN_MATCH_RATE == 0.5
+
+
+class TestOneGemGroupRule:
+    """PLAN WHITELIST-RULE-01: the preflight and the chemistry check read a list line alike."""
+
+    @pytest.mark.parametrize(
+        "line, bare",
+        [
+            ("ACGT", "ACGT"),
+            ("ACGT-1", "ACGT"),
+            ("ACGT-10", "ACGT"),
+            ("GGGG-1-2", "GGGG-1"),
+            ("ACGT-T", "ACGT-T"),
+        ],
+    )
+    def test_preflight_and_chemistry_agree(self, tmp_path, line, bare):
+        from viralscan import chemistry
+
+        path = tmp_path / "wl.txt"
+        path.write_text(line + "\n")
+        assert chemistry.load_whitelist(str(path)) == {bare}
+        assert chemistry._barcode(line + "\n") == bare

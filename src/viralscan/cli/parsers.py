@@ -12,14 +12,15 @@ from collections.abc import Sequence
 from typing import Any
 
 from viralscan.defaults import (
+    AF_RESOLUTIONS,
     CELL_CALLING_METHODS,
     DEFAULTS,
     MULTIMAP_METHOD_ALIASES,
     MULTIMAP_METHODS,
-    MULTIMAP_PRIMARY_CALLS,
 )
 from viralscan.hostresponse_contract import CellTypesAction
 from viralscan.runconfig import CAPTURE_SCOPES
+from viralscan.utils import deprecation_message
 
 try:
     from pyfiglet import figlet_format as _figlet_format
@@ -41,7 +42,6 @@ REMOVED_OPTIONS = {
         "-ref": "--reference",
         "-gtf": "--gtf",
         "-fasta": "--fasta",
-        "-f1": "--f1",
         "-v": "--visual / --no-visual",
         "-mm": "--multimapping / --no-multimapping",
         "-umap": "--umap",
@@ -52,13 +52,58 @@ REMOVED_OPTIONS = {
         "--no-hostresponse-control-mito": "--no-hostresponse-mito-control",
     },
     "hostresponse": {
-        "--hostresponse-min-umi": "--min-umi",
-        "--detection-threshold": "--min-umi",
+        "--hostresponse-min-umi": "--min-molecules",
+        "--detection-threshold": "--min-molecules",
         "-o": "--run-dir (the input run directory; --output now names where hostresponse writes)",
     },
     "validate-run": {"--json-output": "--json"},
     "check-whitelist": _READS,
     "check-chemistry": _READS,
+}
+# Options removed in 3.0.0b1 because they changed nothing (PLAN FLAGS-01): subcommand -> {option: why}.
+# There is no alias; the message says what to do instead of argparse's "unrecognized arguments".
+_F1_WHY = (
+    "it had no effect: `--reference` writes its own cdna.fa into <output>/index and a prebuilt "
+    "index needs no cDNA FASTA. Drop the flag."
+)
+REMOVED_NO_EFFECT = {
+    "run": {
+        "--f1": _F1_WHY,
+        "-f1": _F1_WHY,
+        "--se-threshold": (
+            "it never changed a call or a count. It only drew the cut-off line of the "
+            "exploratory high-burden plot, which is now fixed at 10 molecules. Drop the flag."
+        ),
+        "--multimap-primary-call": (
+            "its only accepted value was 'selected-method', which is the v3 count contract. "
+            "Drop the flag."
+        ),
+    },
+}
+# Option values removed the same way: subcommand -> {(option, value): why}.
+REMOVED_VALUES = {
+    "run": {
+        ("--positive-control-scope", "virus_key"): (
+            "'virus_key' needs an approved transfer calibration (VAL-RA-CAL) that this "
+            "release does not provide. Use exact_sequence (with --positive-control-virus-key) "
+            "for one declared target, or panel_mechanics."
+        ),
+    },
+}
+# Renamed options (PLAN FLAGS-01): subcommand -> {old: new}. The old spelling still parses, prints
+# a deprecation line to stderr (utils.deprecation_message, removal 3.1.0) and is hidden from --help.
+DEPRECATED_OPTIONS = {
+    "run": {
+        "--programme-min-umi": "--programme-min-molecules",
+        "--hostresponse-min-umi": "--hostresponse-min-molecules",
+    },
+    "rerun-programs": {"--programme-min-umi": "--programme-min-molecules"},
+    "hostresponse": {"--min-umi": "--min-molecules"},
+    "discover": {
+        "--host-subtract": "--host-filter",
+        "--called-cells": "--called-cells-file",
+    },
+    "translated": {"--cells": "--called-cells-file"},
 }
 # The original CLI's value form (`--visual False`); BooleanOptionalAction takes no value.
 _BOOL_WORDS = frozenset({"true", "false", "1", "0", "yes", "no"})
@@ -71,6 +116,13 @@ class _NoAbbrevParser(argparse.ArgumentParser):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         kwargs.setdefault("allow_abbrev", False)
         super().__init__(*args, **kwargs)
+
+
+class _CommaListAction(argparse.Action):
+    """Store a list given as space- or comma-separated tokens (``A B`` and ``A,B`` are the same)."""
+
+    def __call__(self, parser: Any, namespace: Any, values: Any, option_string: Any = None) -> None:
+        setattr(namespace, self.dest, [v for token in values for v in token.split(",") if v])
 
 
 def _multimap_method(value: str) -> str:
@@ -182,6 +234,56 @@ def _build_data_parser(subparsers: Any) -> None:
     fetch.set_defaults(_subcommand="data-fetch")
 
 
+def _build_fetch_sra_parser(subparsers: Any) -> None:
+    """Register the 'fetch-sra' subcommand (PLAN FETCH-SRA-01)."""
+    p = subparsers.add_parser(
+        "fetch-sra",
+        help="Resolve an SRA/ENA/GEO accession, advise kb parameters, download the reads.",
+        description=(
+            "Resolve an accession to runs (ENA; GSM/GSE through NCBI), pull the first 1,000,000\n"
+            "spots of one run per experiment, name the barcode read R1 and the cDNA read R2 from\n"
+            "read length, and run the kb parameter advice (chemistry, tchem, strand pilot).\n"
+            "The fetch refuses (exit 1) unless every parameter is accepted. Otherwise it downloads\n"
+            "every run in full (ENA FASTQ with md5 check, else SRA Toolkit) and writes\n"
+            "fetch_manifest.json with the sha256 of each decompressed FASTQ, then prints the\n"
+            "`viralscan run` command. A failed download removes its partial files; there is no\n"
+            "truncated fallback. The strand pilot needs -i/-t; without them nothing is downloaded.\n\n"
+            "Example:\n"
+            "  viralscan fetch-sra SRR12682296 -o reads/ -i index.idx -t t2g.txt"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument(
+        "accession", metavar="ACCESSION", help="SRR/ERR/DRR, SRX, SRP, SRS, PRJ, SAMN, GSM or GSE."
+    )
+    p.add_argument("--output", "-o", required=True, metavar="DIR", help="Output directory.")
+    p.add_argument("--index", "-i", default=None, help="kallisto index (enables the strand pilot).")
+    p.add_argument("--t2g", "-t", default=None, help="t2g file (enables the strand pilot).")
+    p.add_argument("--cores", "-c", type=int, default=4, help="Threads for the strand pilot.")
+    p.add_argument(
+        "--max-sra-gb",
+        type=float,
+        default=None,
+        metavar="N",
+        help="Refuse when the expected download exceeds N GB (default: no cap).",
+    )
+    p.add_argument(
+        "--tmp-dir",
+        default=None,
+        metavar="DIR",
+        help="Scratch space for subsets and SRA Toolkit temp files (default: $TMPDIR).",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="Skip the free-space check and replace a finished fetch in --output.",
+    )
+    _add_tchem_args(p)
+    _add_verbosity_args(p)
+    p.set_defaults(_subcommand="fetch-sra")
+
+
 def _build_star_index_parser(subparsers: Any) -> None:
     """Register the 'star-index' subcommand."""
     p = subparsers.add_parser(
@@ -190,7 +292,9 @@ def _build_star_index_parser(subparsers: Any) -> None:
         description=(
             "Prefix the host and viral FASTA/GTF with HOST| / VIRUS|, run STAR genomeGenerate "
             "and write star_hostvirus_index.json (input sha256, STAR version, exact arguments, "
-            "contig counts) next to the index. Output: <out-dir>/reference/ and <out-dir>/index/."
+            "contig counts, viral exons synthesized) next to the index. Genes with no exon line "
+            "(CDS-only viral genes) get one over their gene row, as kb does. Output: "
+            "<out-dir>/reference/ and <out-dir>/index/."
         ),
     )
     for name in ("host-fasta", "host-gtf", "viral-fasta", "viral-gtf", "out-dir"):
@@ -219,6 +323,24 @@ def _build_star_index_parser(subparsers: Any) -> None:
         action="store_true",
         default=False,
         help="Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest).",
+    )
+    p.add_argument(
+        "--kb-t2g",
+        metavar="PATH",
+        default=None,
+        help=(
+            "t2g of the kb index built from the same viral GTF (<ref>/panel.t2g). The viral "
+            "gene set STAR will see must equal kb's, or the build stops before STAR runs."
+        ),
+    )
+    p.add_argument(
+        "--prepare-only",
+        action="store_true",
+        default=False,
+        help=(
+            "Write <out-dir>/reference/ (hostvirus.fa and hostvirus.gtf, with an exon for every "
+            "CDS-only viral gene) and stop; no STAR run, no index."
+        ),
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="star-index")
@@ -272,7 +394,7 @@ def _build_translated_parser(subparsers: Any) -> None:
         help="Translated (protein-level) kallisto search of a completed run, summarised per virus.",
         description=(
             "kb count --aa --parity single on the run's FASTQ pair (six-frame search, no strand) "
-            "against a `viralscan translated-index`, then a per-virus/protein UMI summary over all "
+            "against a `viralscan build translated-index`, then a per-virus/protein UMI summary over all "
             "barcodes and over the run's called cells. Writes <run-dir>/<sample>/posthoc/translated/ "
             "(counts/, summary.all.json, summary.cells.json, barcode_check.json, "
             "translated_receipt.json, translated_complete.json). --counts-dir summarises an existing "
@@ -293,13 +415,16 @@ def _build_translated_parser(subparsers: Any) -> None:
         help="Existing kb count --aa output to summarise.",
     )
     p.add_argument(
-        "--cells",
+        "--called-cells-file",
+        dest="cells",
         default=None,
         metavar="FILE",
         help="Called-cell list; default results/called_cells.tsv.",
     )
     p.add_argument(
-        "--expected-taxa", default=None, help="Taxon ids to report first, e.g. 10376;37296."
+        "--expected-taxa",
+        default=None,
+        help="Taxon ids to report first, comma-separated, e.g. 10376,37296 (';' also works).",
     )
     p.add_argument(
         "--output", "-o", default=None, help="Default <run-dir>/<sample>/posthoc/translated."
@@ -328,10 +453,10 @@ def _build_ref_parser(subparsers: Any) -> None:
             "concatenate them, and optionally run 'kb ref' to build a kallisto index. "
             "This is the recommended host-aware reference setup for ViralScan.\n\n"
             "Example:\n"
-            "  viralscan build-ref --host human \\\n"
+            "  viralscan build ref --host human \\\n"
             "      --virus-accessions NC_045512.2 NC_002021.1 \\\n"
             "      --output ref_human_covid/ --ncbi-email you@example.org\n\n"
-            "  viralscan build-ref --list-species"
+            "  viralscan build ref --list-species"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -343,9 +468,11 @@ def _build_ref_parser(subparsers: Any) -> None:
     p.add_argument(
         "--virus-accessions",
         nargs="+",
+        action=_CommaListAction,
         metavar="ACCESSION",
         default=None,
-        help="One or more NCBI nucleotide accessions, e.g. NC_045512.2.",
+        help="One or more NCBI nucleotide accessions, space- or comma-separated, "
+        "e.g. NC_045512.2,NC_001806.2.",
     )
     p.add_argument(
         "--profile",
@@ -485,9 +612,9 @@ def _build_evidence_parser(subparsers: Any) -> None:
             "coverage and BLAST evidence. These outputs are diagnostic and do not by themselves "
             "confirm infection.\n\n"
             "Example:\n"
-            "  viralscan evidence --run-dir output/sample/ --viral-fasta viruses.fa \\\n"
+            "  viralscan evidence --run-dir output/ --sample S1 --viral-fasta viruses.fa \\\n"
             "      --virus EBV --blast\n\n"
-            "Writes to <run-dir>/posthoc/evidence/<virus>/ unless --output is given."
+            "Writes to <run-dir>/<sample>/posthoc/evidence/<virus>/ unless --output is given."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -499,13 +626,18 @@ def _build_evidence_parser(subparsers: Any) -> None:
     p.add_argument(
         "--run-dir",
         required=True,
-        help="A completed SAMPLE directory (holds config.yaml and kb-python/), not the run root.",
+        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME.",
+    )
+    p.add_argument(
+        "--sample",
+        default=None,
+        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
     )
     p.add_argument(
         "--output",
         "-o",
         default=None,
-        help="Directory for evidence outputs (default: <run-dir>/posthoc/evidence/<virus>).",
+        help="Directory for evidence outputs (default: <run-dir>/<sample>/posthoc/evidence/<virus>).",
     )
     p.add_argument(
         "--viral-fasta",
@@ -518,6 +650,12 @@ def _build_evidence_parser(subparsers: Any) -> None:
         default=None,
         help="Full host-genome FASTA required with --viral-fasta for competitive v3 "
         "alignment and BLAST.",
+    )
+    p.add_argument(
+        "--host-gtf",
+        default=None,
+        help="Host annotation GTF (exon rows) used to calibrate strand_qc.tsv on host reads. "
+        "Without it strand_qc.tsv is written as not_assessed.",
     )
     p.add_argument(
         "--competitor-fasta",
@@ -560,6 +698,24 @@ def _build_evidence_parser(subparsers: Any) -> None:
         default=False,
         help="Write viral_reads.tagged.bam with CB/UB cell-barcode tags (from read names) "
         "for per-cell IGV inspection (group by tag CB). Requires --viral-fasta.",
+    )
+    p.add_argument(
+        "--splice",
+        action="store_true",
+        default=False,
+        help="Realign the member reads of counted virus-best molecules to the viral genome alone with "
+        "minimap2 -ax splice:sr (needs minimap2 >= 2.29) and write splice/ (splice.bam, junctions.tsv, "
+        "splice_summary.tsv, splice_manifest.json). Supports viral RNA processing; it does not "
+        "establish origin, infection or reactivation. Requires --viral-fasta.",
+    )
+    p.add_argument(
+        "--html",
+        action="store_true",
+        default=False,
+        help="Write igv_browser.html: one self-contained igv.js page (no network) with a seeded sample of the "
+        "member reads of counted virus-best molecules, the viral genome, genes and, with --splice, splice "
+        "reads. The page states its sampling rule and shows no metric. Requires --viral-fasta. "
+        "Not available in competitor mode.",
     )
     p.add_argument(
         "--dedup",
@@ -646,6 +802,17 @@ def _build_evidence_plot_parser(subparsers: Any) -> None:
         "--annotation",
         help="GTF annotation; seqid = target, or the bare accession for viral CLASS|ACC targets.",
     )
+    p.add_argument(
+        "--html",
+        action="store_true",
+        help="Instead of the figures, write igv_browser.html (self-contained igv.js page) from the "
+        "evidence directory's BAM and tables. Needs the viral genome: --viral-fasta, or splice/target_genome.fa "
+        "from an earlier --splice run. --annotation adds the gene track. The evidence manifest is not rewritten.",
+    )
+    p.add_argument(
+        "--viral-fasta",
+        help="Viral FASTA for --html (contig names as in the evidence BAM, without the VIRUS| prefix).",
+    )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="evidence-plot")
 
@@ -659,15 +826,17 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
             "Re-run the multimapping step with a different algorithm for an existing run,\n"
             "skipping the expensive pseudoalignment (kb count).\n\n"
             "For conservative / equal: the layers are pre-stored in every multimap h5ad,\n"
-            "so the switch is instant (no bus-file reprocessing). For em, the BUS file is\n"
+            "so the switch is instant (no bus-file reprocessing). For em and conservative-em,\n"
+            "the BUS file is\n"
             "reprocessed (slower, still skips\n"
             "kb count). Detection and UMAP are regenerated in the new result directory; "
             "host-response analyses must be rerun separately.\n\n"
-            "Methods: conservative (default; keeps host-virus ambiguous mass off viral\n"
-            "genes), em (iterated, cell-local allocation), equal (equal split).\n\n"
+            "Methods: conservative-em (default; keeps host-virus ambiguous mass off viral\n"
+            "genes and shares the rest by a per-cell EM), conservative (same host-virus rule,\n"
+            "equal split elsewhere), em (iterated, cell-local allocation), equal (equal split).\n\n"
             "Examples:\n"
-            "  viralscan rerun-multimap --run-dir out/ --multimap-method conservative\n"
-            "  viralscan rerun-multimap --run-dir out/ -o out_em/ "
+            "  viralscan rerun multimap --run-dir out/ --multimap-method conservative\n"
+            "  viralscan rerun multimap --run-dir out/ -o out_em/ "
             "--multimap-method em --cores 8\n\n"
             "The new result directory is <run-dir>/posthoc/multimap_<method>/ unless --output is given."
         ),
@@ -691,7 +860,7 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         type=_multimap_method,
         metavar=_MULTIMAP_METHOD_METAVAR,
         help=(
-            "Multimapping resolution method to apply: conservative, em or equal "
+            "Multimapping resolution method to apply: conservative-em, conservative, em or equal "
             "(see 'viralscan run --help' for what each does)."
         ),
     )
@@ -707,14 +876,35 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         type=_positive_int,
         default=None,
         metavar="N",
-        help="(em only) Maximum EM iterations. Default: preserves existing config value.",
+        help="(EM methods) Maximum EM iterations. Default: preserves existing config value.",
     )
     p.add_argument(
         "--multimap-em-tol",
         type=_positive_float,
         default=None,
         metavar="TOL",
-        help="(em only) EM convergence tolerance. Default: preserves existing config value.",
+        help="(EM methods) EM convergence tolerance. Default: preserves existing config value.",
+    )
+    p.add_argument(
+        "--multimap-af-small-thresh",
+        type=_nonneg_int,
+        default=None,
+        metavar="N",
+        help=(
+            "(em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous "
+            "molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). "
+            "0 disables. Default: preserves existing config value (off)."
+        ),
+    )
+    p.add_argument(
+        "--multimap-af-resolution",
+        choices=AF_RESOLUTIONS,
+        default=None,
+        metavar="{cb-umi,parsimony}",
+        help=(
+            "(em-cell-af and its hybrid) Molecule resolution: cb-umi or parsimony. Default: preserves the "
+            "existing config value. A change re-reads the BUS file (no layer swap)."
+        ),
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="rerun-multimap")
@@ -731,6 +921,13 @@ def _positive_int(value: str) -> int:
     number = int(value)
     if number < 1:
         raise argparse.ArgumentTypeError(f"must be >= 1, got {value}")
+    return number
+
+
+def _nonneg_int(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"must be >= 0, got {value}")
     return number
 
 
@@ -751,7 +948,7 @@ def _build_discover_parser(subparsers: Any) -> None:
             "them to cells. The source run is never modified; results are candidate taxonomic\n"
             "observations, not infection calls, and never change viral counts or detection.\n\n"
             "Example:\n"
-            "  viralscan discover --run-dir out/ --sample S1 -o out_discovery/S1/ "
+            "  viralscan discover run --run-dir out/ --sample S1 -o out_discovery/S1/ "
             "--kraken2-db /shared/k2db/"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -781,17 +978,20 @@ def _build_discover_parser(subparsers: Any) -> None:
         help="Kraken2 database directory (hash.k2d, opts.k2d, taxo.k2d). Never downloaded or modified.",
     )
     p.add_argument(
-        "--host-subtract",
+        "--host-filter",
+        dest="host_subtract",
         choices=["starsolo"],
+        metavar="ALIGNER",
         default=None,
         help=(
             "Run a discovery-only STAR host subtraction when the source run has no "
             "host_filtered/ output. Its reads go under --output; the source run is not changed."
         ),
     )
-    p.add_argument("--host-index", default=None, help="STAR genomeDir for --host-subtract.")
+    p.add_argument("--host-index", default=None, help="STAR genomeDir for --host-filter.")
     p.add_argument(
-        "--called-cells",
+        "--called-cells-file",
+        dest="called_cells",
         default=None,
         metavar="FILE",
         help=(
@@ -804,7 +1004,7 @@ def _build_discover_parser(subparsers: Any) -> None:
         "--host-filter-star-params",
         choices=["pinned", "star-default"],
         default="pinned",
-        help="STAR filter parameter set for --host-subtract (as in the main run). Default: pinned.",
+        help="STAR filter parameter set for --host-filter (as in the main run). Default: pinned.",
     )
     p.add_argument(
         "--confidence",
@@ -871,7 +1071,7 @@ def _build_discover_collapse_parser(subparsers: Any) -> None:
             "published taxonomy.tsv. Taxa above the rank stay as themselves (above_rank = True);\n"
             "nothing is reclassified and every cell's total is conserved.\n\n"
             "Example:\n"
-            "  viralscan discover-collapse out_discovery/S1/ --rank genus"
+            "  viralscan discover collapse out_discovery/S1/ --rank genus"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -900,7 +1100,7 @@ def _build_host_loss_parser(subparsers: Any) -> None:
             "and molecules (D16) the host filter removed, plus the host-virus-mixed boundary "
             "count with --mixed-manifest. The figure is a lower bound on the sensitivity cost "
             "of --host-filter starsolo (HOST-05): truth reads the lineage never saw make the "
-            "row not estimable. Writes <run-dir>/posthoc/host_loss/host_loss.json; nothing in "
+            "row not estimable. Writes <run-dir>/<sample>/posthoc/host_loss/host_loss.json; nothing in "
             "the run changes."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -909,7 +1109,12 @@ def _build_host_loss_parser(subparsers: Any) -> None:
         "--run-dir",
         required=True,
         metavar="DIR",
-        help="A completed SAMPLE directory (holds host_filtered/), not the run root.",
+        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME.",
+    )
+    p.add_argument(
+        "--sample",
+        default=None,
+        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
     )
     p.add_argument(
         "--truth", required=True, metavar="TSV", help="read_id, label[, molecule_id] table."
@@ -924,7 +1129,11 @@ def _build_host_loss_parser(subparsers: Any) -> None:
         help="mixed_host_virus_manifest.tsv (read_id column).",
     )
     p.add_argument(
-        "--output", "-o", default=None, metavar="DIR", help="Default <run-dir>/posthoc/host_loss."
+        "--output",
+        "-o",
+        default=None,
+        metavar="DIR",
+        help="Default <run-dir>/<sample>/posthoc/host_loss.",
     )
     _add_force_arg(p)
     _add_verbosity_args(p)
@@ -943,7 +1152,7 @@ def _build_discover_states_parser(subparsers: Any) -> None:
             "runs only with --minimap2. States never change the primary run, detected or tiers.\n"
             "Cut-offs are documented constants, not calibrated.\n\n"
             "Example:\n"
-            "  viralscan discover-states run/S1/posthoc/discovery --run-dir run/"
+            "  viralscan discover states run/S1/posthoc/discovery --run-dir run/"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -978,7 +1187,7 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         description=(
             "Run layer 2 (latent vs productive gene programme) over an existing run,\n"
             "writing results/gene_program_summary.tsv and results/gene_program_cells.tsv\n"
-            "under <run-dir>/posthoc/programs/ unless --output is given.\n\n"
+            "under <run-dir>/<sample>/posthoc/programs/ unless --output is given.\n\n"
             "Layer 2 only reads the count matrices and layer 1's viral_summary.tsv. It\n"
             "changes no counts and modifies nothing of the run's own outputs, so there is\n"
             "no need to copy the run.\n\n"
@@ -991,14 +1200,19 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         "--run-dir",
         required=True,
         metavar="DIR",
-        help="A completed SAMPLE directory (holds config.yaml, kb-python/ and results/), not the run root.",
+        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME.",
+    )
+    p.add_argument(
+        "--sample",
+        default=None,
+        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
     )
     p.add_argument(
         "--output",
         "-o",
         default=None,
         metavar="DIR",
-        help="Directory to write results/gene_program_*.tsv under (default: <run-dir>/posthoc/programs).",
+        help="Directory to write results/gene_program_*.tsv under (default: <run-dir>/<sample>/posthoc/programs).",
     )
     p.add_argument(
         "--programme-min-breadth",
@@ -1023,7 +1237,8 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--programme-min-umi",
+        "--programme-min-molecules",
+        dest="programme_min_umi",
         type=float,
         default=None,
         metavar="X",
@@ -1082,6 +1297,40 @@ def _build_doctor_parser(subparsers: Any) -> None:
     p.set_defaults(_subcommand="doctor")
 
 
+def _build_demo_parser(subparsers: Any) -> None:
+    p = subparsers.add_parser(
+        "demo",
+        help="Run the bundled tiny dataset and check it against pinned digests (PLAN DEMO-01).",
+        description=(
+            "Copy the bundled two-read-pair demo into a new directory, run it through "
+            "`viralscan run`, run `check run` on it and compare the deterministic outputs with "
+            "the pinned sha256 digests. Prints PASS or FAIL per file. Exit 0 when all pass, 1 on "
+            "a mismatch or a failed step, 2 when a tool is missing or the output exists. Needs "
+            "the full tier (`viralscan check env --profile full`). The demo names --strand "
+            "unstranded and --tchem off; a real run chooses its own."
+        ),
+    )
+    p.add_argument(
+        "--output",
+        default="viralscan_demo",
+        help="New directory for the demo; an existing non-empty one is refused without --force.",
+    )
+    p.add_argument("--cores", type=int, default=2, help="CPU budget passed to `viralscan run`.")
+    p.add_argument(
+        "--keep",
+        action="store_true",
+        default=False,
+        help="Keep the inputs and the run after a PASS. Without it only demo_report.json stays.",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="Write into an existing output; its inputs/ and run/ are replaced.",
+    )
+    p.set_defaults(_subcommand="demo")
+
+
 def _build_validate_run_parser(subparsers: Any) -> None:
     p = subparsers.add_parser("validate-run", help="Validate v3 schemas and count invariants.")
     p.add_argument(
@@ -1107,7 +1356,9 @@ def _build_status_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--run-dir", required=True, help="Completed run root (holds run_manifest.json) or a sample."
+        "--run-dir",
+        required=True,
+        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use the run root.",
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="status")
@@ -1180,10 +1431,10 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
             "(Luebbert et al. 2025 approach) on a completed viralscan run.\n\n"
             "The viralscan output directory must already contain a config.yaml and a\n"
             "completed multimap step (log/multimap.done).  Results are written to\n"
-            "<run-dir>/posthoc/hostresponse/ unless --output is given.\n\n"
+            "<run-dir>/<sample>/posthoc/hostresponse/ unless --output is given.\n\n"
             "Examples:\n"
-            "  viralscan hostresponse --run-dir out/sample/ --host-h5ad host.h5ad\n"
-            "  viralscan hostresponse --run-dir out/sample/ --host-h5ad host.h5ad \\\n"
+            "  viralscan rerun hostresponse --run-dir out/ --sample S1 --host-h5ad host.h5ad\n"
+            "  viralscan rerun hostresponse --run-dir out/ --sample S1 --host-h5ad host.h5ad \\\n"
             "    --n-stab-iter 200 --enrichment"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -1191,19 +1442,27 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
     p.add_argument(
         "--run-dir",
         required=True,
-        help="A completed SAMPLE directory (input; holds config.yaml), not the run root.",
+        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME.",
+    )
+    p.add_argument(
+        "--sample",
+        default=None,
+        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
     )
     p.add_argument(
         "--output",
         default=None,
         metavar="DIR",
-        help="Directory hostresponse writes to (default: <run-dir>/posthoc/hostresponse).",
+        help="Directory hostresponse writes to (default: <run-dir>/<sample>/posthoc/hostresponse).",
     )
     p.add_argument(
         "--host-h5ad",
         required=True,
         metavar="PATH",
-        help="Host gene-expression h5ad (cells × genes, matched to the viralscan run).",
+        help=(
+            "Host gene-expression h5ad (cells × genes, matched to the viralscan run). Only the "
+            "run's called cells (results/called_cells.tsv) are used; other barcodes are ignored."
+        ),
     )
     p.add_argument(
         "--n-seeds",
@@ -1240,7 +1499,7 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
         help="Top N above-threshold genes to pass to pathway enrichment (default: 50).",
     )
     p.add_argument(
-        "--min-umi",
+        "--min-molecules",
         dest="hostresponse_min_umi",
         type=int,
         default=None,
@@ -1315,7 +1574,7 @@ def _build_check_whitelist_parser(subparsers: Any) -> None:
             "A low match rate means --technology/--whitelist do not match the library\n"
             "chemistry, which makes bustools silently discard most reads (finding F-005).\n\n"
             "Example:\n"
-            "  viralscan check-whitelist --r1 R1.fastq.gz -w 3M-february-2018.txt -x 10xv3"
+            "  viralscan check whitelist --r1 R1.fastq.gz -w 3M-february-2018.txt -x 10xv3"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1362,7 +1621,7 @@ def _build_check_chemistry_parser(subparsers: Any) -> None:
             "Prints the -x/-w/--strand to use. Exit 1 when the chemistry is unresolved or\n"
             "the evidence conflicts.\n\n"
             "Example:\n"
-            "  viralscan check-chemistry --r1 R1.fq.gz --r2 R2.fq.gz -i index.idx -t t2g.txt"
+            "  viralscan check chemistry --r1 R1.fq.gz --r2 R2.fq.gz -i index.idx -t t2g.txt"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1383,6 +1642,108 @@ def _build_check_chemistry_parser(subparsers: Any) -> None:
     p.set_defaults(_subcommand="check-chemistry")
 
 
+# CMDGROUP-01: grouped verbs. Each entry is group -> {new word: canonical verb}. The canonical
+# verb is the name the handler, ``rundir.SAMPLE_VERBS`` and ``posthoc_record.VERBS`` key on
+# (it is ``args._subcommand``); the old top-level name equals it and stays as a hidden alias.
+COMMAND_GROUPS: dict[str, dict[str, str]] = {
+    "check": {
+        "chemistry": "check-chemistry",
+        "run": "validate-run",
+        "env": "doctor",
+        "whitelist": "check-whitelist",
+    },
+    "discover": {"run": "discover", "collapse": "discover-collapse", "states": "discover-states"},
+    "rerun": {
+        "multimap": "rerun-multimap",
+        "programs": "rerun-programs",
+        "hostresponse": "hostresponse",
+    },
+    "build": {
+        "ref": "build-ref",
+        "star-index": "star-index",
+        "translated-index": "translated-index",
+    },
+    "dev": {"host-loss": "host-loss"},
+}
+_GROUP_HELP = {
+    "check": "Check chemistry, a finished run, the environment or a barcode whitelist.",
+    "discover": "Kraken2 taxonomic discovery on a completed run.",
+    "rerun": "Redo a post-hoc step on a completed run.",
+    "build": "Build a reference or an index.",
+    "dev": "Developer and benchmark verbs; not part of the supported interface.",
+}
+
+
+class _Slot:
+    """Hands a verb's builder a parser name of our choosing; an alias is hidden from the help."""
+
+    def __init__(self, subparsers: Any, name: str, alias_of: str | None = None) -> None:
+        self._subparsers, self._name, self._alias_of = subparsers, name, alias_of
+
+    def add_parser(self, _canonical: str, **kwargs: Any) -> Any:
+        if self._alias_of:
+            kwargs.pop("help", None)  # no help= means argparse lists no entry for the alias
+        p = self._subparsers.add_parser(self._name, **kwargs)
+        if self._alias_of:
+            p.set_defaults(_alias_for=self._alias_of)
+        return p
+
+
+def _build_command_groups(subparsers: Any) -> None:
+    """Register the check/discover/rerun/build/dev groups and the old top-level names (aliases)."""
+    builders = {
+        "check-chemistry": _build_check_chemistry_parser,
+        "validate-run": _build_validate_run_parser,
+        "doctor": _build_doctor_parser,
+        "check-whitelist": _build_check_whitelist_parser,
+        "discover": _build_discover_parser,
+        "discover-collapse": _build_discover_collapse_parser,
+        "discover-states": _build_discover_states_parser,
+        "rerun-multimap": _build_rerun_multimap_parser,
+        "rerun-programs": _build_rerun_programs_parser,
+        "hostresponse": _build_hostresponse_parser,
+        "build-ref": _build_ref_parser,
+        "star-index": _build_star_index_parser,
+        "translated-index": _build_translated_index_parser,
+        "host-loss": _build_host_loss_parser,
+    }
+    for group, words in COMMAND_GROUPS.items():
+        g = subparsers.add_parser(
+            group,
+            help=_GROUP_HELP[group],
+            description=_GROUP_HELP[group]
+            if group != "dev"
+            else "Developer and benchmark verbs; not part of the supported interface.",
+        )
+        g.set_defaults(_subcommand=None, _missing_group=group)  # a child sets _subcommand
+        gsub = g.add_subparsers(
+            dest="_group_command", metavar="<command>", parser_class=_NoAbbrevParser
+        )
+        for word, verb in words.items():
+            builders[verb](_Slot(gsub, word))
+    for group, words in COMMAND_GROUPS.items():
+        for word, verb in words.items():
+            if verb == group:  # `discover` is also the group name: see the legacy parser below
+                continue
+            builders[verb](_Slot(subparsers, verb, alias_of=f"{group} {word}"))
+    # `viralscan discover --run-dir ...` (before CMDGROUP-01) shares its name with the group.
+    legacy = _NoAbbrevParser(prog="viralscan discover", allow_abbrev=False)
+    legacy_sub = legacy.add_subparsers(dest="_legacy")
+    builders["discover"](_Slot(legacy_sub, "discover", alias_of="discover run"))
+    legacy_parser = legacy_sub.choices["discover"]
+    legacy_parser.prog = "viralscan discover"
+    discover_group = subparsers.choices["discover"]
+    group_parse = discover_group.parse_known_args
+
+    def parse_discover(args: Any = None, namespace: Any = None) -> Any:
+        words = COMMAND_GROUPS["discover"]
+        if args and args[0] not in words and args[0] not in ("-h", "--help"):
+            return legacy_parser.parse_known_args(args, namespace)
+        return group_parse(args, namespace)
+
+    discover_group.parse_known_args = parse_discover
+
+
 def _usage() -> str:
     """Figlet banner on a colour TTY; plain usage when piped or NO_COLOR is set."""
     if not (sys.stdout.isatty() and sys.stderr.isatty()) or os.environ.get("NO_COLOR"):
@@ -1391,8 +1752,13 @@ def _usage() -> str:
     return f"\n\033[96m{banner}\033[0m"
 
 
-def build_parser() -> argparse.ArgumentParser:
-    """Build the full argument parser (all subcommands) without parsing."""
+def build_parser(*, essential_help: bool = False) -> argparse.ArgumentParser:
+    """Build the full argument parser (all subcommands) without parsing.
+
+    With ``essential_help`` the ``run`` parser lists only ``RUN_ESSENTIAL_DESTS`` in ``--help``
+    (``--help-all`` lists the rest). Every option parses either way; the default lists all of
+    them, which is what the CLI reference generator and the tests read.
+    """
     parser = argparse.ArgumentParser(
         usage=_usage(),
         prog="viralscan",
@@ -1402,25 +1768,27 @@ def build_parser() -> argparse.ArgumentParser:
             "Subcommands:\n"
             "  run             Quantify viral load from FASTQ samples.\n"
             "  data fetch      Download the viral annotation panel from Zenodo.\n"
-            "  build-ref       Build a combined host + virus kallisto reference.\n"
-            "  star-index      Build the STAR host + viral-panel index.\n"
-            "  translated-index Build the kallisto translated-search protein index.\n"
+            "  build ref       Build a combined host + virus kallisto reference.\n"
+            "  build star-index  Build the STAR host + viral-panel index.\n"
+            "  build translated-index  Build the kallisto translated-search protein index.\n"
             "  translated      Protein-level kallisto search of a completed run (posthoc).\n"
             "  evidence        Trace/extract the reads behind viral calls.\n"
             "  evidence-plot   Plot molecule-level host versus virus alignments.\n"
-            "  rerun-multimap  Switch multimapping method without redoing kb count.\n"
-            "  rerun-programs  Re-score gene programmes on a completed run.\n"
-            "  host-loss       Truth-read loss at the STAR host filter (lower bound).\n"
-            "  discover        Kraken2 taxonomic discovery on a completed run.\n"
-            "  discover-collapse  Project a discovery to species/genus/family.\n"
-            "  discover-states    Assign candidate states to a published discovery.\n"
-            "  hostresponse    Run host-response analysis on a completed viralscan run.\n"
-            "  check-whitelist Check barcode whitelist/chemistry compatibility.\n"
-            "  check-chemistry Diagnose bulk/single-cell, chemistry, 3'/5' and strand.\n"
-            "  doctor          Check Python and full-workflow dependencies.\n"
-            "  validate-run    Validate v3 schemas and count invariants.\n"
-            "  status          List the post-hoc steps run on a completed run.\n\n"
-            "Recommended host-aware workflow: run 'viralscan build-ref' once, "
+            "  rerun multimap  Switch multimapping method without redoing kb count.\n"
+            "  rerun programs  Re-score gene programmes on a completed run.\n"
+            "  rerun hostresponse  Run host-response analysis on a completed run.\n"
+            "  discover run    Kraken2 taxonomic discovery on a completed run.\n"
+            "  discover collapse  Project a discovery to species/genus/family.\n"
+            "  discover states    Assign candidate states to a published discovery.\n"
+            "  check chemistry Diagnose bulk/single-cell, chemistry, 3'/5' and strand.\n"
+            "  check whitelist Check barcode whitelist/chemistry compatibility.\n"
+            "  check env       Check Python and full-workflow dependencies.\n"
+            "  check run       Validate v3 schemas and count invariants.\n"
+            "  status          List the post-hoc steps run on a completed run.\n"
+            "  demo            Run the bundled tiny dataset and check it (needs the full tier).\n\n"
+            "The old names (build-ref, doctor, validate-run, discover-collapse, ...) still work "
+            "and warn; they may be removed in 3.1.0 or later.\n\n"
+            "Recommended host-aware workflow: run 'viralscan build ref' once, "
             "then quantify with the generated -i/-t files.\n\n"
             "There are 3 ways to run quantification:\n"
             "  1. Provide a pre-built kallisto index (-t / -i).\n"
@@ -1428,7 +1796,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  3. Provide NCBI accession numbers (--ncbi-accession ...) — ViralScan fetches + builds.\n\n"
             "Examples:\n"
             "  viralscan run -t t2g.txt -i index.idx -o out/ --r1 R1.fastq.gz --r2 R2.fastq.gz\n"
-            "  viralscan build-ref --host human --virus-accessions NC_045512.2 -o ref/\n\n"
+            "  viralscan build ref --host human --virus-accessions NC_045512.2 -o ref/\n\n"
             "Run 'viralscan <subcommand> --help' for full options."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -1444,35 +1812,69 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="<subcommand>",
         parser_class=_NoAbbrevParser,
     )
-    _build_run_parser(subparsers)
+    _build_run_parser(subparsers, essential_help=essential_help)
     _build_data_parser(subparsers)
-    _build_ref_parser(subparsers)
-    _build_star_index_parser(subparsers)
-    _build_translated_index_parser(subparsers)
+    _build_fetch_sra_parser(subparsers)
     _build_translated_parser(subparsers)
     _build_evidence_parser(subparsers)
     _build_evidence_plot_parser(subparsers)
-    _build_rerun_multimap_parser(subparsers)
-    _build_rerun_programs_parser(subparsers)
-    _build_host_loss_parser(subparsers)
-    _build_discover_parser(subparsers)
-    _build_discover_collapse_parser(subparsers)
-    _build_discover_states_parser(subparsers)
-    _build_doctor_parser(subparsers)
-    _build_validate_run_parser(subparsers)
     _build_status_parser(subparsers)
-    _build_hostresponse_parser(subparsers)
-    _build_check_whitelist_parser(subparsers)
-    _build_check_chemistry_parser(subparsers)
+    _build_demo_parser(subparsers)
+    _build_command_groups(subparsers)
     return parser
 
 
-def _build_run_parser(subparsers: Any) -> None:
+# The `run` options that `viralscan run --help` lists (PLAN FLAGS-01): the three inputs, the
+# reference choices, chemistry and strand, cell calling, parallelism and `--resume`. These are the
+# flags the README, the quickstart and the CLI reference use. Everything else is in `--help-all`.
+RUN_ESSENTIAL_DESTS = frozenset(
+    {
+        "output",
+        "sample1",
+        "sample2",
+        "transcripts",
+        "index",
+        "cores",
+        "technology",
+        "strand",
+        "kb_params",
+        "whitelist",
+        "reference",
+        "gtf",
+        "fasta",
+        "ncbi_accession",
+        "cell_calling",
+        "resume",
+    }
+)
+
+
+class _HelpAllAction(argparse._HelpAction):
+    """``--help-all``: print the help of the run parser with every option listed."""
+
+    def __init__(
+        self, option_strings: Sequence[str], dest: str = "help_all", **kwargs: Any
+    ) -> None:
+        super().__init__(option_strings, dest=dest, **kwargs)
+
+    def __call__(self, parser: Any, namespace: Any, values: Any, option_string: Any = None) -> None:
+        root = build_parser()
+        subparsers = next(a for a in root._actions if isinstance(a, argparse._SubParsersAction))
+        subparsers.choices["run"].print_help()
+        parser.exit()
+
+
+def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
     """Register the 'run' (quantification) subcommand."""
     parser = subparsers.add_parser(
         "run",
         help="Quantify viral load from FASTQ samples.",
         description="Quantify viral load from paired-end FASTQ samples with kb count.",
+    )
+    parser.add_argument(
+        "--help-all",
+        action=_HelpAllAction,
+        help="Show every option, not only the essential ones, and exit.",
     )
     parser.add_argument(
         "--output",
@@ -1507,15 +1909,23 @@ def _build_run_parser(subparsers: Any) -> None:
     parser.add_argument(
         "--cores",
         "-c",
-        default=6,
+        default=DEFAULTS["cores"],
         type=int,
-        help="The amount of cores the workflow can use. Default: 6.",
+        help=f"The amount of cores the workflow can use. Default: {DEFAULTS['cores']}.",
     )
     parser.add_argument(
         "--reference",
         action=argparse.BooleanOptionalAction,
         default=False,
         help="Build a kb ref index from --fasta and --gtf into the output directory.",
+    )
+    parser.add_argument(
+        "--reference-host-species",
+        default=None,
+        metavar="NAME",
+        help="With --reference: host species label recorded in reference_manifest.json "
+        "(for example 'Homo sapiens'). A label only; it does not change the index. "
+        "Default: 'unspecified'.",
     )
     parser.add_argument(
         "--gtf",
@@ -1526,11 +1936,6 @@ def _build_run_parser(subparsers: Any) -> None:
         "--fasta",
         default=None,
         help="Path to FASTA files (comma-delimited, without space in-between).",
-    )
-    parser.add_argument(
-        "--f1",
-        default=None,
-        help="Path to the cDNA FASTA (lamanno, nucleus) or mismatch FASTA (kite) to be generated",
     )
     parser.add_argument(
         "--visual",
@@ -1573,18 +1978,23 @@ def _build_run_parser(subparsers: Any) -> None:
         choices=["forward", "reverse", "unstranded", "auto"],
         default=None,
         help=(
-            "Read strandedness passed to `kb count --strand`. Default (no flag): "
-            "with the pinned kallisto 0.52.0 the effective behaviour is "
-            "`unstranded` for every chemistry — kallisto 0.52.0 marks the 10x "
-            "technologies strand-specific yet leaves the strand unset, so the "
-            "legacy per-technology forward default no longer engages (upstream "
-            "regression; kallisto <=0.51.1 defaulted 10x to forward). Set the "
-            "flag explicitly for stranded quantification. 10x 5' libraries need "
-            "`reverse` or `unstranded`: forward pseudoaligns only 6.5-8.9%% of "
-            "reads (F-020). `auto` (opt-in) pilots forward/reverse/unstranded on the first "
-            "1M read pairs of each sample and picks one; the choice is recorded in "
-            "run_manifest.json."
+            "Read strandedness passed to `kb count --strand`. Required unless tchem "
+            "confirms a 3' chemistry (a 10x 3' or Drop-seq layout); with 10x 5' or an "
+            "unconfirmed chemistry the run stops and prints advice, because the wrong "
+            "strand loses reads (forward pseudoaligns only 6.5-8.9%% of reads on 10x 5', "
+            "F-020). Confirmed 3' without the flag keeps the old behaviour: the pinned "
+            "kallisto 0.52.0 runs `unstranded`. `auto` (opt-in) pilots "
+            "forward/reverse/unstranded on the first 1M read pairs of each sample and "
+            "picks one; the choice is recorded in run_manifest.json."
         ),
+    )
+    parser.add_argument(
+        "--kb-params",
+        choices=["off", "auto"],
+        default=DEFAULTS["kb_params"],
+        help="`auto` fills -x (when absent) and --strand (when absent or `auto`) from the "
+        "built-in detector, tchem and the strand pilot (PLAN KBPARAMS-01). It stops the run "
+        "unless every signal agrees. Default `off`.",
     )
     parser.add_argument(
         "--multimapping",
@@ -1638,16 +2048,6 @@ def _build_run_parser(subparsers: Any) -> None:
 
     # Reporting / threshold parameters
     parser.add_argument(
-        "--se-threshold",
-        type=int,
-        default=DEFAULTS["se_threshold"],
-        help=(
-            "Selected-method viral molecule estimate above which a cell is flagged as a "
-            "'super-expressor'. "
-            f"Default: {DEFAULTS['se_threshold']}."
-        ),
-    )
-    parser.add_argument(
         "--detection-threshold",
         type=int,
         default=DEFAULTS["detection_threshold"],
@@ -1655,7 +2055,7 @@ def _build_run_parser(subparsers: Any) -> None:
             "Minimum selected-method viral molecule estimate, summed over the called cells, "
             "required for a virus to pass the called-cell detection gate (see "
             "--detection-min-cells). Molecules in non-called barcodes (empty droplets) do not "
-            "count and are reported as background_umis. "
+            "count and are reported as background_molecules. "
             f"Default: {DEFAULTS['detection_threshold']}."
         ),
     )
@@ -1675,7 +2075,7 @@ def _build_run_parser(subparsers: Any) -> None:
     parser.add_argument(
         "--infected-min-molecules",
         type=float,
-        default=None,
+        default=DEFAULTS["infected_min_molecules"],
         metavar="X",
         help=(
             "A cell is infected for a virus when its summed allocated molecules across that "
@@ -1711,14 +2111,13 @@ def _build_run_parser(subparsers: Any) -> None:
     )
     parser.add_argument(
         "--positive-control-scope",
-        choices=CAPTURE_SCOPES,
+        choices=[scope for scope in CAPTURE_SCOPES if scope != "virus_key"],
         default=None,
         help=(
             "What the positive control may certify. exact_sequence: only the virus row "
             "named by --positive-control-virus-key, and only that exact sequence. "
             "panel_mechanics: the pipeline recovers a planted molecule; certifies no "
-            "virus. virus_key: needs an approved transfer calibration and is currently "
-            "rejected. Unset on a configured control behaves as panel_mechanics and "
+            "virus. Unset on a configured control behaves as panel_mechanics and "
             "warns once."
         ),
     )
@@ -1754,7 +2153,7 @@ def _build_run_parser(subparsers: Any) -> None:
         default=DEFAULTS["anellovirus_gene_ids"],
         help=(
             "Treat the expanded anellovirus panel's {accession}_geneN IDs as viral. "
-            "Required for any reference built with `viralscan build-ref "
+            "Required for any reference built with `viralscan build ref "
             "--reference-panel anellovirus` (or the bundled-panel builder), because "
             "those GTFs are materialized into the index rather than the panel "
             "directory. Off means 2,021 of 2,041 anellovirus genomes are counted but "
@@ -1809,7 +2208,7 @@ def _build_run_parser(subparsers: Any) -> None:
         default=None,
         metavar="PATH",
         help=(
-            "Directory of a finished `viralscan star-index` index (must hold "
+            "Directory of a finished `viralscan build star-index` index (must hold "
             "star_hostvirus_index.json). Required by --star-confirm."
         ),
     )
@@ -1818,7 +2217,7 @@ def _build_run_parser(subparsers: Any) -> None:
         action="store_true",
         default=False,
         help=(
-            "After the run completes, run `viralscan discover` on every sample (Kraken2 on the "
+            "After the run completes, run `viralscan discover run` on every sample (Kraken2 on the "
             "host-unmapped reads, defaults --confidence 0.05 --minimum-hit-groups 4 --polya-trim), "
             "writing <output>/<sample>/posthoc/discovery/ (PLAN DISC-14). Requires --host-filter "
             "and --kraken2-db; kraken2 and k2 on PATH. Never changes the primary results."
@@ -1882,7 +2281,8 @@ def _build_run_parser(subparsers: Any) -> None:
         ),
     )
     parser.add_argument(
-        "--programme-min-umi",
+        "--programme-min-molecules",
+        dest="programme_min_umi",
         type=float,
         default=DEFAULTS["programme_min_umi"],
         metavar="X",
@@ -1988,6 +2388,7 @@ def _build_run_parser(subparsers: Any) -> None:
             "never on viral reads; "
             "'knee' is a sensitivity-only barcode-rank approximation, not for reported "
             "numbers (it calls empty droplets as cells on real libraries); 'none' = all barcodes. "
+            "'none' and 'knee' are refused with --host-index (CELLCALL-PCT-01). "
             f"Default: {DEFAULTS['cell_calling']}."
         ),
     )
@@ -2021,18 +2422,59 @@ def _build_run_parser(subparsers: Any) -> None:
         ),
     )
     parser.add_argument(
+        "--emptydrops-fdr",
+        type=float,
+        default=DEFAULTS["emptydrops_fdr"],
+        help=(
+            "FDR cut-off for DropletUtils::emptyDrops: a barcode is a called cell when its "
+            "adjusted p-value is at or below it. Must be in (0, 1). Only used with "
+            f"emptyDrops cell calling. Default: {DEFAULTS['emptydrops_fdr']}."
+        ),
+    )
+    parser.add_argument(
+        "--emptydrops-lower",
+        type=int,
+        default=DEFAULTS["emptydrops_lower"],
+        help=(
+            "Total-UMI ceiling below which a barcode is taken as ambient RNA by "
+            "DropletUtils::emptyDrops (its `lower` argument). Only used with emptyDrops "
+            f"cell calling. Default: {DEFAULTS['emptydrops_lower']}."
+        ),
+    )
+    parser.add_argument(
+        "--knee-min-umi",
+        type=float,
+        default=DEFAULTS["knee_min_umi"],
+        help=(
+            "Lowest total UMI count a barcode needs to enter the barcode-rank knee estimate. "
+            "Must be > 0. Only used with --cell-calling knee, which is sensitivity-only. "
+            f"Default: {DEFAULTS['knee_min_umi']}."
+        ),
+    )
+    parser.add_argument(
+        "--cell-caller-rscript",
+        default=DEFAULTS["cell_caller_rscript"],
+        help=(
+            "Rscript executable that runs emptyDrops (needs R and DropletUtils). Only used "
+            f"with emptyDrops cell calling. Default: {DEFAULTS['cell_caller_rscript']}."
+        ),
+    )
+    parser.add_argument(
         "--multimap-method",
         type=_multimap_method,
         metavar=_MULTIMAP_METHOD_METAVAR,
-        default="conservative",
+        default=DEFAULTS["multimap_method"],
         help=(
             "How to allocate multi-gene EC counts. "
-            "'conservative' excludes host-virus ambiguous EC mass from viral genes "
-            "(recommended for combined host+virus references); "
+            "'conservative-em' excludes host-virus ambiguous EC mass from viral genes and "
+            "shares virus-virus and host-host ambiguous mass by a per-cell EM that follows each "
+            "gene's unique support (recommended for combined host+virus references); "
+            "'conservative' excludes host-virus ambiguous EC mass from viral genes and splits "
+            "the rest equally (the default before 2026-12-01); "
             "'em' iterates the allocation using cell-local evidence; "
             "'equal' splits reads equally (fast, unbiased first pass). "
-            "Use 'viralscan rerun-multimap' to switch methods after the run without "
-            "redoing the pseudoalignment. Default: conservative."
+            "Use 'viralscan rerun multimap' to switch methods after the run without "
+            "redoing the pseudoalignment. Default: conservative-em."
         ),
     )
     parser.add_argument(
@@ -2045,22 +2487,11 @@ def _build_run_parser(subparsers: Any) -> None:
         ),
     )
     parser.add_argument(
-        "--multimap-primary-call",
-        choices=MULTIMAP_PRIMARY_CALLS,
-        default=DEFAULTS["multimap_primary_call"],
-        help=(
-            "V3 detection-count contract. The only supported value is 'selected-method': "
-            "summaries use the complete molecule matrix for --multimap-method, while unique "
-            "and ambiguous evidence remain separately reported. "
-            f"Default: {DEFAULTS['multimap_primary_call']}."
-        ),
-    )
-    parser.add_argument(
         "--multimap-em-max-iter",
         type=int,
         default=DEFAULTS["multimap_em_max_iter"],
         help=(
-            "Maximum EM iterations for --multimap-method em. "
+            "Maximum EM iterations for the EM methods (conservative-em, em, em-global, em-cell-af). "
             f"Default: {DEFAULTS['multimap_em_max_iter']}."
         ),
     )
@@ -2069,8 +2500,32 @@ def _build_run_parser(subparsers: Any) -> None:
         type=float,
         default=DEFAULTS["multimap_em_tol"],
         help=(
-            "EM convergence tolerance for --multimap-method em. "
+            "EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). "
             f"Default: {DEFAULTS['multimap_em_tol']}."
+        ),
+    )
+    parser.add_argument(
+        "--multimap-af-small-thresh",
+        type=_nonneg_int,
+        default=None,
+        metavar="N",
+        help=(
+            "(em-cell-af) Cells with fewer than N molecules are not fitted: their "
+            "ambiguous molecules are split equally, as alevin-fry resolves cells below its "
+            "--small-thresh (default 100) without EM. Default: off (every cell is fitted)."
+        ),
+    )
+    parser.add_argument(
+        "--multimap-af-resolution",
+        choices=AF_RESOLUTIONS,
+        default=None,
+        metavar="{cb-umi,parsimony}",
+        help=(
+            "How --multimap-method em-cell-af (and the host-conservative-em-cell-af default) resolves molecules. 'cb-umi' (the default when "
+            "unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports "
+            "alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged "
+            "and each component is covered by the fewest genes (see "
+            "docs/v3_counting_contract.md). Explore option; the EM methods em-cell-af and host-conservative-em-cell-af only."
         ),
     )
     parser.add_argument(
@@ -2153,7 +2608,7 @@ def _build_run_parser(subparsers: Any) -> None:
             "Path to a host gene-expression h5ad file (cells × host genes, log-normalised or raw). "
             "When provided, ViralScan trains per-virus logistic regression models predicting virus "
             "presence from host gene expression (Luebbert et al. 2025 approach) and writes results "
-            "to <output>/results/hostresponse/."
+            "to <output>/results/hostresponse/. Only the run's called cells (results/called_cells.tsv) are used."
         ),
     )
     _add_hostresponse_evaluation_args(parser, "hostresponse-")
@@ -2172,7 +2627,8 @@ def _build_run_parser(subparsers: Any) -> None:
         help="Iterations for randomized Lasso selection frequency (uncalibrated; default: 100).",
     )
     parser.add_argument(
-        "--hostresponse-min-umi",
+        "--hostresponse-min-molecules",
+        dest="hostresponse_min_umi",
         type=int,
         default=None,
         metavar="N",
@@ -2258,7 +2714,7 @@ def _build_run_parser(subparsers: Any) -> None:
         "--resume",
         action="store_true",
         default=False,
-        help="Resume only when run_manifest.json exactly matches this invocation.",
+        help="Resume only when run_manifest.json exactly matches this invocation and the run was made by the same ViralScan version.",
     )
     output_mode.add_argument(
         "--overwrite",
@@ -2275,7 +2731,30 @@ def _build_run_parser(subparsers: Any) -> None:
     )
 
     _add_verbosity_args(parser)
-    parser.set_defaults(_subcommand="run")
+    # Fixed since FLAGS-01 removed --se-threshold and --multimap-primary-call. They stay on the
+    # namespace so the run manifest still hashes them: a run that uses only kept flags keeps its
+    # run_fingerprint (tests/test_flags_removed.py).
+    parser.set_defaults(
+        _subcommand="run",
+        se_threshold=DEFAULTS["se_threshold"],
+        multimap_primary_call=DEFAULTS["multimap_primary_call"],
+    )
+    if essential_help:
+        hidden = [
+            a
+            for a in parser._actions
+            if a.option_strings
+            and a.dest not in RUN_ESSENTIAL_DESTS
+            and not isinstance(a, argparse._HelpAction)
+        ]
+        for action in hidden:
+            action.help = argparse.SUPPRESS
+        parser.description = (
+            "Quantify viral load from paired-end FASTQ samples with kb count.\n\n"
+            f"This lists the {len(RUN_ESSENTIAL_DESTS)} essential options. "
+            f"`viralscan run --help-all` lists all {len(hidden) + len(RUN_ESSENTIAL_DESTS)}."
+        )
+        parser.formatter_class = argparse.RawDescriptionHelpFormatter
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -2284,20 +2763,44 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     A bare ``viralscan --r1 ...`` (options, no subcommand) still runs ``run``, with a warning.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
-    parser = build_parser()
+    parser = build_parser(essential_help=True)
     if argv and argv[0].startswith("-") and argv[0] not in ("-h", "--help", "--version"):
         print(
-            "viralscan: warning: quantification without a subcommand is deprecated; "
-            "use `viralscan run ...`",
+            "viralscan: warning: "
+            + deprecation_message("quantification without a subcommand", "`viralscan run ...`"),
             file=sys.stderr,
         )
         argv.insert(0, "run")
     sub = argv[0] if argv else None
+    typed, first = sub, 1  # `typed` names the verb in messages; `sub` is its canonical name
+    if sub in COMMAND_GROUPS and len(argv) > 1 and argv[1] in COMMAND_GROUPS[sub]:
+        typed, sub, first = f"{sub} {argv[1]}", COMMAND_GROUPS[sub][argv[1]], 2
     removed = REMOVED_OPTIONS.get(sub or "", {})
-    for i, token in enumerate(argv[1:], start=1):
-        option = token.split("=", 1)[0]
+    no_effect = REMOVED_NO_EFFECT.get(sub or "", {})
+    removed_values = REMOVED_VALUES.get(sub or "", {})
+    renamed = DEPRECATED_OPTIONS.get(sub or "", {})
+    for i, token in enumerate(argv[first:], start=first):
+        option, eq, tail = token.partition("=")
         if option in removed:
-            parser.exit(2, f"viralscan {sub}: error: {option} was removed; use {removed[option]}\n")
+            parser.exit(
+                2, f"viralscan {typed}: error: {option} was removed; use {removed[option]}\n"
+            )
+        if option in no_effect:
+            parser.exit(2, f"viralscan {typed}: error: {option} was removed: {no_effect[option]}\n")
+        given = tail if eq else (argv[i + 1] if i + 1 < len(argv) else "")
+        if (option, given) in removed_values:
+            parser.exit(
+                2,
+                f"viralscan {typed}: error: {option} {given} was removed: "
+                f"{removed_values[(option, given)]}\n",
+            )
+        if option in renamed:  # the old spelling is rewritten, so it is never listed in --help
+            print(
+                f"viralscan {typed}: warning: " + deprecation_message(option, renamed[option]),
+                file=sys.stderr,
+            )
+            argv[i] = renamed[option] + eq + tail
+            option = renamed[option]
         nxt = argv[i + 1] if i + 1 < len(argv) else ""
         if (
             sub == "run"

@@ -24,9 +24,11 @@ from pathlib import Path
 from typing import Any, Union
 
 from viralscan import __version__
+from viralscan.contract import (  # noqa: F401  (re-exported)
+    LAYOUT_VERSION,
+    SUPPORTED_LAYOUT_VERSIONS,
+)
 
-LAYOUT_VERSION = 3
-SUPPORTED_LAYOUT_VERSIONS = (1, 2, 3)
 POSTHOC_DIRNAME = "posthoc"
 ANALYSIS_GENES = "results/analysis_genes.txt"  # v1/v2: log/analysis.txt
 FOUND_GENES = "results/found_genes.txt"  # v1/v2: log/found_genes.txt
@@ -94,6 +96,11 @@ QUESTIONS = (
 RESULT_FILES = (
     ("summary.txt", "Plain-text summary (legacy, human-readable)", None),
     ("results/viral_summary.tsv", "Per-virus statistics table (TSV)", None),
+    (
+        "results/viral_summary_core.tsv",
+        "Per-virus statistics, 12 core columns of viral_summary.tsv (TSV)",
+        None,
+    ),
     (
         "results/sensitivity.tsv",
         "Per-virus detection limit (LOD95) and negative-certifiability (TSV)",
@@ -256,6 +263,14 @@ class V3Outputs:
     @property
     def read_filtered_dir(self) -> Path:
         return self.output / "read_filtered"
+
+    @property
+    def viral_summary(self) -> Path:
+        return self.results_dir / "viral_summary.tsv"
+
+    @property
+    def viral_summary_core(self) -> Path:
+        return self.results_dir / "viral_summary_core.tsv"
 
     @property
     def count_audit(self) -> Path:

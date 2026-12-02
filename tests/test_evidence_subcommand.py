@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from viralscan.runconfig import RunConfig
 
 # ── Parser tests (no heavy deps) ──────────────────────────────────────────────
 
@@ -186,11 +189,22 @@ class TestEvidenceParser:
 # ── Dispatch tests ────────────────────────────────────────────────────────────
 
 
+def _completed_run(tmp_path: Path) -> Path:
+    """A run root with one finished sample ``S1`` (what ``--run-dir`` resolves since RUNDIR-01)."""
+    root = tmp_path / "run"
+    (root / "S1").mkdir(parents=True)
+    (root / "S1" / "config.yaml").write_text("output: x\n")
+    (root / "run_manifest.json").write_text("{}\n")
+    (root / "run_complete.json").write_text("{}\n")
+    return root
+
+
 def _make_evidence_args(**overrides) -> MagicMock:
     """Build a minimal argparse Namespace for the evidence dispatch path."""
     args = MagicMock()
     args._subcommand = "evidence"
     args.run_dir = "run/"
+    args.sample = None
     args.output = "out/"
     args.viral_fasta = None
     args.virus = None
@@ -204,9 +218,11 @@ def _make_evidence_args(**overrides) -> MagicMock:
 
 
 class TestEvidenceDispatch:
-    def test_calls_run_evidence(self) -> None:
+    def test_calls_run_evidence(self, tmp_path: Path) -> None:
         """The real argv parser must route `evidence` to run_evidence exactly once."""
         from viralscan.menu import main
+
+        root = _completed_run(tmp_path)
 
         with (
             patch(
@@ -215,9 +231,9 @@ class TestEvidenceDispatch:
                     "viralscan",
                     "evidence",
                     "--run-dir",
-                    "run/",
+                    str(root),
                     "-o",
-                    "out/",
+                    str(tmp_path / "out"),
                     "--virus",
                     "EBV",
                 ],
@@ -228,12 +244,14 @@ class TestEvidenceDispatch:
 
         mock_run.assert_called_once()
         dispatched = mock_run.call_args.args[0]
-        assert dispatched.run_dir == "run/"
+        assert dispatched.run_dir == str((root / "S1").resolve())  # the run root names its sample
         assert dispatched.virus == "EBV"
 
-    def test_evidence_subcommand_routes_to_run_evidence(self) -> None:
+    def test_evidence_subcommand_routes_to_run_evidence(self, tmp_path: Path) -> None:
         """main() with _subcommand='evidence' imports and calls run_evidence."""
-        args = _make_evidence_args()
+        args = _make_evidence_args(
+            run_dir=str(_completed_run(tmp_path)), output=str(tmp_path / "out")
+        )
 
         with (
             patch("viralscan.menu.create_help", return_value=args),
@@ -245,9 +263,11 @@ class TestEvidenceDispatch:
 
         mock_run.assert_called_once_with(args)
 
-    def test_non_evidence_subcommand_does_not_call_run_evidence(self) -> None:
+    def test_non_evidence_subcommand_does_not_call_run_evidence(self, tmp_path: Path) -> None:
         """A different subcommand does not dispatch to run_evidence."""
-        args = _make_evidence_args()
+        args = _make_evidence_args(
+            run_dir=str(_completed_run(tmp_path)), output=str(tmp_path / "out")
+        )
         args._subcommand = "hostresponse"
 
         with (
@@ -275,11 +295,10 @@ class TestReplayFastqs:
     """
 
     def test_uses_host_filtered_reads_when_present(self) -> None:
-        from types import SimpleNamespace
 
         from viralscan.scripts.evidence_run import replay_fastqs
 
-        config = SimpleNamespace(
+        config = RunConfig(
             sample1="raw_R1.fq.gz",
             sample2="raw_R2.fq.gz",
             kb_r1="out/host_filtered/R1.fastq.gz",
@@ -291,11 +310,10 @@ class TestReplayFastqs:
         )
 
     def test_falls_back_to_raw_reads_for_configs_without_kb_paths(self) -> None:
-        from types import SimpleNamespace
 
         from viralscan.scripts.evidence_run import replay_fastqs
 
-        config = SimpleNamespace(sample1="raw_R1.fq.gz", sample2="raw_R2.fq.gz", kb_r1="", kb_r2="")
+        config = RunConfig(sample1="raw_R1.fq.gz", sample2="raw_R2.fq.gz", kb_r1="", kb_r2="")
         assert replay_fastqs(config) == ("raw_R1.fq.gz", "raw_R2.fq.gz")
 
     def _run_stubbed_evidence(
@@ -326,7 +344,7 @@ class TestReplayFastqs:
 
         index_path = tmp_path / "index.idx"
         index_path.write_bytes(b"")
-        config = SimpleNamespace(
+        config = RunConfig(
             sample1="raw_R1.fq.gz",
             sample2="raw_R2.fq.gz",
             kb_r1=str(kb_r1),
@@ -343,6 +361,8 @@ class TestReplayFastqs:
             genes=kb_dir / "genes.txt",
             transcripts_txt=kb_dir / "transcripts.txt",
             ec=kb_dir / "kb.ec",
+            kb_corrected_bus=kb_dir / "output.unfiltered.bus",  # absent: primary did not correct
+            barcodes=kb_dir / "cells_x_genes.barcodes.txt",  # absent: the check warns and skips
             root=kb_dir,
         )
         flagged = tmp_path / "flagged.txt"
@@ -362,7 +382,7 @@ class TestReplayFastqs:
         )
 
         with (
-            patch.object(evidence_run.RunConfig, "from_yaml", return_value=config),
+            patch.object(evidence_run.RunConfig, "load", return_value=config),
             patch.object(evidence_run.KbCountOutputs, "from_config_output", return_value=kb),
             patch.object(evidence_run, "load_transcripts", return_value=(["tx1"], {"tx1": "g1"})),
             patch.object(evidence_run, "_replay_ec_map", return_value={}),

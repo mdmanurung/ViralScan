@@ -9,6 +9,7 @@ super expressors.
 import base64
 import csv
 import datetime
+import functools
 import hashlib
 import json
 import logging
@@ -28,15 +29,17 @@ from viralscan.constants import SIBLING_CROSSMAP_RATIO_THRESHOLD
 from viralscan.defaults import DEFAULTS
 from viralscan.enrichment import cell_type_enrichment, write_cell_type_enrichment
 from viralscan.multimapping import (
+    em_nonconvergence_note,
     select_detection_matrix,
     should_write_multimap_evidence,
     summarize_multimap_evidence,
     write_multimap_evidence,
 )
-from viralscan.outputs import result_files
+from viralscan.contract import COUNT_SCHEMA_VERSION, SCHEMA_VERSION
+from viralscan.outputs import V3Outputs, result_files
 from viralscan.run_context import RunContext
 from viralscan.runconfig import RunConfig
-from viralscan.scripts.cellcalling import COMPARABLE_CELL_MIN_UMI, _strip_suffix
+from viralscan.scripts.cellcalling import COMPARABLE_CELL_MIN_UMI
 from viralscan.sensitivity import (
     SENSITIVITY_COLUMNS,
     CaptureScope,
@@ -52,10 +55,12 @@ from viralscan.tier_measures import features_supported
 from viralscan.utils import (
     INFECTED_RELATIVE_TOLERANCE,
     get_layer,
+    host_gene_mask as roles_host_mask,
     infected_masks,
     matrix_for_genes,
     resolve_count_matrix,
     setup_script_logging,
+    strip_gem_group,
     virus_molecules_per_cell,
 )
 from viralscan.viral_loci import read_loci
@@ -80,18 +85,6 @@ from viralscan.virus_rollup import assignment_columns, group_summaries, write_gr
 log = setup_script_logging()
 
 
-# Run-level state, populated by run() from the Run Context. Declared here so the
-# helper functions can reference them as module globals; the module imports
-# cleanly without Snakemake because nothing reads these at import time.
-config: RunConfig = RunConfig()
-output: str = ""
-kb = None
-file: str = ""  # path to the viral-accessions list (the analysis rule's output)
-# The Run's Virus Identity table (results/virus_identity.tsv); None for a run
-# directory that has none, which selects the legacy prefix rules.
-identity = None
-
-
 def group_genes(gene_ids, table=None):
     """Group viral gene IDs by virus: by ``virus_key`` from the table, else legacy prefix."""
     if table is not None:
@@ -104,8 +97,18 @@ def _in_barcode_set(obs_names, barcodes) -> np.ndarray:
 
     The host sets are suffix-stripped (cellcalling), so the raw obs_names must be too (B-10).
     """
-    wanted = {_strip_suffix(str(b)) for b in barcodes}
-    return np.array([_strip_suffix(str(b)) in wanted for b in obs_names], dtype=bool)
+    wanted = {strip_gem_group(str(b)) for b in barcodes}
+    mask = np.array([strip_gem_group(str(b)) in wanted for b in obs_names], dtype=bool)
+    if not mask.any():
+        # B-10 (user decision 2026-11-04): zero overlap is a valid outcome for an external host list.
+        # Warn with the counts and continue; the caller's empty mask gives NA rates, never a raise.
+        log.warning(
+            "No barcode of the count matrix (%d) is in the host barcode set (%d); "
+            "the host-based cell sets are empty for this run.",
+            len(obs_names),
+            len(wanted),
+        )
+    return mask
 
 
 def _gene_counts_from_matrix(matrix, gene_idx):
@@ -201,7 +204,7 @@ def detect_genes(var_names, matrix, viral_accessions, threshold=1, groups=None):
     return found
 
 
-def preprocessing():
+def preprocessing(config, kb, file):
     """
     This function checks which viral gene IDs have been found in the
     sample according to the accession list from analysis.py.
@@ -216,7 +219,7 @@ def preprocessing():
         detection_matrix: count matrix used for primary viral calls
         index_groups (dict): {virus: [gene_id]} over every indexed viral gene
     """
-    global identity
+    output = config.output
     identity = load_run_identity(output)
     if identity is not None:
         # The table is the viral/host partition (and what multimap.py used).
@@ -246,7 +249,7 @@ def preprocessing():
             "unique gene_ids (kb ref collapses one var_name per gene_id)."
         )
     if config.multimapping:
-        if adata.uns.get("count_schema_version") != "3.0.0":
+        if adata.uns.get("count_schema_version") != COUNT_SCHEMA_VERSION:
             raise ValueError("Multimapping output is not a ViralScan v3 count schema; rebuild it.")
 
     if identity is not None:
@@ -262,10 +265,10 @@ def preprocessing():
         config.detection_threshold,
         groups=index_groups,
     )
-    return adata, found_genes, output, viral_accessions, detection_matrix, index_groups
+    return adata, found_genes, output, viral_accessions, detection_matrix, index_groups, identity
 
 
-def histogram(adata, found_genes, identity_table, outputpath, viral_count_matrix=None):
+def histogram(adata, found_genes, identity_table, outputpath, config, viral_count_matrix=None):
     """
     This function creates a histogram showing the gene IDs found sorted
     on the UMI counts.
@@ -336,8 +339,10 @@ def super_expressor(
     virus,
     viral_gene_ids,
     outputpath,
+    config,
     viral_count_matrix=None,
     *,
+    identity=None,
     host_gene_mask=None,
     called_mask=None,
 ):
@@ -505,7 +510,7 @@ def _headline_totals(
     adata,
     detected_groups,
     viral_count_matrix=None,
-    infected_min_molecules=1.0,
+    infected_min_molecules=DEFAULTS["infected_min_molecules"],
     called_mask=None,
 ) -> dict:
     """Totals that head summary.txt, for the viruses that passed the gate only.
@@ -515,7 +520,7 @@ def _headline_totals(
     cells stay in its own ``viral_summary.tsv`` row and per-virus line. "Cells with
     virus" follows the one infected rule (AUD-06, :func:`viralscan.utils.infected_masks`,
     ``--infected-min-molecules``) per virus and takes the union, so it agrees with the
-    ``infected_cells`` / ``infected_called`` columns instead of counting any weight > 0.
+    ``infected_barcodes`` / ``infected_called_cells`` columns instead of counting any weight > 0.
     ``called_mask=None`` means every barcode is a called cell.
 
     Deriving these here rather than carrying them forward from multimap keeps
@@ -566,12 +571,20 @@ def _headline_totals(
     }
 
 
-#: Why ``pct_infected`` / ``viral_molecules_per_10k_est`` are NA in a two-step run (AUD3-03).
+#: Why ``pct_infected_barcodes`` / ``viral_molecules_per_10k_est`` are NA in a two-step run (AUD3-03).
 #: No semicolon: it is appended to a summary.txt line (see _virus_summary_line).
 TWO_STEP_DENOMINATOR_NOTE = (
     "two-step (host-filtered) run: the viral matrix holds only barcodes with a non-host read, "
     "so the all-barcode rate and molecules per 10k have no usable denominator and are NA, "
     "use pct_infected_called or pct_infected_comparable"
+)
+
+
+#: Why ``viral_molecules_per_10k_est`` is NA when the index has no host genes (MECH-F, user decision
+#: 2026-11-04). Dividing by a virus-only total would read 10,000 whatever the load. No semicolon (see above).
+NO_HOST_DENOMINATOR_NOTE = (
+    "the index has no host genes (virus-only index or gene identity unavailable), so molecules "
+    "per 10k has no host-based denominator and is NA"
 )
 
 
@@ -589,13 +602,13 @@ def primary_rate(stats) -> dict:
     the all-barcode figures for a stats row that predates the called columns. ``pct`` is
     None when no usable rate exists.
     """
-    n_called = stats.get("n_called_cells", stats.get("total_cells"))
+    n_called = stats.get("n_called_cells", stats.get("n_barcodes"))
     if n_called or stats.get("n_comparable_cells") in (None, "", 0):
         return {
             "basis": "called cells",
-            "num": stats.get("infected_called", stats.get("infected_cells")),
+            "num": stats.get("infected_called_cells", stats.get("infected_barcodes")),
             "den": n_called,
-            "pct": stats.get("pct_infected_called", stats.get("pct_infected")),
+            "pct": stats.get("pct_infected_called", stats.get("pct_infected_barcodes")),
         }
     return {
         "basis": "comparable cells",
@@ -615,13 +628,14 @@ def _virus_summary_line(virus_name, stats) -> str:
     """
     # Two-step runs carry a denominator_note: their barcode count is the host-filtered set, not
     # every barcode of the raw matrix, so name it as such (AUD3-03 follow-up).
-    barcodes = "host-filtered barcodes" if stats.get("denominator_note") else "all barcodes"
+    two_step = stats.get("denominator_note") == TWO_STEP_DENOMINATOR_NOTE
+    barcodes = "host-filtered barcodes" if two_step else "all barcodes"
     line = (
         f"{virus_name}: {stats['viral_molecules_total_est']} viral molecules estimated, "
-        f"{stats['infected_called']}/{stats['n_called_cells']} called cells with viral reads "
+        f"{stats['infected_called_cells']}/{stats['n_called_cells']} called cells with viral reads "
         f"({stats['pct_infected_called']:.2f}%), "
-        f"{stats['infected_cells']}/{stats['total_cells']} {barcodes} "
-        f"({_na(stats['pct_infected'], '%')}), "
+        f"{stats['infected_barcodes']}/{stats['n_barcodes']} {barcodes} "
+        f"({_na(stats['pct_infected_barcodes'], '%')}), "
         f"{_na(stats['viral_molecules_per_10k_est'])} viral molecules/10k estimated."
     )
     if stats.get("denominator_note"):
@@ -632,8 +646,8 @@ def _virus_summary_line(virus_name, stats) -> str:
             f" {stats['infected_subthreshold_cells']} cells hold less than the infected-cell "
             "minimum (sub-threshold)."
         )
-    if stats.get("background_umis"):
-        line += f" {stats['background_umis']} molecules sit in non-called barcodes (background)."
+    if stats.get("background_molecules"):
+        line += f" {stats['background_molecules']} molecules sit in non-called barcodes (background)."
     if stats.get("ambient_assessment") in ("soup_sufficient", "soup_rejected_rho1"):
         line += (
             f" Ambient screen (rho = 1 bound, descriptive): {stats['ambient_assessment']}"
@@ -641,7 +655,7 @@ def _virus_summary_line(virus_name, stats) -> str:
         )
     if not stats.get("detected", True):
         line += " CANDIDATE ONLY, the called-cell gate is not met" + (
-            " (no infected called cell)." if not stats["infected_called"] else "."
+            " (no infected called cell)." if not stats["infected_called_cells"] else "."
         )
     return line
 
@@ -710,10 +724,26 @@ AMBIENT_TAIL_ALPHA = 0.05
 
 #: TAXO-01 molecule-sharing columns of ``viral_summary.tsv`` (:func:`viralscan.virus_rollup.assignment_columns`).
 ASSIGNMENT_COLUMNS = (
-    "molecules_unique_to_virus",
+    "molecules_unique",
     "molecules_compatible",
     "unique_fraction",
     "aggregate_note",
+)
+
+#: COLNAMES-01: the short view ``viral_summary_core.tsv`` (same values as ``viral_summary.tsv``).
+CORE_SUMMARY_COLUMNS = (
+    "virus_name",
+    "role",
+    "detected",
+    "viral_molecules_total_est",
+    "infected_called_cells",
+    "n_called_cells",
+    "pct_infected_called",
+    "viral_molecules_per_10k_est",
+    "claim_scope",
+    "host_homology_status",
+    "ambient_assessment",
+    "denominator_note",
 )
 
 #: The per-virus columns of the ambient screen, in ``viral_summary.tsv`` order.
@@ -828,12 +858,8 @@ def _host_gene_mask(adata) -> Optional[np.ndarray]:
         or adata.uns.get("gene_identity_source") == "unavailable"
     ):
         return None
-    if "gene_role" in adata.var:
-        host = np.asarray(adata.var["gene_role"] == "host")
-    elif "is_viral" in adata.var or "viral" in adata.var:
-        column = "is_viral" if "is_viral" in adata.var else "viral"
-        host = ~np.asarray(adata.var[column], dtype=bool)
-    else:
+    host = roles_host_mask(adata.var)
+    if host is None:
         return None
     return host if host.any() else None
 
@@ -864,7 +890,7 @@ def _ambient_context(
             return _AmbientContext(
                 "no STARsolo GeneFull/raw host totals for this run, host depth is unknown"
             )
-        names = [_strip_suffix(str(b)) for b in adata.obs_names]
+        names = [strip_gem_group(str(b)) for b in adata.obs_names]
         present = set(names)
         totals = totals + np.array([host_totals.get(b, 0.0) for b in names])
         extra_called = np.array(
@@ -950,7 +976,7 @@ def compute_stats(
         The called-cell gate (AUD-07). ``detected`` is True when at least
         ``detection_min_cells`` *called* cells are infected AND the called cells hold at
         least ``detection_threshold`` viral molecules. Molecules in barcodes that are not
-        called cells (empty droplets) are ``background_umis``; they never count toward
+        called cells (empty droplets) are ``background_molecules``; they never count toward
         the gate. With ``called_mask=None`` every barcode is a called cell.
 
     Returns
@@ -1004,9 +1030,14 @@ def compute_stats(
             # both all-barcode figures would divide by host-filtered barcodes (100.0 / 10000.0).
             pct_infected = umi_per_10k = None
             denominator_note = TWO_STEP_DENOMINATOR_NOTE
+        elif _host_gene_mask(adata) is None:
+            # MECH-F: no host genes in the index, so the host-based denominator is absent. NA with a
+            # reason, never the virus-only total (which reads 10,000 whatever the load).
+            umi_per_10k = None
+            denominator_note = NO_HOST_DENOMINATOR_NOTE
 
         # Same stats restricted to called cells (real, non-empty droplets) — the
-        # primary denominator. Empty droplets otherwise dilute pct_infected.
+        # primary denominator. Empty droplets otherwise dilute pct_infected_barcodes.
         infected_called = int((infected_mask & called_mask).sum())
         pct_infected_called = round(infected_called / n_called * 100, 4) if n_called else 0.0
         # Called-cell gate (AUD-07): empty-droplet molecules are background, not evidence.
@@ -1108,17 +1139,17 @@ def compute_stats(
         virus_stats[virus] = {
             **ambient,
             "viral_molecules_total_est": _count_value(total_umi_raw),
-            "infected_cells": infected_cells,
-            "total_cells": total_cells,
-            "pct_infected": pct_infected,
+            "infected_barcodes": infected_cells,
+            "n_barcodes": total_cells,
+            "pct_infected_barcodes": pct_infected,
             "viral_molecules_per_10k_est": umi_per_10k,
             "denominator_note": denominator_note,
             "n_called_cells": n_called,
-            "infected_called": infected_called,
+            "infected_called_cells": infected_called,
             "pct_infected_called": pct_infected_called,
             "infected_subthreshold_cells": int(subthreshold_mask.sum()),
             "infected_subthreshold_called": int((subthreshold_mask & called_mask).sum()),
-            "background_umis": _count_value(background_umi),
+            "background_molecules": _count_value(background_umi),
             "detected": detected,
             "n_comparable_cells": n_comparable,
             "infected_comparable": infected_comparable,
@@ -1177,8 +1208,8 @@ def measure_positive_control(adata, config, count_matrix=None, depth=None):
     (:func:`control_claim`); use :func:`positive_control_from` and
     :func:`certified_viruses` to learn which rows it covers.
     """
-    gene = getattr(config, "positive_control_gene", None)
-    expected = getattr(config, "positive_control_expected_molecules", None)
+    gene = config.positive_control_gene
+    expected = config.positive_control_expected_molecules
     if not gene or expected is None:
         return None, {"status": "not-configured"}
     if not float(expected) > 0:
@@ -1213,8 +1244,8 @@ def measure_positive_control(adata, config, count_matrix=None, depth=None):
         "implied_divergence": substitution_model_implied_divergence(capture),
         "implied_divergence_note": IMPLIED_DIVERGENCE_NOTE,
     }
-    if getattr(config, "positive_control_scope", None) == "exact_sequence":
-        table = load_run_identity(config.output) if config.output else identity
+    if config.positive_control_scope == "exact_sequence":
+        table = load_run_identity(config.output) if config.output else None
         layer = "X" if matrix is adata.X else "unverified_alternate_matrix"
         detail.update(verify_exact_control(config, table, layer))
         if "is_viral" in adata.var and not bool(adata.var.loc[gene, "is_viral"]):
@@ -1306,8 +1337,14 @@ def substitution_model_implied_divergence(capture: float, read_length: int = 90)
 
 
 # ----------------------------------------------------------- capture scope
-#: One-time guard for the legacy-control warning (module state, per process).
-_LEGACY_SCOPE_WARNED = False
+@functools.cache
+def _warn_legacy_scope() -> None:
+    """Log the legacy-control warning once per process (``functools.cache`` is the guard)."""
+    log.warning(
+        "positive_control_gene is set without positive_control_scope: treating it "
+        "as panel_mechanics, which certifies NO virus. Pass --positive-control-scope "
+        "exact_sequence with --positive-control-virus-key to let it certify one row."
+    )
 
 
 def control_claim(config):
@@ -1319,17 +1356,11 @@ def control_claim(config):
     row. That is logged once per process. No control means no claim and no
     warning.
     """
-    global _LEGACY_SCOPE_WARNED
-    scope = getattr(config, "positive_control_scope", None)
+    scope = config.positive_control_scope
     if scope:
-        return CaptureScope(scope), getattr(config, "positive_control_virus_key", None)
-    if getattr(config, "positive_control_gene", None) and not _LEGACY_SCOPE_WARNED:
-        _LEGACY_SCOPE_WARNED = True
-        log.warning(
-            "positive_control_gene is set without positive_control_scope: treating it "
-            "as panel_mechanics, which certifies NO virus. Pass --positive-control-scope "
-            "exact_sequence with --positive-control-virus-key to let it certify one row."
-        )
+        return CaptureScope(scope), config.positive_control_virus_key
+    if config.positive_control_gene:
+        _warn_legacy_scope()
     return CaptureScope.PANEL_MECHANICS, None
 
 
@@ -1410,6 +1441,21 @@ _CAPTURE_STATUS_BY_CONTROL = {
 }
 
 
+def _depth_na_reason(adata) -> Optional[str]:
+    """Why the LOD95 depth term cannot be certified for this matrix, or None (LOD95-DEPTH-01)."""
+    if adata.uns.get("index_kind") == "virus_only":
+        return (
+            "index_kind is virus_only, so the quantified total counts viral molecules, "
+            "not host molecules"
+        )
+    if adata.uns.get("gene_identity_source") == "unavailable":
+        return (
+            "gene_identity_source is unavailable, so host and viral columns cannot be "
+            "told apart and the quantified total may not be host depth"
+        )
+    return None
+
+
 def build_sensitivity_records(
     adata,
     virus_stats,
@@ -1447,6 +1493,7 @@ def build_sensitivity_records(
     out_of_scope = _CAPTURE_STATUS_BY_CONTROL.get(control_detail.get("status"))
     undetected = sorted(set(index_viruses) - set(virus_stats))
     rows = [(v, s, True) for v, s in virus_stats.items()] + [(v, {}, False) for v in undetected]
+    depth_na_reason = _depth_na_reason(adata)
     records = []
     for virus, stats, detected in rows:
         observed = float(stats.get("viral_molecules_total_est", 0) or 0)
@@ -1472,6 +1519,7 @@ def build_sensitivity_records(
                 notes=notes,
                 detected=detected,
                 capture_status=None if capture is not None else out_of_scope,
+                depth_na_reason=depth_na_reason,
             )
         )
     return records
@@ -1634,7 +1682,7 @@ def write_control_report(
     results_dir = os.path.join(outputpath, "results")
     os.makedirs(results_dir, exist_ok=True)
     payload = dict(control_detail)
-    payload["schema_version"] = "3.0.0"
+    payload["schema_version"] = SCHEMA_VERSION
     certified = sorted(certified_targets)
     informative = sorted(
         certified if informative_negative_targets is None else informative_negative_targets
@@ -1691,23 +1739,42 @@ def write_control_report(
     return path
 
 
-def check_sibling_crossmapping(virus_stats, sibling_groups=None):
-    """Return {virus_name: note_str} for viruses flagged as likely EM bleed.
+def _mol_text(value: float) -> str:
+    """A molecule count without a trailing ``.0`` (unique counts are floats)."""
+    return f"{value:.0f}" if float(value).is_integer() else f"{value:.1f}"
+
+
+def check_sibling_crossmapping(virus_stats, sibling_groups=None, unique_molecules=None):
+    """Return {virus_name: note_str} for viruses flagged as likely allocation bleed.
 
     ``sibling_groups`` maps virus name -> sibling group (the identity table's
     ``sibling_group``: HHV-6A/6B, HSV-1/2, EBV-1/2). ``None`` uses the retired
-    name pairs, for runs with no identity table. Detected viruses of one group
-    are compared with the group's dominant member.
+    name pairs, for runs with no identity table. Viruses of one group are compared
+    with the group's dominant member.
 
-    When two viruses that share >80% sequence identity are both detected and
-    the UMI ratio exceeds SIBLING_CROSSMAP_RATIO_THRESHOLD, the weaker signal
-    is flagged. The global EM allocates a small fraction of the
-    dominant sibling's shared-region multimappers to the other, producing a
-    residual that is EM noise rather than genuine co-infection. A log warning is
-    also emitted for each flagged pair.
+    The ratio is on **unique molecules**: ``unique_molecules`` maps virus name to
+    its ``molecules_unique`` (the ``viral_summary.tsv`` column, molecules
+    compatible with that virus alone). Allocated totals (``viral_molecules_total_est``)
+    cannot be used for the ratio because the multimap method moves shared-region
+    molecules between siblings, which flattens it (EBV-1 vs EBV-2 on EBV
+    SRR12682296: about 5:1 allocated, about 396:1 unique). The dominant member is
+    the one with the most unique molecules. Cases, per weaker sibling:
+
+    - unique ratio at or above SIBLING_CROSSMAP_RATIO_THRESHOLD: flagged;
+    - weaker sibling with zero unique molecules but allocated molecules above zero:
+      flagged (infinite ratio); the note says it has no unique support;
+    - both siblings with zero unique molecules, or a weaker sibling with zero
+      allocated molecules: no note.
+
+    The allocated totals are still named in the note. A group with a member
+    missing from ``unique_molecules`` (no multimap step, no identity table) falls
+    back to the allocated totals, and the note says so. Counts and the detected
+    call are not changed; this is a label only. A log warning is emitted for
+    each flagged pair.
     """
     if sibling_groups is None:
         sibling_groups = legacy_sibling_groups()
+    unique_molecules = unique_molecules or {}
     members: dict[str, list[str]] = {}
     for virus in virus_stats:
         group = sibling_groups.get(virus)
@@ -1717,35 +1784,51 @@ def check_sibling_crossmapping(virus_stats, sibling_groups=None):
     for viruses in members.values():
         if len(viruses) < 2:
             continue
-        umis = {v: float(virus_stats[v]["viral_molecules_total_est"]) for v in viruses}
-        dominant = max(viruses, key=lambda v: umis[v])
-        dom_umi = umis[dominant]
-        if dom_umi <= 0:
+        total = {v: float(virus_stats[v]["viral_molecules_total_est"]) for v in viruses}
+        on_unique = all(v in unique_molecules for v in viruses)
+        counts = {v: float(unique_molecules[v]) for v in viruses} if on_unique else total
+        dominant = max(viruses, key=lambda v: counts[v])
+        dom_n = counts[dominant]
+        if dom_n <= 0:
             continue
+        basis = "unique molecules" if on_unique else "allocated molecules (no unique count)"
         for weaker in viruses:
-            wk_umi = umis[weaker]
-            if weaker == dominant or wk_umi <= 0:
+            wk_n = counts[weaker]
+            if weaker == dominant or total[weaker] <= 0:
                 continue
-            ratio = dom_umi / wk_umi
-            if ratio < SIBLING_CROSSMAP_RATIO_THRESHOLD:
-                continue
+            allocated = f"allocated totals {total[dominant]:g} vs {total[weaker]:g}"
+            if wk_n <= 0:
+                ratio = float("inf")
+                head = (
+                    f"possible_em_bleed: no unique support (0 vs {_mol_text(dom_n)} "
+                    f"{basis} for {dominant})"
+                )
+            else:
+                ratio = dom_n / wk_n
+                if ratio < SIBLING_CROSSMAP_RATIO_THRESHOLD:
+                    continue
+                head = (
+                    f"possible_em_bleed: {ratio:.0f}:1 ratio of {basis} vs {dominant} "
+                    f"({_mol_text(dom_n)} vs {_mol_text(wk_n)})"
+                )
             notes[weaker] = (
-                f"possible_em_bleed: {ratio:.0f}:1 ratio vs {dominant} "
-                f"({dom_umi} vs {wk_umi} UMI); closely related siblings share "
-                f"high k-mer identity, so the multimap method allocates part of the "
-                f"dominant sibling's shared-region molecules to the weaker one; see "
+                f"{head}; {allocated}; closely related siblings share high k-mer "
+                f"identity, so the multimap method allocates part of the dominant "
+                f"sibling's shared-region molecules to the weaker one; see "
                 f"unique_fraction and viral_summary_by_species.tsv"
             )
             log.warning(
-                "Sibling cross-mapping: %s (%s UMI) vs %s (%s UMI), ratio %.0f:1 "
-                "(threshold %.0f). Weaker signal may be EM bleed; see "
-                "sibling_crossmap_note in viral_summary.tsv.",
+                "Sibling cross-mapping: %s (%s %s) vs %s (%s), ratio %s (threshold %.0f); "
+                "%s. Weaker signal may be allocation bleed; see sibling_crossmap_note "
+                "in viral_summary.tsv.",
                 dominant,
-                dom_umi,
+                _mol_text(dom_n),
+                basis,
                 weaker,
-                wk_umi,
-                ratio,
+                _mol_text(wk_n),
+                "inf" if ratio == float("inf") else f"{ratio:.0f}:1",
                 SIBLING_CROSSMAP_RATIO_THRESHOLD,
+                allocated,
             )
     return notes
 
@@ -1792,15 +1875,15 @@ def write_reference_provenance(config, viral_accessions, detected_viruses, outpu
 #: Kallisto count fields an alignment-only row carries as 0 (ANDET-09).
 _KALLISTO_COUNT_FIELDS = (
     "viral_molecules_total_est",
-    "infected_called",
+    "infected_called_cells",
     "pct_infected_called",
     "infected_comparable",
     "pct_infected_comparable",
-    "infected_cells",
-    "pct_infected",
+    "infected_barcodes",
+    "pct_infected_barcodes",
     "infected_subthreshold_cells",
     "infected_subthreshold_called",
-    "background_umis",
+    "background_molecules",
     "viral_molecules_per_10k_est",
 )
 
@@ -1810,11 +1893,11 @@ def _alignment_only_template(summary_rows):
     if not summary_rows:
         return {}
     template: dict[str, Any] = {k: "" for k in summary_rows[0]}
-    for k in ("n_called_cells", "n_comparable_cells", "total_cells"):
+    for k in ("n_called_cells", "n_comparable_cells", "n_barcodes"):
         template[k] = summary_rows[0][k]
     template.update({k: 0 for k in _KALLISTO_COUNT_FIELDS})
-    if summary_rows[0].get("denominator_note"):  # two-step: the all-barcode figures stay NA
-        template["pct_infected"] = template["viral_molecules_per_10k_est"] = ""
+    if summary_rows[0].get("denominator_note"):  # two-step or no host genes: the figures stay NA
+        template["pct_infected_barcodes"] = template["viral_molecules_per_10k_est"] = ""
         template["denominator_note"] = summary_rows[0]["denominator_note"]
     # Same rule as the kallisto rows: the comparable-cell figures are unavailable when
     # host depth is (blank denominator) and the percentage is undefined at zero cells.
@@ -1836,9 +1919,9 @@ def anello_evidence(config, outputpath, identity_table):
         return None
     names = {g.virus_name for g in identity_table.genes if g.viral and g.family == "Anelloviridae"}
     status = anello_align.status_for(
-        getattr(config, "anello_align", False),
-        getattr(config, "host_index", None),
-        getattr(config, "anello_index", None),
+        config.anello_align,
+        config.host_index,
+        config.anello_index,
     )
     evidence = {}
     path = os.path.join(outputpath, "results", "anello_alignment_by_virus.tsv")
@@ -1868,7 +1951,7 @@ STAR_TSV = "star_support_by_virus.tsv"
 
 def star_evidence(config, outputpath):
     """``{virus_name: {star_* column: value}}`` from the star_confirm rule, or ``None`` when off."""
-    if str(getattr(config, "star_confirm", False)).lower() != "true":
+    if str(config.star_confirm).lower() != "true":
         return None
     path = os.path.join(outputpath, "results", STAR_TSV)
     if not os.path.isfile(path):
@@ -1892,7 +1975,7 @@ def write_tsv_outputs(
     assignment=None,
     star=None,
 ):
-    """Write viral_summary.tsv and per_cell_viral.tsv to results/ sub-folder.
+    """Write viral_summary.tsv, viral_summary_core.tsv and per_cell_viral.tsv to results/.
 
     *assignment* is :func:`viralscan.virus_rollup.assignment_columns` (TAXO-01); a virus it omits
     gets blank molecule-sharing columns.
@@ -1920,9 +2003,9 @@ def write_tsv_outputs(
                 ),
                 "viral_molecules_total_est": s["viral_molecules_total_est"],
                 # Primary (called-cell) denominator — real, non-empty droplets.
-                "infected_called": s.get("infected_called", s["infected_cells"]),
-                "n_called_cells": s.get("n_called_cells", s["total_cells"]),
-                "pct_infected_called": s.get("pct_infected_called", s["pct_infected"]),
+                "infected_called_cells": s.get("infected_called_cells", s["infected_barcodes"]),
+                "n_called_cells": s.get("n_called_cells", s["n_barcodes"]),
+                "pct_infected_called": s.get("pct_infected_called", s["pct_infected_barcodes"]),
                 # Cross-strategy denominator: an absolute host-UMI floor, so the
                 # rate does not move when host filtering changes how many
                 # barcodes clear cell calling. See _comparable_called_cells.
@@ -1930,14 +2013,14 @@ def write_tsv_outputs(
                 "n_comparable_cells": s.get("n_comparable_cells", ""),
                 "pct_infected_comparable": s.get("pct_infected_comparable", ""),
                 # Secondary (all-barcode) denominator — kept so the choice is explicit.
-                "infected_cells": s["infected_cells"],
-                "total_cells": s["total_cells"],
-                "pct_infected": s["pct_infected"],
+                "infected_barcodes": s["infected_barcodes"],
+                "n_barcodes": s["n_barcodes"],
+                "pct_infected_barcodes": s["pct_infected_barcodes"],
                 # AUD-06/AUD-07: fractional evidence stays visible, and the called-cell
                 # gate is a column, so no candidate row is dropped to apply it.
                 "infected_subthreshold_cells": s.get("infected_subthreshold_cells", 0),
                 "infected_subthreshold_called": s.get("infected_subthreshold_called", 0),
-                "background_umis": s.get("background_umis", 0),
+                "background_molecules": s.get("background_molecules", 0),
                 "detected": s.get("detected", True),
                 "viral_molecules_per_10k_est": s["viral_molecules_per_10k_est"],
                 # AUD3-03: why the two all-barcode figures are blank (two-step runs).
@@ -1971,18 +2054,18 @@ def write_tsv_outputs(
         "role",
         "reference_risk_flags",
         "viral_molecules_total_est",
-        "infected_called",
+        "infected_called_cells",
         "n_called_cells",
         "pct_infected_called",
         "infected_comparable",
         "n_comparable_cells",
         "pct_infected_comparable",
-        "infected_cells",
-        "total_cells",
-        "pct_infected",
+        "infected_barcodes",
+        "n_barcodes",
+        "pct_infected_barcodes",
         "infected_subthreshold_cells",
         "infected_subthreshold_called",
-        "background_umis",
+        "background_molecules",
         "detected",
         "viral_molecules_per_10k_est",
         "denominator_note",
@@ -2038,7 +2121,9 @@ def write_tsv_outputs(
                 row[c] = ev[c] if ev else (0 if zero else "")
         columns += list(STAR_COLUMNS)
     virus_df = pd.DataFrame(summary_rows, columns=columns)
-    virus_df.to_csv(os.path.join(results_dir, "viral_summary.tsv"), sep="\t", index=False)
+    outputs = V3Outputs.from_config_output(outputpath)
+    virus_df.to_csv(outputs.viral_summary, sep="\t", index=False)
+    virus_df[list(CORE_SUMMARY_COLUMNS)].to_csv(outputs.viral_summary_core, sep="\t", index=False)
     locus_rows = []
     for locus in homology_loci or []:
         virus = locus["virus_name"]
@@ -2054,7 +2139,10 @@ def write_tsv_outputs(
 
     # Per-cell viral annotation
     per_cell_df.to_csv(os.path.join(results_dir, "per_cell_viral.tsv"), sep="\t", index=False)
-    log.info("Wrote results/viral_summary.tsv and results/per_cell_viral.tsv")
+    log.info(
+        "Wrote results/viral_summary.tsv, results/viral_summary_core.tsv and "
+        "results/per_cell_viral.tsv"
+    )
 
 
 def infected_cell_count(per_cell_df, detected_names=None, called_only=False):
@@ -2073,6 +2161,33 @@ def infected_cell_count(per_cell_df, detected_names=None, called_only=False):
     return int(per_cell_df["barcode"].nunique())
 
 
+def _format_number_or_na(value, fmt: str) -> str:
+    """Format a real number with ``fmt``; anything else (``"NA"``, None) prints as ``NA``.
+
+    LOD95-DEPTH-01 writes ``"NA"`` into the depth fields of a virus-only or
+    identity-unavailable run, so the report must not apply a numeric format to them
+    (REPORT-NA-01).
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        return "NA"
+    if isinstance(value, (float, np.floating)) and np.isnan(value):
+        return "NA"
+    return fmt % value
+
+
+def _tristate_mark(value) -> str:
+    """``✓`` for true, ``✗`` for false, ``NA`` otherwise (``"NA"`` is a truthy string)."""
+    if isinstance(value, (bool, np.bool_)):
+        return "✓" if value else "✗"
+    return "NA"
+
+
+def install_report_filters(env) -> None:
+    """Register the filters ``report.html.j2`` needs on a Jinja2 ``Environment``."""
+    env.filters["fmtnum"] = _format_number_or_na
+    env.filters["tristate"] = _tristate_mark
+
+
 def generate_html_report(
     virus_stats,
     per_cell_df,
@@ -2081,6 +2196,7 @@ def generate_html_report(
     group_by_virus,
     detected_viral_genes,
     outputpath,
+    config,
     run_date=None,
     sensitivity_df=None,
     sensitivity_statement=None,
@@ -2101,6 +2217,7 @@ def generate_html_report(
 
     template_path = os.path.join(os.path.dirname(__file__), "..", "templates")
     env = Environment(loader=FileSystemLoader(template_path), autoescape=True)
+    install_report_filters(env)
     if detected_names is None:
         detected_names = [v for v, s in virus_stats.items() if s.get("detected", True)]
 
@@ -2134,7 +2251,7 @@ def generate_html_report(
         "detection_threshold": config.detection_threshold,
         "embedded_plots": embedded_plots,
         "any_infected": any(
-            s["infected_cells"] > 0 for v, s in virus_stats.items() if v in detected_names
+            s["infected_barcodes"] > 0 for v, s in virus_stats.items() if v in detected_names
         ),
         "per_cell_count": infected_cell_count(per_cell_df, detected_names),
         # AUD3-03 (P3-03): the headline is the called-cell figure; all-barcode is secondary.
@@ -2142,10 +2259,11 @@ def generate_html_report(
         "n_called_cells": next(
             (s["n_called_cells"] for s in virus_stats.values() if s.get("n_called_cells")), None
         ),
-        "n_barcodes": next((s["total_cells"] for s in virus_stats.values()), None),
+        "n_barcodes": next((s["n_barcodes"] for s in virus_stats.values()), None),
         "denominator_note": next(
             (s["denominator_note"] for s in virus_stats.values() if s.get("denominator_note")), ""
         ),
+        "all_barcode_rate_na": any(s["pct_infected_barcodes"] is None for s in virus_stats.values()),
         "rates": {v: primary_rate(s) for v, s in virus_stats.items()},
         "cell_type_enrichment": cell_type_enrichment_df.to_dict("records")
         if cell_type_enrichment_df is not None and not cell_type_enrichment_df.empty
@@ -2163,7 +2281,7 @@ def generate_html_report(
         else [],
         "sensitivity_statement": sensitivity_statement or "",
         "control_line": control_line or "",
-        "output_files": result_files(lambda option: bool(getattr(config, option, False))),
+        "output_files": result_files(lambda option: bool(getattr(config, option))),
     }
 
     html = template.render(**ctx)
@@ -2173,10 +2291,16 @@ def generate_html_report(
     log.info("HTML report written to %s", report_path)
 
 
-def main():
-    adata, found_genes, outputpath, viral_accessions, detection_matrix, index_groups = (
-        preprocessing()
-    )
+def main(config, kb, viral_accessions_file):
+    (
+        adata,
+        found_genes,
+        outputpath,
+        viral_accessions,
+        detection_matrix,
+        index_groups,
+        identity,
+    ) = preprocessing(config, kb, viral_accessions_file)
 
     # Clear last run's per-virus plots first: which viruses clear the detection
     # threshold is method-dependent, so a rerun can demote one, and a surviving
@@ -2185,7 +2309,7 @@ def main():
 
     # check if user wants visuals in output directory
     group_by_virus, detected_viral_genes = histogram(
-        adata, found_genes, identity, outputpath, viral_count_matrix=detection_matrix
+        adata, found_genes, identity, outputpath, config, viral_count_matrix=detection_matrix
     )
     # Cell-calling: label real (non-empty-droplet) barcodes so viral rates are
     # reported over called cells, not over all barcodes (which are mostly empty).
@@ -2253,7 +2377,9 @@ def main():
                 virus,
                 genes,
                 outputpath,
+                config,
                 viral_count_matrix=detection_matrix,
+                identity=identity,
                 host_gene_mask=host_mask,
                 called_mask=called_mask,
             )
@@ -2273,7 +2399,7 @@ def main():
         detection_min_cells=config.detection_min_cells,
         cell_calling_method=resolve_method(config),
         ambient_max_molecules=float(
-            getattr(config, "emptydrops_lower", DEFAULTS["emptydrops_lower"])
+            config.emptydrops_lower
         ),
     )
     # virus_stats holds every candidate of the all-barcode screen (nothing disappears
@@ -2314,11 +2440,14 @@ def main():
     # TAXO-01: virus / species / genus sums of the multimap step's per-cell group molecules.
     rollup = group_summaries(adata, identity, called_mask) if config.multimapping else {}
 
-    # Flag sibling pairs with high UMI asymmetry (HHV-6A/6B, HSV-1/2)
+    assignment = assignment_columns(rollup, identity)
+
+    # Flag sibling pairs with high unique-molecule asymmetry (HHV-6A/6B, HSV-1/2, EBV-1/2)
     facts = virus_facts(identity) if identity is not None else {}
     crossmap_notes = check_sibling_crossmapping(
         virus_stats,
         {name: f.sibling_group for name, f in facts.items()} if identity is not None else None,
+        {v: c["molecules_unique"] for v, c in assignment.items()},
     )
 
     # Per-virus detection sensitivity (LOD95). Written for every run, not only
@@ -2362,9 +2491,9 @@ def main():
     # recovery). Either way the run cannot certify a negative, and saying so is
     # the whole point of requiring the control.
     nothing_detected = not detected_stats
-    if nothing_detected and getattr(config, "require_positive_control", False):
+    if nothing_detected and config.require_positive_control:
         exact_unverified = (
-            getattr(config, "positive_control_scope", None) == "exact_sequence"
+            config.positive_control_scope == "exact_sequence"
             and control_detail.get("verification_status") != "verified"
         )
         if measured_capture is None or exact_unverified:
@@ -2392,7 +2521,7 @@ def main():
         anello=anello_evidence(config, outputpath, identity),
         homology=host_homology_by_virus(identity, config.index) if identity is not None else {},
         homology_loci=host_homology_loci(identity, config.index) if identity is not None else [],
-        assignment=assignment_columns(rollup, identity),
+        assignment=assignment,
         star=star_evidence(config, outputpath),
     )
     write_group_summaries(rollup, outputpath)
@@ -2424,7 +2553,7 @@ def main():
     found_genes_out = Path(config.output) / "results" / "found_genes.txt"
     found_genes_out.parent.mkdir(parents=True, exist_ok=True)
     with (
-        open(f"{config.output}/summary.txt", "w") as summary,
+        open(Path(config.output) / "summary.txt", "w") as summary,
         open(found_genes_out, "w") as found_genes_file,
     ):
         # First block: evonk's ViralScan 2.2.0 summary.txt, same wording and order, so
@@ -2466,6 +2595,9 @@ def main():
             + "), cells holding at least "
             f"{config.infected_min_molecules:g} molecules of a detected virus\n"
         )
+        em_note = em_nonconvergence_note(adata.uns.get("multimap_diagnostics"))
+        if em_note:
+            summary.write(f"Warning: {em_note}\n")
         if len(found_genes_sorted) > 0:
             summary.write(
                 "Gene counts above cover all barcodes, empty droplets included, and list "
@@ -2494,6 +2626,7 @@ def main():
         group_by_virus,
         detected_viral_genes,
         outputpath,
+        config,
         sensitivity_df=sensitivity_df,
         facts=facts,
         sensitivity_statement=sens.interpretation,
@@ -2504,13 +2637,7 @@ def main():
 
 def run(ctx, viral_accessions_file, done_file):
     """Entry point: detect viruses, write outputs/report for one Run."""
-    global config, output, kb, file
-    config = ctx.config
-    output = config.output
-    kb = ctx.outputs
-    file = viral_accessions_file
-
-    main()
+    main(ctx.config, ctx.outputs, viral_accessions_file)
 
     with open(done_file, "w") as f:
         f.write("done\n")

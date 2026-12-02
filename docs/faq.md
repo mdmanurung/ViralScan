@@ -18,7 +18,7 @@ pip install ViralScan
 ```
 
 A plain `pip install ViralScan` no longer pulls in `snakemake` (pip tier:
-`build-ref`, `evidence`, `validate-run`, `doctor --profile pip`). The workflow
+`build ref`, `evidence`, `check run`, `check env --profile pip`). The workflow
 dependencies live in the `full` extra, `pip install "viralscan[full]"`; `kb`,
 `kallisto`, `bustools` and `STAR` always come from conda. Python 3.11 on
 `linux-64` is the supported full-workflow platform.
@@ -55,7 +55,7 @@ A fast, direct check is the built-in whitelist preflight, which reports the
 fraction of R1 barcodes that match the whitelist for a given chemistry:
 
 ```bash
-viralscan check-whitelist --r1 sample_R1.fastq.gz -w whitelist.txt -x 10xv3
+viralscan check whitelist --r1 sample_R1.fastq.gz -w whitelist.txt -x 10xv3
 ```
 
 A low match rate confirms a chemistry/whitelist mismatch — the single most common
@@ -74,7 +74,9 @@ Since 2026-10-03 (PLAN `DEF-02`) the main run checks this itself before
 anything is counted. It reads the first 100k R1 reads of each sample, scores
 them against kb's on-lists (and your `-w` list), and reads the UMI length from
 where the TSO (5′) or poly-T (3′) starts. Without `-x` it uses the detected
-chemistry. It stops the run when:
+chemistry. An R1 longer than barcode + UMI is fine (a 28-cycle R1 on 10x v2 leaves 2
+bases that kb ignores); the report lists them as `trailing_bases`. An adapter that
+contradicts the on-list's UMI length, or an R1 shorter than barcode + UMI, stops the run. It stops the run when:
 - the reads fit no single chemistry (for example GEM-X 5′ without its Cell
   Ranger on-list, which kb does not ship);
 - samples in one run disagree;
@@ -122,11 +124,11 @@ or doublets, and the null is not yet calibrated (on pure-noise host cells the vi
 gave p < 0.05 in 4 of 15 runs; PLAN `AUD3-02-OPEN`), so treat it as descriptive. With fewer than two
 highly variable host genes the test is skipped and the annotation says so.
 
-### How is `pct_infected` calculated? Why are there two infection percentages?
+### How is `pct_infected_barcodes` calculated? Why are there two infection percentages?
 
 ```
-pct_infected           = candidate-support cells / ALL barcodes               × 100
-pct_infected_called    = candidate-support cells / CALLED cells               × 100
+pct_infected_barcodes   = candidate-support barcodes / ALL barcodes             × 100
+pct_infected_called     = candidate-support cells / CALLED cells               × 100
 pct_infected_comparable = candidate-support cells / CALLED cells clearing the host floor × 100
 ```
 
@@ -134,7 +136,7 @@ The field names are retained for schema compatibility; they do not establish
 biological infection. The all-barcode value is diluted by empty droplets, so it is
 secondary: `summary.txt` and `report.html` lead with `pct_infected_called` (the report
 badge uses it too). **Two-step caveat:** with `--host-filter starsolo` the kallisto
-matrix holds only barcodes with a non-host read, so `pct_infected` (and
+matrix holds only barcodes with a non-host read, so `pct_infected_barcodes` (and
 `viral_molecules_per_10k_est`) would have a host-filtered denominator and read 100 % /
 10,000 for any virus present. They are written as NA in that mode, with the reason in
 the `denominator_note` column; use `pct_infected_called` or `pct_infected_comparable`. In v3,
@@ -174,10 +176,10 @@ droplets. A virus is detected when at least `--detection-min-cells` (default 1)
 called cells are infected and the called cells hold at least
 `--detection-threshold` (default 1) of its molecules in total. A cell is
 infected for a virus when its summed allocated molecules reach
-`--infected-min-molecules` (default 1.0); weaker cells are counted as
+`--infected-min-molecules` (default 2.0); weaker cells are counted as
 `infected_subthreshold_cells`, not dropped. Viruses seen only in the all-barcode
 screen stay in `viral_summary.tsv` as candidates (`detected` = False) with their
-`background_umis`.
+`background_molecules`.
 
 `pct_infected_called` divides by the called cells of *this run*. When host
 pre-subtraction is used, cell calling runs after it, so the denominator moves. Host filtering changes
@@ -214,7 +216,7 @@ is measurable from inside a run:
    20 %, 0.013. <!-- viralscan-claim:capture-cliff-substitution-model status=validated_v3 --> Real recall can be lower. **Capture is the term that decides
    your negative**, and it does not appear anywhere in a count matrix.
 
-3. **Allocation survival.** The default `host-conservative` multimap method
+3. **Allocation survival.** The default `host-conservative-em-cell-af` multimap method
    credits host–virus-ambiguous molecules *zero* to the virus.
 
 Read `informative_negative` in `results/sensitivity.tsv`. It is `false` unless
@@ -244,7 +246,7 @@ only a small part of the 31-mer space of the 2,042 real human anellovirus genome
 panel as measured; one duplicate has since been dropped, leaving 2,041), and
 most of those genomes share *zero* 31-mers with it (single measurement, exact shares not registered). A TTV negative from that
 panel is not a statement about the sample. Build with
-`viralscan build-ref --anellovirus` and the panel captures the whole anellovirus
+`viralscan build ref --anellovirus` and the panel captures the whole anellovirus
 sequence space (1.21x index inflation, 6 MB).
 
 ### My `hostresponse` model AUC is high — is the host-response signal real?
@@ -309,7 +311,7 @@ continues to use its existing reference identifiers and tables. The
 ### How do I evaluate host response across donors or samples?
 
 For an evaluation that holds out whole biological groups, add
-`--cv group --groups donor_id --cv-folds 5` to `viralscan hostresponse`.
+`--cv group --groups donor_id --cv-folds 5` to `viralscan rerun hostresponse`.
 The default is `--cv auto`: with `--groups COL` it is exactly `--cv group --groups COL`; without
 `--groups` it uses the one obs column whose name contains donor/sample/subject/patient/individual
 (and has more than one value but fewer than one per cell), logging which column it chose. With no such
@@ -388,7 +390,7 @@ reports both counts, so the sensitivity gain is visible rather than assumed.
 For a `partial` virus the latency anchor set is too thin to support an absence
 claim. `latency_observable_in_rna` is `false`, the `latent` state is
 **unreachable by construction**, and those rows can read `productive` or
-`indeterminate`. `reactivating` is reachable for EBV alone. CMV is partial for a
+`indeterminate`. `reactivating` (exploratory) is reachable for EBV and KSHV only. CMV is partial for a
 different reason: single-cell HCMV latency mirrors a low-level late-lytic
 programme, so marker presence cannot separate the states.
 
@@ -398,8 +400,9 @@ cccDNA pool produce no reads, so they are **invisible, not latent**. And
 `indeterminate` is not a negative — it means the virus was detected but no
 programme met its threshold, which is a statement about breadth, not virology.
 
-Already have a run? `viralscan rerun-programs --run-dir <dir>` writes its tables under
-`<dir>/posthoc/programs/`, because layer 2 only reads the counts and layer 1's summary.
+Already have a run? `viralscan rerun programs --run-dir <run root>` writes its tables under
+`<run root>/<sample>/posthoc/programs/` (add `--sample NAME` when the run has several samples),
+because layer 2 only reads the counts and layer 1's summary.
 The [Output reference](output_reference.md) lists every state, field and caveat.
 
 ---
@@ -458,8 +461,8 @@ viral feature. The main culprits are:
   homology (for example viral IL-10).
 
 The recommended mitigation is a combined host + virus reference built with
-`viralscan build-ref` (competitive mapping). By default, multimapping uses the
-`host-conservative` method: if a multi-gene equivalence class is compatible with
+`viralscan build ref` (competitive mapping). By default, multimapping uses the
+`host-conservative-em-cell-af` method (`host-conservative` for host-virus classes; virus-virus and host-host classes are shared by a per-cell EM): if a multi-gene equivalence class is compatible with
 both host and viral genes, its molecule mass is allocated only among the
 compatible host genes. This prevents that mixed ambiguity from creating viral
 molecule support while preserving diagnostic evidence in
@@ -505,7 +508,7 @@ Host pre-subtraction is an optional advanced filter. It maps reads to the full
 host genome **before** viral quantification and discards fragments that align;
 the remaining reads are passed to `kb count`. For routine host-aware analysis,
 prefer the combined host + virus reference plus the default
-`--multimap-method host-conservative`. Use pre-subtraction when you want an extra
+`--multimap-method conservative-em`. Use pre-subtraction when you want an extra
 conservative filter or need to remove host-aligned reads before viral
 quantification. The trade-offs between the combined index, pre-subtraction and
 genome D-list masking are documented in one place:
@@ -554,7 +557,7 @@ When `--host-filter` is not supplied, no pre-subtraction is performed.
 ### Which option should I choose?
 
 For most 10x experiments, start with a combined host + virus reference and the
-default `host-conservative` multimapping. Use STARsolo pre-subtraction only when
+default `host-conservative-em-cell-af` multimapping. Use STARsolo pre-subtraction only when
 its irreversible information loss is acceptable, and use `--genome-dlist` only
 when the host genome FASTA is already on hand and its host-homology measurements
 are the actual goal. The measured comparison and its limits are in

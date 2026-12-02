@@ -38,7 +38,7 @@ def test_group_options_roundtrip_into_worker_config(tmp_path):
             "group",
         ]
     )
-    cfg = _build_run_config(args, "out/", "index.idx", "t2g.txt", None, "R1.fq", "R2.fq")
+    cfg = _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
     restored = RunConfig.from_snakemake_config(cfg.to_dict())
     assert restored.hostresponse_cv == "group"
     assert restored.hostresponse_groups == "donor"
@@ -53,14 +53,24 @@ def test_rerun_inherits_saved_group_settings_and_respects_explicit_zero():
         hostresponse_cv="group", hostresponse_groups="donor", hostresponse_permutations=9
     )
     args = build_parser().parse_args(
-        ["hostresponse", "--run-dir", "out", "--host-h5ad", "host.h5ad", "--permutations", "0"]
+        [
+            "rerun",
+            "hostresponse",
+            "--run-dir",
+            "out",
+            "--host-h5ad",
+            "host.h5ad",
+            "--permutations",
+            "0",
+        ]
     )
     opts = _hostresponse_evaluation_kwargs(args, cfg)
     assert opts["cv_mode"] == "group" and opts["groups_column"] == "donor"
     assert opts["permutations"] == 0
 
 
-def test_unset_evaluation_settings_preserve_old_fingerprint():
+def test_unset_evaluation_settings_do_not_change_the_fingerprint():
+    """Unset settings without a DEFAULTS entry add no key (CONTRACT-FP-01)."""
     old = argparse.Namespace(multimap_method="equal", cell_calling="none")
     new = argparse.Namespace(**vars(old), hostresponse_cv=None, hostresponse_cell_types=None)
     assert build_run_manifest(old)["run_fingerprint"] == build_run_manifest(new)["run_fingerprint"]
@@ -121,28 +131,21 @@ def test_config_rejects_an_invalid_null_specification(settings, reason):
 
 
 @pytest.mark.parametrize(("settings", "reason"), _BAD_NULLS)
-def test_errorhandler_rejects_an_invalid_null_specification(settings, reason, caplog):
+def test_run_validation_rejects_an_invalid_null_specification(settings, reason, caplog):
     from unittest.mock import patch
 
-    from viralscan.menu import errorhandler
+    from viralscan.cli.parsers import build_parser
+    from viralscan.menu import validate_run_request
 
-    args = argparse.Namespace(
-        ncbi_accession=None,
-        reference=False,
-        gtf=None,
-        fasta=None,
-        index="/fake/index.idx",
-        transcripts="/fake/t2g.txt",
-        f1=None,
-        host_filter=None,
-        host_index=None,
-        sample1="/fake/R1.fastq.gz",
-        sample2="/fake/R2.fastq.gz",
-        **settings,
+    args = build_parser().parse_args(
+        ["run", "-i", "/fake/index.idx", "-t", "/fake/t2g.txt", "--r1", "/fake/R1.fastq.gz"]
+        + ["--r2", "/fake/R2.fastq.gz", "-o", "/fake/out"]
     )
+    for key, value in settings.items():
+        setattr(args, key, value)
     with patch("os.path.exists", return_value=True), pytest.raises(SystemExit) as exc:
-        errorhandler(args)
-    assert exc.value.code != 0
+        validate_run_request(args)
+    assert exc.value.code == 2
     assert reason in caplog.text
 
 
@@ -152,7 +155,7 @@ def test_a_declared_group_null_passes_the_config():
         + ["--hostresponse-cv", "group", "--hostresponse-groups", "donor"]
         + ["--hostresponse-permutations", "5", "--hostresponse-permutation-unit", "group"]
     )
-    cfg = _build_run_config(args, "out/", "index.idx", "t2g.txt", None, "R1.fq", "R2.fq")
+    cfg = _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
     assert cfg.hostresponse_permutations == 5
 
 
@@ -163,7 +166,7 @@ def test_help_cites_luebbert_2025_and_states_the_differential_family(capsys):
     from viralscan.scripts import hostresponse as hr
 
     texts = []
-    for argv in (["hostresponse", "--help"], ["run", "--help"]):
+    for argv in (["rerun", "hostresponse", "--help"], ["run", "--help"]):
         with pytest.raises(SystemExit):
             build_parser().parse_args(argv)
         texts.append(capsys.readouterr().out)
@@ -196,7 +199,7 @@ def test_panel_in_fold_without_group_cv_fails_before_kb_count():
         ]
     )
     with pytest.raises(ValueError, match="panel_in_fold requires group CV"):
-        _build_run_config(args, "out/", "index.idx", "t2g.txt", None, "R1.fq", "R2.fq")
+        _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
     ok = build_parser().parse_args(
         [
             "run",
@@ -212,7 +215,7 @@ def test_panel_in_fold_without_group_cv_fails_before_kb_count():
         ]
         + ["--hostresponse-cv", "group", "--hostresponse-groups", "donor"]
     )
-    cfg = _build_run_config(ok, "out/", "index.idx", "t2g.txt", None, "R1.fq", "R2.fq")
+    cfg = _build_run_config(ok, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
     assert cfg.hostresponse_panel_in_fold is True
 
 
@@ -228,7 +231,7 @@ def test_cell_types_syntax_is_the_same_on_every_entry_point(tokens):
     want = ["T_cells", "B_cells"]
     parser = build_parser()
     sub = parser.parse_args(
-        ["hostresponse", "--run-dir", "out", "--host-h5ad", "h", "--cell-types", *tokens]
+        ["rerun", "hostresponse", "--run-dir", "out", "--host-h5ad", "h", "--cell-types", *tokens]
     )
     main = parser.parse_args(
         [
@@ -269,4 +272,4 @@ def test_cell_types_without_a_column_fail_before_kb_count():
         ]
     )
     with pytest.raises(ValueError, match="cell_type_column"):
-        _build_run_config(args, "out/", "index.idx", "t2g.txt", None, "R1.fq", "R2.fq")
+        _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")

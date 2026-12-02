@@ -59,7 +59,7 @@ def _viruses() -> set[str]:
     return {row["virus"] for row in _catalog()}
 
 
-#: The nine viruses the catalogue covers, with the completeness the inventory
+#: The ten viruses the catalogue covers, with the completeness the inventory
 #: supports. HCMV is partial because single-cell latency mirrors a low-level
 #: late-lytic programme (PMID 29535194), so latency is not observable by marker.
 #: HHV-6A and HHV-7 are partial: their U90/U86 are immediate-early (PMID
@@ -79,6 +79,7 @@ EXPECTED_PARTIAL = {
     "Human herpesvirus 7",
     "Varicella-zoster virus",
     "Human herpesvirus 8",
+    "Human papillomavirus 16",  # PROG-09: productive-only (L1, L2)
 }
 
 
@@ -374,7 +375,7 @@ class TestCatalogueIntegrity:
     def test_validate_accepts_the_shipped_catalogue(self) -> None:
         assert validate_catalogue(_catalog()) == []
 
-    def test_covers_exactly_the_nine_intended_viruses(self) -> None:
+    def test_covers_exactly_the_ten_intended_viruses(self) -> None:
         assert _viruses() == EXPECTED_COMPLETE | EXPECTED_PARTIAL
 
     def test_completeness_matches_the_inventory(self) -> None:
@@ -382,6 +383,7 @@ class TestCatalogueIntegrity:
             expected = "complete" if row["virus"] in EXPECTED_COMPLETE else "partial"
             assert row["panel_completeness"] == expected, row
 
+    @pytest.mark.local_only
     def test_every_marker_resolves_in_the_bundled_panel(self) -> None:
         """A curated marker that names no real gene is a silent no-op."""
         if not BUNDLED_GTFS:
@@ -920,9 +922,9 @@ class TestSummaryAndWriters:
         ebv = by_virus.loc["Epstein-Barr virus"]
         assert ebv["n_cells_latent"] == 2
         assert ebv["n_cells_productive"] == 1
-        assert ebv["n_cells_indeterminate"] == 1
+        assert ebv["n_cells_indeterminate_with_evidence"] == 1
         assert ebv["n_cells_mixed"] == 0
-        assert ebv["n_cells_total"] == 4
+        assert ebv["n_cells_with_evidence"] == 4
 
     def test_lytic_programme_is_productive_plus_mixed(self) -> None:
         """PROG-MIXED-VETO-01: the load-stable headline is productive + mixed."""
@@ -1013,7 +1015,7 @@ class TestSummaryAndWriters:
         assert len(summary) == 1
         row = summary.iloc[0]
         assert row["virus_name"] == "Human herpesvirus 1"
-        assert row["n_cells_total"] == 0
+        assert row["n_cells_with_evidence"] == 0
         assert row["panel_completeness"] == "partial"
         assert row["latency_observable_in_rna"] == False  # noqa: E712
         assert "no programme could be assessed" in row["caveat"]
@@ -1159,7 +1161,7 @@ class TestDagAndCli:
         import sys
 
         result = subprocess.run(
-            [sys.executable, "-m", "viralscan", "run", "--help"],
+            [sys.executable, "-m", "viralscan", "run", "--help-all"],
             capture_output=True,
             text=True,
             check=False,
@@ -1169,7 +1171,7 @@ class TestDagAndCli:
         assert "--gene-programs" in text, text[-800:]
         assert "--programme-min-breadth" in text, text[-800:]
         assert "--programme-latent-min-breadth" in text, text[-800:]
-        assert "--programme-min-umi" in text, text[-800:]
+        assert "--programme-min-molecules" in text, text[-800:]
 
     def test_gene_programs_flag_defaults_off(self) -> None:
         """A second layer must be opt-in, so a plain run is unchanged."""
@@ -1246,7 +1248,7 @@ def test_no_model_placeholder_row_is_not_counted_as_a_cell() -> None:
     for viruses in (None, ["Monkeypox virus"]):
         row = summarise_programs(placeholder, _catalog(), viruses=viruses).iloc[0]
         assert row["virus_name"] == "Monkeypox virus"
-        assert row["n_cells_total"] == 0
+        assert row["n_cells_with_evidence"] == 0
         assert row["panel_completeness"] == "not_applicable"
         assert row["caveat"] == "no programme model defined for this virus"
 
@@ -1467,6 +1469,55 @@ class TestReactivatingAndParameters:
         ).iloc[0]
         assert summary["n_cells_productive"] == 1
         assert summary["n_cells_productive_selected_layer"] == 2
+
+    def test_run_one_prunes_zero_evidence_cells_so_summary_totals_are_evidence_cells(
+        self,
+    ) -> None:
+        """PROG-ZEROEV-01 (pins the evidence-cell denominator; columns renamed per the 2026-11-09 decision).
+
+        A cell with no marker evidence on either layer gets no row, so the summary's
+        ``n_cells_with_evidence`` and ``n_cells_indeterminate_with_evidence`` count cells with marker evidence,
+        not the called cells that were scored. ``n_called_cells`` (added by ``main``) is
+        the called-cell count. The ``selected_*_breadth_median`` columns are medians over
+        the kept cells only. Changing any of this changes a denominator: the user's call.
+        """
+        import anndata as ad
+        import numpy as np
+
+        from viralscan.scripts.gene_programs import run_one
+
+        virus = "Epstein-Barr virus"
+        catalogue = _catalog()
+        names = [
+            r["gene_id_bundled"]
+            for r in catalogue
+            if r["virus"] == virus
+            and r["programme"] == "productive"
+            and r["non_overlapping"] == "true"
+        ][:3]
+        # c0: allocated-only evidence (kept, unique state indeterminate); c1: both layers;
+        # c2, c3: no evidence on either layer (pruned, still scored as indeterminate)
+        unique = sparse.csr_matrix(
+            np.array([[0, 0, 0], [1, 1, 1], [0, 0, 0], [0, 0, 0]], dtype=np.float32)
+        )
+        alloc = sparse.csr_matrix(
+            np.array([[2, 2, 2], [1, 1, 1], [0, 0, 0], [0, 0, 0]], dtype=np.float32)
+        )
+        adata = ad.AnnData(alloc)
+        adata.var_names = names
+        adata.obs_names = ["c0", "c1", "c2", "c3"]
+        adata.layers["counts_unique_viral"] = unique
+        df = run_one(adata, [virus], catalogue, min_breadth=2, form="bundled")
+        summary = summarise_programs(
+            df, catalogue, viruses=[virus], marker_resolution=df.attrs["marker_resolution"]
+        ).iloc[0]
+        assert adata.n_obs == 4
+        assert summary["n_cells_with_evidence"] == 2  # not 4: c2 and c3 are pruned
+        assert (
+            summary["n_cells_indeterminate_with_evidence"] == 1
+        )  # c0 only; c2, c3 were indeterminate too
+        # median over the two kept cells (3, 3); over all four called cells it would be 1.5
+        assert summary["selected_productive_breadth_median"] == 3.0
 
     def test_marker_carries_the_catalogue_kinetic_class(self) -> None:
         catalogue = _catalog()

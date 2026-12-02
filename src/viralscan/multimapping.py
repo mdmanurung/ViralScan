@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import gzip
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -15,11 +15,17 @@ import pandas as pd
 from scipy import sparse
 
 from viralscan.defaults import (
+    AF_RESOLUTION_METHODS,
+    AF_RESOLUTIONS,
+    AF_SMALL_THRESH_METHODS,
+    DEFAULT_AF_RESOLUTION,
     DEFAULT_MULTIMAP_METHOD,
+    HOST_CONSERVATIVE_EM_CELL_AF,
     MULTIMAP_METHODS,
 )
 from viralscan.runconfig import RunConfig
-from viralscan.utils import get_layer
+from viralscan.umi_parsimony import PUG_LARGE_GRAPH_THRESH, iter_parsimony_molecules
+from viralscan.utils import get_layer, strip_gem_group
 
 MOLECULE_ASSIGNMENT_COLUMNS = (
     "barcode",
@@ -129,7 +135,7 @@ def _iter_bus_text_records(path: Path, buffering: int = -1) -> Iterator[tuple[st
             if len(fields) != 4:
                 raise ValueError(f"Malformed BUS text row {line_number}: expected four columns.")
             barcode, umi, ec_raw, count_raw = fields
-            yield barcode.removesuffix("-1"), umi, int(ec_raw), int(count_raw)
+            yield strip_gem_group(barcode), umi, int(ec_raw), int(count_raw)
 
 
 def iter_cb_umi_molecules(
@@ -197,42 +203,6 @@ def iter_cb_umi_molecules(
         yield resolved
 
 
-def resolve_cb_umi_molecules(
-    bus_df: pd.DataFrame,
-    barcode_to_idx: dict[str, int],
-    ec_map: dict[int, list[int]],
-) -> tuple[list[tuple[int, tuple[int, ...]]], MoleculeAudit]:
-    """Resolve corrected BUS records into at most one molecule per CB-UMI.
-
-    The input must be the corrected, sorted BUS stream. Record ``count`` is read
-    multiplicity and is deliberately excluded from molecule mass. When a
-    corrected CB-UMI has multiple EC observations, compatible genes are
-    intersected. Disjoint observations are retained in the audit as unresolved
-    UMI collisions and do not receive a forced assignment.
-    """
-    required = {"barcode", "umi", "ec", "count"}
-    missing = required.difference(bus_df.columns)
-    if missing:
-        raise ValueError(f"BUS molecule resolution requires columns: {sorted(missing)}")
-
-    work = bus_df.loc[:, ["barcode", "umi", "ec", "count"]].copy()
-    work["barcode"] = work["barcode"].astype(str).str.removesuffix("-1")
-    work["cell"] = work["barcode"].map(barcode_to_idx)
-    work = work.dropna(subset=["cell", "umi", "ec"])
-    if (work["count"] < 1).any():
-        raise ValueError("BUS record multiplicity must be a positive integer.")
-    work = work.astype({"cell": "int64", "ec": "int64"})
-
-    work = work.sort_values(["barcode", "umi", "ec"], kind="stable")
-    counter = _AuditCounter()
-    records = (
-        (str(row.barcode), str(row.umi), int(row.ec), int(row.count))
-        for row in work.itertuples(index=False)
-    )
-    resolved = list(iter_cb_umi_molecules(records, barcode_to_idx, ec_map, counter))
-    return resolved, counter.freeze()
-
-
 def _empty_matrix(n_cells: int, n_genes: int) -> sparse.csr_matrix:
     return sparse.csr_matrix((n_cells, n_genes), dtype=float)
 
@@ -255,6 +225,33 @@ def _csr_from_entries(
     if not data:
         return _empty_matrix(n_cells, n_genes)
     return sparse.csr_matrix((data, (rows, cols)), shape=(n_cells, n_genes), dtype=float)
+
+
+def em_nonconvergence_note(diagnostics: dict[str, Any] | None) -> str | None:
+    """One sentence when an EM fit stopped at ``max_iter``; ``None`` for converged or non-EM runs.
+
+    The fit is still used (the last iterate), so the output is valid but not at the tolerance
+    asked for. Raising ``--multimap-em-max-iter`` or loosening ``--multimap-em-tol`` is the fix.
+    """
+    if not diagnostics:
+        return None
+    parts = []
+    global_model = diagnostics.get("global_model")
+    if isinstance(global_model, dict) and global_model.get("converged") is False:
+        parts.append(f"the global model stopped after {global_model.get('iterations')} iterations")
+    cells = diagnostics.get("cell_models")
+    if isinstance(cells, dict):
+        failed = int(cells.get("n_cells", 0)) - int(cells.get("n_converged", 0))
+        if failed > 0:
+            parts.append(f"{failed} of {cells.get('n_cells')} cell models stopped at the limit")
+    if not parts:
+        return None
+    return (
+        f"EM allocation ({diagnostics.get('method')}) did not reach tolerance "
+        f"{diagnostics.get('tolerance')}: " + "; ".join(parts) + f" (--multimap-em-max-iter "
+        f"{diagnostics.get('max_iter')}). The last iterate is used; raise --multimap-em-max-iter "
+        "or loosen --multimap-em-tol to check the allocation is stable."
+    )
 
 
 def em_gene_abundances(
@@ -420,6 +417,138 @@ def em_cell_abundances(
     return theta
 
 
+# alevin-fry constants mirrored by em_cell_af_abundances (COMBINE-lab/alevin-fry src/em.rs, last changed
+# in commit 36a7ec3; repo head 1117219 on 2026-10-25).
+AF_MIN_ITER = 2  # MIN_ITER: at least two E/M rounds.
+AF_ALPHA_CHECK_CUTOFF = (
+    0.01  # ALPHA_CHECK_CUTOFF: genes with a new abundance below this skip the stop test.
+)
+AF_MIN_OUTPUT_ALPHA = 0.01  # MIN_OUTPUT_ALPHA: abundances below this are set to 0 after the loop.
+AF_INIT_OFFSET = 0.5  # EmInitType::Informative: alpha0 = (unique + 0.5) * 1e-3.
+AF_INIT_SCALE = 1e-3
+
+
+def _is_host_virus_class(genes: tuple[int, ...], viral_gene_indices: set[int]) -> bool:
+    """True when the class mixes viral and host genes (a host-virus ambiguous class)."""
+    n_viral = sum(gene in viral_gene_indices for gene in genes)
+    return 0 < n_viral < len(genes)
+
+
+def em_cell_af_abundances(
+    ec_counts: dict[tuple[int, ...], float],
+    unique_per_gene: np.ndarray,
+    max_iter: int,
+    tol: float,
+    diagnostics: dict[str, Any] | None = None,
+    *,
+    small_thresh: int | None = None,
+) -> np.ndarray:
+    """Fit one cell's gene abundances the way alevin-fry's per-cell EM does (``em-cell-af``).
+
+    Mirrors ``SparseCellCounts::em`` and ``em_update`` in alevin-fry ``src/em.rs`` (the path
+    ``alevin-fry quant -r parsimony-em`` takes on a gene-level cell; repo COMBINE-lab/alevin-fry,
+    ``src/em.rs`` last changed in commit 36a7ec3, repo head 1117219 on 2026-10-25):
+
+    * The cell's gene-level equivalence classes are all fitted together. A unique molecule is a
+      size-1 class, so ``unique_per_gene`` is fixed mass re-added in every M-step.
+    * Start ("Informative", the default; ``--init-uniform`` is the alternative):
+      ``alpha0[g] = (unique[g] + 0.5) * 1e-3`` for every gene in the cell's classes.
+    * Update: each multi-gene class sends ``count * alpha[g] / sum(alpha over the class)`` to gene
+      ``g``; ``alpha`` is the unique mass plus those shares.
+    * No sample-level prior, no pseudocount (``--multimap-pseudocount`` is unused), and no equal-split
+      fallback for a class without cell-local unique support: such a class is shared by the fitted
+      abundances like any other.
+    * On convergence (after ``AF_MIN_ITER`` rounds), abundances below ``AF_MIN_OUTPUT_ALPHA`` (0.01)
+      are set to 0 and one more E/M update runs (alevin-fry's last round); they are set to 0 again after.
+
+    How ViralScan's options map to alevin-fry's constants:
+
+    * ``max_iter`` is alevin-fry's ``MAX_ITER`` (100, the same as the ViralScan default).
+    * ``tol`` is alevin-fry's ``REL_DIFF_TOLERANCE``: the fit stops once every gene with a new
+      abundance above ``AF_ALPHA_CHECK_CUTOFF`` changed by at most ``tol`` molecules (an absolute
+      per-gene change, despite the name). alevin-fry uses 1e-2; ViralScan keeps its own default
+      (1e-6), so the fit is tighter than alevin-fry's. This is not the relative L1 rule of ``em-cell``.
+    * ``AF_MIN_ITER`` (2) holds unless ``max_iter`` is smaller.
+
+    Tiny cells (opt-in, PLAN EMAF-SMALL-01): ``small_thresh=N`` mirrors ``alevin-fry quant
+    --small-thresh`` (``src/quant.rs`` ``c.reads.len() < config.tiny_cell_thresh``; alevin-fry's default
+    is 100, so the compared simpleaf runs had it on). A cell with fewer than ``N`` molecules (unique plus
+    ambiguous; ViralScan has no per-cell read count after CB-UMI resolution) is not fitted: the function
+    returns zeros and the caller splits each ambiguous molecule equally. alevin-fry's fast path is
+    winner-take-all and discards a UMI whose genes tie; ViralScan keeps one unit per molecule instead.
+    ``None`` or ``0`` leaves every cell fitted (the default).
+
+    Deviations from alevin-fry, on purpose:
+
+    * Molecule conservation. alevin-fry drops a class whose abundances sum to 0 and the mass below
+      the 0.01 cut-off. ViralScan must keep one unit per molecule, so the caller shares each molecule
+      by the returned abundances over its class and splits equally when all of them are 0
+      (alevin-fry drops that class; the fit itself has no equal-split rule). This is reachable only
+      for classes of more than 100 genes.
+    * Float64 here, float32 in alevin-fry.
+    * Molecules are the CB-UMI resolution of ViralScan (intersection of equivalence classes), not
+      alevin-fry's UMI graph (parsimony) resolution, and every cell is fitted unless ``small_thresh``
+      is set: alevin-fry resolves a cell with fewer reads than ``tiny_cell_thresh`` by
+      winner-take-all (cr-like) instead of EM.
+
+    Returns a dense vector over all genes, zero outside the cell's ambiguous classes.
+    """
+    unique = np.asarray(unique_per_gene, dtype=float).reshape(-1)
+    fitted = np.zeros_like(unique)
+    if not ec_counts:
+        if diagnostics is not None:
+            diagnostics.update(
+                iterations=0, converged=True, fallback_reason="no_ambiguous_molecules"
+            )
+        return fitted
+    if small_thresh and float(unique.sum()) + float(sum(ec_counts.values())) < small_thresh:
+        if diagnostics is not None:
+            diagnostics.update(
+                iterations=0, converged=True, fallback_reason="small_cell_equal_split"
+            )
+        return fitted
+    support = np.fromiter(sorted({g for genes in ec_counts for g in genes}), dtype=np.intp)
+    local = {int(g): i for i, g in enumerate(support)}
+    classes = [
+        (np.fromiter((local[g] for g in genes), dtype=np.intp), float(count))
+        for genes, count in ec_counts.items()
+    ]
+    fixed = unique[support]
+    alpha = (fixed + AF_INIT_OFFSET) * AF_INIT_SCALE
+    converged = False
+    iterations = 0
+    last_round = False
+    while iterations < int(max_iter) and (iterations < AF_MIN_ITER or not converged):
+        new = fixed.copy()
+        for idx, count in classes:
+            weights = alpha[idx]
+            denom = float(weights.sum())
+            if denom > 0.0:
+                new[idx] += count * weights / denom
+        checked = new > AF_ALPHA_CHECK_CUTOFF
+        converged = bool(np.all(np.abs(alpha - new)[checked] <= tol))
+        alpha = new
+        iterations += 1
+        if converged and iterations >= AF_MIN_ITER and not last_round:
+            # em.rs: on convergence, zero abundances below MIN_OUTPUT_ALPHA and run one more
+            # E/M update so their mass moves to the class partners.
+            alpha[alpha < AF_MIN_OUTPUT_ALPHA] = 0.0
+            last_round = True
+            converged = False
+        elif last_round:
+            converged = True
+            break
+    alpha[alpha < AF_MIN_OUTPUT_ALPHA] = 0.0
+    fitted[support] = alpha
+    if diagnostics is not None:
+        diagnostics.update(
+            iterations=iterations,
+            converged=converged,
+            fallback_reason=None if converged else "max_iterations_reached",
+        )
+    return fitted
+
+
 def _write_molecule_assignments(
     path: Path,
     records: Iterable[tuple[str, str, int, int]],
@@ -481,6 +610,10 @@ def build_multimap_layers(
     sibling_groups: dict[int, str] | None = None,
     molecule_assignments: Path | None = None,
     gene_names: Sequence[str] | None = None,
+    af_small_thresh: int | None = None,
+    af_resolution: str = DEFAULT_AF_RESOLUTION,
+    ec_transcripts: Mapping[int, Sequence[int]] | None = None,
+    transcript_gene: Mapping[int, int] | None = None,
 ) -> MultimapLayers:
     """Build selected and diagnostic multimapper correction layers.
 
@@ -505,15 +638,36 @@ def build_multimap_layers(
     boundary counts resolved CB-UMIs with both classes before allocation, once
     per molecule; it cannot observe fragments removed by host filtering.
 
+    ``af_small_thresh`` (``em-cell-af`` and methods built on it; PLAN EMAF-SMALL-01) leaves a cell with
+    fewer than that many molecules unfitted and splits its ambiguous molecules equally (see
+    :func:`em_cell_af_abundances`); ``None`` fits every cell.
+
     ``molecule_assignments`` (SW-03) writes one gzip TSV row per on-list molecule with its
     ``MOLECULE_ASSIGNMENT_COLUMNS`` and the *selected* method's per-gene weights, in a second pass
     over the same BUS input; it needs ``gene_names`` (one per gene index). The weights of the
     ambiguous molecules sum, per cell and gene, to ``corrected``. It never changes a count layer.
+
+    ``af_resolution="parsimony"`` (PLAN EMAF-PARSIMONY-01, ``em-cell-af`` only) resolves molecules with
+    alevin-fry's per-cell UMI graph instead of the CB-UMI intersection (:mod:`viralscan.umi_parsimony`).
+    ``ec_transcripts`` (EC -> transcript indices) and ``transcript_gene`` give it alevin-fry's
+    transcript-level graph; without them the EC gene sets are the labels (``parsimony-gene-em``).
     """
     if molecule_assignments is not None and gene_names is None:
         raise ValueError("molecule_assignments needs gene_names")
     if method not in MULTIMAP_METHODS:
         raise ValueError(f"Unknown multimap method: {method}")
+    # --- EMAF-PARSIMONY-01: opt-in molecule resolution (begin) ---
+    if af_resolution not in AF_RESOLUTIONS:
+        raise ValueError(f"Unknown multimap_af_resolution: {af_resolution}")
+    if af_resolution == "parsimony" and (
+        method not in AF_RESOLUTION_METHODS or molecule_assignments is not None
+    ):
+        raise ValueError(
+            "multimap_af_resolution=parsimony applies to --multimap-method "
+            f"{'/'.join(AF_RESOLUTION_METHODS)} only and cannot write molecule_assignments "
+            "(a merged molecule has no single CB-UMI row)."
+        )
+    # --- EMAF-PARSIMONY-01 (end) ---
     if pseudocount <= 0:
         raise ValueError(f"multimap_pseudocount must be > 0, got {pseudocount}.")
     if method == "sibling-weighted" and sibling_groups is None:
@@ -524,7 +678,11 @@ def build_multimap_layers(
         raise ValueError("Sibling membership must refer only to indexed viral genes.")
 
     # EM-only accumulators (collected during the single pass, resolved afterwards)
-    use_em = method in {"em-global", "em-cell"}
+    # host-conservative-em-cell-af: host-virus classes follow host-conservative (viral genes get
+    # nothing); every other ambiguous class is fitted by the alevin-fry-style per-cell EM.
+    hybrid = method == HOST_CONSERVATIVE_EM_CELL_AF
+    use_em = method in {"em-global", "em-cell", "em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
+    cell_model = method in {"em-cell", "em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
     ambiguous_records: list[tuple[int, tuple[int, ...], float]] = []
     em_ec_counts: dict[tuple[int, ...], float] = {}
 
@@ -614,11 +772,32 @@ def build_multimap_layers(
             return _iter_bus_text_records(bus_df, bus_buffer_size)
         ordered = bus_df.sort_values(["barcode", "umi", "ec"], kind="stable")
         return (
-            (str(row.barcode).removesuffix("-1"), str(row.umi), int(row.ec), int(row.count))
+            (strip_gem_group(str(row.barcode)), str(row.umi), int(row.ec), int(row.count))
             for row in ordered.itertuples(index=False)
         )
 
-    molecule_iter = iter_cb_umi_molecules(bus_records(), barcode_to_idx, ec_map, audit_counter)
+    # --- EMAF-PARSIMONY-01: opt-in molecule resolution (begin) ---
+    umi_resolution_stats: Counter[str] = Counter()
+    if af_resolution == "parsimony":
+        if ec_transcripts is not None and transcript_gene is not None:
+            ec_labels = {
+                ec: tuple(sorted(set(ec_transcripts[ec]))) for ec in ec_map if ec in ec_transcripts
+            }
+            label_gene: Mapping[int, int] | None = transcript_gene
+        else:
+            ec_labels = {ec: tuple(sorted(set(genes))) for ec, genes in ec_map.items()}
+            label_gene = None
+        molecule_iter = iter_parsimony_molecules(
+            bus_records(),
+            barcode_to_idx,
+            ec_labels,
+            label_gene,
+            audit_counter,
+            stats=umi_resolution_stats,
+        )
+    else:
+        molecule_iter = iter_cb_umi_molecules(bus_records(), barcode_to_idx, ec_map, audit_counter)
+    # --- EMAF-PARSIMONY-01 (end) ---
 
     for cell_idx, distinct_key in molecule_iter:
         # Molecules are already projected to distinct compatible genes. Reuse the
@@ -786,12 +965,28 @@ def build_multimap_layers(
 
     method_diagnostics: dict[str, Any] = {
         "method": method,
-        "model_scope": "cell" if method == "em-cell" else ("sample" if use_em else "deterministic"),
+        "model_scope": "cell" if cell_model else ("sample" if use_em else "deterministic"),
         "pseudocount": pseudocount,
         "max_iter": em_max_iter if use_em else None,
         "tolerance": em_tol if use_em else None,
         "sibling_identity_available": sibling_identity_available,
     }
+    # --- EMAF-PARSIMONY-01 (begin) ---
+    if af_resolution == "parsimony":
+        method_diagnostics["umi_resolution"] = {
+            "mode": "parsimony",
+            "label_level": "gene"
+            if ec_transcripts is None or transcript_gene is None
+            else "transcript",
+            "large_graph_thresh": PUG_LARGE_GRAPH_THRESH,
+            "cells": umi_resolution_stats["cells"],
+            "cb_umis_with_genes": umi_resolution_stats["cb_umis_with_genes"],
+            "nodes": umi_resolution_stats["nodes"],
+            "molecules": umi_resolution_stats["molecules"],
+            "multi_vertex_components": umi_resolution_stats["multi_vertex_components"],
+            "large_components": umi_resolution_stats["large_components"],
+        }
+    # --- EMAF-PARSIMONY-01 (end) ---
     if use_em:
         # Resolve multimappers by iterated EM over the pooled ECs, then allocate
         # each cell's records by the converged abundances. Also recompute the
@@ -799,15 +994,19 @@ def build_multimap_layers(
         # from the same allocation so confidence tiers stay consistent.
         unique_per_gene = np.asarray(unique.sum(axis=0)).reshape(-1)
         global_diagnostics: dict[str, Any] = {}
-        theta = em_gene_abundances(
-            em_ec_counts,
-            unique_per_gene,
-            pseudocount,
-            em_max_iter,
-            em_tol,
-            diagnostics=global_diagnostics,
-        )
-        method_diagnostics["global_model"] = global_diagnostics
+        if method in {"em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}:
+            # alevin-fry's model has no sample-level state: no global fit, no `global_model` entry.
+            theta = np.zeros(n_genes)
+        else:
+            theta = em_gene_abundances(
+                em_ec_counts,
+                unique_per_gene,
+                pseudocount,
+                em_max_iter,
+                em_tol,
+                diagnostics=global_diagnostics,
+            )
+            method_diagnostics["global_model"] = global_diagnostics
         corr_rows: list[int] = []
         corr_cols: list[int] = []
         corr_data: list[float] = []
@@ -819,33 +1018,53 @@ def build_multimap_layers(
         # a dense n_genes vector per cell was ~130 GB at 793k cells x 20k genes.
         cell_theta: dict[int, tuple[np.ndarray, np.ndarray, set[tuple[int, ...]]]] = {}
         em_theta, em_cell_theta = theta, cell_theta  # the SW-03 weights read the fitted state
-        if method == "em-cell":
+        if cell_model:
             per_cell_ec: dict[int, dict[tuple[int, ...], float]] = {}
             for cell_idx, ec_genes, count in ambiguous_records:
+                if hybrid and _is_host_virus_class(ec_genes, viral_gene_indices):
+                    continue  # host-virus classes are not fitted: they follow host-conservative
                 counts = per_cell_ec.setdefault(cell_idx, {})
                 counts[ec_genes] = counts.get(ec_genes, 0.0) + count
             cell_diagnostics: list[dict[str, Any]] = []
             for cell_idx, counts in per_cell_ec.items():
                 row = unique.getrow(cell_idx).toarray().reshape(-1)
                 diagnostic: dict[str, Any] = {}
-                fitted = em_cell_abundances(
-                    counts,
-                    row,
-                    theta,
-                    pseudocount,
-                    em_max_iter,
-                    em_tol,
-                    diagnostics=diagnostic,
-                )
+                if method in {"em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}:
+                    fitted = em_cell_af_abundances(
+                        counts,
+                        row,
+                        em_max_iter,
+                        em_tol,
+                        diagnostics=diagnostic,
+                        small_thresh=af_small_thresh,
+                    )
+                else:
+                    fitted = em_cell_abundances(
+                        counts,
+                        row,
+                        theta,
+                        pseudocount,
+                        em_max_iter,
+                        em_tol,
+                        diagnostics=diagnostic,
+                    )
                 compatible = np.fromiter(
                     sorted({gene for genes in counts for gene in genes}), dtype=np.intp
                 )
                 cell_theta[cell_idx] = (
                     compatible,
                     fitted[compatible],
-                    unsupported_ecs(counts, row),
+                    # em-cell-af has no equal-split rule: every class is fitted.
+                    set()
+                    if method in {"em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
+                    else unsupported_ecs(counts, row),
                 )
                 cell_diagnostics.append(diagnostic)
+            if method in AF_SMALL_THRESH_METHODS and af_small_thresh:
+                method_diagnostics["af_small_thresh"] = int(af_small_thresh)
+                method_diagnostics["af_small_cells"] = sum(
+                    item["fallback_reason"] == "small_cell_equal_split" for item in cell_diagnostics
+                )
             method_diagnostics["cell_models"] = {
                 "n_cells": len(cell_diagnostics),
                 "n_converged": sum(bool(item["converged"]) for item in cell_diagnostics),
@@ -863,7 +1082,17 @@ def build_multimap_layers(
 
         for cell_idx, ec_genes, count in ambiguous_records:
             gidx = np.asarray(ec_genes, dtype=int)
-            if method == "em-cell":
+            if hybrid and _is_host_virus_class(ec_genes, viral_gene_indices):
+                # host-conservative: equal split over the host genes; viral genes get zero.
+                for g in gidx:
+                    if int(g) not in viral_gene_indices:
+                        corr_rows.append(cell_idx)
+                        corr_cols.append(int(g))
+                        corr_data.append(
+                            count / sum(int(x) not in viral_gene_indices for x in gidx)
+                        )
+                continue
+            if cell_model:
                 compatible, fitted, unsupported = cell_theta[cell_idx]
                 w = fitted[np.searchsorted(compatible, gidx)]
                 if ec_genes in unsupported:
@@ -919,7 +1148,12 @@ def build_multimap_layers(
         def selected_weights(cell: int, genes: tuple[int, ...]) -> np.ndarray:
             if method == "equal":
                 return equal_weights(genes)
-            if method == "host-conservative":
+            if method == HOST_CONSERVATIVE_EM_CELL_AF and not _is_host_virus_class(
+                genes, viral_gene_indices
+            ):
+                compatible, fitted, _ = em_cell_theta[cell]
+                return fitted_weights(fitted[np.searchsorted(compatible, genes)], genes)
+            if method in {"host-conservative", HOST_CONSERVATIVE_EM_CELL_AF}:
                 is_viral = [gene in viral_gene_indices for gene in genes]
                 mixed = any(is_viral) and not all(is_viral)
                 eligible = np.array([not (mixed and v) for v in is_viral], dtype=float)

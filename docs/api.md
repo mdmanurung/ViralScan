@@ -11,13 +11,29 @@ details, not a stable Python API.
 
 ---
 
+## Stability
+
+The names listed under "Common imports", "Shared Helpers" and "Constants" below are the
+stable Python API of 3.x. Each is in its module's `__all__`, and a change to one follows
+the deprecation rule in [release policy](release_policy.md): a `FutureWarning` that names the
+replacement, and at least one MINOR release before removal.
+
+Everything else is provisional and may change in any release, including the `viralscan.scripts.*`
+worker modules and any name that starts with an underscore. The two reference-building
+functions live under `viralscan.scripts` for historical reasons and are stable by this list.
+
+---
+
 ## Common imports
 
 ```python
+from viralscan import open_run
+from viralscan.compute import compute_stats, external_cells
 from viralscan.enrichment import cell_type_enrichment, write_cell_type_enrichment
 from viralscan.scripts.ncbi_fetch import fetch_reference
 from viralscan.scripts.build_reference import build_combined_reference, fetch_host_cdna
 from viralscan.data_fetch import fetch_viral_data, ensure_viral_data
+from viralscan.errors import ViralScanError
 ```
 
 ---
@@ -39,7 +55,7 @@ def cell_type_enrichment(
 
 Computes one-sided Fisher exact tests for each virus and cell type. A cell is
 treated as infected for a virus when the molecule total across that virus's
-listed features reaches `cfg.infected_min_molecules` (default 1.0), the same
+listed features reaches `cfg.infected_min_molecules` (default 2.0), the same
 rule that Detection and the UMAP use.
 
 Minimal example:
@@ -110,14 +126,87 @@ print(path)
 
 Returns the written path as a string, or `None` when the input table is empty.
 
-### `_bh_adjust`
+---
+
+## Reading a finished run
+
+Use this API to load a run's tables and count matrix without knowing the file layout.
+It is read-only: it never writes into the run directory.
+
+### `open_run`
 
 ```python
-def _bh_adjust(pvals: list[float] | numpy.ndarray) -> numpy.ndarray: ...
+def open_run(path: str | os.PathLike[str], sample: str | None = None) -> Run: ...
 ```
 
-Internal helper for Benjamini-Hochberg FDR correction. It is documented for
-contributors. Downstream code should call `cell_type_enrichment()` instead.
+`path` is the run root (the `-o` directory) or one sample directory. `sample` names the
+sample when the root holds several. Raises `ValueError` when the path does not exist, is
+not a finished run (`run_manifest.json` or `run_complete.json` missing), or holds several
+samples and none was named.
+
+```python
+from viralscan import open_run
+
+run = open_run("output")          # or open_run("output/sample")
+run.summary()                     # results/viral_summary.tsv
+run.cells(called_only=True)       # results/per_cell_viral.tsv, called cells only
+adata = run.adata()               # kb-python/counts_unfiltered/adata_multimap.h5ad
+```
+
+### `Run`
+
+| Member | Returns |
+|--------|---------|
+| `root`, `sample_dir`, `sample` | Run root, sample directory and sample name (`Path`, `Path`, `str`). |
+| `manifest()` | `run_manifest.json` as a `dict`. |
+| `summary()` | `results/viral_summary.tsv` as a `pandas.DataFrame`; see [output reference](output_reference.md). |
+| `cells(called_only=False)` | `results/per_cell_viral.tsv` as a `DataFrame`, one row per infected cell and virus. `called_only=True` keeps rows with `is_called_cell` true. |
+| `adata()` | The selected-method `anndata.AnnData` (`adata_multimap.h5ad`); falls back to `adata.h5ad` when no multimapping step wrote one. |
+
+A table or matrix the run did not write raises `FileNotFoundError` with its path.
+
+---
+
+## Compute helpers
+
+`viralscan.compute` re-exports four helpers from the worker modules, so notebooks and
+tests can call them on in-memory matrices without importing `viralscan.scripts.*`. The
+names are the same objects, not copies. Importing the module loads scanpy and matplotlib.
+
+### `compute_stats`
+
+Normalized viral detection statistics per virus for an `AnnData`, over all barcodes and
+over a called-cell mask. Same function as `viralscan.scripts.detection.compute_stats`;
+its docstring lists the parameters.
+
+### `check_sibling_crossmapping`
+
+```python
+def check_sibling_crossmapping(virus_stats, sibling_groups=None, unique_molecules=None) -> dict[str, str]: ...
+```
+
+Returns `{virus_name: note}` for viruses that look like allocation bleed from a sibling (for
+example HHV-6A/6B or EBV types). `virus_stats` is the output of `compute_stats`.
+`unique_molecules` maps a virus name to its `molecules_unique` (the `viral_summary.tsv`
+column); the ratio against `SIBLING_CROSSMAP_RATIO_THRESHOLD` (50) is on those counts, and
+the dominant sibling is the one with the most. A weaker sibling with zero unique molecules
+but allocated molecules is flagged. Without `unique_molecules` the function falls back to
+allocated totals and the note says so. Same function as
+`viralscan.scripts.detection.check_sibling_crossmapping`.
+
+### `external_cells`
+
+```python
+def external_cells(obs_names, barcode_file: os.PathLike[str] | str) -> numpy.ndarray: ...
+```
+
+Boolean mask of the `obs_names` present in an external called-cell list (plain or `.gz`,
+one barcode per line, with or without a `-1` suffix). Raises `CellCallingError` when
+barcodes collide after suffix stripping or none match.
+
+### `CellCallingError`
+
+`RuntimeError` subclass raised when cell calling cannot produce a trustworthy mask.
 
 ---
 
@@ -183,7 +272,7 @@ from viralscan.scripts.build_reference import fetch_host_cdna
 host_fasta, host_gtf = fetch_host_cdna("human", "refs/human")
 ```
 
-Run `viralscan build-ref --list-species` for supported names.
+Run `viralscan build ref --list-species` for supported names.
 
 ### `build_combined_reference`
 
@@ -200,7 +289,7 @@ def build_combined_reference(
 ) -> dict[str, pathlib.Path | None]: ...
 ```
 
-Builds a host + virus reference in the same way as `viralscan build-ref`.
+Builds a host + virus reference in the same way as `viralscan build ref`.
 When `run_kb_ref=True` and `kb` is on `PATH`, the returned dictionary includes
 the kallisto index and `t2g.txt` paths. `include_anellovirus` defaults to `False`;
 set it to `True` to add the packaged Anelloviridae accession table (explicit
@@ -289,14 +378,22 @@ def setup_script_logging() -> logging.Logger: ...
 Initializes logging for Snakemake worker subprocesses and returns the
 `viralscan` logger.
 
-### `load_config`
+---
+
+## Errors
+
+### `ViralScanError`
 
 ```python
-def load_config(path: str | pathlib.Path) -> dict[str, Any]: ...
+class ViralScanError(Exception): ...
 ```
 
-Loads a YAML configuration file and returns a plain dictionary. Raises
-`ValueError` when the top-level YAML object is not a mapping.
+The base class of every exception ViralScan raises on purpose, for example `NCBIFetchError`,
+`ViralScanDataError`, `ChemistryError` and `RunSafetyError`. Each of them also keeps its older
+base (`ValueError` or `RuntimeError`), so `except ValueError` and `except RuntimeError` still
+catch it. The CLI prints one `ERROR` line for a `ViralScanError` and exits 1; see "Exit codes"
+in the [CLI reference](cli_reference.md). In a script, `except ViralScanError` catches any of
+them.
 
 ---
 
@@ -345,6 +442,12 @@ above carry the worked examples.
 .. autofunction:: viralscan.data_fetch.fetch_viral_data
 .. autofunction:: viralscan.data_fetch.ensure_viral_data
 .. autofunction:: viralscan.data_fetch.cache_valid
+```
+
+### Errors
+
+```{eval-rst}
+.. autoclass:: viralscan.errors.ViralScanError
 ```
 
 ### Reference building

@@ -19,7 +19,6 @@ import csv
 import gzip
 import logging
 import re
-import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -27,7 +26,9 @@ from pathlib import Path
 from typing import Any
 
 from viralscan.evidence import reference_class
+from viralscan.fasta_reader import read_fasta
 from viralscan.molecule_verdict import VERDICTS, deduplicate_competitive_alignments, verdict_of
+from viralscan.sam import cigar_ops, int_tag, view_lines
 from viralscan.utils import to_int
 
 log = logging.getLogger("viralscan")
@@ -62,7 +63,6 @@ VERDICT_COLOURS = {
     "tie": COLOURS["tie"],
     "unaligned": COLOURS["unaligned"],
 }
-_CIGAR = re.compile(r"(\d+)([MIDNSHP=X])")
 _COMP = str.maketrans("ACGTN", "TGCAN")
 
 
@@ -155,7 +155,7 @@ def _segment(
     ref: str, pos: int, reverse: bool, cigar: str, kind: str, score: int | None
 ) -> Segment | None:
     """Aligned query interval of one CIGAR, flipped into the original read orientation for ``-`` strand hits."""
-    ops = [(int(n), op) for n, op in _CIGAR.findall(cigar)]
+    ops = cigar_ops(cigar)
     if not ops:
         return None
     lead = trail = aligned = matched = 0
@@ -195,7 +195,7 @@ def _parse_sam(lines: Iterable[str]) -> dict[str, ReadLane]:
             lane.length = len(seq)
         if flag & 4 or f[2] == "*":
             continue
-        score = next((int(t[5:]) for t in f[11:] if t.startswith("AS:i:")), None)
+        score = int_tag(f, "AS", strict=True)
         kind = "supplementary" if flag & 0x800 else "secondary" if flag & 0x100 else "primary"
         seg = _segment(f[2], int(f[3]), bool(flag & 16), f[5], kind, score)
         if seg:
@@ -213,18 +213,6 @@ def _parse_sam(lines: Iterable[str]) -> dict[str, ReadLane]:
             if seg:
                 lane.segments.append(seg)
     return reads
-
-
-def _read_fasta(path: Path) -> dict[str, str]:
-    seqs: dict[str, list[str]] = {}
-    name = ""
-    for line in path.read_text().splitlines():
-        if line.startswith(">"):
-            name = line[1:].strip().split()[0]
-            seqs[name] = []
-        elif name:
-            seqs[name].append(line.strip().upper())
-    return {k: "".join(v) for k, v in seqs.items()}
 
 
 def _opt_int(value: str | None) -> int | None:
@@ -247,20 +235,13 @@ def load_lanes(evidence_dir: str | Path, layer: str = "umi") -> list[ReadLane]:
         )
     aligned: dict[str, ReadLane] = {}
     if bam.is_file():
-        with subprocess.Popen(
-            ["samtools", "view", str(bam)], stdout=subprocess.PIPE, text=True
-        ) as proc:
-            assert proc.stdout is not None
-            aligned = _parse_sam(
-                deduplicate_competitive_alignments(proc.stdout) if layer == "umi" else proc.stdout
-            )
-        if proc.returncode:
-            raise RuntimeError(f"samtools view failed (exit {proc.returncode}) on {bam}")
+        lines = view_lines(bam)
+        aligned = _parse_sam(deduplicate_competitive_alignments(lines) if layer == "umi" else lines)
     else:
         if layer == "umi":
             raise FileNotFoundError(f"{bam} is required for post-alignment UMI deduplication")
         log.warning("%s has no competitive_reads.raw.bam; lanes show no alignments", d)
-    seqs = _read_fasta(fasta) if fasta.is_file() else {}
+    seqs = read_fasta(fasta, upper=True) if fasta.is_file() else {}
     lanes: list[ReadLane] = []
     if verdicts.is_file():
         with gzip.open(verdicts, "rt", newline="") as handle:
@@ -802,6 +783,26 @@ def cross_call_loci(
 
 def run_evidence_plot(args: argparse.Namespace) -> None:
     """``viralscan evidence-plot``: one figure per evidence directory, optionally the cross-call view."""
+    if getattr(args, "html", False):
+        from viralscan.igv_html import write_igv_page
+
+        if args.cross_call or getattr(args, "coverage_map", False) or getattr(args, "target", None):
+            raise ValueError(
+                "--html cannot be combined with --cross-call, --coverage-map or --target"
+            )
+        gtfs = [Path(args.annotation)] if getattr(args, "annotation", None) else []
+        for directory in map(Path, args.evidence_dir):
+            out = Path(args.output) / directory.name if args.output else None
+            page = write_igv_page(
+                directory,
+                viral_fasta=getattr(args, "viral_fasta", None),
+                annotation_gtfs=gtfs,
+                out_dir=out,
+            )
+            log.info("Wrote %s", page)
+        return
+    if getattr(args, "viral_fasta", None):
+        raise ValueError("--viral-fasta requires --html")
     if getattr(args, "coverage_map", False):
         from viralscan.evidence import coverage_map_figure
 

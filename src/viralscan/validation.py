@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -16,7 +17,10 @@ from typing import Any
 import numpy as np
 from scipy import sparse
 
-from viralscan.outputs import SUPPORTED_LAYOUT_VERSIONS, is_posthoc
+from viralscan import tchem
+from viralscan.contract import COUNT_SCHEMA_VERSION, SCHEMA_VERSION, SUPPORTED_LAYOUT_VERSIONS
+from viralscan.errors import ViralScanError
+from viralscan.outputs import is_posthoc
 from viralscan.run_safety import RUN_COMPLETE, RUN_MANIFEST, sha256_file, sha256_path
 
 PYTHON_REQUIREMENTS = ("anndata", "jsonschema", "numpy", "pandas", "scipy")
@@ -34,7 +38,7 @@ FULL_TOOLS = (
     "Rscript",
     "snakemake",
 )
-#: Extra tools for ``viralscan discover`` (DISC-01); not part of ``FULL_TOOLS``.
+#: Extra tools for ``viralscan discover run`` (DISC-01); not part of ``FULL_TOOLS``.
 DISCOVERY_TOOLS = ("kraken2", "k2", "bustools")
 #: Optional coverage-map tools (COVMAP-01, ``environment.coverage.yml``); they do not co-solve with the main env.
 COVERAGE_TOOLS = ("bamCoverage", "pyGenomeTracks", "gtf2bed")
@@ -69,11 +73,36 @@ def kb_tools() -> dict[str, tuple[str, str]]:
     }
 
 
+def missing_tools(tools: Iterable[str]) -> list[str]:
+    """The names in *tools* that are not on PATH, in the order given (TOOLCHECK-01).
+
+    The one ``shutil.which`` preflight; callers keep their own error message.
+    """
+    return [tool for tool in tools if shutil.which(tool) is None]
+
+
 def tool_path(name: str) -> str | None:
     """The binary ViralScan runs for *name*: kb's own kallisto/bustools, else PATH."""
     if name in ("kallisto", "bustools") and name in kb_tools():
         return kb_tools()[name][1]
     return shutil.which(name)
+
+
+MIN_KALLISTO = (0, 51, 1)
+
+
+def _version_tuple(text: str) -> tuple[int, ...]:
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", text)
+    return tuple(int(x) for x in found.groups()) if found else ()
+
+
+def kallisto_translated_ok() -> tuple[bool, str]:
+    """``(ok, version)``: the kallisto that ``kb`` runs translates the D-list (>= 0.51.1)."""
+    tools = kb_tools()
+    if "kallisto" not in tools:
+        return False, ""
+    version = tools["kallisto"][0]
+    return _version_tuple(version) >= MIN_KALLISTO, version
 
 
 def tool_provenance(names: tuple[str, ...] = ("kallisto", "bustools")) -> dict[str, Any]:
@@ -103,6 +132,7 @@ REQUIRED_V3_SCHEMAS = (
     "claim_registry.schema.json",
     "count_audit.schema.json",
     "evidence_manifest.schema.json",
+    "fetch_manifest.schema.json",
     "h5ad_contract.json",
     "positive_control_receipt.schema.json",
     "positive_control_report.schema.json",
@@ -205,7 +235,7 @@ def h5ad_contract() -> dict[str, Any]:
     return _read_packaged_schema("h5ad_contract.json")
 
 
-class SchemaContractError(RuntimeError):
+class SchemaContractError(ViralScanError, RuntimeError):
     """Raised when ViralScan is about to write an artifact that violates its schema."""
 
 
@@ -242,6 +272,16 @@ def _plain(value: Any) -> Any:
     return value
 
 
+def _viral_annotations_status() -> dict[str, Any]:
+    """Informational (never changes ``ok``): runs that always pass ``--gtf`` do not need the panel."""
+    from viralscan.data_fetch import ViralScanDataError, ensure_viral_data, viral_data_dir
+
+    try:
+        return {"path": str(ensure_viral_data()), "present": True, "warning": None}
+    except ViralScanDataError as exc:
+        return {"path": str(viral_data_dir()), "present": False, "warning": str(exc)}
+
+
 def doctor_report(profile: str = "full") -> dict[str, Any]:
     if profile not in {"pip", "full", "discovery", "coverage"}:
         raise ValueError("doctor profile must be 'pip', 'full', 'discovery' or 'coverage'.")
@@ -269,10 +309,11 @@ def doctor_report(profile: str = "full") -> dict[str, Any]:
         "tools": tools,
         "schemas": schemas,
         "schema_errors": schema_errors,
+        # Informational (never changes ``ok``): tchem is optional but pinned (TCHEM-SOURCE-01).
+        "tchem": tchem.environment_status(),
     }
+    report["viral_annotations"] = _viral_annotations_status()
     if profile == "full":
-        from viralscan.translated import kallisto_translated_ok
-
         # Informational (never changes ``ok``): the translated-search index needs kallisto >= 0.51.1.
         report["kallisto_translated_ok"] = kallisto_translated_ok()[0]
     return report
@@ -504,7 +545,7 @@ def validate_run(run_dir: Path, verify_inputs: bool = True) -> dict[str, Any]:
             )
             manifest = {}
 
-    if manifest and manifest.get("schema_version") != "3.0.0":
+    if manifest and manifest.get("schema_version") != SCHEMA_VERSION:
         issues.append(
             ValidationIssue(
                 "error", "wrong_schema", str(manifest.get("schema_version")), str(manifest_path)
@@ -600,7 +641,7 @@ def validate_run(run_dir: Path, verify_inputs: bool = True) -> dict[str, Any]:
             continue
         if not multimapping_enabled:
             continue
-        if adata.uns.get("count_schema_version") != "3.0.0":
+        if adata.uns.get("count_schema_version") != COUNT_SCHEMA_VERSION:
             issues.append(
                 ValidationIssue("error", "legacy_h5ad", "Not a v3 count schema", str(path))
             )
@@ -612,7 +653,7 @@ def validate_run(run_dir: Path, verify_inputs: bool = True) -> dict[str, Any]:
         issues.extend(_matrix_issues(adata, path, contract, audit_schema))
 
     return {
-        "schema_version": "3.0.0",
+        "schema_version": SCHEMA_VERSION,
         "run_dir": str(run_dir),
         "ok": not any(issue.level == "error" for issue in issues),
         "h5ad_files": [str(path) for path in h5ads],

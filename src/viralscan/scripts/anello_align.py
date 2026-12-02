@@ -18,22 +18,22 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
+from viralscan.sam import view_lines
+from viralscan.fasta_reader import iter_fasta
 from viralscan.anello_align import (
     ACCESSION_TSV,
     SUMMARY_COLUMNS,
     Alignment,
     accession_metrics,
     align_cmd,
-    iter_fasta,
     parse_sam_line,
     virus_molecules,
     virus_summary,
     write_accession_tsv,
 )
-from viralscan.chemistry import cb_umi_geometry, onlist_path
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.host_filter import starsolo_barcode_args
-from viralscan.star_run import plain_whitelist, run_star
+from viralscan.chemistry import cb_umi_geometry, onlist_path_or_none
+from viralscan.run_context import RunContext
+from viralscan.star_run import plain_whitelist, run_star, starsolo_barcode_args
 
 log = logging.getLogger(__name__)
 
@@ -52,24 +52,10 @@ def _acc_to_virus(identity_tsv: Path) -> dict[str, str]:
 
 def _alignments(bam: Path) -> Iterator[Alignment]:
     """Stream mapped records of *bam* through ``samtools view``."""
-    with subprocess.Popen(
-        ["samtools", "view", str(bam)], stdout=subprocess.PIPE, text=True
-    ) as proc:
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            a = parse_sam_line(line)
-            if a is not None:
-                yield a
-    if proc.returncode:
-        raise subprocess.CalledProcessError(proc.returncode, ["samtools", "view", str(bam)])
-
-
-def _onlist(technology: str) -> Optional[str]:
-    """kb's bundled on-list for *technology*, or None (geometry strings, no list)."""
-    try:
-        return onlist_path(technology)
-    except ValueError:
-        return None
+    for line in view_lines(bam):
+        a = parse_sam_line(line)
+        if a is not None:
+            yield a
 
 
 def _star_version() -> str:
@@ -83,7 +69,9 @@ def _run_star(cmd: list[str], work: Path, cb_len: int) -> None:
     run_star(cmd, work, cb_len=cb_len)
 
 
-def main(config: RunConfig, identity_tsv: str, n_threads: int, done_path: str) -> None:
+def run(ctx: RunContext, identity_tsv: str, done_path: str) -> None:
+    """Entry point: align the unmapped reads to the anello index for one Run."""
+    config = ctx.config
     out = Path(config.output)
     work = out / "anello_align"
     work.mkdir(parents=True, exist_ok=True)
@@ -92,7 +80,7 @@ def main(config: RunConfig, identity_tsv: str, n_threads: int, done_path: str) -
 
     # Correct barcodes against the list kb uses, so molecules line up with the
     # kallisto matrix. With no list (SW-21 chemistries) STARsolo keeps raw CBs.
-    whitelist = plain_whitelist(config.whitelist or _onlist(config.technology), work)
+    whitelist = plain_whitelist(config.whitelist or onlist_path_or_none(config.technology), work)
     cmd = align_cmd(
         "STAR",
         index,
@@ -100,7 +88,7 @@ def main(config: RunConfig, identity_tsv: str, n_threads: int, done_path: str) -
         config.kb_r1,  # barcode + UMI
         starsolo_barcode_args(config.technology, whitelist),
         f"{work}/",
-        n_threads,
+        config.cores,
     )
     log.info("anello_align: %s", " ".join(cmd))
     _run_star(cmd, work, cb_umi_geometry(config.technology)[0])
@@ -141,9 +129,8 @@ if TYPE_CHECKING:
     snakemake: Any  # injected by the Snakemake runner; declared for the type checker only
 
 if "snakemake" in globals():
-    main(
-        config=RunConfig.from_yaml(snakemake.params.configfile),  # noqa: F821
-        identity_tsv=str(snakemake.input.virus_identity),  # noqa: F821
-        n_threads=snakemake.threads,  # noqa: F821
-        done_path=str(snakemake.output.done),  # noqa: F821
+    run(
+        RunContext.from_yaml(snakemake.params.configfile).with_cores(snakemake.threads),  # noqa: F821
+        str(snakemake.input.virus_identity),  # noqa: F821
+        str(snakemake.output.done),  # noqa: F821
     )

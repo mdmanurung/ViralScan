@@ -24,7 +24,8 @@ from sklearn.neighbors import NearestNeighbors
 
 from viralscan.kb_outputs import KbCountOutputs
 from viralscan.multimapping import select_detection_matrix
-from viralscan.outputs import found_genes_path
+from viralscan.contract import COUNT_SCHEMA_VERSION
+from viralscan.outputs import V3Outputs, found_genes_path
 from viralscan.run_context import RunContext
 from viralscan.runconfig import RunConfig
 from viralscan.scautoqc import add_scautoqc
@@ -35,16 +36,6 @@ from viralscan.virus_grouping import detected_summary_rows, load_run_identity, v
 log = setup_script_logging()
 
 warnings.filterwarnings("ignore")
-
-# Run-level state, populated by run() from the Run Context. Declared here so the
-# helper functions can reference them as module globals; the module imports
-# cleanly without Snakemake because nothing reads these at import time.
-config: RunConfig = RunConfig()
-kb: KbCountOutputs = KbCountOutputs.from_config_output(config.output)
-# The Run's Virus Identity table; None (a run directory without one) selects the
-# legacy prefix naming.
-identity = None
-
 
 def _gene_to_virus(gene_ids, table=None):
     """gene_id -> virus display name, from the identity table (legacy prefix if none)."""
@@ -57,7 +48,7 @@ def _gene_to_virus(gene_ids, table=None):
 
 def detected_genes(found_genes, output, table=None):
     """Restrict candidate genes to the summary's detected viruses (AUD-21)."""
-    summary = Path(output) / "results" / "viral_summary.tsv"
+    summary = V3Outputs(Path(output)).viral_summary
     if not summary.is_file():
         if table is not None:
             raise FileNotFoundError(f"Viral summary not found: {summary}. Rerun detection first.")
@@ -99,7 +90,7 @@ def label_infected_cells(adata, matrix, viral_ids, table, min_molecules):
     return labels, virus_molecules_per_cell(adata, matrix, list(viral_ids))
 
 
-def _write_scautoqc_umaps(adata):
+def _write_scautoqc_umaps(adata, config):
     """Write UMAPs colored by the in-place scAutoQC cell and cluster flags."""
     if px is None:
         raise RuntimeError("plotly is required to render scAutoQC UMAP HTML plots.")
@@ -125,7 +116,11 @@ def _write_scautoqc_umaps(adata):
             yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
             plot_bgcolor="white",
         )
-        fig.write_html(f"{config.output}/plots/umap_scautoqc_{key.removeprefix('scautoqc_')}.html")
+        fig.write_html(
+            os.path.join(
+                config.output, "plots", f"umap_scautoqc_{key.removeprefix('scautoqc_')}.html"
+            )
+        )
 
 
 def calculate_k_neighbors(n_cells, min_k=10, max_k=200):
@@ -240,7 +235,7 @@ def _n_hvg(adata):
     return n
 
 
-def umap(adata, found_genes, min_reads_per_cell=2, min_genes_per_cell=1):
+def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_genes_per_cell=1):
     """
     Creates a UMAP of all single cells.
     If viral load is discovered, it highlights and tests for clustering.
@@ -248,7 +243,7 @@ def umap(adata, found_genes, min_reads_per_cell=2, min_genes_per_cell=1):
     """
     # plots/ is otherwise only created by detection.histogram (visual + a detected
     # virus), so a negative sample or --no-visual run would crash on the QC histogram.
-    os.makedirs(f"{config.output}/plots", exist_ok=True)
+    os.makedirs(os.path.join(config.output, "plots"), exist_ok=True)
 
     # Violin plot and computing QC metrics
     adata.obs["n_counts"] = np.array(adata.X.sum(axis=1)).flatten()
@@ -257,13 +252,13 @@ def umap(adata, found_genes, min_reads_per_cell=2, min_genes_per_cell=1):
     if config.scautoqc:
         if "scautoqc_cell_passed_qc" not in adata.obs:
             add_scautoqc(adata, identity)
-        _write_scautoqc_umaps(adata)
+        _write_scautoqc_umaps(adata, config)
 
     # create violin plot
     fig, ax = plt.subplots()
     ax.hist(adata.obs["n_counts"], bins=100)
     ax.set(title="Total counts per cell", xlabel="n_counts", ylabel="Count")
-    fig.savefig(f"{config.output}/plots/qc_hist_total_counts.png")
+    fig.savefig(os.path.join(config.output, "plots", "qc_hist_total_counts.png"))
     plt.close(fig)
 
     # Filtering based on QC threshold (config-driven via PR 11 A4)
@@ -344,7 +339,7 @@ def umap(adata, found_genes, min_reads_per_cell=2, min_genes_per_cell=1):
             plot_bgcolor="white",
         )
 
-        outdir = f"{config.output}/plots"
+        outdir = os.path.join(config.output, "plots")
         os.makedirs(outdir, exist_ok=True)
         fig.write_html(f"{outdir}/umap_no_virus.html")
         return
@@ -485,13 +480,13 @@ def umap(adata, found_genes, min_reads_per_cell=2, min_genes_per_cell=1):
     )
 
     # Save plots to the users output directory
-    outdir = f"{config.output}/plots"
+    outdir = os.path.join(config.output, "plots")
     os.makedirs(outdir, exist_ok=True)
     fig_binary.write_html(f"{outdir}/umap_binary.html")
     fig_continuous.write_html(f"{outdir}/umap_continuous.html")
 
 
-def main():
+def main(config, kb, identity):
     if config.umap and px is None:
         raise RuntimeError(
             "plotly is required for UMAP HTML plots but is not installed. "
@@ -500,7 +495,7 @@ def main():
 
     adata = sc.read_h5ad(str(kb.current_adata(multimapping=config.multimapping)))
     if config.multimapping:
-        if adata.uns.get("count_schema_version") != "3.0.0":
+        if adata.uns.get("count_schema_version") != COUNT_SCHEMA_VERSION:
             raise ValueError("Multimapping output is not a ViralScan v3 count schema; rebuild it.")
 
     # Load found genes
@@ -517,17 +512,17 @@ def main():
         print(
             f"You have decided to create a umap. This can take a while before finishing the code. Please wait..."
         )
-        umap(adata, detected_genes(found_genes, config.output, identity))
+        umap(adata, detected_genes(found_genes, config.output, identity), config, identity)
 
 
 def run(ctx, done_file):
     """Entry point: optional UMAP for one Run, then touch done_file."""
-    global config, kb, identity
     config = ctx.config
-    kb = ctx.outputs
+    # The Run's Virus Identity table; None (a run directory without one) selects the
+    # legacy prefix naming.
     identity = load_run_identity(config.output)
 
-    main()
+    main(config, ctx.outputs, identity)
 
     with open(done_file, "w") as f:
         f.write("done\n")

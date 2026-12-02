@@ -17,6 +17,8 @@ same gene. More than one is ambiguous evidence.
 
 Allocation conserves one unit: `equal` splits over genes; `host-conservative` sends
 mixed host-virus mass only to compatible hosts and otherwise splits normally;
+`host-conservative-em-cell-af` (the default) treats mixed host-virus classes the same way and fits every
+other ambiguous class with the `em-cell-af` per-cell EM, host-virus classes excluded from the fit;
 `unique-weighted` uses cell-local unique support plus a documented pseudocount;
 `em-global` uses one sample model; `em-cell` uses cell-local unique support shrunk
 toward the sample model. If a cell has no local unique support for any gene
@@ -24,13 +26,72 @@ compatible with its ambiguous molecules, `em-cell` retains equal-split ambiguity
 instead of letting the positive sample prior force an assignment. Disjoint
 molecules are unresolved and receive no allocation.
 
+`em-cell-af` is an opt-in expert value (not listed in `--help`, no alias) that reallocates
+ambiguous molecules the way alevin-fry and simpleaf (`parsimony-em`) do. It fits one EM per
+cell over all of the cell's multi-gene classes, with unique molecules as fixed mass. It starts at
+`(unique + 0.5) * 1e-3` per gene and has no sample prior, no pseudocount and no equal-split
+rule: a class with no cell-local unique support is shared by the fitted abundances, so mass moves
+to the sibling that has unique evidence. After the loop, abundances below 0.01 molecules are set to
+zero, so such a sibling gets no share unless every gene of a molecule falls below 0.01, when that
+molecule splits equally. Each cell still conserves one unit per ambiguous molecule. A cell fitted
+this way needs no `global_model` entry in `multimap_diagnostics`. `--multimap-em-max-iter` is
+alevin-fry's iteration limit (100). `--multimap-em-tol` is its per-gene absolute change limit (alevin-fry
+uses 1e-2; ViralScan keeps its own default of 1e-6). Differences from alevin-fry: ViralScan resolves
+molecules by intersecting equivalence classes, not by alevin-fry's UMI graph, and it fits every cell,
+where alevin-fry resolves cells below its tiny-cell read threshold by winner-take-all. The default
+changed on 2026-12-01 (see below). Source: alevin-fry `src/em.rs`
+(`SparseCellCounts::em`, `em_update`).
+
+Default change (2026-12-01, PLAN `MULTIMAP-DEFAULT-01`, user decision). The default is
+`host-conservative-em-cell-af`; before it was `host-conservative`, and the 2026-11-26 decision had held
+the default until G5. Host-virus ambiguous classes keep the `host-conservative` rule (viral genes get no
+mass). Every other ambiguous class is allocated by `em_cell_af_abundances`, fitted per cell on those
+classes only, with the cell's unique molecules as fixed mass. Reason: on EBV SRR12682296 `host-conservative`
+gives EBV-2 16.1 % of EBV molecules against a 396:1 unique-molecule ratio (it splits sibling classes
+equally), `em-cell-af` gives 4.1 % but also shares host-virus mass into viral genes, which risks
+host-homology false positives on combined host+virus indexes. The hybrid keeps the host exclusion and
+fixes the sibling split. G5 still compares the methods on planted truth, so the default is provisional (`defaults_status` stays
+`provisional` until the defaults freeze, PLAN `DEF-FREEZE-01`); `--multimap-method conservative`
+restores the earlier default. `multimap_diagnostics` records `model_scope: cell` and `cell_models` (cells
+with at least one fitted class) and no `global_model`; `counts_host_viral_selected` is zero.
+
+`--multimap-af-small-thresh N` (off by default) mirrors `alevin-fry quant --small-thresh`
+(default 100 there; `src/quant.rs`, a cell with `c.reads.len() < tiny_cell_thresh` skips EM). A
+cell with fewer than `N` molecules (unique plus ambiguous; ViralScan has no per-cell read count
+after CB-UMI resolution, so `N` is not the same unit) is not fitted, and each of its ambiguous
+molecules splits equally over its genes. alevin-fry's fast path is winner-take-all and discards a
+UMI whose best genes tie; ViralScan keeps one unit per molecule instead. Unset, every cell is
+fitted and outputs do not change; the option is not part of the run fingerprint until it is set.
+It applies to `em-cell-af` and to the default `host-conservative-em-cell-af`. For the default, the
+molecule count is unique molecules plus the classes the EM would fit; host-virus molecules are not
+counted, and they still give viral genes no mass in a small cell.
+
+`--multimap-af-resolution parsimony` (PLAN `EMAF-PARSIMONY-01`, explore, `em-cell-af` and the default `host-conservative-em-cell-af`, unset means `cb-umi`)
+replaces the CB-UMI intersection with a port of alevin-fry's parsimony resolution
+(`quant -r parsimony-em`, v0.19.0 `src/pugutils.rs`; design note
+`docs/plans/2026-12-01-emaf-parsimony.md`). Per cell, nodes are (transcript set of an EC, UMI) with the
+summed BUS read `count`. Two nodes are linked when their transcript sets overlap and their UMIs are equal or
+differ at one position; a one-edit edge points from the UMI with at least twice the reads of the other, else it
+runs both ways. Each weakly connected component is covered greedily by the largest arborescence that one
+transcript explains. A covered set is one molecule whose genes are the intersection of its transcript sets,
+projected to genes. A component above 1000 vertices uses alevin-fry's cr-like rule per UMI. The BUS `count` is
+audit-only under `cb-umi` and directs edges under `parsimony`. Differences from `cb-umi`: the `unique` layer and
+the audit change as well (one-edit UMIs of one gene merge into one molecule); a CB-UMI whose ECs do not overlap
+is two molecules, not a collision, so only a CB-UMI with no gene-bearing EC is unresolved; `input_molecules`
+counts post-resolution molecules plus those unresolved CB-UMIs. Differences from alevin-fry: ties between
+equal-size arborescences resolve in sorted vertex order (alevin-fry's order depends on a hash), and no cell takes
+the tiny-cell winner-take-all path. `multimap_diagnostics.umi_resolution` records the mode, label level and
+component counts. `--multimap-molecule-assignments` and other methods are refused with it, and
+`quantification_unit` keeps its schema value. `rerun multimap` re-reads the BUS file when the resolution
+changes.
+
 The opt-in `sibling-weighted` variant uses cell-local unique gene support plus
 the configured pseudocount only when every compatible gene is viral and belongs
 to the same non-empty `sibling_group` in the run's Virus Identity table. It
 normalizes weights over those compatible genes only. Mixed host-virus sets,
 cross-group sets and genes without a curated sibling group retain equal splits.
 Absent identity metadata fails closed for this variant. This method does not
-change the default `host-conservative` allocation or claim to identify an absent
+change the default allocation or claim to identify an absent
 sibling. No sample-wide prior or non-compatible gene receives molecule mass.
 
 Gene-less ECs: an EC with no gene in the transcript-to-gene map (or absent from it, including an

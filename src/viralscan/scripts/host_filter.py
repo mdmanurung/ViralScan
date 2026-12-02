@@ -22,7 +22,7 @@ These paths are pre-registered in config["kb_r1"] / config["kb_r2"] by
 ``menu._build_run_config``, so the downstream ``kb_count`` rule consumes them
 transparently with no further changes.
 
-CB/UMI geometry is resolved via ``viralscan.evidence.cb_umi_geometry``, which
+CB/UMI geometry is resolved via ``viralscan.chemistry.cb_umi_geometry`` (through ``star_run.starsolo_barcode_args``), which
 handles 10x v1/v2/v3, Drop-seq, and explicit kallisto ``bc:umi:seq`` triplets,
 and raises ``ValueError`` for unknown chemistries instead of silently
 mis-slicing barcodes (fixes PLAN S1/S6).
@@ -36,11 +36,11 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
-from viralscan.evidence import cb_umi_geometry
-from viralscan.utils import open_maybe_gzip
-from viralscan.runconfig import RunConfig
-from viralscan.star_run import plain_whitelist
-from viralscan.utils import setup_script_logging
+from viralscan.run_context import RunContext
+from viralscan.star_hostvirus import resolve_whitelist
+from viralscan.star_run import plain_whitelist, starsolo_barcode_args  # noqa: F401  (re-exported)
+from viralscan.utils import open_maybe_gzip, setup_script_logging
+from viralscan.validation import missing_tools
 
 log = setup_script_logging()
 
@@ -60,7 +60,7 @@ def required_host_filter_tools(aligner: str) -> tuple[str, ...]:
 
 def check_host_filter_tools(aligner: str) -> None:
     """Fail before launching Snakemake work if native tools are unavailable."""
-    missing = [tool for tool in required_host_filter_tools(aligner) if shutil.which(tool) is None]
+    missing = missing_tools(required_host_filter_tools(aligner))
     if missing:
         tools = ", ".join(missing)
         raise RuntimeError(
@@ -112,14 +112,6 @@ def iter_paired_fastq_ids(r1_path: str, r2_path: str):
 def validate_paired_fastq_ids(r1_path: str, r2_path: str) -> int:
     """Validate pair synchronization and return the number of fragments."""
     return sum(1 for _ in iter_paired_fastq_ids(r1_path, r2_path))
-
-
-def filter_fastq_pairs(*_args, **_kwargs):
-    """Reject the pre-v3 CB–UMI-wide subtraction API."""
-    raise RuntimeError(
-        "CB–UMI-wide FASTQ subtraction was removed in ViralScan v3 because it can "
-        "delete unrelated fragments. Use exact read identifiers via STAR host filtering."
-    )
 
 
 def _write_filter_audit(
@@ -351,37 +343,6 @@ STAR_FILTER_PARAM_SETS: dict[str, tuple[str, ...]] = {
 }
 
 
-def starsolo_barcode_args(technology: str, whitelist: Optional[str]) -> list[str]:
-    """STARsolo barcode/UMI arguments for the host-filter pass (pure; SW-15).
-
-    ``--soloBarcodeReadLength 0`` disables STAR's check that the barcode read is
-    exactly CB+UMI long. 10x 5' libraries ship a 150 bp R1 (barcode, UMI, TSO,
-    then cDNA), and without it STAR aborts with "barcode read length 150 not
-    equal to expected 28". *whitelist* must already be plain text; ``None``
-    passes STAR's literal ``None`` (accept every barcode).
-    """
-    cb_len, umi_len = cb_umi_geometry(technology)
-    return [
-        "--soloType",
-        "CB_UMI_Simple",
-        "--soloCBstart",
-        "1",
-        "--soloCBlen",
-        str(cb_len),
-        "--soloUMIstart",
-        str(cb_len + 1),
-        "--soloUMIlen",
-        str(umi_len),
-        "--soloBarcodeReadLength",
-        "0",
-        "--soloCBwhitelist",
-        whitelist or "None",
-    ]
-
-
-_plain_whitelist = plain_whitelist  # lifted to star_run (shared with star_hostvirus)
-
-
 # ── STARsolo mode ─────────────────────────────────────────────────────────────
 def _starsolo_filter(
     r1: str,
@@ -422,7 +383,7 @@ def _starsolo_filter(
         r1,
         "--readFilesCommand",
         read_files_cmd,
-        *starsolo_barcode_args(technology, _plain_whitelist(whitelist, star_tmp)),
+        *starsolo_barcode_args(technology, resolve_whitelist(technology, whitelist, star_tmp)),
         "--soloFeatures",
         "GeneFull",
         "--outSAMtype",
@@ -463,7 +424,9 @@ def _starsolo_filter(
 
 
 # ── Entry point ───────────────────────────────────────────────────────────────
-def main(config: RunConfig, n_threads: int, done_path: str) -> None:
+def run(ctx: RunContext, done_path: str) -> None:
+    """Entry point: host pre-subtraction for one Run."""
+    config = ctx.config
     output = config.output
     aligner = config.host_filter_aligner or "starsolo"
     host_index = config.host_index
@@ -497,7 +460,7 @@ def main(config: RunConfig, n_threads: int, done_path: str) -> None:
             out_dir,
             filtered_r1,
             filtered_r2,
-            n_threads,
+            config.cores,
             param_set,
         )
     else:
@@ -508,8 +471,7 @@ def main(config: RunConfig, n_threads: int, done_path: str) -> None:
 
 # ── Snakemake wiring (only runs under snakemake) ─────────────────────────────
 if "snakemake" in globals():
-    main(
-        config=RunConfig.from_yaml(snakemake.params.configfile),  # noqa: F821
-        n_threads=snakemake.threads,  # noqa: F821
-        done_path=str(snakemake.output.done),  # noqa: F821
+    run(
+        RunContext.from_yaml(snakemake.params.configfile).with_cores(snakemake.threads),  # noqa: F821
+        str(snakemake.output.done),  # noqa: F821
     )

@@ -1709,3 +1709,60 @@ drift at source.
 Tags: migration, paths, slurm, testing, gotcha
 
 <!-- 2026-10-27 batch 4e (D64/D69): 28 experiment-only entries live only in the reproducibility repo copy (https://github.com/mdmanurung/ViralScan-reproducibility/blob/main/.living/learnings.md); this copy keeps package and shared entries -->
+
+### [2026-11-02] Repro re-pin can also require claim-registry edits
+- **Category**: gotcha
+- **What happened**: Re-pinning the repro to package 9e31c65 (repro PR #19) failed validate_claim_registry because two claims pin the same package files as the inventory rows (v3-molecule-conservation-synthetic, v3-reference-homology).
+- **Why it matters**: A registry edit changes the claim-registry self-hash row, which must point at the commit that holds the new registry. That needs two commits and a merge commit, never a squash (squash dropped 04562cf before).
+- **Resolution**: Commit 457ab9a edits the registry; commit c91c42f pins the self-hash row to 457ab9a. Package schemas moved from schemas/v3/ to src/viralscan/schemas/v3/, so claims pinning a new SHA must use the new schema path.
+- **Tags**: provenance, repro, re-pin, claim-registry
+
+### [2026-11-03] Package CI misses failures that only real runs or the repro tests catch
+- **Category**: gotcha
+- **What happened**: The 2026-11-02 public-data round found six package bugs that passed package CI: sctk 0.2.0 `fit_gaussian` passes `warm_start` to sklearn (#172), the scautoqc write-back copied sparse `viral_groups_*` obsm (#178), `build-ref --host human` rejected identical Ensembl transcripts (#179), tchem had no kb technology for Drop-seq and 10x 5' layouts (#176, #180), and the KSHV markers could not see lytic transcription (#181). The repro's CAT-28 test then caught a stale `curation/panel/cat28_panviral_marker_check.tsv` after #181 (#184).
+- **Why it matters**: Synthetic fixtures converge, stay dense and use one chemistry. Real libraries hit the non-converged GMM, sparse obsm, 5' layouts and overlapping lytic genes.
+- **Resolution**: Each fix has a test that fails on the old code. After any `gene_programs.tsv` change, regenerate the CAT-28 report in the same PR. Run one real public library per changed path before calling a gate done.
+- **Tags**: testing, real-data, scautoqc, tchem, gene-programs, build-ref
+
+### [2026-11-03] BioMart ParseError is not the www.ensembl.org 308 redirect
+- **Category**: dead-end
+- **What happened**: Two `--scautoqc` cluster runs died with `ParseError: mismatched tag: line 85`. `www.ensembl.org` answers 308 to `jun2026.archive.ensembl.org`, but pybiomart follows it: a live default-host query returned 86,411 rows, and passing the archive host directly raises the same ParseError.
+- **Why it matters**: Host resolution would make it worse. The likely cause is Ensembl outage pages with HTTP 200, which the #182 retry covers.
+- **Resolution**: Pre-seed `results/scautoqc_gene_annotations.tsv` after a failed run; `viralscan run` refuses a non-empty `-o`, so copy it in once `results/` appears.
+- **Tags**: scautoqc, biomart, network, dead-end
+
+### [2026-11-26] run without --gtf fails only after kb count
+- Category: gotcha
+- What happened: viralscan run with the cat42d index but no --gtf ran kb count 20-29 min, then the analysis rule raised ViralScanDataError (bundled annotations not fetched); check env had passed.
+- Why it matters: hours of Slurm time lost per library; error arrives late.
+- Resolution: pass --gtf viral_panel.gtf; package preflight PLAN PREFLIGHT-GTF-01.
+- Tags: preflight, gtf, data-fetch
+- mitigation_type: ambient-awareness
+- structural_mitigation_candidate: test that run without --gtf and an empty cache fails before any subprocess
+
+### [2026-11-26] Never overwrite a shell script a Slurm job is executing
+- Category: gotcha
+- What happened: cp of an edited functional_check_b1.sh over the copy two running jobs executed; after its long step finished, the KSHV job resumed at the old byte offset in the new file and died on a syntax error. The same shift could have landed on the run_auto fallback that runs rm -rf on the run dir.
+- Why it matters: bash reads scripts lazily by offset; edits shift every later command, so the job may run an arbitrary line.
+- Resolution: restored the original bytes for the still-running EBV job; each submission now runs its own frozen copy (post_<ID>.sh).
+- Tags: slurm, bash, driver-scripts
+- mitigation_type: ambient-awareness
+- structural_mitigation_candidate: submit wrappers that copy the driver to a per-job file before sbatch
+
+### [2026-11-30] An output that can hold "NA" breaks every consumer that formats it as a number
+- Category: gotcha
+- What happened: LOD95-DEPTH-01 put the string "NA" into lod95_per_10k and p_detect_at_1_per_10k; report.html.j2 still applied "%.5g"|format, so every two-step (virus-only) run died in the detection rule (repro array 25989320, 11 of 11). '✓' if row.depth_sufficient also ticked the truthy string "NA". Unit tests covered the TSV, not the report.
+- Why it matters: a type change in one output column silently breaks renderers, summaries and plots that read it; the failure shows only on real runs of that index kind.
+- Resolution: REPORT-NA-01 (PR #266): fmtnum and tristate Jinja filters; test renders a virus-only row.
+- Tags: report, na, contract, testing
+- mitigation_type: structural
+- structural_mitigation_candidate: when a column gains a sentinel value, grep every consumer of the column and render the report in the change's own test
+
+### [2026-11-30] A Slurm job reports COMPLETED when its script lacks set -e
+- Category: gotcha
+- What happened: the repro param-grid ViralScan sweep (job 26153220) ran bare `python` under `set -uo`; every method logged "python: command not found" (exit 127), yet sacct shows COMPLETED in 1 s and no molecule export exists.
+- Why it matters: job state is not evidence of output; a silent failure can pass for a finished run and feed an empty arm into a comparison.
+- Resolution: open (repro): `set -euo pipefail` and the env's interpreter path in scripts/param_consensus drivers.
+- Tags: slurm, bash, verify-by-artifact
+- mitigation_type: ambient-awareness
+- structural_mitigation_candidate: drivers end by checking the expected output file exists and is non-empty

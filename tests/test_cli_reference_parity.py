@@ -32,3 +32,34 @@ def test_every_parser_flag_is_documented() -> None:
 
     walk(build_parser())
     assert not missing, f"undocumented flags: {sorted(set(missing))}"
+
+
+def _gen():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_cli_reference", GEN)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_hand_written_flag_tables_match_argparse() -> None:
+    from viralscan.menu import build_parser
+
+    doc = (ROOT / "docs" / "cli_reference.md").read_text(encoding="utf-8")
+    assert _gen().check_prose(doc, build_parser()) == []
+
+
+def test_prose_check_catches_a_wrong_default_and_an_unknown_flag() -> None:
+    from viralscan.menu import build_parser
+
+    doc = (
+        "## `viralscan check chemistry` — x\n\n"
+        "| Flag | Short | Default | Description |\n"
+        "|------|-------|---------|-------------|\n"
+        "| `--technology X` | `-x` | `10xv3` | wrong: the parser default is unset |\n"
+        "| `--no-such-flag N` | | `1` | not a flag |\n"
+    )
+    problems = _gen().check_prose(doc, build_parser())
+    assert len(problems) == 2, problems
+    assert "10xv3" in problems[0] and "--no-such-flag" in problems[1]

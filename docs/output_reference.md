@@ -4,6 +4,10 @@ For the guided path through the main files and how to weigh a candidate, see
 [Results](results.md). This page is the exact file, column and AnnData-layer
 dictionary.
 
+To see what to open first after a run, read
+[What to open first](happy_path.md#6-what-to-open-first): `report.html`, then
+`results/viral_summary_core.tsv`, then `results/sensitivity.tsv`.
+
 ## Where do I find ...
 
 | Question | File |
@@ -63,7 +67,9 @@ floor; they remain unavailable when the host matrix or gene partition is unavail
 
 Grouped host-response evaluation writes `hostresponse_manifest.json` alongside its tables.
 It records input and output digests, software identity, raw-depth source, fold memberships
-and training features, seeds, cell-type strata, and the declared permutation settings.
+and training features, seeds, cell-type strata, and the declared permutation settings. Its `called_cells` block holds the host barcode count,
+the called-cell count, and how many host barcodes were excluded as not called: only the run's
+called cells (`results/called_cells.tsv`) enter the models.
 Failed strata and permutation replicates remain visible; these software diagnostics do
 not establish scientific validity. The existing cell-split panel metric retains its
 documented descriptive interpretation; group-split panel selection uses training folds.
@@ -85,7 +91,7 @@ output/
 ├── run_manifest.json
 ├── run_complete.json
 ├── combined_summary.tsv
-├── posthoc/                                      # only rerun-multimap: <run>/posthoc/multimap_<method>/
+├── posthoc/                                      # only rerun multimap: <run>/posthoc/multimap_<method>/
 └── sample/
     ├── report.html                               # first stop
     ├── summary.txt                               # first stop
@@ -99,6 +105,7 @@ output/
     │   ├── virus_identity.tsv
     │   ├── scautoqc_gene_annotations.tsv         # only with --scautoqc
     │   ├── viral_summary.tsv
+    │   ├── viral_summary_core.tsv                # 12 core columns of viral_summary.tsv
     │   ├── viral_summary_by_species.tsv
     │   ├── viral_summary_by_genus.tsv
     │   ├── sensitivity.tsv
@@ -223,7 +230,7 @@ and `reason`:
 - `retained` / `host_unmapped`: STAR left the pair unmapped to the host, so it
   reached viral quantification.
 - `removed` / `host_mapped`: the pair is absent from STAR's unmapped output,
-  meaning it was host-aligned or ambiguous. `viralscan host-loss --truth TSV` joins a truth
+  meaning it was host-aligned or ambiguous. `viralscan dev host-loss --truth TSV` joins a truth
   list to this file and writes `posthoc/host_loss/host_loss.json` (D15 fragments, D16
   molecules); that loss is a lower bound, because reads the filter never saw are invisible,
   and the sensitivity cost of the STARsolo path (`HOST-05`) stays unmeasured until the
@@ -255,15 +262,15 @@ kinds, so an observed count is never read as a model output or a conclusion:
 
 ## `run_complete.json`
 
-Written at the run root (beside `run_manifest.json`) only after every sample has finished, and again in the new result directory of `rerun-multimap`. It is the completion marker: a run without it was interrupted or is still in progress. Fields: `schema_version`, `run_fingerprint` (must equal the manifest's), `viralscan_version`, `samples`, `completed_at`, and `artifacts`, a map of `<sample>/<path>` to sha256 for the narrow set `results/viral_summary.tsv`, `results/virus_identity.tsv`, `results/multimap_evidence.tsv` and `kb-python/counts_unfiltered/adata_multimap.h5ad` (each only if present).
+Written at the run root (beside `run_manifest.json`) only after every sample has finished, and again in the new result directory of `rerun multimap`. It is the completion marker: a run without it was interrupted or is still in progress. Fields: `schema_version`, `run_fingerprint` (must equal the manifest's), `viralscan_version`, `samples`, `completed_at`, and `artifacts`, a map of `<sample>/<path>` to sha256 for the narrow set `results/viral_summary.tsv`, `results/virus_identity.tsv`, `results/multimap_evidence.tsv` and `kb-python/counts_unfiltered/adata_multimap.h5ad` (each only if present).
 
-The marker is deleted whenever a run starts, resumes or overwrites, and never touched by post-hoc commands. New runs set `completion_marker: true` in `run_manifest.json`; `viralscan validate-run` then treats a missing marker, a fingerprint mismatch or an artifact hash mismatch as an error. Runs whose manifest lacks the field only get a warning for a missing marker. Schema: `schemas/v3/run_complete.schema.json`.
+The marker is deleted whenever a run starts, resumes or overwrites, and never touched by post-hoc commands. New runs set `completion_marker: true` in `run_manifest.json`; `viralscan check run` then treats a missing marker, a fingerprint mismatch or an artifact hash mismatch as an error. Runs whose manifest lacks the field only get a warning for a missing marker. Schema: `schemas/v3/run_complete.schema.json`.
 
 A `--resume` keeps the first attempt's `chemistry_detection` and `tool_binaries` blocks and logs its own in `resume_attempts` (a list of `{at, chemistry_detection, tool_binaries}`). `Runtime` in a sample's `summary.txt` adds up the finished attempts, so a resume that finds nothing to do leaves it unchanged.
 
-`run_manifest.json` also carries `defaults_status`. It is `provisional` on every `3.0.0.devN` build: the detection defaults are not yet validated against the truth panel (gate G5), so any number from such a run is provisional. It becomes `final` from the release candidate. Like `completion_marker`, the field is outside `run_fingerprint`, so `--resume` still matches older manifests.
+`run_manifest.json` also carries `defaults_status`. It is `provisional` on every pre-release build (`3.0.0.devN`, `3.0.0bN`, `3.0.0rcN`): the defaults, including `multimap_method` (`host-conservative-em-cell-af`), are not yet validated against the truth panel (gate G5), so any number from such a run is provisional. It becomes `final` once G5 has closed and the defaults are approved (PLAN `DEF-FREEZE-01`). Like `completion_marker`, the field is outside `run_fingerprint`, so `--resume` still matches older manifests.
 
-Two more `run_manifest.json` fields are also outside `run_fingerprint`. `input_paths` maps each hashed input (`<option>:<index>`, as in `input_fingerprints`) to its resolved absolute path, so `viralscan validate-run` finds the inputs from any working directory; manifests without it fall back to the option value. `fetched_reference` is written by an `--ncbi-accession` run once the NCBI FASTA and GTF have been fetched or read from the cache: the accessions and the sha256 of both files. On `--resume` a different hash is refused (the accession changed upstream); use `--overwrite`.
+Two more `run_manifest.json` fields are also outside `run_fingerprint`. `input_paths` maps each hashed input (`<option>:<index>`, as in `input_fingerprints`) to its resolved absolute path, so `viralscan check run` finds the inputs from any working directory; manifests without it fall back to the option value. `fetched_reference` is written by an `--ncbi-accession` run once the NCBI FASTA and GTF have been fetched or read from the cache: the accessions and the sha256 of both files. On `--resume` a different hash is refused (the accession changed upstream); use `--overwrite`.
 
 ---
 
@@ -293,6 +300,19 @@ and warn once when viral table genes are absent from the matrix (they cannot car
 
 A run with no viral gene in its index stops at this step.
 
+## Column vocabulary
+
+The same words mean the same thing in every table (COLNAMES-01).
+
+| Word | Meaning |
+|---|---|
+| molecule | One distinct (barcode, UMI) read group after counting. A molecule that several genes or viruses share is split between them by the multimapping step, so a molecule column can hold fractions. Columns named `*_molecules*` count these, summed over a virus's genes. "UMI" names the tag on a read; `viral_summary.tsv` has no `*_umis` column any more |
+| `_est` | Marks the headline molecule totals and rates that include allocated ambiguous molecule mass: `viral_molecules_total_est` and `viral_molecules_per_10k_est`. `background_molecules` comes from the same allocated matrix but keeps its name without the suffix |
+| barcode | Any column of the kb matrix, whether or not it is a cell. `n_barcodes`, `infected_barcodes` and `pct_infected_barcodes` use **all** barcodes, empty droplets included |
+| called cell | A barcode in the called-cell set (`called_cells.tsv`). `n_called_cells`, `infected_called_cells` and `pct_infected_called` use only these |
+| `pct_` | A percentage (0 to 100) of the numerator over the denominator named by its suffix: `_barcodes` over `n_barcodes`, `_called` over `n_called_cells`, `_comparable` over `n_comparable_cells`. It is blank (NA) where its row below says the denominator is unavailable. It is a candidate-support rate, not a biological infection rate |
+| `infected_` | Cells or barcodes whose summed allocated molecules reach `--infected-min-molecules`; not confirmed infection |
+
 ## `viral_summary.tsv`
 
 Tab-separated, one row per candidate virus: every virus with signal in the
@@ -302,31 +322,37 @@ Since ANDET-09 an anellovirus that only the alignment branch saw also gets a row
 (`detection_source = alignment_only`, kallisto counts 0); see the anellovirus
 alignment branch below.
 
+`viral_summary_core.tsv` (same step, same rows, same values) keeps 12 of these columns for a
+first look: `virus_name`, `role`, `detected`, `viral_molecules_total_est`, `infected_called_cells`,
+`n_called_cells`, `pct_infected_called`, `viral_molecules_per_10k_est`, `claim_scope`,
+`host_homology_status`, `ambient_assessment` and `denominator_note`. In Python,
+`run.summary(core=True)` reads it. Both tables are listed in `table_columns.json`.
+
 | Column | Description | Kind |
 |--------|-------------|------|
 | `virus_name` | Human-readable virus name | observation |
 | `role` | Curated reference role from `virus_identity.tsv`: `target`, `contaminant`, `endogenous` or `decoy`. Empty means uncurated/unknown, including legacy runs without role metadata. Shown in the HTML report as Reference role. This label does not filter counts or establish infection; contaminant, endogenous and decoy signals require interpretation in that context. Conflicting nonempty roles within one virus are rejected | diagnostic flag |
 | `reference_risk_flags` | Pipe-separated reference-context cautions for endogenous sequences, vector/reagent contaminants and possible chromosomally integrated HHV-6. Flags do not filter counts or diagnose integration | diagnostic flag |
 | `viral_molecules_total_est` | Unique viral molecules plus allocated ambiguous molecule mass, over all barcodes | model estimate |
-| `infected_cells` | Legacy-named schema field: cells (all barcodes) whose summed allocated molecules across the virus's genes reach `--infected-min-molecules` (default 1.0); not confirmed infection. Cells with less than that are in `infected_subthreshold_cells` | model estimate |
-| `total_cells` | Total cells in the count matrix (**all** barcodes) | observation |
-| `pct_infected` | `infected_cells / total_cells × 100` (all-barcode denominator; secondary to `pct_infected_called`). **Blank (NA) in a two-step (`--host-filter starsolo`) run**: the viral matrix holds only barcodes with a non-host read, so there is no usable all-barcode denominator; see `denominator_note` | model estimate |
+| `infected_barcodes` | Barcodes (all of them, empty droplets included) whose summed allocated molecules across the virus's genes reach `--infected-min-molecules` (default 2.0); not confirmed infection. Cells with less than that are in `infected_subthreshold_cells` | model estimate |
+| `n_barcodes` | Number of barcodes in the count matrix (**all** barcodes, called or not) | observation |
+| `pct_infected_barcodes` | `infected_barcodes / n_barcodes × 100` (all-barcode denominator; secondary to `pct_infected_called`). **Blank (NA) in a two-step (`--host-filter starsolo`) run**: the viral matrix holds only barcodes with a non-host read, so there is no usable all-barcode denominator; see `denominator_note` | model estimate |
 | `infected_subthreshold_cells` | Cells (all barcodes) with `0 <` summed molecules `<` `--infected-min-molecules`: fractional multimapper or EM weight that does not make a cell infected. Counted, never dropped | model estimate |
 | `infected_subthreshold_called` | The same, restricted to called cells | model estimate |
-| `background_umis` | Viral molecules in barcodes that are **not** called cells (empty droplets), i.e. `viral_molecules_total_est` minus the molecules in called cells. They never count toward the detection gate. Molecules outside called cells can come from ambient RNA, barcode swapping or empty droplets; this column does not tell which. With `--cell-calling none` every barcode is called and it is 0. The `ambient_*` and `soup_*` columns below size and test this signal | model estimate |
+| `background_molecules` | Viral molecules (allocated molecule estimate) in barcodes that are **not** called cells (empty droplets), i.e. `viral_molecules_total_est` minus the molecules in called cells. They never count toward the detection gate. Molecules outside called cells can come from ambient RNA, barcode swapping or empty droplets; this column does not tell which. With `--cell-calling none` every barcode is called and it is 0. The `ambient_*` and `soup_*` columns below size and test this signal | model estimate |
 | `detected` | `true` when the virus passes the called-cell gate: at least `--detection-min-cells` (default 1) called cells are infected, **and** the called cells hold at least `--detection-threshold` of its molecules in total (compared with a relative tolerance of 1e-6, the same as the infected-cell rule, so a molecule split over several genes whose float shares sum to just under 1 still counts as 1). `false` marks a candidate that has signal in the all-barcode screen but misses the called-cell gate (for example, signal only in empty droplets). Passing is candidate evidence, not a confirmed infection, and does not exclude ambient RNA | evidence tier |
-| `viral_molecules_per_10k_est` | Viral molecule estimate divided by full-matrix molecule estimate × 10,000. **Blank (NA) in a two-step run** (the full matrix is the virus-only matrix, so the ratio would read 10,000 whatever the load); see `denominator_note` | model estimate |
-| `denominator_note` | Why `pct_infected` and `viral_molecules_per_10k_est` are blank, in a two-step run; empty otherwise (combined-index runs, values unchanged) | diagnostic flag |
+| `viral_molecules_per_10k_est` | Viral molecule estimate divided by full-matrix molecule estimate × 10,000. **Blank (NA) in a two-step run** (the full matrix is the virus-only matrix, so the ratio would read 10,000 whatever the load) and **blank (NA) when the index has no host genes** (a virus-only index or unavailable gene identity; never a silent virus-only fallback; MECH-F); see `denominator_note` | model estimate |
+| `denominator_note` | Why `pct_infected_barcodes` and `viral_molecules_per_10k_est` are blank, in a two-step run, or why `viral_molecules_per_10k_est` alone is blank when the index has no host genes (`pct_infected_barcodes` keeps its barcode denominator); empty otherwise (combined-index runs, values unchanged) | diagnostic flag |
 | `n_called_cells` | Number of **called** cells (real, non-empty droplets) — see cell-calling below | observation |
-| `infected_called` | Infected cells (same `--infected-min-molecules` rule) restricted to the called-cell set | model estimate |
-| `pct_infected_called` | `infected_called / n_called_cells × 100`; a called-cell candidate-support rate, not a biological infection rate. **Within-run only** — see below | model estimate |
+| `infected_called_cells` | Infected called cells (same `--infected-min-molecules` rule) restricted to the called-cell set | model estimate |
+| `pct_infected_called` | `infected_called_cells / n_called_cells × 100`; a called-cell candidate-support rate, not a biological infection rate. **Within-run only** — see below | model estimate |
 | `infected_comparable` | Candidate-support cells over the strategy-independent denominator | model estimate |
 | `n_comparable_cells` | Barcodes clearing an absolute host-UMI floor (200 molecules), intersected with the called set | observation |
 | `pct_infected_comparable` | `infected_comparable / n_comparable_cells × 100`. Use this to compare runs that used different host-filtering strategies. **Blank (unavailable), not 0, when `n_comparable_cells` is 0 or blank**: no cell cleared the floor, or host depth is unavailable, so the rate is undefined | model estimate |
-| `sibling_crossmap_note` | Text note when the virus has near-identical siblings that allocation can move molecules between; empty otherwise | diagnostic flag |
-| `molecules_unique_to_virus` | All-barcode molecules compatible only with genes of this virus (two genes of one virus still count). Larger than the gene-level `viral_molecules_unique` of `multimap_evidence.tsv`. Blank without multimapping or an identity table | observation |
-| `molecules_compatible` | All-barcode molecules compatible with any gene of this virus, each counted whole (also those shared with another virus or the host). `molecules_unique_to_virus` ≤ `viral_molecules_total_est` ≤ `molecules_compatible` under every method | observation |
-| `unique_fraction` | `molecules_unique_to_virus / molecules_compatible`: how much of the signal reads can place on this virus alone | observation |
+| `sibling_crossmap_note` | Text note when the virus has near-identical siblings that allocation can move molecules between and its `molecules_unique` is at least 50 times lower than the dominant sibling's (or zero while allocated molecules are above zero); the note names both the unique counts and the allocated totals; empty otherwise | diagnostic flag |
+| `molecules_unique` | All-barcode molecules compatible only with genes of this virus (two genes of one virus still count). Larger than the gene-level `viral_molecules_unique` of `multimap_evidence.tsv`. Blank without multimapping or an identity table | observation |
+| `molecules_compatible` | All-barcode molecules compatible with any gene of this virus, each counted whole (also those shared with another virus or the host). `molecules_unique` ≤ `viral_molecules_total_est` ≤ `molecules_compatible` under every method | observation |
+| `unique_fraction` | `molecules_unique / molecules_compatible`: how much of the signal reads can place on this virus alone | observation |
 | `aggregate_note` | When `unique_fraction` < 0.05 (`ASSIGNMENT_UNIQUE_FRACTION_MIN`), the total is mostly an allocation: the note names the species and, if needed, genus row of `viral_summary_by_species.tsv` / `viral_summary_by_genus.tsv` and their unique fractions. A label only; it changes no count or `detected` call | diagnostic flag |
 | `accession_breadth` | Fraction of the virus's **index** genes with ≥1 molecule in any barcode (endogenous-element artefact check: an EVE concentrates on 1–2 loci, a genuine infection spreads across its genes). Before 2026-10-04 it was computed over the detected genes only and was always 1.0 (`ANDET-01`). Gene-level breadth, not genome-coverage breadth | diagnostic flag |
 | `n_features_supported`, `n_index_genes` | Tier measure F and its ceiling (`calibration.freeze_scope`, Q135): the number of the virus's index genes whose summed `adata.X` over the **called cells** is ≥1 molecule (fractions kept; ≥1, not >0, so 0.5 + 0.5 over two cells counts and a 0.5/0.5 split over two genes does not), and the number of index genes. A virus with fewer index genes than the cutoff `f` cannot reach `probable` | observation |
@@ -334,7 +360,7 @@ alignment branch below.
 | `eve_risk` | Flag copied from the identity table's `risk_class` (`eve` families: germline endogenous viral elements). No shipped family has it: Anelloviridae were cleared on 2026-10-03, because no germline human anellovirus EVE is known (F-019 revised the original basis) | diagnostic flag |
 | `artifact_risk` | `low_complexity` when the virus's family is prone to low-complexity read artefacts (poly-G no-signal reads, poly-A sinks; F-019, F-021), otherwise empty. Today this is Anelloviridae only. It is a label, **not a filter**: anelloviruses are commensal and a real call is expected. Check reads with `viralscan evidence` | diagnostic flag |
 | `claim_scope` | What the call may claim. `screening_only` for Anelloviridae (by catalogue family; genus-name fallback on legacy indexes): no orthogonally confirmed anellovirus-positive sample exists (`REF-10`), so a call is a screen, never a confirmed infection or a sensitivity claim. Empty means no scope restriction | diagnostic flag |
-| `host_homology_status` | Genome-level host homology of the virus's reference genomes, read from `reference_manifest.json` beside the index (`viralscan build-ref --genome-dlist`): `measured` (every genome), `partial` (some) or `not_measured` (none, or no manifest). `not_measured` is not zero homology; indexes built without a host genome, or by another builder, always report it (the build now logs a warning when it records this status, AUD3-05) | observation |
+| `host_homology_status` | Genome-level host homology of the virus's reference genomes, read from `reference_manifest.json` beside the index (`viralscan build ref --genome-dlist`): `measured` (every genome), `partial` (some) or `not_measured` (none, or no manifest). `not_measured` is not zero homology; indexes built without a host genome, or by another builder, always report it (the build now logs a warning when it records this status, AUD3-05) | observation |
 | `host_homology_max_identity` | Highest minimap2 `asm10` identity of any alignment of the virus's genomes to the host genome (maximum over genomes). Empty when `not_measured`. No threshold is applied; where reads land is the evidence route's question (`ANDET-02`, `REF-08`) | observation |
 | `host_homology_max_query_coverage` | Fraction of the genome covered by its longest host alignment (maximum over genomes). Empty when `not_measured` | observation |
 | `host_homology_max_aligned_bases` | Length in bases of the longest host alignment (maximum over genomes). Empty when `not_measured` | observation |
@@ -343,7 +369,7 @@ alignment branch below.
 | `n_ambient_barcodes_with_virus` | Ambient barcodes with any viral molecule mass (`> 0` on the detection layer) | observation |
 | `soup_expected_cells_max` | `E1`: the expected number of called cells that ambient RNA alone could push over the infected rule (`--infected-min-molecules`), taking the whole droplet to be soup (contamination fraction `rho = 1`, the largest soup any `rho <= 1` gives): the sum over called cells of `P(Poisson(f_U × N) ≥ ceil(rule))`, `N` the cell's total molecules. Called cells absent from the viral matrix (two-step runs) are included | model estimate |
 | `soup_expected_cells_ge2_max` | `E2`: the same with at least two molecules (soup rarely puts two in one cell, infection often does) | model estimate |
-| `soup_tail_p_cells` | Upper Poisson tail `P(X ≥ infected_called)` with mean `E1`. A small value means ambient RNA at any `rho <= 1` would rarely give this many infected called cells. It assumes independent soup counts, so over-dispersed soup or PCR duplicates make it optimistic | model estimate |
+| `soup_tail_p_cells` | Upper Poisson tail `P(X ≥ infected_called_cells)` with mean `E1`. A small value means ambient RNA at any `rho <= 1` would rarely give this many infected called cells. It assumes independent soup counts, so over-dispersed soup or PCR duplicates make it optimistic | model estimate |
 | `viral_depth_spearman` | Spearman correlation of viral molecules with total molecules over the called cells (zeros included). Soup scales with droplet size, but infected cells may also be larger. Blank below 3 infected called cells | diagnostic flag |
 | `ambient_assessment` | `soup_rejected_rho1` (`soup_tail_p_cells` below 0.05), `soup_sufficient` (at or above 0.05, including when no called cell is infected) or `not_assessed`. **Descriptive: `detected` and every tier ignore it** (decision 2026-10-12, M-03). It is a weak necessary screen: `soup_rejected_rho1` does not show infection, replication, or that the cells are the source (doublets, uptake), and `soup_sufficient` means "not separable from soup", not "absent" or "soup". `not_assessed` for `--cell-calling none`/`knee`, no ambient barcode, no called cell, a virus-only index with no host depth, a two-step run without STARsolo `GeneFull/raw` totals, and alignment-only rows | diagnostic flag |
 | `ambient_basis` | One sentence: the level and tail used, or the reason it is `not_assessed`. It always says that swapping between libraries is not assessed in a single run (see `scripts/swap_check.py` below) | diagnostic flag |
@@ -396,7 +422,7 @@ virome, so a call is biologically expected, and every homopolymer-based filter
 removes precisely the genuine 3′-end reads it would take to prove one — such
 evidence *bounds* a real infection, it never excludes one (user, 2026-10-04).
 
-**Two denominators.** The all-barcode `pct_infected` field is diluted by empty
+**Two denominators.** The all-barcode `pct_infected_barcodes` field is diluted by empty
 droplets; `pct_infected_called` uses only the declared called-cell set and is the
 appropriate denominator for a per-cell candidate-support rate. The field names
 are retained for schema compatibility and do not establish infection. The v3
@@ -408,7 +434,7 @@ equal the all-barcode values.
 
 **Two-step runs.** With `--host-filter starsolo` the kallisto matrix holds only barcodes
 that carry a non-host read (host-filtered barcodes), so dividing by it gives 100 %
-and 10,000 molecules per 10k for any virus present. `pct_infected` and
+and 10,000 molecules per 10k for any virus present. `pct_infected_barcodes` and
 `viral_molecules_per_10k_est` are therefore written as NA (blank in the TSV, `NA` in
 `summary.txt` and the HTML report), with the reason in `denominator_note`. Use
 `pct_infected_called` (denominator: the host called cells) or `pct_infected_comparable`.
@@ -430,7 +456,7 @@ runs after host subtraction, so the denominator moves with the strategy. Host fi
 figure second, labelled as such; they also report the sub-threshold and background counts
 when nonzero. The gene table is headed "Candidate viral Gene IDs" because it is the
 all-barcode screen. A virus that fails the called-cell gate is marked `CANDIDATE ONLY`
-(with "no infected called cell" when `infected_called` is 0), and a closing "Detection gate:"
+(with "no infected called cell" when `infected_called_cells` is 0), and a closing "Detection gate:"
 paragraph states the rule in force (`--detection-min-cells`, `--infected-min-molecules`,
 `--detection-threshold`) and lists the candidate-only viruses. "Official name of viral load
 detected" lists only viruses with `detected` true. A parser of the old "cells infected (x%)"
@@ -456,22 +482,22 @@ a zero otherwise cannot: *is there nothing there, or did we not look hard enough
 |--------|-------------|------|
 | `virus_name` | Virus the row describes | observation |
 | `observed_molecules` | Molecules attributed to the virus. For an undetected virus: the count in the detection matrix below the gate (`0` when there is none), so a nonzero value here with `detected = false` is a count below the gate, not an inferred absence | observation |
-| `detection_threshold` | The sample-level gate that decided the call, applied to the virus's molecules summed over all its genes and, for the final call, over the **called cells** only (`--detection-min-cells` also applies; empty-droplet molecules are `background_umis` in `viral_summary.tsv`). Before 2026-10-04 it was applied per gene, which could miss a virus spread thinly across genes | observation |
+| `detection_threshold` | The sample-level gate that decided the call, applied to the virus's molecules summed over all its genes and, for the final call, over the **called cells** only (`--detection-min-cells` also applies; empty-droplet molecules are `background_molecules` in `viral_summary.tsv`). Before 2026-10-04 it was applied per gene, which could miss a virus spread thinly across genes | observation |
 | `detected` | The actual detection decision: the virus cleared the gate. Not inferred from the count, so a nonzero `observed_molecules` with `detected = false` is a count below the gate (a negative, not an absence) | observation |
 | `capture` | Measured recovery of the positive control, only on rows that control certifies; **empty** otherwise (the depth-only floor is not printed as a measurement) | observation |
 | `capture_measured` | `true` only if the capture term came from a valid positive control whose scope covers this virus: never a default, another virus's control, a failed control or an over-recovered one | diagnostic flag |
 | `capture_status` | Why: `measured`, `not-measured` (no control configured), `control-out-of-scope` (a control was measured but its scope does not cover this row, including every `panel_mechanics` control), `control-failed`, `control-over-recovered`, `control-gene-missing` | diagnostic flag |
-| `lod95_per_10k` | True viral molecules per 10k host molecules at which the virus would be reported with at least 95 % probability, **adjusted by the effective capture** (1.0 when capture is not measured, so the depth-only floor; a measured capture above 1 is clamped to 1) <!-- viralscan-claim:lod95-poisson-depth-floor status=validated_v3 --> | model estimate |
+| `lod95_per_10k` | True viral molecules per 10k host molecules at which the virus would be reported with at least 95 % probability, **adjusted by the effective capture** (1.0 when capture is not measured, so the depth-only floor; a measured capture above 1 is clamped to 1) <!-- viralscan-claim:lod95-poisson-depth-floor status=validated_v3 -->. `NA` when `index_kind` is `virus_only` or `gene_identity_source` is `unavailable` (no host depth to express it against; LOD95-DEPTH-01) | model estimate |
 | `lod95_molecules` | **Required true** molecules at that limit: `2.996 x detection_threshold / capture`. For `depth > 0` it equals `depth x lod95_per_10k / 1e4`. At capture 0.5 and threshold 1 it is 5.991, not 2.996 | model estimate |
 | `lod95_expected_observed_molecules` | **Expected observed** molecules at that limit: `2.996 x detection_threshold`, independent of capture. `lod95_molecules x capture` equals this | model estimate |
-| `lod_interpretation` | `informative` / `adequate` / `shallow` / `insufficient-depth`, from the capture-adjusted `lod95_per_10k` | diagnostic flag |
-| `depth_only_sufficient` | The LOD95 at capture 1.0 (depth alone) is in the `informative` band (at most 0.01 per 10k) | diagnostic flag |
-| `depth_sufficient` | The capture-adjusted `lod95_per_10k` is in the `informative` band. Legacy column, defined this way: it equals `depth_only_sufficient` for every row without a measured capture, and is stricter where capture costs depth | diagnostic flag |
+| `lod_interpretation` | `informative` / `adequate` / `shallow` / `insufficient-depth`, from the capture-adjusted `lod95_per_10k`. `NA` in the same runs | diagnostic flag |
+| `depth_only_sufficient` | The LOD95 at capture 1.0 (depth alone) is in the `informative` band (at most 0.01 per 10k). `NA` in the same runs | diagnostic flag |
+| `depth_sufficient` | The capture-adjusted `lod95_per_10k` is in the `informative` band. Legacy column, defined this way: it equals `depth_only_sufficient` for every row without a measured capture, and is stricter where capture costs depth. `NA` in the same runs | diagnostic flag |
 | `sensitivity_eligible` | `depth_sufficient` **and** `capture_measured`: an adequate, measured sensitivity estimate exists for the row. Says nothing about the result | diagnostic flag |
-| `informative_negative` | `sensitivity_eligible` **and not** `detected`. Always `false` for a called virus | diagnostic flag |
-| `negative_blockers` | `;`-joined reasons `informative_negative` is false: `detected`, `capture-not-measured`, `depth-insufficient`. Empty when it is true | diagnostic flag |
-| `expected_molecules_at_1_per_10k` | Expected observed molecules for a virus at 1 estimated molecule per 10k host molecules (cf. `viral_molecules_per_10k_est`) | model estimate |
-| `p_detect_at_1_per_10k` | Probability of clearing the threshold at that abundance | model estimate |
+| `informative_negative` | `sensitivity_eligible` **and not** `detected`. Always `false` for a called virus. Always `false` in the same runs | diagnostic flag |
+| `negative_blockers` | `;`-joined reasons `informative_negative` is false: `detected`, `capture-not-measured`, `depth-insufficient`, `depth-not-certifiable` (depth fields `NA`). Empty when it is true | diagnostic flag |
+| `expected_molecules_at_1_per_10k` | Expected observed molecules for a virus at 1 estimated molecule per 10k host molecules (cf. `viral_molecules_per_10k_est`). `NA` in the same runs (virus-only index or unavailable gene identity) | model estimate |
+| `p_detect_at_1_per_10k` | Probability of clearing the threshold at that abundance. `NA` in the same runs | model estimate |
 | `p_zero_at_lod95` | ≈ 0.05 by construction; reported so the arithmetic is checkable | model estimate |
 | `notes` | Why the LOD is a bound rather than an estimate, when a row is zero, etc. | diagnostic flag |
 
@@ -657,8 +683,8 @@ A third defence is about honesty rather than arithmetic:
 |---|---|
 | `productive` | ≥ `min_breadth` distinct non-overlapping productive overlap groups carry uniquely-placing molecules |
 | `latent` | ≥ `latent_min_breadth` (default 1) latent overlap group(s), productive below `min_breadth`, **and** `latency_observable_in_rna` |
-| `reactivating` | productive evidence in which every productive marker carrying molecules is immediate-early (`kinetic_class`), and the cell is not `productive`, `mixed` or `latent`. It only replaces what would otherwise be `indeterminate`. It is reachable only for a virus whose catalogue rows set `latency_observable_in_rna` true **and** that has an immediate-early productive marker: today that is EBV alone. VZV, HHV-6A/6B, HHV-7, HSV-1/2 and HCMV never emit it (`not_applicable`: there is no latency anchor, and for HCMV latency mirrors late-lytic expression at low levels while the IE genes UL122/UL123 are detectable in latent cells); KSHV has no immediate-early productive marker. It is also not called when a productive catalogue marker is unresolved against the index (see `indeterminate`) |
-| `mixed` | both of the above in the same cell. **Load-driven** (PLAN `PROG-MIXED-VETO-01`): one latent molecule turns `productive` into `mixed`, so in heavily lytic cells the mixed share rises with depth (KSHV GSE190558: 13-20 % of called cells at 100-500 KSHV molecules, 66-73 % at >= 2,000). Read `productive` and `mixed` together as "lytic programme present" (`n_cells_lytic_programme`, per-cell `lytic_programme`); do not read the split between them as biology. With `--programme-mixed-veto betabinomial` the latent markers veto only when their molecules are improbably many for a lytic cell at its load (one-sided beta-binomial test, `mixed_veto_*` columns); on the GSE190558 training libraries that removes the load dependence (mixed share 2-8 % at both 15-100 and >= 500 unique KSHV molecules) |
+| `reactivating` (**exploratory**) | productive evidence in which every productive marker carrying molecules is immediate-early (`kinetic_class`), and the cell is not `productive`, `mixed` or `latent`. It only replaces what would otherwise be `indeterminate`. It is reachable only for a virus whose catalogue rows set `latency_observable_in_rna` true **and** that has an immediate-early productive marker: today that is EBV and KSHV (KSHV ORF50/RTA is classed immediate early by a curation decision of 2026-11-09; no source names the class, and ORF50 alone is weak evidence because lytic cells carry low ORF50 and ORF57 is also an 8 h gene). VZV, HHV-6A/6B, HHV-7, HSV-1/2 and HCMV never emit it (`not_applicable`: there is no latency anchor, and for HCMV latency mirrors late-lytic expression at low levels while the IE genes UL122/UL123 are detectable in latent cells). It is also not called when a productive catalogue marker is unresolved against the index (see `indeterminate`) |
+| `mixed` | both of the above in the same cell. **Load-driven** (PLAN `PROG-MIXED-VETO-01`): one latent molecule turns `productive` into `mixed`, so in heavily lytic cells the mixed share rises with depth (seen in the KSHV GSE190558 development libraries; numbers in PLAN `PROG-MIXED-VETO-01`). Read `productive` and `mixed` together as "lytic programme present" (`n_cells_lytic_programme`, per-cell `lytic_programme`); do not read the split between them as biology. With `--programme-mixed-veto betabinomial` the latent markers veto only when their molecules are improbably many for a lytic cell at its load (one-sided beta-binomial test, `mixed_veto_*` columns); on the GSE190558 development libraries that removed the load dependence (PLAN `PROG-MIXED-VETO-01`) |
 | `indeterminate` | the virus was detected but no programme met its threshold, and the cell is not `reactivating` — not a negative. It is also what a cell reads when a productive catalogue marker is unresolved against this index: both absence-based states (`latent`, which asserts productive evidence is below threshold, and `reactivating`) degrade to `indeterminate`, because the markers that would show the absence are missing. Positive calls (`productive`, `mixed`) are unaffected. `n_markers_unresolved` and `caveat` record it |
 | `not_applicable` | no programme model exists for this virus (summary rows only) |
 
@@ -684,17 +710,19 @@ column was removed.
 | `min_breadth` | The `--programme-min-breadth` used | observation |
 | `latent_min_breadth` | The `--programme-latent-min-breadth` used (default 1) | observation |
 | `productive_min_molecules` | The `--programme-productive-min-molecules` used: a productive marker counts toward productive breadth only at ≥ this many molecules; latent markers are unaffected (default 1 = any nonzero value) | observation |
-| `marker_min_umi` | The `--programme-min-umi` used: a marker counts only at ≥ this many molecules (default 0 = any nonzero value, so the allocated layer's fractional values still count) | observation |
+| `marker_min_umi` | The `--programme-min-molecules` used: a marker counts only at ≥ this many molecules (default 0 = any nonzero value, so the allocated layer's fractional values still count) | observation |
 | `n_cells_lytic_programme` | `n_cells_productive` + `n_cells_mixed`: cells with the lytic programme present. Use this rather than either part, because the split between them depends on load (see `mixed` under States) | model estimate |
 | `mixed_veto_rule` | The veto the virus was called with: `any` (one latent-veto molecule turns `productive` into `mixed`) or `betabinomial` (load-aware test); blank for a virus with no programme model | observation |
 | `mixed_veto_mean` / `mixed_veto_rho` | The beta-binomial fit used for the veto, from `gene_program_vetoes.tsv` (mean latent-veto share of a lytic cell and its overdispersion); empty when the virus has no fit | observation |
 | `mixed_veto_alpha` | The per-cell significance level of the beta-binomial veto; empty unless `mixed_veto_rule` is `betabinomial` | observation |
-| `n_cells_reactivating` | Cells called `reactivating` on the unique layer; the string `not_applicable` where the state is unreachable (every virus but EBV, and any virus with an unresolved productive marker), so a number here is never a structural zero | model estimate |
+| `n_cells_with_evidence` | Cells with marker evidence on at least one layer: `run_one` gives no row to a cell that is `indeterminate` with 0 breadth on all four breadth columns, so this is not the number of cells scored. The full denominator is `n_called_cells`. Renamed from `n_cells_total` (PLAN `PROG-ZEROEV-01`); values unchanged | observation |
+| `n_cells_indeterminate_with_evidence` | `indeterminate` cells among those counted in `n_cells_with_evidence`. Called cells with no marker evidence are also `indeterminate` but have no row, so they are not in this count. Renamed from `n_cells_indeterminate` (PLAN `PROG-ZEROEV-01`); values unchanged | model estimate |
+| `n_cells_reactivating` | Cells called `reactivating` on the unique layer; the string `not_applicable` where the state is unreachable (every virus but EBV and KSHV, and any virus with an unresolved productive marker), so a number here is never a structural zero | model estimate |
 | `productive_breadth_median` / `latent_breadth_median` | Breadth on the unique layer | model estimate |
 | `n_cells_latent_selected_layer` / `n_cells_productive_selected_layer` | What the same rule would have called on the multimap-allocated layer — the honest comparison | model estimate |
-| `selected_*_breadth_median` | Breadth on the allocated layer, for reference | model estimate |
+| `selected_productive_breadth_median` / `selected_latent_breadth_median` | Breadth on the allocated layer, for reference. Medians over the cells with marker evidence (those counted in `n_cells_with_evidence`), not over all called cells | model estimate |
 | `layer1_molecules` | Layer 1's molecule total, so the two layers need not be joined by hand | observation |
-| `n_called_cells` | Cells scored: the called set from `called_cells.tsv`. Before 2026-10-03 (`PROG-17`) layer 2 scored every barcode in the multimap H5AD, so older `n_cells_*` counts include empty droplets | observation |
+| `n_called_cells` | Cells scored: the full called-cell denominator, the called set from `called_cells.tsv`. Before 2026-10-03 (`PROG-17`) layer 2 scored every barcode in the multimap H5AD, so older `n_cells_*` counts include empty droplets | observation |
 | `n_markers_resolved` | Catalogue markers found in this index's gene set and used for the calls (`PROG-14`); empty in summaries written before it | observation |
 | `n_markers_unresolved` | Catalogue markers absent from this index; non-zero means the calls use a reduced marker set and `panel_completeness` describes the catalogue, not this index | observation |
 | `caveat` | Why a row is weaker than it looks | diagnostic flag |
@@ -718,7 +746,7 @@ latent**.
 Tab-separated, one row per infected cell × virus combination, for every candidate
 virus of `viral_summary.tsv` (`detected` true or false). A cell is listed for a virus only
 when its summed allocated molecules reach `--infected-min-molecules` (the rule behind
-`infected_cells`); sub-threshold cells are counted in `viral_summary.tsv`
+`infected_barcodes`); sub-threshold cells are counted in `viral_summary.tsv`
 (`infected_subthreshold_cells`) and are not listed here. Rows with `is_called_cell` false
 are barcodes outside the called-cell set.
 
@@ -897,7 +925,7 @@ can tell the species or genus. One row per species or genus with at least one co
 from the NCBI lineage columns of `virus_identity.tsv` (a virus with no lineage is its own group; anelloviruses
 keep their `ANDET-05` genus). Molecules are counted in the multimap pass and stored per cell in
 `adata_multimap.h5ad` (`obsm["viral_groups_unique" | "viral_groups_compatible" | "viral_groups_host_shared"]`,
-columns named by `uns["viral_groups"]`); they do not depend on the multimap method, so `rerun-multimap` keeps
+columns named by `uns["viral_groups"]`); they do not depend on the multimap method, so `rerun multimap` keeps
 them valid. Written header-only when multimapping is off or the run has no identity table.
 
 | Column | Description | Kind |
@@ -929,27 +957,27 @@ it does not replace `viral_summary.tsv` or change its default schema.
 | `viral_molecules_upper_bound` | Unique signal plus the viral-compatible ambiguous mass split equally among each molecule's viral genes, host-shared molecules included. It bounds host-virus allocation, not virus-virus sharing; every molecule compatible with a virus is `molecules_compatible` in `viral_summary.tsv` | model estimate |
 | `n_unique_viral_cells` | Cells with unique viral signal | observation |
 | `n_ambiguous_viral_cells` | Cells with viral-compatible ambiguous signal | observation |
-| `multimap_method` | `equal`, `host-conservative`, `unique-weighted`, `em-global`, or `em-cell` | observation |
+| `multimap_method` | `equal`, `host-conservative`, `unique-weighted`, `sibling-weighted`, `em-global`, `em-cell`, `em-cell-af`, or `host-conservative-em-cell-af` | observation |
 | `evidence_tier` | `candidate_unique`, `candidate_virus_ambiguous`, `candidate_host_virus_ambiguous`, or `not_detected` | evidence tier |
 | `locus_id` | Independent locus of this gene (LOCK-01 D1): genes whose annotated intervals share at least one base on either strand form one locus; empty when `results/viral_loci.tsv` is absent | observation |
 | `n_unique_positive_cells_called` | Per virus (repeated on each of its rows): called barcodes with at least one unique-layer molecule at any gene of the virus, the union over genes and not the maximum (LOCK-01 D2) | observation |
 
-The default `multimap_method` is `host-conservative` (keeps host-virus ambiguous
-mass off viral genes); use `equal` for an equal-allocation comparison. These are
-molecule-evidence tiers only. `probable` and `strong` require calibrated
-read-level evidence and are never assigned from molecule counts alone.
+The default `multimap_method` is `host-conservative-em-cell-af` (keeps host-virus ambiguous
+mass off viral genes and shares the other ambiguous classes by a per-cell EM); use `host-conservative` for the earlier default or `equal` for an equal-allocation comparison. These are
+molecule-evidence tiers only. `probable` requires calibrated
+read-level evidence and is never assigned from molecule counts alone. There is no `strong` tier in 3.0.
 
 (evidence-tiers)=
-### Probable and strong tiers (`viralscan.evidence_tiers`, PLAN `TIER-01`)
+### Probable tier (`viralscan.evidence_tiers`, PLAN `TIER-01`)
 
-The `evidence_tier` column above is never `probable` or `strong`. Those two tiers come from
+The `evidence_tier` column above is never `probable`. That tier comes from
 `viralscan.evidence_tiers`, a pure module (no file I/O, not yet wired into `detection` or the Snakefile)
 built to the frozen `calibration.threshold_search` contract in `ViralScan-reproducibility/analysis/v3_validation/protocol.yaml`:
 
 - the cutoff triple is (distinct supporting molecules per cell, distinct supporting features per sample,
   exact-fragment support fraction), searched over the protocol's 45-point grid, read by
   `grid_from_protocol`; no cutoff off the grid is accepted;
-- a grid point is eligible only with zero probable-or-strong calls in synthetic host-only and in planted
+- a grid point is eligible only with zero probable calls in synthetic host-only and in planted
   host-homology training negatives; among eligible points within one standard error of the best training
   F1, the most conservative wins (largest molecule cutoff, then feature cutoff, then support fraction);
 - no eligible point means calibration failed: the tier is `no_tier`, never a relaxed point;
@@ -957,8 +985,8 @@ built to the frozen `calibration.threshold_search` contract in `ViralScan-reprod
   an unmeasured support fraction never reaches a tier. The molecule cut-off carries the same 1e-6 relative
   slack as `infected_masks` (`INFECTED_RELATIVE_TOLERANCE`), so 1.999999 molecules meets a cut-off of 2;
   `assign_tier` has no production caller yet, so no shipped output is affected;
-- the grid defines only *probable-or-stronger*. `strong` exists only as a caller-supplied grid point at least as
-  strict as `probable` on every cutoff; without one, `strong` is never emitted.
+- there is no `strong` tier in 3.0 (user decision 2026-11-04). The grid defines only `probable`, and a
+  calibration result that carries a `strong` point is refused.
 
 Package tiers and the study claim levels (`scripts/adjudicate_candidates.py`, `level`) are separate scales. The
 adjudicator's last column `package_tier_analogue` is the one explicit mapping between them. It names the analogue
@@ -969,8 +997,8 @@ molecule-count rule, and a study level adds read-level evidence on top of its pa
 |-------------|-----------------------|
 | `L0` | `candidate` |
 | `L1` | `probable` |
-| `L2` | `strong` |
-| `L3` | `strong` (the gene-programme gate has no package counterpart) |
+| `L2` | `probable` (the highest package tier; there is no `strong` tier in 3.0) |
+| `L3` | `probable` (the gene-programme gate has no package counterpart) |
 
 (molecule-assignments)=
 ## `molecule_assignments.tsv.gz`
@@ -981,7 +1009,7 @@ the same BUS text that the count layers come from. It changes no count. The weig
 those of the *selected* `--multimap-method`: summed per cell and gene they equal
 `counts_ambiguous_allocated`, and the `unique` rows equal `counts_unique`. Records of
 barcodes absent from the barcode list are not molecules of the run and are not written.
-`rerun-multimap` to another method runs a full multimap pass instead of a layer swap
+`rerun multimap` to another method runs a full multimap pass instead of a layer swap
 when this file exists, so it never describes a different method than its tree.
 
 | Column | Description | Kind |
@@ -996,9 +1024,21 @@ when this file exists, so it never describes a different method than its tree.
 
 ---
 
+## `viral_loci.tsv`
+
+Written by the `analysis` rule (PLAN `LOCK-01` D1). One row per viral gene with the interval it occupies and its
+independent locus: genes whose annotated intervals share at least one base on either strand form one locus.
+
+| Column | Description | Kind |
+|--------|-------------|------|
+| `gene_id` | Viral gene identifier, as in `virus_identity.tsv` | observation |
+| `seqname` | Name of the viral genome sequence the gene lies on | observation |
+| `start`, `end` | 1-based interval of the gene on `seqname` | observation |
+| `locus_id` | Identifier of the independent locus the gene belongs to | observation |
+
 ## `host_homology_loci.tsv` (PLAN `ANDET-02`)
 
-One row per host-homology locus that `viralscan build-ref --genome-dlist` retained for a viral
+One row per host-homology locus that `viralscan build ref --genome-dlist` retained for a viral
 genome of the index (read from `reference_manifest.json` beside the index). The file is always
 written, with the header only when the index carries no measurement. It records **where** the
 homology lies; no call, `detected` value or `eve_risk` changes because of it (demotion waits for
@@ -1027,7 +1067,7 @@ already placed. This branch aligns **every** host-unmapped read to the panel's
 own anellovirus genomes with STARsolo and reports what it finds. That covers
 reads kallisto never placed.
 
-It runs when all three hold: `--anello-align` (the default), `--host-filter
+It runs when all three hold: `--anello-align` (off by default; pass it to opt in), `--host-filter
 starsolo`, and an `anello_star/` index next to the kb index (built by
 `scripts/build_bundled_panel_ref.py`, or `--anello-star-only` for an existing
 build). Otherwise `alignment_status` in `viral_summary.tsv` says which was
@@ -1066,16 +1106,18 @@ call is expected. No row is a confirmed infection (`REF-10`).
 
 `viralscan run --star-confirm --star-hostvirus-index DIR` re-aligns the reads kallisto counted to one STAR
 index holding the host genome (`HOST|` contigs) and the viral panel (`VIRUS|`), built once by
-`viralscan star-index`. Multimappers are kept (up to 100 loci), so a viral read that also fits the host stays
+`viralscan build star-index`. Multimappers are kept (up to 100 loci), so a viral read that also fits the host stays
 visible. Barcodes are corrected against the chemistry's on-list; `--strand` maps to `--soloStrand`
 (`unstranded` when unset).
+
+The index must come from ViralScan with `STAR-CDS-EXON-01` (manifest schema `/2`): the build adds an `exon` to every CDS-only viral gene, as kb indexes it. An older index has STAR genes only for exon-annotated viral genes (for example 16 of 96 for EBV-1), so its `star_*` columns undercount; `run` refuses it, and `viralscan build star-index --force` rebuilds it.
 
 - `star_hostvirus/viral.bam` (+ `.bai`): the `VIRUS|`-only records, coordinate-sorted, with `CB`/`UB`
   tags. The full BAM and STAR's temporary directory are deleted after summarising.
 - `star_hostvirus/star_read_fates.tsv.gz` (`STAR-FATE-01`): one row per read with a `VIRUS|` record,
   written before the prune: `read_id`, `cb`, `ub`, `primary` contig, `viral_contigs` (`;`-joined
   accessions), `host_competing` (1 when the read also placed on a `HOST|` contig). A read STAR placed on
-  the host alone does not appear; use `viralscan host-loss` with a truth list for that.
+  the host alone does not appear; use `viralscan dev host-loss` with a truth list for that.
 - `results/star_support_by_virus.tsv`: one row per `virus_name` with `star_reads_primary`, `star_reads_any`,
   `star_molecules`, `star_host_competing`, `star_other_virus` (same definitions as the `viral_summary.tsv`
   columns above). Viruses STAR placed nothing on carry 0.
@@ -1102,7 +1144,7 @@ These are **labels, not a gate**: no call, tier, threshold or `detection_source`
 ### Safe to delete after a finished run
 
 Only after `run_complete.json` exists. Nothing here changes a result, but you lose `--resume`
-reuse and the post-hoc verbs that re-read BUS files or FASTQs (`rerun-multimap --multimap-method em`,
+reuse and the post-hoc verbs that re-read BUS files or FASTQs (`rerun multimap --multimap-method em`,
 `evidence`, `translated`). The list is generated from `SAMPLE_LAYOUT` and is printed in each
 sample's `README.txt`.
 
@@ -1133,10 +1175,10 @@ table from the same registry (`outputs.RESULT_FILES`).
 
 There is one post-hoc level: `<sample>/posthoc/<verb>/`. Each verb writes there by default and
 never modifies the run's own outputs (matrix, `results/`, `config.yaml`, `run_manifest.json`,
-`run_complete.json`). `--output` overrides the location. `validate-run` ignores `posthoc/`.
-A verb refuses an `--output` that already holds files; `host-loss`, `rerun-programs` and `hostresponse` take `--force` to write into it (same-named files are replaced, nothing is deleted). `rerun-multimap` and `translated` need an empty or absent directory, and `discover` and `evidence` check their own earlier publication.
-`--run-dir` is the **run root** for `rerun-multimap`, `discover`, `translated` and `validate-run`, and a **sample directory** for `host-loss`, `rerun-programs`, `hostresponse` and `evidence`.
-The one exception is `rerun-multimap`, which copies the whole run and so writes
+`run_complete.json`). `--output` overrides the location. `check run` ignores `posthoc/`.
+A verb refuses an `--output` that already holds files; `dev host-loss`, `rerun programs` and `rerun hostresponse` take `--force` to write into it (same-named files are replaced, nothing is deleted). `rerun multimap` and `translated` need an empty or absent directory, and `discover` and `evidence` check their own earlier publication.
+`--run-dir` is the **run root** for every post-hoc verb. `dev host-loss`, `rerun programs`, `rerun hostresponse`, `evidence`, `discover run`, `discover states` and `translated` act on one sample and take `--sample NAME`, which is optional when the run has one sample; `rerun multimap`, `check run` and `status` act on the whole run. A run that is not finished (no `run_complete.json`) is refused. Before 3.0.0b1 `dev host-loss`, `rerun programs`, `rerun hostresponse` and `evidence` took the sample directory as `--run-dir`; that form still works, with a deprecation warning, until 3.1.0.
+The one exception is `rerun multimap`, which copies the whole run and so writes
 `<run>/posthoc/multimap_<method>/`. Layout v2 put `discover` and `translated` under
 `<run>/posthoc/<verb>/<sample>/`; those directories are still readable.
 
@@ -1144,10 +1186,10 @@ The one exception is `rerun-multimap`, which copies the whole run and so writes
 |---|---|
 | `evidence` | `<sample>/posthoc/evidence/<virus>/` (`.../evidence/review_candidates/` with `--review-candidates`) |
 | `evidence-plot` | inside each `--evidence-dir` (unchanged) |
-| `rerun-multimap` | `<run>/posthoc/multimap_<method>/` (a complete copy of the run; `posthoc/` itself is not copied) |
-| `rerun-programs` | `<sample>/posthoc/programs/results/gene_program_{summary,cells}.tsv` |
-| `hostresponse` | `<sample>/posthoc/hostresponse/` |
-| `discover` | `<sample>/posthoc/discovery/` (`candidates.tsv`, `cell_taxon.h5ad`, `qc.json`, `provenance.json`; `discover-states` adds `candidate_states.tsv`) |
+| `rerun multimap` | `<run>/posthoc/multimap_<method>/` (a complete copy of the run; `posthoc/` itself is not copied) |
+| `rerun programs` | `<sample>/posthoc/programs/results/gene_program_{summary,cells}.tsv` |
+| `rerun hostresponse` | `<sample>/posthoc/hostresponse/` |
+| `discover run` | `<sample>/posthoc/discovery/` (`candidates.tsv`, `cell_taxon.h5ad`, `qc.json`, `provenance.json`; `discover states` adds `candidate_states.tsv`) |
 | `translated` | `<sample>/posthoc/translated/` (`counts/`, `summary.all.json`, `summary.cells.json`, `barcode_check.json`, `translated_receipt.json`, `translated_complete.json`; exploratory, never changes `detected`) |
 
 `run --hostresponse` and `--auto-evidence` are part of the run itself and still write
@@ -1155,8 +1197,8 @@ The one exception is `rerun-multimap`, which copies the whole run and so writes
 
 ### Post-hoc records (`posthoc/records/`, PLAN `EVID-01`)
 
-Every post-hoc verb in the table above, plus `discover-collapse`, writes one JSON record per invocation,
-whatever its outcome. `viralscan status --run-dir RUN` lists them.
+Every post-hoc verb in the table above, plus `discover collapse`, writes one JSON record per invocation,
+whatever its outcome. The record's `verb` is the canonical name from before the command groups (`rerun-multimap`, `hostresponse`, `discover`, ...), whichever spelling was typed. `viralscan status --run-dir RUN` lists them.
 
 - **Where.** `<run root>/posthoc/records/<attempt_id>.json` when the output is inside the run (the default).
   With `--output` outside the run, the record goes to `<output>.records/` beside that output and the run is
@@ -1205,15 +1247,21 @@ remains provenance-incomplete.
 | `coverage.raw.tsv`, `coverage.deduplicated.tsv` | Raw and deduplicated coverage summaries | observation |
 | `<reference>_coveragemap.raw.{png,pdf}`, `<reference>_coveragemap.deduplicated.{png,pdf}` | scPathoQuant-style coverage map per viral reference and BAM layer (`bamCoverage` track in green, gene track from the GTF with labels, drawn by `pyGenomeTracks`). Written when `bamCoverage` and `pyGenomeTracks` are installed; absent otherwise | observation |
 | `alignment_qc.tsv` | Per-reference breadth at 1x/3x/10x, depth, intervals, hotspots (`read_start_entropy`, `read_start_gini`, `max_50bp_window_fraction`, the maximum fraction of starts in any 50 consecutive reference bases; `read_start_gini` is the Gini coefficient of read-start counts over **all** reference positions, positions without a start counting as zero, so a single-position pile-up scores near 1 rather than 0), strands, mapping quality, identity, host competition, cells, molecules, duplicate fraction, and the read-side artefact labels `complex_body_fraction` (primary reads with a complex non-poly-A body) and `reagent_fraction` (primary reads carrying TSO or TruSeq adapter sequence); both are measured in sequencing orientation and are labels, never filters | observation |
+| `strand_qc.tsv` | Gene-relative strand of viral reads (PLAN `EVID-03`), one row per viral reference plus `ALL_VIRAL`. Unit: the member reads of counted virus-best molecules (`docs/evidence_unit.md`); each read's best viral alignment is cut at `N` gaps into aligned blocks, and each block is `sense`, `antisense`, `ambiguous_overlap` (features on both strands) or `outside_annotation` against the panel GTF (gene rows). Columns `blocks_<class>`, `reads_<class>`, `molecules_<class>` count each class. The expected orientation is calibrated on the same library's host reads: blocks of counted host-best molecules that overlap exons of exactly one gene (`--host-gtf`). `host_blocks_used` (sense plus antisense blocks), `host_sense_fraction` and `expected_orientation` (`sense` for a 3' library, `antisense` for a 5' one) are filled when at least 200 host blocks exist and 80 % of them agree. Then `blocks_expected_orientation`, `blocks_unexpected_orientation` and `fraction_expected_orientation` (over sense plus antisense blocks) are filled. `status` is `assessed`, `not_assessed` (`reason`: `chemistry_unknown` and `verdicts_not_produced_in_competitor_mode` compute nothing; `host_gtf_missing`, `too_few_host_blocks` and `host_orientation_mixed` keep the viral class counts) or `not_evaluable` (no counted virus-best molecule has a viral alignment). The five molecule and read category counts of `docs/evidence_unit.md` sit beside them. The host calibration reads are only the reads the index sent to the target virus that aligned better to the host, so the set can be small. `alignment_qc.tsv` is unchanged. Written only with the competitive alignment (`--viral-fasta` and `--host-fasta`) | observation |
 | `per_cell_alignment_qc.tsv` | Per-cell host/virus competitive reads, molecules, strands, mapping quality, and identity | observation |
 | `blast_identity.tsv` | Best host and viral hit with identity, query coverage, E-value, bit score, score difference, and sequence-complexity flag. A blank `viral_minus_host_bitscore` means the read was not assessed (no hit), and `interpretation_flags.tsv` does not count it as host-preferred | observation |
 | `blast_sampling.json` | Deterministic sampling strategy, seed, counts, and fraction | observation |
-| `interpretation_flags.tsv` | Transparent host-homology, low-complexity, ambiguity, and hotspot diagnostics; all are diagnostic only | diagnostic flag |
+| `interpretation_flags.tsv` | Transparent host-homology, low-complexity, ambiguity, and hotspot diagnostics; all are diagnostic only. `status` is `flagged`, `not_flagged`, `not_assessed` or, for `host_homology` only, `host_best_all`: the alignment QC has host rows but no virus/target row, so every aligned molecule was host-best and no target-reference alignment exists (`metric` is the host competitive fraction, 1; BLAST rows do not change it). `not_assessed` is kept for no molecules or nothing aligned. BLAST-based fractions (`low_complexity`, the BLAST part of `host_homology`, `related_virus_competition`, `within_group_ambiguity`) divide by **all queried reads**, no-hit reads included; `n_queried` and `n_hit` (queried reads with a BLAST hit) sit beside them and are blank elsewhere. Without competitor mode, a read with no hit has no row, so its complexity is unknown and it counts as not low-complexity. `sibling_or_host_ambiguity` counts weight-0 reads as ambiguous when their class is not `unique_target` | diagnostic flag |
 | `viralscan_evidence.igv.xml` | IGV session containing raw, deduplicated, and optional CB/UB-tagged BAMs | observation |
 | `molecule_verdicts.tsv.gz` | One row per corrected (CB, UMI) molecule: `reads`, `counted` (at least one read with `assigned_weight > 0`), best viral and host alignment score (`virus_as`, `host_as`; blank when that side scored below the minimap2 secondary cutoff), and `verdict`. `reads` includes unmapped reads; a molecule whose reads are all unmapped is `unaligned` with both scores blank. Written only without `--competitor-fasta` | observation |
-| `molecule_support.tsv`, `read_support_summary.tsv` | Q137 provisional read-support **flags** per molecule (one row per corrected (CB, UMI); the representative read is the one with the best viral alignment) and one call-level summary row. Gates: viral aligned length >= 60 (M/=/X) and >= 60% of the trimmed query (`aligned_bases`, `query_coverage`); >= 20 DUST-unmasked aligned bases (`dust_unmasked_bases`, symmetric DUST w64 l20), with `aligned_AT_warning` at max(A,T) >= 0.70; competitive human alignment (`human_equal_or_better` when human AS >= viral AS); `hotspot_only` and the DNAJB6 `host_decoy` from `src/viralscan/data/read_support_loci.tsv`. `known_artefact` (`human_DNAJB6`, `low_complexity_hotspot`) is set per molecule and, in the summary, only when every molecule fails for that reason (`known_artefact_mixed` when every molecule fails for one of several). `n_molecules`, `n_pass_all_gates`, `n_human_equal_or_better` (molecules carrying that flag, so only those with a viral alignment). Flags remove nothing and move no threshold. A molecule whose viral-aligned primary record has `SEQ=*` (and no queries FASTA) has no read to assess and is skipped, with one aggregated warning giving the count; every other molecule stays. Written only without `--competitor-fasta` | observation |
+| `molecule_support.tsv`, `read_support_summary.tsv` | Q137 provisional read-support **flags** per molecule (one row per corrected (CB, UMI); the representative read is the one with the best viral alignment) and one call-level summary row. Gates: viral aligned length >= 60 (M/=/X) and >= 60% of the trimmed query (`aligned_bases`, `query_coverage`); >= 20 DUST-unmasked aligned bases (`dust_unmasked_bases`, symmetric DUST w64 l20), with `aligned_AT_warning` at max(A,T) >= 0.70; competitive human alignment (`human_equal_or_better` when human AS >= viral AS); `hotspot_only` and the DNAJB6 `host_decoy` from `src/viralscan/data/read_support_loci.tsv`. `known_artefact` (`human_DNAJB6`, `low_complexity_hotspot`) is set per molecule and, in the summary, only when every molecule fails for that reason (`known_artefact_mixed` when every molecule fails for one of several). `counted` marks molecules with a member read of `assigned_weight > 0` (the `molecule_verdicts.tsv.gz` rule); the summary scores counted molecules only and reports the rest as `n_molecules_not_counted` (EVID-COUNTED-01). `n_molecules`, `n_pass_all_gates`, `n_human_equal_or_better` (molecules carrying that flag, so only those with a viral alignment). Flags remove nothing and move no threshold. A molecule whose viral-aligned primary record has `SEQ=*` (and no queries FASTA) has no read to assess and is skipped, with one aggregated warning giving the count; every other molecule stays. Written only without `--competitor-fasta` | observation |
 | `viral_reads.umi_dedup.fasta` | One representative extracted read per corrected (CB, UMI) molecule, chosen after the competitive alignment; the BLAST sample and the interpretation-flag fractions are drawn from it. The representative is the read with the best viral alignment, so the BLAST/UMI-dedup FASTA, Q137 gates 1, 2 and 4 and the ambiguity flag are built from that read of each molecule, while gate 3 and `molecule_verdicts` use all reads of the molecule. A molecule that mixes a viral-looking read with better-scoring host reads is therefore biased toward the virus side in the former; treat them as diagnostic only (audit P3-01). | observation |
 | `molecule_verdict_summary.tsv` | Molecules per `scope` (`all`, `counted`) and `verdict`; every verdict is listed, zeros included. `scripts/dsr02_verdicts.py` decides on the `counted` scope | observation |
+| `splice/splice.bam` (+ `.bai`) | `--splice` only. Member reads of counted virus-best molecules realigned to the viral genome alone with `minimap2 -ax splice:sr --secondary=no -G 100000`, sorted and indexed. Primary, supplementary and unmapped records are all kept; junction rules read only primary mapped ones | observation |
+| `splice/junctions.tsv` | `--splice` only. One row per intron (`contig`, `start`, `end`: 1-based, inclusive intron coordinates on the genome), `strand` and `motif` (donor-acceptor in transcript orientation, e.g. `GT-AG`; `strand` is `.` and `motif` the forward reading when neither strand reads canonical), `motif_canonical` (GT-AG, GC-AG or AT-AC), `supporting_molecules` and `supporting_reads` (a molecule counts once however many of its reads span the intron), `annotated` (exact match to a gap between consecutive `exon` rows of one `transcript_id` in the viral GTF; **empty** when that contig has no exon rows) and `annotated_transcript` (exact match only: a gap shifted by 1 bp is not annotated) and `counted_in_spliced_molecules` (`True` when the motif is canonical or the intron is annotated; EVID-DECISIONS-01) | observation |
+| `splice/splice_summary.tsv` | `--splice` only. One row: `status` (`assessed`, `not_evaluable`, `not_assessed`) and `reason`; the five molecule counts of `docs/evidence_unit.md` (`counted_virus_best`, `counted_host_best`, `counted_tie`, `counted_unaligned`, `not_counted`); `reads_realigned`, `reads_aligned`, `spliced_reads` (every accepted junction), `spliced_molecules` (only junctions with a canonical motif or an exact annotated intron), `spliced_molecules_annotated`, `unique_junctions`, `unique_junctions_excluded_noncanonical` (junctions with a non-canonical motif and no exact annotated intron), `molecules_excluded_noncanonical` (molecules whose only junctions are those), `junction_calls_rejected` (N operations that failed a rule below); `annotation_status`; `note`. Only the counted virus-best molecules are realigned | observation |
+| `splice/splice_manifest.json` | `--splice` only. Receipt: input hashes (`molecule_verdicts.tsv.gz`, `read_lineage.tsv.gz`, `competitive_reads.raw.bam`, viral FASTA, GTFs), minimap2 version and options, the rule constants, rejections per rule, output hashes. Its SHA-256 is listed in `evidence_manifest.json` `outputs` (`splice/splice_manifest.json`); `evidence_manifest_sha256` inside it is null because the evidence manifest is written after the check | observation |
+| `igv_browser.html` | `--html` only. One self-contained igv.js 2.15.11 page: the viral genome, a seeded sample of the member reads of counted virus-best molecules, a splice-read track when `splice/splice.bam` exists, and a BED12 gene track. It embeds its data as `data:` URIs and its Content-Security-Policy allows no network. Its receipt (rule constants, per-contig counts, input hashes, igv.js hash) is the JSON in `<script id="viralscan-receipt">`. Listed in `evidence_manifest.json` `outputs` | observation |
 
 Every manifest of a run that aligned with minimap2 (competitor or host-verdict mode) also has a top-level
 `minimap2_options` list and the minimap2 version string in `tool_binaries.minimap2.version`. A manifest without
@@ -1229,6 +1277,68 @@ aligned. The alignment keeps secondaries with at least 0.8 of the primary score
 (`-p 0.8 -N 5`), so an exact host/virus tie is reported as `tie`. When only one
 side has an alignment the other scored below that cutoff, so the present side wins. A verdict compares scores of the
 emitted alignments; it is not a probability and not a host-contamination call.
+
+### `--splice`: junctions in the reads behind a call
+
+Off by default; needs `--viral-fasta` and minimap2 >= 2.29 (the `splice:sr` preset; an older minimap2 stops the
+run before the replay, with no fallback to plain `splice`). The unit is the one of `docs/evidence_unit.md`: the
+member reads (all `read_lineage.tsv.gz` rows with that CB and UB) of molecules that are `counted` and
+`virus_best` in `molecule_verdicts.tsv.gz`, with sequences taken from the primary record of
+`competitive_reads.raw.bam`. `viral_reads.umi_dedup.fasta` is not used. The reads are aligned to the viral
+contigs that those reads aligned to in the competitive BAM, not to the host. A molecule supports a junction
+when any member read does. In competitor mode (`--competitor-fasta`) no verdicts exist, so
+`splice_summary.tsv` has one `not_assessed` row and nothing is computed. With no counted virus-best molecule
+the row is `not_evaluable` and carries the five counts.
+
+Junction rules (named constants in `src/viralscan/splice.py`): primary alignments only (no secondary,
+supplementary or unmapped record); at least 8 aligned bases (`MIN_ANCHOR`) on each side of an N, up to the
+next N or the read end; intron length 20 bp (`MIN_INTRON_LENGTH`) to 100,000 bp (`MAX_INTRON_LENGTH`, also
+minimap2's `-G`); NM over aligned bases at most 0.08 (`MAX_MISMATCH_FRACTION`); soft clips at most 0.25 of the
+read (`MAX_CLIP_FRACTION`). An alignment that fails the last two reports no junction; an N that fails the first
+three is refused alone. Refusals are counted in `junction_calls_rejected` and, per rule, in the manifest.
+
+Annotated introns come only from the gap between consecutive `exon` rows of one `transcript_id`. A genome whose
+GTF has only CDS rows (for example HHV-6B AF157706.1) gets `annotation_status =
+intron_matching_not_evaluable` and an empty `annotated`: CDS gaps are never treated as introns.
+`annotated_introns_available` and `no_annotated_introns` (exon rows, no gaps) mean matching was evaluated.
+
+**What it means.** A viral-only alignment: a junction supports viral RNA processing. It does not establish the
+origin of the molecule, infection or reactivation. Ambient RNA and integrated genomes give spliced viral reads
+too: ciHHV-6 expresses U90 and U100 (Peddu 2019, doi:10.1128/JVI.01418-19). Molecules the kallisto index never
+captured are outside the check.
+
+### `--html`: a read browser for a call
+
+Off by default; needs `--viral-fasta` and is refused in competitor mode. `viralscan evidence-plot --evidence-dir DIR
+--html` writes the same page for an existing evidence directory (it replaces the figures in that call). It needs the
+viral genome from `--viral-fasta`, or from `splice/target_genome.fa` of an earlier `--splice` run; `--annotation GTF`
+adds the gene track (`evidence --html` takes the run's viral GTFs). The post-hoc call does not rewrite
+`evidence_manifest.json`; the page's receipt records the manifest hash it was built from.
+
+The page is one file. igv.js 2.15.11 (MIT; `src/viralscan/vendor/igv/`, licence shown in the page and shipped in the
+wheel) runs with `loadDefaultGenomes: false`, so it fetches no genome list. Genome, BAMs and genes are `data:` URIs;
+a Content-Security-Policy meta tag blocks every other request. The page works from any directory with no network.
+
+Population and sampling (named constants in `src/viralscan/igv_html.py`): the reads are the **primary** viral
+alignments of the member reads of counted virus-best molecules (`docs/evidence_unit.md`), from
+`competitive_reads.raw.bam`. A member read whose primary alignment is on the host is never drawn; the page counts
+them. Per viral contig, at most `MAX_READS` = 4000 reads are drawn uniformly without replacement with seed
+`SEED` = 20261103 (per-contig seed `"<seed>:<contig>"`), and at most `MAX_SPLICED` = 1500 reads of
+`splice/splice.bam` that carry a junction accepted by the `--splice` rules. igv.js shows at most 10000 reads per
+window. If the page would exceed `MAX_HTML_BYTES` = 25,000,000 bytes, the draw is halved until it fits (never below
+`MIN_READS` = 100, then the page is refused) and the page states the new cap.
+With no counted virus-best molecule (or no `molecule_verdicts.tsv.gz`) no page is written: `evidence --html` logs a warning and the manifest lists no page; `evidence-plot --html` stops with an error.
+
+Gene track: one BED12 row per transcript (per gene when there are no transcript rows); exons give the blocks,
+else CDS rows, else the span. A CDS-only gene reaches out to the UTR ends of its gene row and is split into
+copies where its CDS are more than `COPY_GAP` = 10 kb apart (terminal repeats). A feature longer than
+`MAX_FEATURE_BP` = 20 kb (EBV latency transcripts) is left out; the page lists how many and which.
+
+**What it means.** The page is for looking. It shows no number computed from the drawn sample: the coverage track
+is switched off, and the table on the page gives only the size of the population and of the draw per contig. Counts,
+junctions and verdicts come from the TSV tables, which use every molecule. Reads are drawn as aligned to the viral
+genome; 10x 3' reads are sense to the gene they cover and 10x 5' reads antisense. A read in the browser supports
+neither infection nor reactivation by itself.
 
 ### `results/evidence/<genus>/` and `log/auto_evidence.done`
 
@@ -1288,6 +1398,40 @@ available. No diagnostic flag is an automatic biological conclusion.
 
 ---
 
+## Columns of optional-arm and post-hoc tables (PLAN `TABLE-SCHEMA-02`)
+
+`src/viralscan/schemas/v3/table_columns.json` pins the column order of these tables under `optional_tables`, beside the 12 default tables. `tests/test_optional_table_columns.py` writes each one from a small fixture and compares the header. The columns not described elsewhere on this page are listed here.
+
+| Table | Column | Meaning |
+|---|---|---|
+| `gene_program_summary.tsv` | `layer1_molecule_column` | Name of the layer-1 `viral_summary.tsv` column that `layer1_molecules` was read from |
+| `gene_program_summary.tsv` | `host_filter` | Host-filter aligner of the run, or `none` when no host filter ran |
+| `strand_qc.tsv` | `reference` | Viral reference, or `ALL_VIRAL` for the row over all of them |
+| `strand_qc.tsv` | `host_blocks_sense`, `host_blocks_antisense`, `host_blocks_ambiguous`, `host_blocks_outside` | Host calibration blocks by class: `sense`, `antisense`, overlapping several genes, outside every exon |
+| `strand_qc.tsv` | `blocks_sense`, `blocks_antisense`, `blocks_ambiguous_overlap`, `blocks_outside_annotation` | Viral aligned blocks by class |
+| `strand_qc.tsv` | `reads_sense`, `reads_antisense`, `reads_ambiguous_overlap`, `reads_outside_annotation` | Reads by the same classes |
+| `strand_qc.tsv` | `molecules_sense`, `molecules_antisense`, `molecules_ambiguous_overlap`, `molecules_outside_annotation` | Molecules by the same classes |
+| `strand_qc.tsv` | `n_molecules_counted_virus_best`, `n_molecules_counted_host_best`, `n_molecules_counted_tie`, `n_molecules_counted_unaligned`, `n_molecules_not_counted` | Molecules per category of `docs/evidence_unit.md` |
+| `strand_qc.tsv` | `n_reads_counted_virus_best`, `n_reads_counted_host_best`, `n_reads_counted_tie`, `n_reads_counted_unaligned`, `n_reads_not_counted` | Member reads per the same categories |
+| `strand_qc.tsv` | `n_reads_virus_best_without_viral_alignment` | Member reads of counted virus-best molecules that carry no viral alignment |
+| `strand_qc.tsv` | `verdict_ties_resolvable` | Written as `True` by the current writer |
+| `molecule_support.tsv` | `read` | Representative read of the molecule (the one with the best viral alignment) |
+| `molecule_support.tsv` | `trimmed_query_bases` | Query bases after trimming; `query_coverage` is the aligned share of them |
+| `molecule_support.tsv` | `aligned_max_AT_fraction` | max(A, T) fraction of the aligned bases; `aligned_AT_warning` is set at 0.70 |
+| `molecule_support.tsv` | `viral_reference`, `host_locus` | Viral reference of the representative alignment, and the best host alignment as `contig:start` (empty without one) |
+| `molecule_support.tsv` | `gate_aligned_length`, `gate_dust`, `gate_competitive` | Pass or fail of the length, DUST and competitive gates (`gate_competitive` is true when the molecule's `verdict` is `virus_best`) |
+| `molecule_support.tsv` | `flags` | `;`-joined gate failures and flags that fired (for example `dust_unmasked_lt20`, `human_equal_or_better`, `hotspot_only`) |
+| `molecule_support.tsv` | `passes_all_gates` | All three gates pass and the molecule is not `hotspot_only` |
+| `read_support_summary.tsv`, `read_support_calls.tsv` | `evidence_dir` | Evidence directory the row summarises; `read_support_calls.tsv` stacks one summary row per evidence directory |
+| `read_support_summary.tsv`, `read_support_calls.tsv` | `fraction_pass_all_gates` | `n_pass_all_gates / n_molecules`; empty with no counted molecule |
+| `read_support_summary.tsv`, `read_support_calls.tsv` | `n_fail_aligned_length`, `n_fail_dust`, `n_hotspot_only`, `n_aligned_AT_warning`, `n_host_decoy` | Counted molecules failing that gate or carrying that flag |
+| `read_support_summary.tsv`, `read_support_calls.tsv` | `dust_method` | The DUST setting, for example `symmetric_dust_w64_l20` |
+| `evidence_kb.tsv`, `evidence_star.tsv`, `evidence_read_support.tsv`, `evidence.tsv` | `route` | `corroboration` or `read_support` (`docs/discovery.md`) |
+| `evidence_kb.tsv`, `evidence_star.tsv`, `evidence_read_support.tsv`, `evidence.tsv` | `source` | `kb` or `star` for `corroboration`; the aligner label (`minimap2`) for `read_support` |
+| `evidence_kb.tsv`, `evidence_star.tsv`, `evidence_read_support.tsv`, `evidence.tsv` | `n_adjudicated`, `n_taxon_best`, `n_shared_cells`, `n_shared_umis` | Units tested, units best for the taxon alone, and the cells and distinct (CB, UMI) molecules also resolved in `umi_groups.tsv.gz` |
+
+`evidence.tsv` is the concatenation of the route tables that `discover states` produced, with the same columns.
+
 ## Expression normalization
 
 UMAP preprocessing and detected raw host-response inputs use shifted-log
@@ -1312,7 +1456,7 @@ Reference: [Single-cell best practices: shifted logarithm](https://www.sc-best-p
 
 ## `hostresponse/` — host-response outputs
 
-Written by `viralscan hostresponse` (or a main run with `--host-h5ad`) under
+Written by `viralscan rerun hostresponse` (or a main run with `--host-h5ad`) under
 `<sample>/results/hostresponse/` (the post-hoc command: `<sample>/posthoc/hostresponse/`; layout v1/v2 runs wrote `<sample>/hostresponse/`). See the CLI reference for the flags; the key point is
 that the raw candidate-support label can be **depth-confounded**, so interpret
 the model AUC together with the depth baseline, cohort balance, and sensitivity
@@ -1331,7 +1475,7 @@ string are refused rather than overwritten.
 
 | Column | Description | Kind |
 |--------|-------------|------|
-| `virus`, `n_positive` | Virus display name (pooled over its genes); number of candidate-positive cells under the chosen label. With the default `raw` label a cell is positive when its pooled viral molecule estimate is at least `--hostresponse-min-umi` (default 10; separate from `--detection-threshold`, the sample gate) | observation |
+| `virus`, `n_positive` | Virus display name (pooled over its genes); number of candidate-positive cells under the chosen label. With the default `raw` label a cell is positive when its pooled viral molecule estimate is at least `--hostresponse-min-molecules` (default 10; separate from `--detection-threshold`, the sample gate) | observation |
 | `cv_mode` | The concrete evaluation scheme the row was computed with, `group` or `cell` (`--cv auto`, the default, is resolved before the fit; see the manifest's `cv_mode_requested`). Cell-mode and group-mode numbers are different estimands | observation |
 | `label`, `depth_matched`, `mito_controlled` | Which de-confounding design was used (`raw`/`cpm`/`fraction`; depth-matched cohort; %mito covariate) | observation |
 | `auc_mean` / `sensitivity_*` / `specificity_*` / `balanced_acc_*` / `mcc_*` | Held-out model metrics (mean/SD over seeds) | model estimate |
@@ -1407,7 +1551,7 @@ barcodes, columns are genes; values are bustools-resolved molecules (`count_sche
 | `counts_unique_viral` | Unambiguous viral molecules, kept for auditing and layer 2 | observation |
 | `counts_host_viral_ambiguous` | Host-virus ambiguous molecules, split equally among their viral genes only | observation |
 | `counts_host_viral_selected` | Part of the selected allocation placed on viral genes from host-virus ambiguous molecules | model estimate |
-| `counts_host_viral_selected_{equal,host_conservative,unique_weighted}` | The same diagnostic per method, so a `rerun-multimap` swap keeps the evidence tiers consistent | model estimate |
+| `counts_host_viral_selected_{equal,host_conservative,unique_weighted}` | The same diagnostic per method, so a `rerun multimap` swap keeps the evidence tiers consistent | model estimate |
 | `counts_viral_ambiguous_upper` | Upper bound: each ambiguous molecule with any viral-compatible gene, its whole mass split equally among its viral genes only | model estimate |
 
 `adata.X` = `counts_unique + counts_ambiguous_allocated` (complete selected-method matrix). Per-cell
@@ -1418,9 +1562,9 @@ Four alias layers written by earlier versions are gone (output change, 2026-11-0
 
 ---
 
-## `viralscan discover` output (PLAN `DISC`)
+## `viralscan discover run` output (PLAN `DISC`)
 
-A separate directory written by `viralscan discover -o DIR`, never inside the run. It holds
+A separate directory written by `viralscan discover run -o DIR`, never inside the run. It holds
 Kraken2 classifications of host-unmapped reads grouped by (corrected barcode, UMI). They
 are taxonomic observations, not infection calls, and nothing here changes `detected`, the
 tiers or the primary H5AD layers. Full description, `qc.json` reading guide and limits:
@@ -1436,7 +1580,7 @@ tiers or the primary H5AD layers. Full description, `qc.json` reading guide and 
 | `reads.tsv.gz`, `barcodes.tsv.gz`, `classifications.tsv.gz`, `kraken.out.gz`, `kraken_report.txt`, `kraken_input.fa.gz` | Per-fragment audit trail |
 | `qc.json`, `provenance.json`, `discovery_complete.json` | Invariant counts; hashes, versions and settings; output sha256s and the discovery fingerprint (written last) |
 
-`viralscan discover-collapse OUT --rank {species,genus,family}` writes
+`viralscan discover collapse OUT --rank {species,genus,family}` writes
 `cell_taxon_<rank>.h5ad` beside these (not listed in `discovery_complete.json`).
 
 ## Multiple samples
@@ -1477,8 +1621,9 @@ depth it is `not_estimable` and no null curve is drawn. Standalone callers witho
 a mask are explicitly labelled `all_barcodes`.
 
 Only the PNG applies a 0.5 display floor and a 50,000-rank cap, both labelled.
-Neither changes the TSV. The standalone `scripts/super_expressors.py` summary
-resolves `--cells`, then `<run>/results/called_cells.tsv`, or stops with an error.
+Neither changes the TSV. The standalone `scripts/super_expressors.py` summary (in the
+ViralScan-reproducibility repository since `REPO-SPLIT-01`, not in the package)
+resolves `--called-cells-file`, then `<run>/results/called_cells.tsv`, or stops with an error.
 `--denominator viral_positive_called` reproduces the historical subset statistic
 with a warning. Its final `denominator_kind` column distinguishes that statistic
 from a complete called-cell percentage. Empty input still produces the full header.
@@ -1501,6 +1646,19 @@ must agree on target length. Known transcript accessions and whole-reference exo
 placeholders are labelled `reference-transcript coverage`; genome tracks are
 omitted for them. Explicit origin-spanning coordinates are split into two blocks.
 
+The figure has one coverage track, deduplicated depth (molecules), above a `+` strand
+lane and a `-` strand lane of gene boxes with a head at the 3' end. Raw depth is not
+drawn; it stays in the `.tsv.gz`. Boxes come from exons, else CDS, else the gene
+row. CDS-only genes reach the ends of their gene row, and one gene annotated in both
+terminal repeats is drawn once per copy (CDS blocks more than 10 kb apart). Genes or
+transcripts longer than 20 kb (for example spliced EBV latency transcripts) are not
+drawn; the caption states how many. Only the 8 most covered genes with reads are
+labelled (red boxes), in up to three rows per lane with no two labels overlapping; a
+label that fits no row is dropped and counted. Unstranded genes are drawn but never
+labelled. The JSON adds `coverage_track` and a `gene_track` object: genes drawn,
+genes left out for length, labelled and unplaced names, the caption, and every drawn
+gene with its mean deduplicated depth.
+
 The evidence directory receives `coverage_map.<target>.png`, `.pdf`, `.tsv.gz`,
 and `.json`. The compressed table uses 1-based inclusive `position`/`end` and
 `raw_depth`/`dedup_depth`, including zeros. Above five million bases, at most
@@ -1516,8 +1674,8 @@ raw and deduplicated depth TSVs and samtools depth policy are unchanged.
 ### Candidate evidence review
 
 ```bash
-viralscan evidence --review-candidates --run-dir completed/sample \
-    --output completed/sample/posthoc/evidence/review
+viralscan evidence --review-candidates --run-dir completed/ --sample SAMPLE \
+    --output completed/SAMPLE/posthoc/evidence/review
 ```
 
 This opt-in diagnostic writes `evidence_review.tsv` in the output directory (default `posthoc/evidence/review_candidates/`), one row per

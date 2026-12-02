@@ -30,7 +30,8 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import IO, Any, Optional
 
-from viralscan.utils import open_maybe_gzip
+from viralscan.errors import ViralScanError
+from viralscan.utils import open_maybe_gzip, strip_gem_group
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,7 @@ UMI_BY_TRIMMED_LENGTH = {26: 10, 28: 12}
 DROPSEQ_R1_LENGTH = 20
 
 
-class ChemistryError(ValueError):
+class ChemistryError(ViralScanError, ValueError):
     """The library's chemistry is ambiguous or contradicts ``-x``."""
 
 
@@ -160,6 +161,22 @@ def onlist_path(name: str) -> Optional[str]:
     return path
 
 
+def onlist_path_or_none(name: str) -> Optional[str]:
+    """:func:`onlist_path`, with ``None`` for a chemistry that has no list.
+
+    ``None`` means Drop-seq or an explicit ``bc:umi:seq`` geometry: kb had no on-list either. A
+    missing ``ngs_tools`` (:class:`ChemistryError`) is not "no list": it propagates, so a caller
+    never runs without barcode correction because an install is broken. This is the one place
+    that decides it (PLAN ONLIST-01).
+    """
+    try:
+        return onlist_path(name)
+    except ChemistryError:
+        raise
+    except ValueError:
+        return None
+
+
 def kb_whitelist_arg(technology: str, whitelist: Optional[str]) -> str:
     """The ``kb count -w`` value: the user's list, ``""`` (kb's on-list) or ``"None"``.
 
@@ -191,8 +208,11 @@ def sample_r1(path: str, n: int = SAMPLE_READS) -> list[str]:
 
 
 def _barcode(line: str) -> str:
-    """An on-list line as a bare barcode: Cell Ranger's ``-1`` GEM-well suffix dropped (B-27)."""
-    return line.strip().split("-", 1)[0]
+    """An on-list line as a bare barcode: one trailing GEM-group ``-N`` dropped (B-27).
+
+    Same rule as the preflight ``load_whitelist`` (``utils.strip_gem_group``, PLAN WHITELIST-RULE-01).
+    """
+    return strip_gem_group(line.strip())
 
 
 def match_rates(samples: list[list[str]], lists: dict[str, str]) -> list[dict[str, float]]:
@@ -222,8 +242,9 @@ def read_structure(seqs: list[str]) -> tuple[int, Optional[str], Optional[int]]:
     """``(modal R1 length, end, umi_len)`` from the R1 sequences.
 
     *end* is ``"5p"`` (TSO after the UMI), ``"3p"`` (poly-T) or None when R1
-    was trimmed to barcode + UMI. The UMI length comes from where the adapter
-    starts, else from a trimmed length of 26 or 28.
+    carries no adapter. The UMI length comes from where the adapter starts, else
+    from a trimmed length of 26 or 28. That length is only a guess: :func:`classify`
+    ignores it for a chemistry the on-list has already named (CHEM-R1LEN-01).
     """
     r1_len = Counter(len(s) for s in seqs).most_common(1)[0][0] if seqs else 0
     for start in ADAPTER_STARTS:
@@ -244,6 +265,9 @@ class Detection:
     umi_len: Optional[int]
     n_sampled: int
     match_rates: dict[str, float] = field(default_factory=dict)
+    #: R1 bases after cell barcode + UMI of the called chemistry that kb does not read
+    #: (a 28-cycle R1 on 10xv2 leaves 2). None when no chemistry was called (CHEM-R1LEN-01).
+    trailing_bases: Optional[int] = None
 
     def as_block(self) -> dict[str, Any]:
         return asdict(self)
@@ -287,14 +311,32 @@ def classify(
         return out(None, "ambiguous", f"R1 barcodes match several on-lists: {hits}")
     if hits:
         chem = get(hits[0])
-        if umi is not None and umi != chem.umi_len:
+        need = chem.cb_len + chem.umi_len
+        # Only an adapter (TSO or poly-T) at a fixed offset is evidence of another UMI length.
+        # A bare R1 length is not: a 28-cycle R1 on 10xv2 is 26 bp of read plus 2 unread
+        # bases, and kb's 10xv2 geometry ignores them (CHEM-R1LEN-01).
+        if end is not None and umi is not None and umi != chem.umi_len:
             return out(
                 None,
                 "ambiguous",
-                f"barcodes match the {chem.name} on-list but R1 implies a {umi} bp "
-                f"UMI, not {chem.umi_len}",
+                f"barcodes match the {chem.name} on-list but the {end} adapter starts at base "
+                f"{umi + chem.cb_len}, which implies a {umi} bp UMI, not {chem.umi_len}",
             )
-        return out(chem.name, "bundled on-list", f"{rates[chem.name]:.1%} on the {chem.name} list")
+        if r1_len < need:
+            return out(
+                None,
+                "ambiguous",
+                f"barcodes match the {chem.name} on-list but R1 is {r1_len} bp, shorter than "
+                f"the {need} bp (barcode {chem.cb_len} + UMI {chem.umi_len}) it needs",
+            )
+        trailing = r1_len - need
+        reason = f"{rates[chem.name]:.1%} on the {chem.name} list"
+        if trailing:
+            reason += f"; R1 is {r1_len} bp, kb ignores the {trailing} bp after the UMI"
+        det = out(chem.name, "bundled on-list", reason)
+        det.trailing_bases = trailing
+        det.umi_len = chem.umi_len  # a bare R1 length says nothing about the UMI
+        return det
     if r1_len == DROPSEQ_R1_LENGTH:
         return out("dropseq", "R1 length", "no 10x on-list matches and R1 is 20 bp")
     best = max(rates.items(), key=lambda kv: kv[1], default=("none", 0.0))
@@ -357,3 +399,104 @@ def resolve(requested: Optional[str], detections: list[Detection], force: bool =
     chemistry = detections[0].chemistry
     assert chemistry is not None  # no problem raised, so no sample was ambiguous
     return chemistry
+
+
+# -- barcode whitelist preflight (behind `viralscan check whitelist`) -------------------
+# Chemistry/whitelist mismatch is a silent failure: with the wrong whitelist (or the
+# wrong --technology) `bustools correct` drops nearly every read and kb writes an
+# all-empty matrix with no error (finding F-005: a GEM-X 5' library labelled 10xv3 lost
+# 96.5% of its reads). The preflight samples the first R1 reads, cuts the cell barcode
+# with the technology's CB geometry and reports the fraction found in the whitelist, so
+# a mismatch shows in seconds. Folded in from `whitelist_preflight` (PLAN WHITELIST-FOLD-01).
+
+DEFAULT_SAMPLE = SAMPLE_READS
+DEFAULT_MIN_MATCH_RATE = 0.5
+#: Cell Ranger's terminal GEM-well suffix (``AAAC...-1``); R1 carries the bare barcode.
+#: Separate from :func:`_barcode`, which splits at the first ``-`` (PLAN WHITELIST-FOLD-01).
+
+
+def load_whitelist(path: str) -> set[str]:
+    """Read a barcode whitelist (one barcode per line; optionally gzipped).
+
+    One trailing GEM-group ``-N`` is dropped (``utils.strip_gem_group``), the same rule as the
+    main-run chemistry check (``chemistry._barcode``), so a suffixed list is not diagnosed as the
+    wrong chemistry (P4-04, PLAN WHITELIST-RULE-01).
+    """
+    wl: set[str] = set()
+    with _open(path) as fh:
+        for line in fh:
+            bc = strip_gem_group(line.strip())
+            if bc:
+                wl.add(bc)
+    return wl
+
+
+def whitelist_match_rate(
+    r1_fastq: str, whitelist: str | set[str], cb_len: int, n_sample: int = DEFAULT_SAMPLE
+) -> tuple[float, int]:
+    """Fraction of sampled R1 barcodes (bases ``0:cb_len``) present in the whitelist.
+
+    ``whitelist`` may be a path (str) or a preloaded ``set``. Reads at most
+    ``n_sample`` records. Returns ``(match_rate, n_sampled)``; the rate is 0.0
+    when no full-length barcode could be sampled.
+    """
+    wl = whitelist if isinstance(whitelist, set) else load_whitelist(whitelist)
+    if not wl:
+        raise ValueError("whitelist is empty")
+    n = 0
+    matched = 0
+    with _open(r1_fastq) as fh:
+        for i, line in enumerate(fh):
+            # In a 4-line FASTQ record the sequence is the 2nd line (index % 4 == 1).
+            if i % 4 != 1:
+                continue
+            bc = line.strip()[:cb_len]
+            if len(bc) < cb_len:
+                continue
+            n += 1
+            if bc in wl:
+                matched += 1
+            if n >= n_sample:
+                break
+    return (matched / n if n else 0.0), n
+
+
+@dataclass
+class WhitelistCheck:
+    match_rate: float
+    n_sampled: int
+    cb_len: int
+    ok: bool
+    message: str
+
+
+def check_whitelist(
+    r1_fastq: str,
+    whitelist: str | set[str],
+    technology: str,
+    min_match_rate: float = DEFAULT_MIN_MATCH_RATE,
+    n_sample: int = DEFAULT_SAMPLE,
+) -> WhitelistCheck:
+    """Run the barcode match-rate check for one R1 file against ``whitelist``.
+
+    ``cb_len`` is resolved from ``technology`` via :func:`cb_umi_geometry`, so a
+    wrong ``--technology`` (which changes the barcode length/offset) also shows up
+    as a low match rate.
+    """
+    cb_len, _ = cb_umi_geometry(technology)
+    rate, n = whitelist_match_rate(r1_fastq, whitelist, cb_len, n_sample=n_sample)
+    ok = rate >= min_match_rate
+    if ok:
+        msg = (
+            f"{rate:.1%} of {n} sampled R1 barcodes match the whitelist "
+            f"(technology={technology}, CB={cb_len}bp) — OK."
+        )
+    else:
+        msg = (
+            f"Only {rate:.1%} of {n} sampled R1 barcodes match the whitelist "
+            f"(technology={technology}, CB={cb_len}bp). This usually means "
+            f"--technology / --whitelist do not match the library chemistry; "
+            f"bustools will discard most reads and produce an all-empty matrix "
+            f"(finding F-005). Verify the chemistry (3' vs 5', v2 vs v3, GEM-X)."
+        )
+    return WhitelistCheck(match_rate=rate, n_sampled=n, cb_len=cb_len, ok=ok, message=msg)

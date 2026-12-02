@@ -1,4 +1,4 @@
-"""DISC-02/03/06/07: `viralscan discover` refuses unsafe inputs, never touches the source run, and
+"""DISC-02/03/06/07: `viralscan discover run` refuses unsafe inputs, never touches the source run, and
 resolves the host-unmapped pair fail-closed."""
 
 import argparse
@@ -143,7 +143,7 @@ def test_refuses_bad_run(tmp_path, samples, sample, complete, match):
 def test_refuses_output_inside_run_or_non_empty(tmp_path):
     root = _run(tmp_path)
     for inside in (root, root / "S1" / "discovery"):
-        with pytest.raises(DiscoveryError, match="outside --run-dir"):
+        with pytest.raises(DiscoveryError, match="inside the ViralScan run"):
             discovery.check_output_dir(inside, root)
     busy = tmp_path / "busy"
     busy.mkdir()
@@ -208,10 +208,10 @@ def test_stage_and_publish(tmp_path):
 
 
 def _discover(root: Path, out: Path, db: Path, *extra: str, kraken=_fake_kraken2) -> int:
-    """Run `viralscan discover` against the stand-in Kraken2; returns the exit code."""
+    """Run `viralscan discover run` against the stand-in Kraken2; returns the exit code."""
     from viralscan.menu import main
 
-    argv = ["viralscan", "discover", "--run-dir", str(root), "-o", str(out)]
+    argv = ["viralscan", "discover", "run", "--run-dir", str(root), "-o", str(out)]
     argv += ["--kraken2-db", str(db), *extra]
     with (
         patch("sys.argv", argv),
@@ -428,6 +428,28 @@ def test_fingerprint_changes_with_each_input(published):
     assert json.loads((out / discovery.COMPLETE_JSON).read_text())["discovery_fingerprint"] == fp
 
 
+def test_fingerprint_follows_the_package_build_not_the_static_version(published, monkeypatch):
+    """DISC-FP-BUILD-01: a code change with the same __version__ must not resume as a no-op."""
+    import viralscan.run_safety as rs
+
+    root, out, db = published
+    marker = out / discovery.COMPLETE_JSON
+    fp = json.loads(marker.read_text())["discovery_fingerprint"]
+    prov = json.loads((out / discovery.PROVENANCE_JSON).read_text())
+    build = prov["viralscan"]["build_sha256"]
+    assert prov["fingerprint_inputs"]["build_sha256"] == build
+    real = rs.software_identity
+
+    def edited():
+        return {**real(), "build_sha256": "e" * 64}
+
+    monkeypatch.setattr(rs, "software_identity", edited)
+    assert _discover(root, out, db) == 1  # same version, new build: refused without --force
+    assert json.loads(marker.read_text())["discovery_fingerprint"] == fp
+    monkeypatch.setattr(rs, "software_identity", real)
+    assert _discover(root, out, db) == 0  # same build again: nothing to do
+
+
 def test_md5_manifest_mismatch_is_refused(tmp_path):
     db = _db(tmp_path)
     good = hashlib.md5(b"x", usedforsecurity=False).hexdigest()
@@ -499,12 +521,12 @@ def test_refuses_partial_or_truncated_host_filter_output(tmp_path):
 def test_input_resolution_refusals(tmp_path):
     root = _run(tmp_path)
     sample = root / "S1"
-    with pytest.raises(DiscoveryError, match="--host-subtract starsolo --host-index"):
+    with pytest.raises(DiscoveryError, match="--host-filter starsolo --host-index"):
         discovery.resolve_input(root, sample, tmp_path / "p", _args())
     with pytest.raises(DiscoveryError, match="requires --host-index"):
         discovery.resolve_input(root, sample, tmp_path / "p", _args(host_subtract="starsolo"))
     _host_filtered(sample / "host_filtered", 2)
-    with pytest.raises(DiscoveryError, match="drop --host-subtract"):
+    with pytest.raises(DiscoveryError, match="drop --host-filter"):
         discovery.resolve_input(root, sample, tmp_path / "p", _args(host_subtract="starsolo"))
 
 
@@ -542,7 +564,7 @@ def test_discovery_star_pass_writes_only_under_output(tmp_path):
     before = _inventory(root)
     args = _args(host_subtract="starsolo", host_index=str(host_index))
     with (
-        patch("viralscan.runconfig.RunConfig.from_yaml", return_value=config),
+        patch("viralscan.runconfig.RunConfig.load", return_value=config),
         patch("viralscan.scripts.host_filter.check_host_filter_tools"),
         patch("viralscan.scripts.host_filter._starsolo_filter", side_effect=_fake_starsolo) as star,
     ):
@@ -566,7 +588,7 @@ def test_discovery_star_pass_checks_primary_fastqs(tmp_path, kw, match):
     root, config, host_index = _star_run(tmp_path, **kw)
     args = _args(host_subtract="starsolo", host_index=str(host_index))
     with (
-        patch("viralscan.runconfig.RunConfig.from_yaml", return_value=config),
+        patch("viralscan.runconfig.RunConfig.load", return_value=config),
         patch("viralscan.scripts.host_filter._starsolo_filter") as star,
         pytest.raises(DiscoveryError, match=match),
     ):
@@ -823,7 +845,7 @@ def test_run_kraken2_failure_is_a_discovery_error(tmp_path):
 def test_discover_parser_rejects_bad_kraken2_settings(tmp_path, flag, value):
     from viralscan.menu import build_parser
 
-    argv = ["discover", "--run-dir", "r", "-o", "o", "--kraken2-db", "d", flag, value]
+    argv = ["discover", "run", "--run-dir", "r", "-o", "o", "--kraken2-db", "d", flag, value]
     with pytest.raises(SystemExit):
         build_parser().parse_args(argv)
 
@@ -1192,10 +1214,10 @@ def test_collapse_rank_errors_and_cli(tmp_path):
 
     with pytest.raises(DiscoveryError, match="not found"):
         discovery.collapse_rank(tmp_path, "genus")
-    ns = build_parser().parse_args(["discover-collapse", "o", "--rank", "family"])
+    ns = build_parser().parse_args(["discover", "collapse", "o", "--rank", "family"])
     assert (ns._subcommand, ns.rank, ns.output_file) == ("discover-collapse", "family", None)
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["discover-collapse", "o", "--rank", "order"])
+        build_parser().parse_args(["discover", "collapse", "o", "--rank", "order"])
 
 
 def _cand(taxid, host=0, viral_only=0):

@@ -37,15 +37,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Optional
 
+from viralscan import coverage_gene_track as gene_track
 from viralscan.anello_align import (
     Alignment,
     has_reagent,
     is_complex_body,
-    iter_fasta,
     parse_sam_line,
 )
 from viralscan.anellovirus import anello_name_map
 from viralscan.chemistry import cb_umi_geometry  # noqa: F401  (re-exported)
+from viralscan.errors import ViralScanError
+from viralscan.fasta_reader import iter_fasta
+from viralscan.sam import int_tag, view_lines
 from viralscan.utils import open_maybe_gzip as _open_maybe_gzip  # noqa: F401  (re-exported)
 from viralscan.utils import to_float, to_int  # noqa: F401  (re-exported)
 from viralscan.validation import tool_path
@@ -233,33 +236,6 @@ def resolve_viral_target(
     )
 
 
-def viral_equivalence_classes(
-    ec_map: dict[int, list[int]], viral_gene_indices: set[int]
-) -> set[int]:
-    """Return EC ids whose gene set includes at least one viral gene."""
-    return {ec for ec, genes in ec_map.items() if any(g in viral_gene_indices for g in genes)}
-
-
-def viral_assigned_keys(bus_text: Iterable[str], viral_ecs: set[int]) -> set[tuple[str, str]]:
-    """Collect ``(barcode, umi)`` pairs whose EC is viral, from BUS text lines.
-
-    *bus_text* yields ``bustools text`` output lines: ``barcode\\tumi\\tec\\tcount``.
-    A pair is viral-assigned if any of its records maps to a viral EC.
-    """
-    keys: set[tuple[str, str]] = set()
-    for line in bus_text:
-        parts = line.rstrip("\n").split("\t")
-        if len(parts) < 3:
-            continue
-        try:
-            ec = int(parts[2])
-        except ValueError:
-            continue
-        if ec in viral_ecs:
-            keys.add((parts[0], parts[1]))
-    return keys
-
-
 @dataclass
 class ExtractionStats:
     total_reads: int
@@ -276,7 +252,11 @@ def _target_assignment(
     if target and distinct <= target_genes:
         return "unique_target", 1.0, "candidate_unique"
     if host and target:
-        weight = 0.0 if method == "host-conservative" else len(target) / len(distinct)
+        weight = (
+            0.0
+            if method in {"host-conservative", "host-conservative-em-cell-af"}
+            else len(target) / len(distinct)
+        )
         return "host_virus_ambiguous", weight, "candidate_host_virus_ambiguous"
     if target:
         return (
@@ -572,53 +552,6 @@ def replay_exact_target_bus(
     return _capture_flagged_text(
         bustools, bus_dir, quant_bus, target_transcripts, work / "target", threads
     )
-
-
-def extract_viral_reads(
-    r1_path: str,
-    r2_path: str,
-    keys: set[tuple[str, str]],
-    cb_len: int,
-    umi_len: int,
-    out_fasta: str,
-    strip_suffix: str = "-1",
-) -> ExtractionStats:
-    """Write the cDNA (R2) reads whose (CB, UMI) from R1 is in *keys* to FASTA.
-
-    The CB occupies bases ``0:cb_len`` of every R1 read and the UMI
-    ``cb_len:cb_len+umi_len`` (10x/Drop-seq layout). Output is FASTA (one record
-    per surviving read) named ``<CB>_<UMI>_<n>`` so reads remain traceable to
-    their cell. Returns counts for a quick yield report.
-    """
-    bc_end = cb_len + umi_len
-    total = 0
-    kept = 0
-    Path(out_fasta).parent.mkdir(parents=True, exist_ok=True)
-    with (
-        _open_maybe_gzip(r1_path) as fq1,
-        _open_maybe_gzip(r2_path) as fq2,
-        open(out_fasta, "w") as out,
-    ):
-        while True:
-            h1 = fq1.readline()
-            s1 = fq1.readline()
-            fq1.readline()
-            fq1.readline()
-            h2 = fq2.readline()
-            s2 = fq2.readline()
-            fq2.readline()
-            fq2.readline()
-            if not h1 or not h2:
-                break
-            total += 1
-            seq1 = s1.rstrip("\n")
-            cb = seq1[:cb_len]
-            umi = seq1[cb_len:bc_end]
-            # BUS barcodes carry no lane suffix; the counts matrix may. Match raw.
-            if (cb, umi) in keys or (cb, umi.rstrip()) in keys:
-                kept += 1
-                out.write(f">{cb}_{umi}_{kept}\n{s2.rstrip()}\n")
-    return ExtractionStats(total_reads=total, viral_reads=kept)
 
 
 # ---------------------------------------------------------------------------
@@ -1312,7 +1245,12 @@ def _alignment_qc_from_text(
         record.reads += 1
         record.reverse += int(bool(flag & 0x10))
         record.mapq.append(int(fields[4]))
-        record.starts.append(int(fields[3]))
+        # 5' start, as in read_start_profile.tsv: rightmost consumed reference base on the reverse strand.
+        record.starts.append(
+            int(fields[3]) + max(_cigar_ref_span(fields[5]) - 1, 0)
+            if flag & 0x10
+            else int(fields[3])
+        )
         cbumi = _cb_umi(fields[0])
         if cbumi:
             record.cells.add(cbumi[0])
@@ -1481,36 +1419,6 @@ def is_viral_reference(reference: str) -> bool:
     return reference.startswith(("VIRUS|", "TARGET|", "SAMEGROUP|", "RELATED|", "DECOY|"))
 
 
-def coverage_plot_points(
-    rows: list[dict[str, object]], reference: str, length: int | None = None
-) -> tuple[Any, Any]:
-    """Bounded zero-filled viral coordinates, or sparse coordinates with gap breaks."""
-    import numpy as np
-
-    selected = sorted(
-        (to_int(r["position"]), to_int(r["depth"])) for r in rows if r["reference"] == reference
-    )
-    if any(p < 1 or (length is not None and p > length) or d < 0 for p, d in selected):
-        raise ValueError(f"Invalid coverage coordinate/depth for {reference}, length={length}")
-    if is_viral_reference(reference) and length is not None and length <= 5_000_000:
-        xs = np.arange(1, length + 1)
-        ys = np.zeros(length, dtype=float)
-        for position, depth in selected:
-            ys[position - 1] = depth
-        return xs, ys
-    sparse_x: list[float] = []
-    sparse_y: list[float] = []
-    previous = None
-    for position, depth in selected:
-        if previous is not None and position > previous + 1:
-            sparse_x.append(float("nan"))
-            sparse_y.append(float("nan"))
-        sparse_x.append(position)
-        sparse_y.append(depth)
-        previous = position
-    return np.asarray(sparse_x), np.asarray(sparse_y)
-
-
 #: Competition categories for a read's alignment to a viral reference, by where its other (``SA``)
 #: segments fall; precedence is host over another virus over unique. ``SA`` is the only place the
 #: competitive BAM keeps a read's other placements (it holds no secondary alignments).
@@ -1537,20 +1445,6 @@ def _mapped_counts(bam: str) -> dict[str, int]:
     return {f[0]: int(f[2]) for f in (line.split("\t") for line in out.splitlines()) if len(f) >= 3}
 
 
-def _sam_lines(bam: str, *opts: str, region: str | None = None) -> Iterable[str]:
-    """Stream SAM records from ``samtools view`` (constant memory)."""
-    with subprocess.Popen(
-        ["samtools", "view", *opts, bam, *([region] if region else [])],
-        stdout=subprocess.PIPE,
-        text=True,
-        bufsize=1 << 20,
-    ) as proc:
-        assert proc.stdout is not None
-        yield from proc.stdout
-    if proc.returncode:
-        raise subprocess.CalledProcessError(proc.returncode, proc.args)
-
-
 def _star_categories(
     bam: str, reference: str, qnames: Path, wanted: set[tuple[str, bool]]
 ) -> dict[tuple[str, bool], str]:
@@ -1561,7 +1455,7 @@ def _star_categories(
     hits are not competition.
     """
     partners: dict[tuple[str, bool], set[str]] = {k: set() for k in wanted}
-    for line in _sam_lines(bam, "-N", str(qnames)):
+    for line in view_lines(bam, "-N", str(qnames)):
         f = line.split("\t", 3)
         key = (f[0], bool(int(f[1]) & 0x80))
         if key in partners and f[2] != reference and f[2] != "*":
@@ -1582,7 +1476,7 @@ def _split_by_category(bam: str, reference: str, work: Path) -> dict[str, Path]:
     multi: set[tuple[str, bool]] = set()
     saw_sa = False
     with open(target, "w", encoding="utf-8") as dst:
-        for line in _sam_lines(bam, region=reference):
+        for line in view_lines(bam, region=reference):
             dst.write(line)
             tags = line.split("\t")[11:]
             saw_sa = saw_sa or any(t.startswith("SA:Z:") for t in tags)
@@ -1679,7 +1573,14 @@ def _stacked_histogram(
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
-    import pyBigWig
+
+    try:
+        import pyBigWig
+    except ImportError as exc:  # not a declared pip dependency: it comes with the conda toolchain
+        raise ImportError(
+            "evidence-plot coverage tracks need pyBigWig. Install it with "
+            "`conda install -c bioconda pybigwig` (it is in environment.full.explicit.txt)."
+        ) from exc
 
     bins = max(1, min(length // 50, 1000))
     edges = np.linspace(0, length, bins + 1)
@@ -1841,7 +1742,7 @@ def plot_coverage_maps(
     return written
 
 
-class CoverageMapError(ValueError):
+class CoverageMapError(ViralScanError, ValueError):
     """Invalid coverage-map input, with a machine-readable status."""
 
     def __init__(self, message: str, status: str) -> None:
@@ -1916,6 +1817,83 @@ def resolve_reference_annotation(
     # Prefer gene rows; CDS-only annotations remain genome annotations.
     genes = [f for f in features if f[4] == "gene"]
     return genes or [f for f in features if f[4] in {"CDS", "exon"}], "ok"
+
+
+def _draw_gene_lanes(
+    axis: Any, models: list[gene_track.GeneModel], placed: list[gene_track.PlacedLabel], length: int
+) -> None:
+    """Gene boxes on a + lane above and a - lane below the midline, labels outside the boxes."""
+    from matplotlib.patches import Polygon, Rectangle
+
+    lanes = {"+": 0.2, "-": -0.5, ".": -0.1}  # lower edge of each lane's boxes; "." is unstranded
+    height = 0.3
+    named = {p.index: p for p in placed}
+    head = 0.012 * length  # arrow tip length in bp, shortened on small boxes
+    for i, model in enumerate(models):
+        y = lanes.get(model.strand, lanes["."])
+        colour = "#c0392b" if i in named else "#9e9e9e"
+        axis.plot(
+            [model.start, model.end], [y + height / 2] * 2, color=colour, linewidth=0.5, zorder=1
+        )
+        for number, (left, right) in enumerate(model.blocks):
+            tip = min(head, (right - left + 1) / 2)
+            at_head = (number == len(model.blocks) - 1) if model.strand == "+" else number == 0
+            if model.strand in {"+", "-"} and at_head:
+                x0, x1 = (left, right) if model.strand == "+" else (right, left)
+                step = -tip if model.strand == "+" else tip
+                axis.add_patch(
+                    Polygon(
+                        [
+                            (x0, y),
+                            (x1 + step, y),
+                            (x1, y + height / 2),
+                            (x1 + step, y + height),
+                            (x0, y + height),
+                        ],
+                        facecolor=colour,
+                        linewidth=0,
+                        alpha=0.8,
+                        zorder=2,
+                    )
+                )
+            else:
+                axis.add_patch(
+                    Rectangle(
+                        (left, y),
+                        right - left + 1,
+                        height,
+                        facecolor=colour,
+                        linewidth=0,
+                        alpha=0.8,
+                        zorder=2,
+                    )
+                )
+    rows = {"+": 0, "-": 0}
+    for label in placed:
+        strand = models[label.index].strand
+        rows[strand] = max(rows[strand], label.row + 1)
+        below = strand == "-"
+        y = (
+            lanes[strand] - 0.05 - 0.3 * label.row
+            if below
+            else lanes[strand] + height + 0.05 + 0.3 * label.row
+        )
+        axis.text(
+            label.centre,
+            y,
+            models[label.index].name,
+            ha="center",
+            va="top" if below else "bottom",
+            fontsize=7,
+        )
+    axis.axhline(0, color="#bdbdbd", linewidth=0.5)
+    axis.set(
+        ylim=(-0.6 - 0.3 * rows["-"] - 0.3, 0.55 + 0.3 * rows["+"] + 0.3),
+        yticks=[0.35, -0.35],
+        yticklabels=["+", "\u2212"],
+    )
+    for side in ("top", "right", "left"):
+        axis.spines[side].set_visible(False)
 
 
 def coverage_map_figure(
@@ -2017,44 +1995,83 @@ def coverage_map_figure(
         writer = csv.writer(handle, delimiter="\t")
         writer.writerow(["position", "end", "raw_depth", "dedup_depth"])
         writer.writerows(zip(starts, ends, raw_depth, dedup_depth))
+    models: list[gene_track.GeneModel] = []
+    n_long = 0
+    if features:
+        rows = gene_track.read_gtf_rows(
+            Path(str(annotation_path)), {str(metadata.get("annotation_seqid", target))}
+        )
+        models, n_long = gene_track.build_gene_models(rows, length)
+    mean_depth = [gene_track.mean_block_depth(dedup_depth, bin_size, m.blocks) for m in models]
+    labelled = gene_track.select_labelled(mean_depth)
+    placed: list[gene_track.PlacedLabel] = []
+    unplaced: list[int] = []
+    for strand in ("+", "-"):  # each lane packs its own labels; unstranded genes get no label
+        wanted = [
+            (
+                i,
+                (models[i].start + models[i].end) / 2,
+                gene_track.label_width(models[i].name, length),
+            )
+            for i in labelled
+            if models[i].strand == strand
+        ]
+        lane_placed, lane_unplaced = gene_track.place_labels(wanted, length)
+        placed += lane_placed
+        unplaced += lane_unplaced
     figure, axes = plt.subplots(
-        2 if features else 1, 1, squeeze=False, figsize=(10, 5 if features else 3), sharex=True
+        2 if features else 1,
+        1,
+        squeeze=False,
+        figsize=(10, 5 if features else 3),
+        sharex=True,
+        gridspec_kw={"height_ratios": [2, 1.4]} if features else None,
     )
     axis = axes[0, 0]
-    axis.plot(starts, raw_depth, label="raw")
-    axis.plot(starts, dedup_depth, label="deduplicated")
+    # One track: deduplicated depth counts molecules, as the verdict does. Raw depth stays in
+    # the .tsv.gz beside it.
+    axis.fill_between(starts, dedup_depth, step="mid", color="#4a7fb0", linewidth=0)
+    axis.set_ylim(bottom=0)
     label = (
         "reference-transcript coverage"
         if annotation_status == "transcript_reference"
         else "reference coverage"
     )
     axis.set(
-        title=f"{target}: {label} ({status})", ylabel="Mean depth" if bin_size > 1 else "Depth"
+        title=f"{target}: {label} ({status})",
+        ylabel="Deduplicated depth (mean per bin)" if bin_size > 1 else "Deduplicated depth",
     )
-    axis.legend()
     if features:
-        gene_axis = axes[1, 0]
-        for track_row, (start, end, strand, name, _) in enumerate(features):
-            blocks = [(start, end)] if start <= end else [(start, length), (1, end)]
-            for left, right in blocks:
-                gene_axis.plot([left, right], [track_row, track_row], linewidth=5)
-                if strand != ".":
-                    a, b = (left, right) if strand == "+" else (right, left)
-                    gene_axis.annotate(
-                        "",
-                        xy=(b, track_row),
-                        xytext=(a, track_row),
-                        arrowprops={"arrowstyle": "->"},
-                    )
-            gene_axis.text(
-                start,
-                track_row + 0.15,
-                name + (" (origin-spanning)" if start > end else ""),
-                fontsize=7,
-            )
-        gene_axis.set(ylim=(-1, len(features)), yticks=[])
+        caption = (
+            f"{len(models)} genes drawn, {len(placed)} most covered labelled (red, at most "
+            f"{gene_track.TOP_N_LABELS}); {n_long} gene(s) longer than "
+            f"{gene_track.MAX_FEATURE_BP // 1000} kb not drawn"
+        )
+        if unplaced:
+            caption += f"; {len(unplaced)} label(s) did not fit"
+        _draw_gene_lanes(axes[1, 0], models, placed, length)
+        figure.text(0.01, 0.01, caption, fontsize=6, color="#616161", ha="left", va="bottom")
+        metadata["gene_track"] = {
+            "genes_drawn": len(models),
+            "genes_left_out_over_max_bp": n_long,
+            "max_feature_bp": gene_track.MAX_FEATURE_BP,
+            "labelled": [models[p.index].name for p in placed],
+            "labels_not_placed": [models[i].name for i in unplaced],
+            "caption": caption,
+            "genes": [
+                {
+                    "name": m.name,
+                    "strand": m.strand,
+                    "start": m.start,
+                    "end": m.end,
+                    "mean_dedup_depth": depth,
+                }
+                for m, depth in zip(models, mean_depth, strict=True)
+            ],
+        }
+    metadata["coverage_track"] = "deduplicated"
     axes[-1, 0].set(xlabel="Reference position (bp)", xlim=(1, max(2, length)))
-    figure.tight_layout()
+    figure.tight_layout(rect=(0, 0.04 if features else 0, 1, 1))
     figure.savefig(str(stem) + ".png", dpi=200)
     figure.savefig(str(stem) + ".pdf")
     plt.close(figure)
@@ -2067,20 +2084,45 @@ def interpretation_flags(
     blast_rows: Iterable[dict[str, str]],
     lineage_rows: Iterable[dict[str, object]],
     ambient: Optional[Mapping[str, object]] = None,
+    n_queried: Optional[int] = None,
 ) -> list[dict[str, object]]:
     """Create transparent diagnostic flags; these are never biological conclusions.
+
+    BLAST-based fractions (``low_complexity``, ``host_homology`` from BLAST, ``related_virus_competition``,
+    ``within_group_ambiguity``) divide by every queried read, no-hit reads included
+    (EVID-DECISIONS-01). *n_queried* is the number of reads sent to BLAST; it defaults to
+    ``len(blast_rows)``, which already holds a no-hit row per query in competitor mode. The rows carry
+    ``n_queried`` and ``n_hit`` (queried reads with a BLAST hit) beside each such fraction.
+
+    ``host_homology`` reads ``host_best_all`` when the alignment QC holds host rows but no virus/target
+    row: every aligned molecule was host-best, so no target-reference alignment exists to assess.
+    It stays ``not_assessed`` when nothing aligned or there are no molecules.
 
     *ambient* is the target virus's ``ambient_assessment``, ``ambient_basis`` and
     ``soup_tail_p_cells`` from ``viral_summary.tsv`` (M-03). It fills the ``contamination`` row's
     metric and basis. The status stays ``not_assessed``: one run never measures swapping between
     libraries, so the row never reads as clean, and nothing downstream branches on it.
     """
-    qc = [row for row in qc_rows if row.get("reference_class") in {"virus", "target"}]
+    all_qc = list(qc_rows)
     if any(
-        row.get("count_layer") for row in qc
+        row.get("count_layer") for row in all_qc
     ):  # a raw layer would weight PCR duplicates: decide on molecules
-        qc = [row for row in qc if row.get("count_layer") == "deduplicated"]
+        all_qc = [row for row in all_qc if row.get("count_layer") == "deduplicated"]
+    qc = [row for row in all_qc if row.get("reference_class") in {"virus", "target"}]
+    host_qc = [
+        row
+        for row in all_qc
+        if row.get("reference_class") == "host" and to_float(row.get("reads")) > 0
+    ]
     blast = list(blast_rows)
+    queried = len(blast) if n_queried is None else int(n_queried)
+    failed_classes = {"no_hits", "incomplete_search", "failed"}
+    n_hit = sum(
+        row.get("diagnostic_class") not in failed_classes
+        if "diagnostic_class" in row
+        else str(row.get("viral_minus_host_bitscore", "")).strip() != ""
+        for row in blast
+    )
     lineage = list(lineage_rows)
     # <=2 reads always reach the 0.50 hotspot threshold; higher-depth reliability needs calibration.
     hotspot_rows = [row for row in qc if to_float(row.get("reads")) > 2]
@@ -2090,12 +2132,12 @@ def interpretation_flags(
     max_breadth = max((to_float(row.get("breadth_1x")) for row in qc), default=0)
     host_fraction = max((to_float(row.get("host_competitive_fraction")) for row in qc), default=0)
     low_complexity_fraction = (
-        sum(row.get("low_complexity") == "true" for row in blast) / len(blast) if blast else 0
+        sum(row.get("low_complexity") == "true" for row in blast) / queried if blast else 0
     )
     # A blank/missing bitscore difference (no hit) is not assessed, never host-preferred (B-34).
     assessed = [row for row in blast if str(row.get("viral_minus_host_bitscore", "")).strip() != ""]
     host_preferred_fraction = (
-        sum(float(row["viral_minus_host_bitscore"]) <= 0 for row in assessed) / len(assessed)
+        sum(float(row["viral_minus_host_bitscore"]) <= 0 for row in assessed) / queried
         if assessed
         else 0
     )
@@ -2104,6 +2146,7 @@ def interpretation_flags(
         if lineage
         else 0
     )
+    blast_based = {"host_homology", "low_complexity"} if blast else set()
     metrics = [
         (
             "host_homology",
@@ -2129,6 +2172,8 @@ def interpretation_flags(
             "threshold": threshold,
             "basis": basis,
             "interpretation": "diagnostic_only",
+            "n_queried": queried if name in blast_based else "",
+            "n_hit": n_hit if name in blast_based else "",
         }
         for name, value, threshold, basis in metrics
     ]
@@ -2140,6 +2185,8 @@ def interpretation_flags(
             "threshold": "",
             "basis": basis,
             "interpretation": "requires target-specific model",
+            "n_queried": "",
+            "n_hit": "",
         }
         for name, basis in (
             (
@@ -2171,12 +2218,21 @@ def interpretation_flags(
                 row["basis"] = (
                     "requires more than two reads on a target reference; low-depth reliability uncalibrated"
                 )
+    if not qc and host_qc:  # every aligned molecule is host-best (EVID-DECISIONS-01)
+        host = next(r for r in rows if r["flag"] == "host_homology")
+        host.update(
+            status="host_best_all",
+            metric=max(to_float(r.get("host_competitive_fraction")) for r in host_qc),
+            basis="every aligned molecule is host-best; no target-reference alignment",
+            n_queried="",
+            n_hit="",
+        )
     if any("diagnostic_class" in row for row in blast):
         for name, classes in (
             ("related_virus_competition", {"related_preferred", "related_virus_ambiguous"}),
             ("within_group_ambiguity", {"within_group_ambiguous"}),
         ):
-            value = sum(r.get("diagnostic_class") in classes for r in blast) / len(blast)
+            value = sum(r.get("diagnostic_class") in classes for r in blast) / queried
             rows.append(
                 dict(
                     flag=name,
@@ -2185,16 +2241,22 @@ def interpretation_flags(
                     threshold=0.25,
                     basis="sampled-read competitive BLAST",
                     interpretation="diagnostic_only",
+                    n_queried=queried,
+                    n_hit=n_hit,
                 )
             )
-        host_value = sum(
-            r.get("diagnostic_class") in {"host_preferred", "host_competitive"} for r in blast
-        ) / len(blast)
-        host = next(r for r in rows if r["flag"] == "host_homology")
-        host.update(
-            metric=max(host_fraction, host_value),
-            status="flagged" if max(host_fraction, host_value) >= 0.25 else "not_flagged",
+        host_value = (
+            sum(r.get("diagnostic_class") in {"host_preferred", "host_competitive"} for r in blast)
+            / queried
         )
+        host = next(r for r in rows if r["flag"] == "host_homology")
+        if host["status"] != "host_best_all":
+            host.update(
+                metric=max(host_fraction, host_value),
+                status="flagged" if max(host_fraction, host_value) >= 0.25 else "not_flagged",
+                n_queried=queried,
+                n_hit=n_hit,
+            )
         if any(
             r.get("diagnostic_class") in {"no_hits", "incomplete_search", "failed"} for r in blast
         ):
@@ -2202,7 +2264,7 @@ def interpretation_flags(
                 if (
                     row["flag"]
                     in {"host_homology", "related_virus_competition", "within_group_ambiguity"}
-                    and row["status"] == "not_flagged"
+                    and row["status"] == "not_flagged"  # host_best_all stays
                 ):
                     row.update(
                         status="not_assessed",
@@ -2273,17 +2335,6 @@ def _primary_fields(line: str) -> Optional[list[str]]:
     return fields
 
 
-def _int_tag(fields: list[str], name: str) -> Optional[int]:
-    prefix = f"{name}:i:"
-    for tag in fields[11:]:
-        if tag.startswith(prefix):
-            try:
-                return int(tag[len(prefix) :])
-            except ValueError:
-                return None
-    return None
-
-
 def _representative_rank(fields: list[str], line: str) -> tuple[object, ...]:
     """Sort key, best first, for choosing a molecule's representative alignment.
 
@@ -2293,7 +2344,7 @@ def _representative_rank(fields: list[str], line: str) -> tuple[object, ...]:
     full record, so the choice never depends on input order.
     """
     mapq = int(fields[4])
-    as_score, nm = _int_tag(fields, "AS"), _int_tag(fields, "NM")
+    as_score, nm = int_tag(fields, "AS"), int_tag(fields, "NM")
     span = Alignment(fields[0], int(fields[1]), fields[2], int(fields[3]), fields[5], "*", {})
     return (
         1 if mapq == 255 else -mapq,
@@ -2316,7 +2367,7 @@ def select_molecule_representatives(
     """One deterministic representative alignment per corrected molecule.
 
     A molecule is a corrected (CB, UMI) on one reference, read from the
-    ``<CB>_<UMI>_<n>`` names ``extract_viral_reads`` writes. Start, strand and
+    ``<CB>_<UMI>_<n>`` read names. Start, strand and
     CIGAR are deliberately NOT part of the key, so one molecule aligned at two
     starts survives once. Among a molecule's primary mapped alignments the best by
     ``_representative_rank`` wins. Records without a parseable CB/UMI have no

@@ -54,6 +54,7 @@ def smoke(work: Path) -> None:
             "count_schema_version": "3.0.0",
             "quantification_unit": "bustools-resolved-cb-umi-molecule",
             "multimap_method": "equal",
+            "multimap_diagnostics": {"method": "equal", "model_scope": "deterministic"},
             "molecule_audit": {
                 "input_molecules": 1,
                 "resolved_molecules": 1,
@@ -68,7 +69,7 @@ def smoke(work: Path) -> None:
     adata.write_h5ad(target / "adata_multimap.h5ad")
     (run / "sample" / "config.yaml").write_text("output: sample\n")
     write_run_complete(run)
-    for command in (("doctor", "--profile", "pip"), ("validate-run", "--run-dir", str(run))):
+    for command in (("check", "env", "--profile", "pip"), ("check", "run", "--run-dir", str(run))):
         subprocess.run([sys.executable, "-m", "viralscan.menu", *command], check=True, cwd=work)
 
 

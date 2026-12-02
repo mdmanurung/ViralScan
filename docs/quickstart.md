@@ -12,12 +12,12 @@ Check the toolchain before starting a long job:
 
 ```bash
 viralscan --help
-viralscan doctor --profile full
+viralscan check env --profile full      # also prints the tchem version; 0.1.0 expected
 kb info
 snakemake --version
 ```
 
-`viralscan doctor --profile full` prints a JSON dependency report and exits
+`viralscan check env --profile full` prints a JSON dependency report and exits
 nonzero when a required full-workflow tool is missing. A green `pip` profile does
 not imply that `kb`, `snakemake` or STAR are installed.
 
@@ -45,7 +45,7 @@ viral features share one index, so host–virus ambiguity stays visible instead 
 being deleted before viral quantification.
 
 ```bash
-viralscan build-ref \
+viralscan build ref \
   --host human \
   --virus-accessions NC_045512.2 NC_002021.3 \
   --output ref_human_virus/ \
@@ -53,7 +53,7 @@ viralscan build-ref \
 ```
 
 Replace the accessions with the viruses you expect. Run
-`viralscan build-ref --list-species` for the supported host names. The build
+`viralscan build ref --list-species` for the supported host names. The build
 writes:
 
 - `ref_human_virus/index.idx` — pass to `-i`
@@ -67,10 +67,10 @@ only for an explicit screening reference. Builds fail closed on missing
 accessions, duplicate identifiers or sequences, and unavailable tools.
 
 **Already have a compatible index?** Skip this step and pass its `index.idx` and
-`t2g.txt` to Step 2. An index from `viralscan build-ref` carries
+`t2g.txt` to Step 2. An index from `viralscan build ref` carries
 `<index>.build_manifest.json` (beside `index.idx`) and needs nothing else. For an
 index without that manifest, run `viralscan data fetch` once so the viral gene
-list comes from the bundled panel; custom `--gtf` runs and `--ncbi-accession` runs do not
+list comes from the bundled panel (`run` stops before kb count if it is missing); custom `--gtf` runs and `--ncbi-accession` runs do not
 need it.
 
 ## Step 2 — Quantify
@@ -81,17 +81,27 @@ viralscan run \
   -i ref_human_virus/index.idx \
   -o output/ \
   --r1 sample_R1.fastq.gz \
-  --r2 sample_R2.fastq.gz
+  --r2 sample_R2.fastq.gz \
+  --kb-params auto
 ```
+
+`--kb-params auto` fills `-x` and `--strand` from the built-in detector, tchem and the strand pilot. It
+accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 1 (a runtime stop: the strand is checked after the output directory exists). Without tchem it always stops. tchem is a separate download
+([Installation](installation.md#tchem-chemistry-second-opinion)); without it, pass `-x` and `--strand` yourself.
 
 The sample directory is inferred from the R1 filename before the first
 underscore, so this run writes to `output/sample/`.
 
+Without `--kb-params auto`, `run` stops with exit code 2 unless tchem confirms the library as 3' (10x 3',
+Drop-seq). For 10x 5' or an unconfirmed library, pass `--strand forward|reverse|unstranded|auto`.
+`viralscan check chemistry` shows what each signal sees.
+
 Defaults worth knowing:
 
-- `--multimap-method conservative` (recorded as `host-conservative`) keeps host–virus ambiguous molecule mass
-  out of primary viral estimates. This is the conservative choice for a combined
-  reference. `--multimap-method equal` is an explicit equal-allocation
+- `--multimap-method conservative-em` (recorded as `host-conservative-em-cell-af`, the default) keeps
+  host–virus ambiguous molecule mass out of primary viral estimates and shares the other ambiguous classes by a
+  per-cell EM. This is the conservative choice for a combined reference. `--multimap-method conservative`
+  (`host-conservative`, the default before 2026-12-01) splits those classes equally. `--multimap-method equal` is an explicit equal-allocation
   comparison, not a better default; `em` is iterated cell-local allocation.
 - `--cell-calling auto` uses an external list when `--called-cells-file` is
   supplied and otherwise runs EmptyDrops on the host transcriptome only (never on viral reads). The called-cell set is the denominator
@@ -114,12 +124,13 @@ denominator is diluted by empty droplets.
 - `--cell-calling none` is for deliberate toy data only. It reports over all
   barcodes, so every count includes empty droplets. It is **not** a routine
   workaround for failed cell calling; fix the chemistry, whitelist or external
-  list instead.
+  list instead. Toy reads with one repeated barcode also stop at the chemistry check
+  (`tchem: no_match`); add `--tchem off` for such data only.
 
 ## Step 3 — Validate the run
 
 ```bash
-viralscan validate-run --run-dir output/
+viralscan check run --run-dir output/
 ```
 
 Validation prints a JSON report. A successful run has `"ok": true` and no
@@ -178,7 +189,7 @@ Anelloviridae panel) and the host-control choices beyond the combined reference
 (STARsolo pre-subtraction, genome D-list masking) are in the
 [Reference panel](reference_panel.md); read
 {ref}`Host control and reference strategies <host-control>` before choosing one.
-Without `--genome-dlist`, `build-ref` warns that host homology was not measured
+Without `--genome-dlist`, `build ref` warns that host homology was not measured
 (which is not the same as zero), and it warns about reference records that are
 near-copies of each other on either strand; `--strict-reference` fails the build
 on such a pair instead (see [Panel integrity](panel_integrity.md)).

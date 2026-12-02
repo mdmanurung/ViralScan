@@ -1,15 +1,17 @@
 # Reference Panel
 
-ViralScan uses **195 viral GTF annotation files** distributed through Zenodo
-under DOI `10.5281/zenodo.20112332`. It is required only for an index that has no
-`<index>.build_manifest.json`; an index built by `viralscan build-ref` carries its
-own viral gene list. When it is needed, fetch the panel once after installation:
+ViralScan uses **195 viral GTF annotation files**, kept as the bundled cache
+(the GTFs in `src/viralscan/data/` of the source tree, read from
+`~/.cache/viralscan/data/`). It is required only for an index that has no
+`<index>.build_manifest.json`; an index built by `viralscan build ref` carries its
+own viral gene list.
 
-```bash
-viralscan data fetch
-```
+> **Distribution status (PLAN `REF-11`, user decision 2026-11-04).** The panel archive is meant for
+> Zenodo under DOI `10.5281/zenodo.20112332`, but that DOI is not registered yet, so
+> `viralscan data fetch` cannot download it. This page describes the bundled cache. The
+> text switches to `viralscan data fetch` once the DOI is live.
 
-The command verifies the Zenodo checksum and unpacks the GTF files to
+`viralscan data fetch` will then verify the Zenodo checksum and unpack the GTF files to
 `~/.cache/viralscan/data/`. The annotations were generated from RefSeq
 GenBank entries using the `Viral_GTF_maker.py` script
 (whole-genome-as-gene model: one gene per chromosome, covering the full
@@ -19,11 +21,11 @@ replicon length).
 
 ## When you need this panel
 
-Run `viralscan data fetch` to use ViralScan's bundled viral annotations or helper
-code that expects the cached panel. Run it also for an index that has no
+Use the bundled cache for ViralScan's viral annotations or helper code that expects the
+cached panel (once the DOI is live, `viralscan data fetch` fills it). Use it also for an index that has no
 `<index>.build_manifest.json`, because the analysis step then reads the viral gene
 list from the panel. The cache is not needed in three cases: the index has a build
-manifest (every index from `viralscan build-ref`), every run supplies custom GTF
+manifest (every index from `viralscan build ref`), every run supplies custom GTF
 files with `--reference --gtf ...`, or a run uses `--ncbi-accession` to fetch a
 reference on demand.
 
@@ -59,7 +61,7 @@ The panel covers the following virus families and genera (non-exhaustive):
 - **Adenoviridae** — Human adenovirus
 - **Anelloviridae** — *Alphatorquevirus*, *Betatorquevirus*, *Gammatorquevirus*,
   *Memtorquevirus*, *Samektorquevirus* (Torque teno virus spp.); ~2,000 accessions
-  via `viralscan build-ref --anellovirus`; 20 RefSeq genomes in the Zenodo panel
+  via `viralscan build ref --anellovirus`; 20 RefSeq genomes in the Zenodo panel
 - **Arenaviridae** — Lassa virus, Lymphocytic choriomeningitis virus
 - **Bunyaviridae / Hantaviridae** — Hantaan virus, Seoul virus, Bunyamwera virus, La Crosse virus
 - **Caliciviridae** — Norwalk virus, Sapporo virus
@@ -87,14 +89,14 @@ The panel covers the following virus families and genera (non-exhaustive):
 Host signal can reach viral features through shared k-mers. There are three
 supported ways to handle it, and they trade different things. For routine
 host-aware work, use the combined host + virus index with the default
-`--multimap-method host-conservative`.
+`--multimap-method conservative-em`.
 
 ### Combined host + virus index (recommended)
 
 Build one index from the host transcriptome and the viral accessions:
 
 ```bash
-viralscan build-ref \
+viralscan build ref \
   --host human \
   --virus-accessions NC_045512.2 NC_002021.3 \
   --output ref_human_virus/ \
@@ -105,7 +107,7 @@ Host and virus compete in one k-mer space, so a fragment compatible with both
 stays visible as a host–virus ambiguous molecule. Nothing is deleted: the
 ambiguity appears in `multimap_evidence.tsv` and in the count layers
 (`counts_host_viral_ambiguous`, `counts_host_viral_selected`), and the default
-`host-conservative` method keeps mixed host–virus mass out of primary viral
+`host-conservative-em-cell-af` method keeps mixed host–virus mass out of primary viral
 estimates. The cost is that some viral molecules remain ambiguous and are
 reported as such rather than as unique.
 
@@ -163,7 +165,7 @@ SHA-256 are frozen in the manifest.
 
 | Goal | Option |
 |---|---|
-| Routine host-aware quantification | Combined host + virus index, default `host-conservative` allocation |
+| Routine host-aware quantification | Combined host + virus index, default `host-conservative-em-cell-af` allocation |
 | Extra conservative removal of genome-level host reads, accepting irreversible loss | `--host-filter starsolo` with a pre-built STAR index |
 | Raw host-homology measurements for the reference | `--genome-dlist`, read as observations, not as a host-control performance claim |
 
@@ -226,13 +228,13 @@ NCBI requires a contact email when a sequence has to be downloaded; pass
 `--ncbi-email` or set `NCBI_EMAIL`. Accessions already in
 `~/.cache/viralscan/ncbi/` are reused without a download.
 
-For host-aware competitive mapping, use `viralscan build-ref` and include
+For host-aware competitive mapping, use `viralscan build ref` and include
 both the host transcriptome and viral accessions in one index. The default
-`--multimap-method host-conservative` then keeps host-virus ambiguous signal
+`--multimap-method conservative-em` then keeps host-virus ambiguous signal
 out of primary viral counts:
 
 ```bash
-viralscan build-ref \
+viralscan build ref \
   --host human \
   --virus-accessions NC_045512.2 NC_002021.3 \
   --output ref_human_virus/ \
@@ -252,7 +254,7 @@ NC_001477.1  RefSeq  gene  1  10735  .  +  .  gene_id "DENV_DV1_gp1"; ...
 The `gene_id` prefix (e.g. `DENV`) is used by `detection.py` to look up the
 human-readable virus name in `VIRUS_NAME_MAP` (`constants.py`).
 
-Anellovirus GTFs produced by `viralscan build-ref --anellovirus` use accession-
+Anellovirus GTFs produced by `viralscan build ref --anellovirus` use accession-
 based gene_ids (e.g. `NC_002076.2_gene1`). These are resolved to genus labels
 via the bundled `anellovirus_accessions.tsv` + `merged_name_map()`.
 
@@ -284,7 +286,7 @@ it publishes no licence.
 ### Building the anellovirus reference
 
 ```bash
-viralscan build-ref --reference-panel anellovirus \
+viralscan build ref --reference-panel anellovirus \
     --output anellovirus_ref/ \
     --ncbi-email you@example.org
 ```
@@ -345,7 +347,7 @@ and note that ViralScan redistributes none of its sequences or annotations (acce
 
 ## Translated protein index (exploratory)
 
-`viralscan translated-index` builds a kallisto translated-search index from the panel's
+`viralscan build translated-index` builds a kallisto translated-search index from the panel's
 annotated proteins (`scripts/prepare_viral_proteins.py`, GenBank CDS translations) plus the
 PalmDB RdRP set (Edgar et al. 2022; CC0; downloaded from the kallisto tutorial, sha256
 pinned), following Luebbert et al. 2025. Host masking is a plain nucleotide D-list; the

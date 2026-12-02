@@ -18,11 +18,6 @@ import pytest
 from viralscan import virus_catalog
 from viralscan.virus_grouping import group_genes_by_virus, virus_name_for_gene
 
-CATALOGUE_PRESENT = virus_catalog.catalogue_path().exists()
-requires_catalogue = pytest.mark.skipif(
-    not CATALOGUE_PRESENT, reason="virus_catalog.tsv is not packaged in this checkout"
-)
-
 _ROWS = [
     # Two segments of one influenza strain: different accessions, one species.
     {
@@ -137,7 +132,6 @@ class TestPrecedence:
         assert name_map.get("NC_002076.2") == "Alphatorquevirus"
 
 
-@requires_catalogue
 class TestPackagedCatalogue:
     """Assertions about the catalogue actually shipped in this checkout."""
 
@@ -187,7 +181,6 @@ class TestPackagedCatalogue:
         assert sorted(got) == sorted(want)
 
 
-@requires_catalogue
 def test_cat41_display_names_match_their_genome() -> None:
     """CAT-41: a display name must not name another segment, species or type."""
     with open(virus_catalog.catalogue_path(), newline="") as fh:

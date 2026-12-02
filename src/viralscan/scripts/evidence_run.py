@@ -56,14 +56,19 @@ from viralscan.evidence import (
 from viralscan.kb_outputs import KbCountOutputs
 from viralscan.molecule_verdict import (
     _read_number,
+    counted_read_numbers,
     select_representatives,
     write_from_bam,
     write_umi_query_fasta,
 )
-from viralscan.outputs import analysis_genes_path, posthoc_dir
+from viralscan.contract import SCHEMA_VERSION
+from viralscan.outputs import V3Outputs, analysis_genes_path, posthoc_dir
 from viralscan.read_support import write_molecule_support
 from viralscan.run_safety import RunSafetyError, refuse_primary_tree, sha256_file, software_identity
 from viralscan.runconfig import RunConfig
+from viralscan.igv_html import IgvError, IgvNotEvaluable, write_igv_page
+from viralscan.splice import SPLICE_DIR, SpliceError, require_splice_minimap2, run_splice
+from viralscan.strand_qc import write_strand_qc
 from viralscan.scripts.multimap import load_transcripts, read_ec
 from viralscan.utils import configure_logging, to_int
 from viralscan.validation import require_schema_valid, tool_provenance
@@ -120,17 +125,75 @@ def _write_tsv(
 def _replay_whitelist(config: RunConfig, kb: KbCountOutputs) -> str | None:
     """On-list the primary ``kb count`` corrected against, if it corrected.
 
-    An explicit ``--whitelist`` wins. Otherwise kb leaves the on-list it used —
-    the copied packaged list or the ``bustools whitelist`` output — at
-    ``kb-python/whitelist.txt``. No file means the run had correction disabled
-    (``-w None``), so the replay must not correct either.
+    An explicit ``--whitelist`` wins. Otherwise kb leaves the on-list it used in
+    ``kb-python/``: the ``bustools whitelist`` output as ``whitelist.txt``, or the
+    copied packaged list under its own name (``10x_version3_whitelist.txt``,
+    ``10x_version2_whitelist.txt``, ...). Before EVID-ONLIST-01 only ``whitelist.txt``
+    was read, so replays of named-10x runs silently skipped correction. No file means
+    the run had correction disabled (``-w None``), so the replay must not correct either.
     """
     if config.whitelist:
         return str(config.whitelist)
     candidate = kb.root / "whitelist.txt"
     if candidate.exists():
         return str(candidate)
+    named = sorted(kb.root.glob("*_whitelist.txt"))
+    if len(named) > 1:
+        raise ValueError(
+            f"kb-python/ holds {len(named)} on-lists ({', '.join(p.name for p in named)}); "
+            "pass --whitelist to say which one the primary run used."
+        )
+    if named:
+        return str(named[0])
     return None
+
+
+def dedup_layers(bam: str, out: Path, mode: str, cores: int) -> tuple[str, str]:
+    """Return (read-start-profile BAM, UMI-deduplicated BAM).
+
+    --dedup picks the first only; every other "deduplicated" output (QC, coverage, flags,
+    maps) is the UMI layer.
+    """
+    profile_bam = deduplicate_bam(bam, str(out / f"competitive_reads.{mode}_dedup.bam"), mode, cores)
+    if mode == "umi":
+        return profile_bam, profile_bam
+    return profile_bam, deduplicate_bam(bam, str(out / "competitive_reads.umi_dedup.bam"), "umi", cores)
+
+
+def check_replay_matches_matrix(
+    lineage: Mapping[int, Mapping[str, Any]],
+    kb: KbCountOutputs,
+    replay_whitelist: str | None,
+) -> None:
+    """Fail when the replay did not correct barcodes the way the primary ``kb count`` did.
+
+    The whitelist is inferred from files, so a moved ``kb-python/whitelist.txt`` would silently turn
+    correction off. Two checks: the primary left ``output.unfiltered.bus`` (it corrected) but the replay
+    has no on-list; or a counted replay molecule has a barcode the primary matrix does not.
+    """
+    if replay_whitelist is None and kb.kb_corrected_bus.exists():
+        raise ValueError(
+            f"The primary run corrected barcodes ({kb.kb_corrected_bus} exists) but no on-list was "
+            f"found for the replay ({kb.root / 'whitelist.txt'} is missing); pass --whitelist."
+        )
+    if not kb.barcodes.is_file():
+        log.warning(
+            "%s is missing; replay barcodes were not checked against the matrix.", kb.barcodes
+        )
+        return
+    matrix_barcodes = set(kb.barcodes.read_text().split())
+    counted = {
+        str(row["cb"])
+        for row in lineage.values()
+        if row["assigned_weight"] not in ("", None) and float(row["assigned_weight"]) > 0
+    }
+    extra = counted - matrix_barcodes
+    if extra:
+        raise ValueError(
+            f"{len(extra)} of {len(counted)} replay barcodes with a counted read are not in the "
+            f"primary matrix {kb.barcodes} (for example {sorted(extra)[0]}); the replay corrected "
+            "barcodes differently from the primary run."
+        )
 
 
 def replay_fastqs(config: RunConfig) -> tuple[str, str]:
@@ -142,7 +205,7 @@ def replay_fastqs(config: RunConfig) -> tuple[str, str]:
     """
     if config.kb_r1 and config.kb_r2:
         return config.kb_r1, config.kb_r2
-    if getattr(config, "host_index", None):
+    if config.host_index:
         filtered = os.path.join(config.output, "host_filtered")
         return os.path.join(filtered, "R1.fastq.gz"), os.path.join(filtered, "R2.fastq.gz")
     return config.sample1, config.sample2
@@ -162,7 +225,10 @@ def _write_evidence_manifest(
 ) -> Path:
     """Write hashes for every completed evidence artifact."""
     outputs: dict[str, str] = {}
-    for path in sorted(output.rglob("*") if competition is not None else output.iterdir()):
+    listed = list(output.rglob("*") if competition is not None else output.iterdir())
+    if competition is None and (output / SPLICE_DIR).is_dir():
+        listed += (output / SPLICE_DIR).rglob("*")  # --splice outputs are hashed with the rest
+    for path in sorted(listed):
         if path.name == "evidence_manifest.json" or not path.is_file():
             continue
         outputs[str(path.relative_to(output))] = sha256_file(path)
@@ -170,7 +236,7 @@ def _write_evidence_manifest(
         name: sha256_file(path) if path else None for name, path in references.items()
     }
     manifest: dict[str, Any] = {
-        "schema_version": "3.0.0",
+        "schema_version": SCHEMA_VERSION,
         "target": {"label": target_label, "genes": sorted(target_genes)},
         "method": method,
         "run_fingerprint": run_fingerprint,
@@ -215,6 +281,41 @@ def _write_evidence_manifest(
     require_schema_valid(manifest, "evidence_manifest.schema.json", path)
     path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
+
+
+def _run_splice_check(
+    args: argparse.Namespace, config: RunConfig, out: Path, competitor: bool
+) -> None:
+    """``--splice`` (PLAN EVID-02): write ``<out>/splice/``; a refusal to run is a clean stop."""
+    from viralscan.scripts.analysis import locus_gtf_paths
+
+    try:
+        row = run_splice(
+            out,
+            viral_fasta=args.viral_fasta,
+            annotation_gtfs=locus_gtf_paths(config),
+            competitor_mode=competitor,
+            threads=int(args.cores),
+        )
+    except (SpliceError, OSError) as exc:
+        _die(f"--splice failed: {exc}")
+    log.info("Splice check: %s %s -> %s", row["status"], row["reason"], out / SPLICE_DIR)
+
+
+def _run_html_check(args: argparse.Namespace, config: RunConfig, out: Path) -> None:
+    """``--html`` (PLAN EVID-04): write ``<out>/igv_browser.html``; no molecule unit is a warning, not a stop."""
+    from viralscan.scripts.analysis import locus_gtf_paths
+
+    try:
+        path = write_igv_page(
+            out, viral_fasta=args.viral_fasta, annotation_gtfs=locus_gtf_paths(config)
+        )
+    except IgvNotEvaluable as exc:
+        log.warning("--html wrote no page: %s", exc)
+        return
+    except (IgvError, SpliceError, OSError, RuntimeError) as exc:
+        _die(f"--html failed: {exc}")
+    log.info("Wrote %s", path)
 
 
 def star_evidence(
@@ -287,7 +388,7 @@ def run_evidence(args: argparse.Namespace) -> None:
     if getattr(args, "review_candidates", False):
         from viralscan.scripts.auto_evidence import review_candidates
 
-        config = RunConfig.from_yaml(Path(args.run_dir) / "config.yaml")
+        config = RunConfig.load(Path(args.run_dir) / "config.yaml")
         review_candidates(
             Path(args.run_dir),
             config,
@@ -317,6 +418,10 @@ def run_evidence(args: argparse.Namespace) -> None:
         ):
             if getattr(args, attr, False):
                 _die(f"{flag} requires --viral-fasta.")
+        if getattr(args, "splice", False):
+            _die("--splice requires --viral-fasta.")
+        if getattr(args, "html", False):
+            _die("--html requires --viral-fasta.")
     else:
         if not getattr(args, "host_fasta", None):
             _die(
@@ -326,11 +431,20 @@ def run_evidence(args: argparse.Namespace) -> None:
         missing_tools = have_tools(["minimap2", "samtools"])
         if missing_tools:
             _die(f"--viral-fasta given but missing tools: {', '.join(missing_tools)}")
+        if getattr(args, "html", False) and competitor_fasta:
+            _die(
+                "--html draws the molecules of counted virus-best verdicts, which competitor mode does not produce."
+            )
+        if getattr(args, "splice", False) and not competitor_fasta:
+            try:  # fail before the replay, which is the expensive step
+                require_splice_minimap2()
+            except SpliceError as exc:
+                _die(str(exc))
     run_dir = Path(args.run_dir).resolve()
     cfg_path = run_dir / "config.yaml"
     if not cfg_path.exists():
         _die(f"No config.yaml in {run_dir}; point --run-dir at a completed ViralScan run.")
-    config = RunConfig.from_yaml(cfg_path)
+    config = RunConfig.load(cfg_path)
     kb = KbCountOutputs.from_config_output(os.path.join(str(run_dir), ""))
 
     bus_text = kb.resolved_bus_txt
@@ -358,7 +472,7 @@ def run_evidence(args: argparse.Namespace) -> None:
             )
         with open(analysis) as fh:
             viral_ids = {line.strip() for line in fh}
-    summary_path = run_dir / "results" / "viral_summary.tsv"
+    summary_path = V3Outputs(run_dir).viral_summary
     summary_rows: list[dict[str, str]] = []
     if summary_path.exists():
         with summary_path.open(newline="") as handle:
@@ -493,7 +607,7 @@ def run_evidence(args: argparse.Namespace) -> None:
         "Replay barcode correction: %s",
         replay_whitelist or "disabled (the primary run corrected nothing)",
     )
-    replay_strand = getattr(config, "strand", None)
+    replay_strand = config.strand
     if replay_strand == "auto":
         # `--strand auto` is resolved to a concrete choice before config.yaml is
         # written; this guard only fires on a hand-edited config.
@@ -532,6 +646,7 @@ def run_evidence(args: argparse.Namespace) -> None:
                 {i for i, gene in enumerate(gene_ids) if gene in viral_ids},
                 config.multimap_method,
             )
+        check_replay_matches_matrix(lineage_by_number, kb, replay_whitelist)
     except (RuntimeError, ValueError) as exc:
         _die(str(exc))
     log.info("%d exact target read records found by replay", len(lineage_by_number))
@@ -567,6 +682,10 @@ def run_evidence(args: argparse.Namespace) -> None:
             competition.update(
                 extraction_status="empty", n_extracted_reads=0, n_candidate_molecules=0
             )
+        if getattr(args, "splice", False):
+            _run_splice_check(args, config, out, competition is not None)
+        if getattr(args, "html", False):
+            _run_html_check(args, config, out)
         _write_evidence_manifest(
             out,
             target_label=target_label,
@@ -617,7 +736,9 @@ def run_evidence(args: argparse.Namespace) -> None:
                 if (number := _read_number(name)) in lineage_by_number
             ]
             if competition is None:
-                write_molecule_support(Path(bam), out)  # Q137 flags, never a filter
+                write_molecule_support(  # Q137 flags, never a filter; counted molecules only
+                    Path(bam), out, counted_read_numbers(out / "read_lineage.tsv.gz")
+                )
             # VERDICT-01: which side wins per molecule, from the same competitive alignment.
             if competition is None:
                 write_from_bam(bam, out / "read_lineage.tsv.gz", out)
@@ -637,17 +758,21 @@ def run_evidence(args: argparse.Namespace) -> None:
                     extraction_status="extracted",
                     n_extracted_reads=stats.viral_reads,
                 )
-            dedup_mode = getattr(args, "dedup", "umi")
-            dedup_bam = deduplicate_bam(
-                bam,
-                str(out / f"competitive_reads.{dedup_mode}_dedup.bam"),
-                dedup_mode,
-                int(args.cores),
-            )
-            if dedup_mode != "umi":
-                dedup_bam = deduplicate_bam(
-                    bam, str(out / "competitive_reads.umi_dedup.bam"), "umi", int(args.cores)
+            try:  # a new check: its failure must not lose the existing evidence outputs
+                from viralscan.scripts.analysis import locus_gtf_paths
+
+                write_strand_qc(
+                    bam,
+                    out,
+                    technology=technology,
+                    host_gtf=getattr(args, "host_gtf", None),
+                    viral_gtfs=locus_gtf_paths(config),
+                    competitor_mode=competition is not None,
                 )
+            except (OSError, RuntimeError, ValueError, KeyError) as exc:
+                log.warning("strand_qc.tsv not written: %s", exc)
+            dedup_mode = getattr(args, "dedup", "umi")
+            profile_bam, dedup_bam = dedup_layers(bam, out, dedup_mode, int(args.cores))
             raw_cov = coverage_table(bam)
             dedup_cov = coverage_table(dedup_bam)
             raw_qc = alignment_qc_table(bam)
@@ -723,7 +848,7 @@ def run_evidence(args: argparse.Namespace) -> None:
 
                 if getattr(args, "read_start_profile", False):
                     profile = read_start_distribution(
-                        dedup_bam,
+                        profile_bam,
                         dedup="none",
                         bin_size=int(getattr(args, "bin_size", 1)),
                     )
@@ -811,11 +936,19 @@ def run_evidence(args: argparse.Namespace) -> None:
                 _write_tsv(out / "competitor_summary.tsv", [summary])
                 competition["summary"] = summary
             ambient = next((r for r in summary_rows if r["virus_name"] == target_label), None)
+            # BLAST fractions divide by every sampled read, no-hit reads included (EVID-DECISIONS-01).
+            sampling_path = out / "blast_sampling.json"
+            n_queried = (
+                int(json.loads(sampling_path.read_text())["sampled_reads"])
+                if blast_rows and sampling_path.is_file()
+                else None
+            )
             flag_rows = interpretation_flags(
                 [{"count_layer": "deduplicated", **r} for r in dedup_qc],
                 blast_rows,
                 support_lineage,
                 ambient=ambient,
+                n_queried=n_queried,
             )
             _write_tsv(out / "interpretation_flags.tsv", flag_rows)
         except (RuntimeError, ValueError) as exc:
@@ -841,6 +974,10 @@ def run_evidence(args: argparse.Namespace) -> None:
             competition.update(qc_status="failed", failure=message, summary=summary)
             log.error("Competitive evidence failed; retained lineage/status artifacts: %s", message)
 
+    if getattr(args, "splice", False):
+        _run_splice_check(args, config, out, competition is not None)
+    if getattr(args, "html", False):
+        _run_html_check(args, config, out)
     log.info("Evidence outputs written under %s", out)
     _write_evidence_manifest(
         out,
@@ -854,6 +991,7 @@ def run_evidence(args: argparse.Namespace) -> None:
             "transcripts": config.transcripts,
             "viral_fasta": args.viral_fasta,
             "host_fasta": getattr(args, "host_fasta", None),
+            **({"host_gtf": args.host_gtf} if getattr(args, "host_gtf", None) else {}),
             **(
                 {"competitor_fasta": competitor_fasta, "competitor_manifest": competitor_manifest}
                 if competition is not None

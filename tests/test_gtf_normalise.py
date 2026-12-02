@@ -283,6 +283,7 @@ REAL = ROOT / "src" / "viralscan" / "data" / "Human_herpesvirus6B.gtf"
     not REAL.is_file() or not (Path.home() / ".cache/viralscan/ncbi/AF157706.1").is_dir(),
     reason="gitignored HHV-6B GTF or its cached flatfile is absent",
 )
+@pytest.mark.local_only
 def test_hhv6b_collapsed_joins_come_back_from_the_flatfile():
     new = normalise_gtf_file(REAL)
     assert exons(new, "HUM_HERP6B_U66") == [(97675, 99704), (102912, 103784)]
@@ -395,6 +396,7 @@ def test_docstring_figures_are_the_ones_measured_for_aud13_a12():
         assert measured in doc
 
 
+@pytest.mark.local_only
 @pytest.mark.research
 def test_docstring_figures_match_the_local_gtf_corpus():
     data = ROOT / "src" / "viralscan" / "data"

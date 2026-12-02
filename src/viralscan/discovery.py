@@ -34,7 +34,8 @@ from typing import Any
 
 import numpy as np
 
-from viralscan.chemistry import cb_umi_geometry, kb_whitelist_arg, onlist_path
+from viralscan.chemistry import cb_umi_geometry, kb_whitelist_arg, onlist_path_or_none
+from viralscan.errors import ViralScanError
 from viralscan.evidence import _canonical_fastq_id, _run
 from viralscan.run_safety import RUN_COMPLETE, RUN_MANIFEST, sha256_file, sha256_path
 from viralscan.star_run import plain_whitelist
@@ -129,7 +130,7 @@ READS_COLUMNS = (
 )
 
 
-class DiscoveryError(RuntimeError):
+class DiscoveryError(ViralScanError, RuntimeError):
     """Discovery refused to run, or stopped, for a stated reason."""
 
 
@@ -142,7 +143,7 @@ def check_tools() -> None:
     missing = [tool for tool in REQUIRED_TOOLS if shutil.which(tool) is None]
     if missing:
         raise DiscoveryError(
-            f"viralscan discover requires {', '.join(missing)} on PATH (Kraken2 >= 2.17). "
+            f"viralscan discover run requires {', '.join(missing)} on PATH (Kraken2 >= 2.17). "
             "Kraken2 is optional and not part of the main ViralScan environment."
         )
 
@@ -174,16 +175,18 @@ def resolve_sample_dir(run_root: Path, sample: str | None) -> Path:
 def check_output_dir(output: Path, run_root: Path) -> None:
     """Refuse an output inside the run (except under a ``posthoc/`` folder) or one holding unfinished results.
 
+    The primary-tree rule is the shared guard ``run_safety.refuse_primary_tree`` (RUNDIR-01).
     A published output (``COMPLETE_JSON``) is allowed through; ``run_discover`` then compares
     fingerprints to decide between a no-op and a refusal.
     """
-    from viralscan.outputs import is_posthoc
+    from viralscan.run_safety import RunSafetyError, refuse_primary_tree
 
-    if output == run_root or (run_root in output.parents and not is_posthoc(output, run_root)):
+    try:
+        refuse_primary_tree(output)
+    except RunSafetyError as exc:
         raise DiscoveryError(
-            f"--output must be outside --run-dir or under its posthoc/ folder: {output} is "
-            f"inside {run_root}. Discovery never writes into a primary run's own files."
-        )
+            f"{exc} Discovery never writes into a primary run's own files."
+        ) from exc
     if (
         output.exists()
         and not (output / COMPLETE_JSON).is_file()
@@ -304,7 +307,7 @@ def discovery_star_pass(
     from viralscan.runconfig import RunConfig
     from viralscan.scripts.host_filter import _starsolo_filter, check_host_filter_tools
 
-    config = RunConfig.from_yaml(str(sample_dir / "config.yaml"))
+    config = RunConfig.load(sample_dir / "config.yaml")
     manifest = json.loads((run_root / RUN_MANIFEST).read_text(encoding="utf-8"))
     recorded = {
         path: manifest.get("input_fingerprints", {}).get(key)
@@ -358,18 +361,18 @@ def resolve_input(
     if primary is not None:
         if args.host_subtract:
             raise DiscoveryError(
-                "The primary run already has host_filtered/ output; drop --host-subtract "
+                "The primary run already has host_filtered/ output; drop --host-filter "
                 "(discovery reuses it)."
             )
         return primary
     if not args.host_subtract:
         raise DiscoveryError(
             "The primary run has no host_filtered/ output. Kraken2 discovery needs host-"
-            "subtracted reads: pass --host-subtract starsolo --host-index <STAR genomeDir> for "
+            "subtracted reads: pass --host-filter starsolo --host-index <STAR genomeDir> for "
             "a discovery-only STAR pass (the primary run is not changed)."
         )
     if not args.host_index:
-        raise DiscoveryError("--host-subtract starsolo requires --host-index.")
+        raise DiscoveryError("--host-filter starsolo requires --host-index.")
     return discovery_star_pass(
         run_root,
         sample_dir,
@@ -734,10 +737,7 @@ def resolve_onlist(technology: str, whitelist: str | None) -> str | None:
         return None
     if arg:
         return arg
-    try:
-        return onlist_path(technology)
-    except ValueError:  # explicit bc:umi:seq geometry without -w: kb had no on-list either
-        return None
+    return onlist_path_or_none(technology)
 
 
 def bustools_barcodes(out_dir: Path, onlist: str | None, threads: int) -> Path:
@@ -934,12 +934,13 @@ def load_called_cells(
 ) -> tuple[list[str], dict[str, Any]]:
     """The primary's called barcodes (suffix-stripped, sorted) and its cell-calling receipt.
 
-    *path* replaces the sample's own ``called_cells.tsv`` (``discover --called-cells``), e.g. the
+    *path* replaces the sample's own ``called_cells.tsv`` (``discover run --called-cells-file``), e.g. the
     EmptyDrops cells of a full-matrix run of the same library when a two-step run only calls
     barcodes that carry viral reads. Its barcode space comes from the ``cell_calling_input.json``
     beside it, never from the sample.
     """
-    from viralscan.scripts.cellcalling import CALLED_CELLS_TSV, _strip_suffix
+    from viralscan.scripts.cellcalling import CALLED_CELLS_TSV
+    from viralscan.utils import strip_gem_group
 
     override = path is not None
     path = path if path is not None else sample_dir / CALLED_CELLS_TSV
@@ -947,7 +948,7 @@ def load_called_cells(
         raise DiscoveryError(f"{path} is missing; discovery needs the primary's called cells.")
     with path.open(encoding="utf-8") as handle:
         handle.readline()
-        called = sorted({_strip_suffix(line.strip()) for line in handle if line.strip()})
+        called = sorted({strip_gem_group(line.strip()) for line in handle if line.strip()})
     receipt_path = path.parent / "cell_calling_input.json"
     receipt = json.loads(receipt_path.read_text()) if receipt_path.is_file() else {}
     # Two-step EmptyDrops on the host filter's STARsolo matrix calls cells in STAR's barcode
@@ -1310,12 +1311,18 @@ def _star_records(bam: Path) -> Iterator[tuple[str, str, int, str | None, str | 
     samtools = shutil.which("samtools")
     if samtools is None:
         raise DiscoveryError("samtools not found on PATH; cannot read the STAR BAM.")
-    from viralscan.star_hostvirus import _sam_lines, _tag
+    from viralscan.sam import tag_value, view_fields
 
-    for f in _sam_lines(samtools, str(bam)):
+    for f in view_fields(bam, samtools=samtools):
         if int(f[1]) & 0x4 or f[2] == "*":
             continue
-        yield f[0], f[2], int(_tag(f, "NH:i:") or 1), _tag(f, "CB:Z:"), _tag(f, "UB:Z:")
+        yield (
+            f[0],
+            f[2],
+            int(tag_value(f, "NH:i:") or 1),
+            tag_value(f, "CB:Z:"),
+            tag_value(f, "UB:Z:"),
+        )
 
 
 def build_star_evidence(
@@ -1341,7 +1348,7 @@ def build_star_evidence(
     A candidate without panel accession gets no row; with accessions but no molecule an all-zero row.
     Raises when a file is missing, no molecule exists, or no molecule CB is a called cell.
     """
-    from viralscan.scripts.cellcalling import _strip_suffix
+    from viralscan.utils import strip_gem_group
     from viralscan.virus_identity import TABLE_FILENAME, VirusIdentityTable
 
     called, _ = load_called_cells(sample_dir)
@@ -1377,7 +1384,7 @@ def build_star_evidence(
             )
     reads: dict[str, list[Any]] = {}  # qname -> [molecule key | None, NH, contigs]
     for qname, contig, nh, cb, ub in (record_reader or _star_records)(bam):
-        key = None if cb in (None, "-") or ub in (None, "-") else (_strip_suffix(cb), ub)
+        key = None if cb in (None, "-") or ub in (None, "-") else (strip_gem_group(cb), ub)
         reads.setdefault(qname, [key, nh, []])[2].append(contig)
     mol_reads: dict[tuple[str, str], int] = {}
     adj_reads: dict[tuple[tuple[str, str], int], int] = {}
@@ -1415,14 +1422,14 @@ READ_SUPPORT_SOURCE = "minimap2"
 
 def _best_scores_from_bam(bam: str) -> dict[str, dict[str, int]]:
     """``read name -> {reference: best AS}`` from ``samtools view`` (secondaries included)."""
-    from viralscan.evidence import _sam_lines
+    from viralscan.sam import int_tag, view_lines
 
     hits: dict[str, dict[str, int]] = {}
-    for line in _sam_lines(bam):
+    for line in view_lines(bam):
         f = line.split("\t")
         if int(f[1]) & 4:
             continue
-        score = next((int(t[5:]) for t in f[11:] if t.startswith("AS:i:")), None)
+        score = int_tag(f, "AS", strict=True)
         if score is None:
             raise DiscoveryError(f"{bam}: alignment of {f[0]} has no AS tag.")
         refs = hits.setdefault(f[0], {})
@@ -1975,7 +1982,7 @@ def run_discover(args: argparse.Namespace) -> None:
     args._posthoc_output = output
     check_output_dir(output, run_root)
     validate_kraken2_db(db)
-    config = RunConfig.from_yaml(str(sample_dir / "config.yaml"))
+    config = RunConfig.load(sample_dir / "config.yaml")
     cb_len, umi_len = barcode_geometry(config.technology)
 
     from viralscan.run_safety import software_identity
@@ -2016,10 +2023,13 @@ def run_discover(args: argparse.Namespace) -> None:
         **{k: cells_info[k] for k in ("called_cells_sha256", "called_cells_barcode_space")},
         "called_cells_path": cells_info.get("called_cells_path"),
     }
-    # memory_mapping, threads, paths and the software build change speed or location, not output.
+    # memory_mapping, threads and paths change speed or location, not output. The package
+    # build hash is fingerprinted (DISC-FP-BUILD-01): a fix in trim, UMI grouping or
+    # barcode correction must not return "nothing to do" with the old outputs.
     provenance["fingerprint_inputs"] = {
         "primary_run_fingerprint": provenance["primary_run_fingerprint"],
         "viralscan_version": software["version"],
+        "build_sha256": software.get("build_sha256"),
         "kraken2": {k: v for k, v in provenance["kraken2"].items() if k != "memory_mapping"},
         "polya_trim": provenance["polya_trim"],
         "db_sha256": identity["sha256"],

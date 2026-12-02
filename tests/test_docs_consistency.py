@@ -28,8 +28,8 @@ def test_docs_do_not_reference_stale_container_version():
 
 
 def test_runtime_multimap_default_is_documented_consistently():
-    # Default reverted to host-conservative (2026-07-05) for viral-detection specificity.
-    assert DEFAULT_MULTIMAP_METHOD == "host-conservative"
+    # Default is host-conservative-em-cell-af since 2026-12-01 (PLAN MULTIMAP-DEFAULT-01).
+    assert DEFAULT_MULTIMAP_METHOD == "host-conservative-em-cell-af"
     stale_phrases = [
         "default is `equal`",
         "default multimapping method is `equal`",

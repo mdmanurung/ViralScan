@@ -1,4 +1,4 @@
-"""--multimap-method shows 3 options; short names are CLI aliases only (PLAN Q72-Q74)."""
+"""--multimap-method shows 4 options; short names are CLI aliases only (PLAN Q72-Q74)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from viralscan.menu import build_parser
 from viralscan.run_safety import build_run_manifest
 
 EM_TARGET = MULTIMAP_METHOD_ALIASES["em"]
-HIDDEN = ("unique-weighted", "sibling-weighted", "em-global")
+HIDDEN = ("unique-weighted", "sibling-weighted", "em-global", "em-cell-af")
 
 
 def _main(*extra: str) -> argparse.Namespace:
@@ -34,15 +34,20 @@ def test_em_alias_targets_an_em_engine() -> None:
 
 @pytest.mark.parametrize(
     ("given", "canonical"),
-    [("conservative", "host-conservative"), ("equal", "equal"), ("em", EM_TARGET)],
+    [
+        ("conservative-em", "host-conservative-em-cell-af"),
+        ("conservative", "host-conservative"),
+        ("equal", "equal"),
+        ("em", EM_TARGET),
+    ],
 )
 def test_aliases_resolve_to_canonical_in_both_parsers(given: str, canonical: str) -> None:
     assert _main("--multimap-method", given).multimap_method == canonical
     assert _rerun(given).multimap_method == canonical
 
 
-def test_default_is_conservative_and_canonical() -> None:
-    assert _main().multimap_method == "host-conservative" == DEFAULTS["multimap_method"]
+def test_default_is_conservative_em_and_canonical() -> None:
+    assert _main().multimap_method == "host-conservative-em-cell-af" == DEFAULTS["multimap_method"]
 
 
 @pytest.mark.parametrize("method", MULTIMAP_METHODS)
@@ -55,26 +60,26 @@ def test_every_canonical_name_still_accepted_silently(
     assert captured.out == captured.err == ""
 
 
-def test_help_lists_exactly_three_options() -> None:
+def test_help_lists_exactly_four_options() -> None:
     subs = build_parser()._subparsers._group_actions[0].choices
     for parser in (subs["run"], subs["rerun-multimap"]):
         action = _action(parser)
         assert action.choices is None
-        assert action.metavar == "{conservative,em,equal}"
+        assert action.metavar == "{conservative-em,conservative,em,equal}"
         text = parser.format_help()
-        assert "{conservative,em,equal}" in text
+        assert "{conservative-em,conservative,em,equal}" in text
     main_action = _action(subs["run"])
     for hidden in (*HIDDEN, "em-cell", "host-conservative"):
         assert hidden not in (main_action.help or "")
 
 
-def test_unknown_method_rejected_and_message_names_the_three(
+def test_unknown_method_rejected_and_message_names_the_four(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit):
         _main("--multimap-method", "bogus")
     err = capsys.readouterr().err
-    assert "conservative, em, equal" in err
+    assert "conservative-em, conservative, em, equal" in err
     assert "unique-weighted" not in err
 
 

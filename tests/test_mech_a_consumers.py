@@ -173,6 +173,7 @@ def test_one_eve_gene_flags_the_whole_virus() -> None:
 def test_reference_role_survives_identity_tsv_summary_and_html(tmp_path, role) -> None:
     import pandas as pd
 
+    from viralscan.runconfig import RunConfig
     from viralscan.scripts.detection import generate_html_report, write_tsv_outputs
 
     table = _table(
@@ -186,9 +187,9 @@ def test_reference_role_survives_identity_tsv_summary_and_html(tmp_path, role) -
     stats = {
         "V": {
             "viral_molecules_total_est": 5,
-            "infected_cells": 1,
-            "total_cells": 10,
-            "pct_infected": 10.0,
+            "infected_barcodes": 1,
+            "n_barcodes": 10,
+            "pct_infected_barcodes": 10.0,
             "viral_molecules_per_10k_est": 1.0,
         }
     }
@@ -197,12 +198,14 @@ def test_reference_role_survives_identity_tsv_summary_and_html(tmp_path, role) -
         row = next(csv.DictReader(fh, delimiter="\t"))
     assert row["role"] == role
     assert float(row["viral_molecules_total_est"]) == 5
-    assert row["infected_cells"] == "1"
-    generate_html_report(stats, pd.DataFrame(), None, None, {}, [], str(tmp_path), facts=facts)
+    assert row["infected_barcodes"] == "1"
+    generate_html_report(
+        stats, pd.DataFrame(), None, None, {}, [], str(tmp_path), RunConfig(), facts=facts
+    )
     html = (tmp_path / "report.html").read_text()
     assert "<th>Reference role</th>" in html
     assert f"<td>{role or 'uncurated/unknown'}</td>" in html
-    generate_html_report(stats, pd.DataFrame(), None, None, {}, [], str(tmp_path))
+    generate_html_report(stats, pd.DataFrame(), None, None, {}, [], str(tmp_path), RunConfig())
     assert "<td>uncurated/unknown</td>" in (tmp_path / "report.html").read_text()
 
 
@@ -319,9 +322,10 @@ def test_sibling_note_uses_table_groups() -> None:
         "Other": {"viral_molecules_total_est": 1},
     }
     groups = {"Human herpesvirus 6b": "HHV-6", "Human herpesvirus 6A": "HHV-6"}
-    notes = check_sibling_crossmapping(stats, groups)
+    unique = {"Human herpesvirus 6b": 5000.0, "Human herpesvirus 6A": 10.0, "Other": 1.0}
+    notes = check_sibling_crossmapping(stats, groups, unique)
     assert set(notes) == {"Human herpesvirus 6A"}
-    assert "possible_em_bleed: 500:1" in notes["Human herpesvirus 6A"]
+    assert "possible_em_bleed: 500:1 ratio of unique molecules" in notes["Human herpesvirus 6A"]
 
 
 def test_sibling_note_needs_no_name_pair() -> None:
@@ -333,8 +337,9 @@ def test_sibling_note_needs_no_name_pair() -> None:
         "Human gammaherpesvirus 4 type 2": {"viral_molecules_total_est": 100},
     }
     groups = {k: "HHV-4" for k in stats}
-    assert "Human gammaherpesvirus 4 type 2" in check_sibling_crossmapping(stats, groups)
-    assert check_sibling_crossmapping(stats) == {}  # legacy pairs know nothing of it
+    unique = {k: float(v["viral_molecules_total_est"]) for k, v in stats.items()}
+    assert "Human gammaherpesvirus 4 type 2" in check_sibling_crossmapping(stats, groups, unique)
+    assert check_sibling_crossmapping(stats, None, unique) == {}  # legacy pairs know nothing of it
 
 
 def test_write_tsv_outputs_eve_risk_comes_from_facts(tmp_path: Path) -> None:
@@ -346,9 +351,9 @@ def test_write_tsv_outputs_eve_risk_comes_from_facts(tmp_path: Path) -> None:
     stats = {
         "Risky": {
             "viral_molecules_total_est": 5,
-            "infected_cells": 1,
-            "total_cells": 10,
-            "pct_infected": 10.0,
+            "infected_barcodes": 1,
+            "n_barcodes": 10,
+            "pct_infected_barcodes": 10.0,
             "viral_molecules_per_10k_est": 1.0,
         }
     }
@@ -433,9 +438,9 @@ def test_write_tsv_outputs_reports_host_homology_or_not_measured(tmp_path: Path)
 
     stat = {
         "viral_molecules_total_est": 5,
-        "infected_cells": 1,
-        "total_cells": 10,
-        "pct_infected": 10.0,
+        "infected_barcodes": 1,
+        "n_barcodes": 10,
+        "pct_infected_barcodes": 10.0,
         "viral_molecules_per_10k_est": 1.0,
     }
     homology = {

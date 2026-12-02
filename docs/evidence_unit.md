@@ -1,3 +1,7 @@
+---
+orphan: true
+---
+
 # Evidence unit for read-level checks (PLAN `EVID-00`)
 
 This note fixes what one unit of read-level evidence is, before the splice check (`EVID-02`), the
@@ -18,9 +22,11 @@ reads does. Read counts are reported beside molecule counts, never instead of th
 
 ## Which molecules a check uses
 
+Strand QC, the splice analysis and the HTML page use the categories below. Coverage tables, the coverage map and alignment QC do not: they read every read of the competitive BAM and its UMI-deduplicated copy, whatever the molecule's verdict.
+
 | Category | Definition (from `molecule_verdicts.tsv.gz`) | Used by the checks |
 |---|---|---|
-| `counted_virus_best` | `counted` is true and `verdict` is `virus_best` | yes: the denominator of every check |
+| `counted_virus_best` | `counted` is true and `verdict` is `virus_best` | yes: the denominator of strand QC, splice and the HTML page |
 | `counted_host_best` | `counted` is true and `verdict` is `host_best` | no; reported as a count |
 | `counted_tie` | `counted` is true and `verdict` is `tie` | no; reported as a count |
 | `counted_unaligned` | `counted` is true and `verdict` is `unaligned` | no; reported as a count |
@@ -55,3 +61,13 @@ and better-scoring host reads (`docs/output_reference.md`, `viralscan evidence` 
 Each check's table and receipt record: the evidence run's `evidence_manifest.json` SHA-256, the five
 category counts, the read counts beside them, and `not_assessed` / `not_evaluable` with the reason
 when the unit is missing.
+
+## Gene-relative strand (`EVID-03`)
+
+`strand_qc.tsv` uses the `counted_virus_best` member reads as its unit and writes the five category counts
+(molecules and reads) in every row. It also reads the member reads of `counted_host_best` molecules, to
+calibrate the expected read orientation of the library on host exons that belong to one gene (at least 200
+blocks, 80 % agreeing; otherwise `not_assessed`). This is the only check that uses host-best molecules, and
+only for calibration. The table cannot carry the SHA-256 of `evidence_manifest.json`, which is written after
+it; the manifest lists the hash of `strand_qc.tsv` instead. The default of `--strand` is not decided by this
+check.

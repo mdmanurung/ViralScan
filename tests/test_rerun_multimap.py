@@ -223,7 +223,7 @@ class TestSwapMultimapLayer:
 
 class TestRerunMultimapParser:
     def test_rerun_multimap_help(self) -> None:
-        with patch("sys.argv", ["viralscan", "rerun-multimap", "--help"]):
+        with patch("sys.argv", ["viralscan", "rerun", "multimap", "--help"]):
             from viralscan.menu import create_help
 
             with pytest.raises(SystemExit) as exc:
@@ -406,3 +406,52 @@ class TestRerunLeavesSourceUntouched:
         # fast swap keeps the multimap marker; a full rerun drops it so snakemake re-runs multimap
         assert marker.exists() is not has_assignments
         assert swap.called is not has_assignments
+
+
+class TestRerunMultimapEmCellAf:
+    """CI-TOOLS-01: ``rerun multimap --multimap-method em-cell-af`` (EM-CELL-AF-01) had no test."""
+
+    def test_parser_accepts_the_hidden_method(self) -> None:
+        argv = ["viralscan", "rerun-multimap", "--run-dir", "source/", "-o", "out/"]
+        with patch("sys.argv", [*argv, "--multimap-method", "em-cell-af"]):
+            from viralscan.menu import create_help
+
+            assert create_help().multimap_method == "em-cell-af"
+
+    @pytest.mark.parametrize(
+        "method", ["em-cell-af", "em-global", "em-cell", "host-conservative-em-cell-af"]
+    )
+    def test_em_methods_take_the_full_rerun_and_write_the_method(
+        self, tmp_path: Path, method: str
+    ) -> None:
+        """No layer stores an EM allocation, so the swap path must not run; the copy's
+        config.yaml names the method that snakemake's multimap rule then computes."""
+        import argparse
+
+        from viralscan import menu
+        from viralscan.runconfig import RunConfig
+
+        source = TestRerunLeavesSourceUntouched._source_run(tmp_path)
+        args = argparse.Namespace(
+            run_dir=str(source),
+            output=str(tmp_path / "rerun"),
+            multimap_method=method,
+            multimap_em_max_iter=None,
+            multimap_em_tol=None,
+            cores=1,
+            verbose=False,
+            quiet=True,
+        )
+        with (
+            patch.object(menu, "_check_required_tools"),
+            patch.object(menu, "_check_cell_caller_tools"),
+            patch.object(menu, "_run_snakemake") as run,
+            patch.object(menu, "_swap_multimap_layer") as swap,
+        ):
+            menu._run_rerun_multimap(args)
+
+        assert not swap.called
+        assert not (tmp_path / "rerun" / "SAMPLE" / "log" / "multimap.done").exists()
+        config = RunConfig.from_yaml(tmp_path / "rerun" / "SAMPLE" / "config.yaml")
+        assert config.multimap_method == method
+        assert run.called

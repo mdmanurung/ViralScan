@@ -154,6 +154,7 @@ def run_main(tmp_path: Path, monkeypatch):
 
     for name in ("a_R1.fastq", "a_R2.fastq", "index.idx", "t2g.txt"):
         (tmp_path / name).write_text("@r\nACGT\n+\nIIII\n" if "fastq" in name else "t\tg\n")
+    (tmp_path / "index.idx.build_manifest.json").write_text("{}")  # no bundled panel needed
     out = tmp_path / "out"
     calls: list[list[str]] = []
 
@@ -162,7 +163,7 @@ def run_main(tmp_path: Path, monkeypatch):
         argv = [
             "viralscan", "-i", str(tmp_path / "index.idx"), "-t", str(tmp_path / "t2g.txt"),
             "--r1", str(tmp_path / "a_R1.fastq"), "--r2", str(tmp_path / "a_R2.fastq"),
-            "-o", str(out), "-x", "10xv3", "--yes", *extra,
+            "-o", str(out), "-x", "10xv3", "--strand", "unstranded", "--yes", *extra,
         ]  # fmt: skip
         monkeypatch.setattr(sys, "argv", argv)
         with (

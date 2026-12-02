@@ -14,7 +14,7 @@ row is not a diagnosis, and passing a threshold does not establish infection.
 
 ## Three steps
 
-1. [Install](installation.md) the full toolchain with conda or pixi.
+1. [Install](installation.md) the full toolchain with conda or pixi. The [install-to-report page](happy_path.md) lists every command in order.
 2. [Run](quickstart.md) one sample: build a combined host + virus reference,
    quantify, validate.
 3. [Read the results](results.md): which file answers which question, what the
@@ -32,7 +32,7 @@ column is in the [CLI reference](cli_reference.md) and the
   and UMI. 10x 3′ and 5′ chemistries are detected from the reads before counting;
   Drop-seq is supported.
 - **Reference:** a kallisto `index.idx` and `t2g.txt`. For host-aware work, build
-  a combined host + virus index with `viralscan build-ref`, or reuse a compatible
+  a combined host + virus index with `viralscan build ref`, or reuse a compatible
   index that carries its build manifest. The bundled panel and host-control
   strategies are described under [Reference panel](reference_panel.md).
 - **Samples:** one or more FASTQ pairs per run; separate multiple samples with
@@ -45,7 +45,7 @@ column is in the [CLI reference](cli_reference.md) and the
 
 Upgrading from an earlier release? See [migration](migration.md); v3 does not
 migrate legacy outputs. Supported versions, contact routes and disclosure are in
-the [release policy](release_policy.md), with the short statements in
+the [release policy](release_policy.md) and [reference maintenance](reference_maintenance.md), with the short statements in
 [SUPPORT.md](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md) and
 [SECURITY.md](https://github.com/mdmanurung/ViralScan/blob/main/SECURITY.md).
 
@@ -55,8 +55,12 @@ the [release policy](release_policy.md), with the short statements in
 :caption: Guide
 
 installation
+happy_path
 quickstart
+tester_packet
 results
+read_level_evidence
+limitations
 vignettes/README
 ```
 
@@ -80,5 +84,6 @@ api
 
 migration
 release_policy
+reference_maintenance
 changelog
 ```

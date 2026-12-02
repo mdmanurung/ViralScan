@@ -6,6 +6,7 @@ import gzip
 import logging
 import os
 import sys
+import warnings
 from typing import IO, Any, cast
 
 import numpy as np
@@ -21,6 +22,23 @@ OLD_LAYER_NAMES = {
 }
 
 
+#: Earliest release that may remove an interface deprecated in 3.0 (docs/release_policy.md: one
+#: MINOR release after the one that deprecates it).
+DEPRECATION_REMOVAL = "3.1.0"
+
+
+def deprecation_message(old: str, new: str, removal: str = DEPRECATION_REMOVAL) -> str:
+    """One sentence naming the replacement and the first release that may remove ``old``."""
+    return f"{old} is deprecated; use {new}. It may be removed in {removal} or later."
+
+
+def warn_deprecated(
+    old: str, new: str, removal: str = DEPRECATION_REMOVAL, *, stacklevel: int = 2
+) -> None:
+    """Warn (``FutureWarning``) that a Python API name is deprecated (docs/release_policy.md)."""
+    warnings.warn(deprecation_message(old, new, removal), FutureWarning, stacklevel=stacklevel)
+
+
 def get_layer(adata: Any, name: str, default: Any = None) -> Any:
     """Return layer ``name``, else its pre-2026-11-01 alias, else ``default``."""
     layers = adata.layers
@@ -31,6 +49,12 @@ def get_layer(adata: Any, name: str, default: Any = None) -> Any:
     if alias is None or alias not in layers:
         return default
     return layers[alias]
+
+
+__all__ = [
+    "configure_logging",
+    "setup_script_logging",
+]
 
 
 def configure_logging(verbose: bool = False, quiet: bool = False) -> None:
@@ -185,6 +209,18 @@ def infected_masks(per_cell: Any, min_molecules: float) -> tuple[Any, Any]:
     return infected, (weight > 0) & ~infected
 
 
+def strip_gem_group(barcode: str) -> str:
+    """Drop one trailing 10x ``-N`` gem-group suffix; leave other text alone.
+
+    The single barcode rule for every module (PLAN BARCODE-01): ``ACGT-1``
+    and ``ACGT-2`` both give ``ACGT``; an inner ``-1`` and a bare barcode stay.
+    """
+    i = barcode.rfind("-")
+    if i != -1 and barcode[i + 1 :].isdigit():
+        return barcode[:i]
+    return barcode
+
+
 def open_maybe_gzip(path: str | os.PathLike[str], mode: str = "rt", **kwargs: Any) -> IO[str]:
     """Open *path* with ``gzip.open`` when it ends in ``.gz``, else with ``open``."""
     if str(path).endswith(".gz"):
@@ -200,3 +236,19 @@ def to_int(value: object, default: int = 0) -> int:
 def to_float(value: object, default: float = 0.0) -> float:
     """``float(value)`` for the number-or-numeric-string cells of a result row."""
     return float(value) if isinstance(value, (int, float, str)) else default
+
+
+def host_gene_mask(var: Any) -> np.ndarray | None:
+    """Host-gene mask over ``adata.var``, or None when the table does not say (MECH-F).
+
+    One reading of the gene-role contract for every consumer: ``gene_role == "host"``
+    when the column exists (viral genes carry a curated role or ``unknown``, never
+    ``host``); else the complement of ``is_viral`` (or legacy ``viral``). A table with
+    neither column returns None, so the caller picks its own fallback or refuses.
+    """
+    if "gene_role" in var:
+        return np.asarray(var["gene_role"].astype(str) == "host")
+    for column in ("is_viral", "viral"):
+        if column in var:
+            return ~np.asarray(var[column], dtype=bool)
+    return None

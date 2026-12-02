@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ import yaml
 from viralscan import star_hostvirus
 from viralscan.cli.parsers import build_parser
 from viralscan.menu import _write_run_config, errorhandler
+from viralscan.run_context import RunContext
 from viralscan.runconfig import RunConfig
 from viralscan.scripts import detection, star_confirm
 
@@ -153,7 +155,11 @@ def _run_main(tmp_path, monkeypatch, **cfg_kw):
         _cfg(tmp_path, star_confirm="true", star_hostvirus_index="/idx", **cfg_kw)
         | {"output": f"{out}/"}
     )
-    star_confirm.main(cfg, str(ident), 4, str(out / "log" / "star_confirm.done"))
+    star_confirm.run(
+        RunContext.from_config(dataclasses.replace(cfg, cores=4)),
+        str(ident),
+        str(out / "log" / "star_confirm.done"),
+    )
     return out, cfg, seen
 
 
@@ -183,12 +189,12 @@ def test_script_main_defaults_to_unstranded(tmp_path, monkeypatch):
 def _stats():
     return {
         "viral_molecules_total_est": 5.0,
-        "infected_cells": 2,
-        "total_cells": 100,
-        "pct_infected": 2.0,
+        "infected_barcodes": 2,
+        "n_barcodes": 100,
+        "pct_infected_barcodes": 2.0,
         "viral_molecules_per_10k_est": 1.0,
         "n_called_cells": 50,
-        "infected_called": 1,
+        "infected_called_cells": 1,
         "pct_infected_called": 2.0,
         "infected_comparable": 1,
         "n_comparable_cells": 40,
@@ -274,6 +280,6 @@ def test_build_run_config_carries_star_arm(tmp_path):
     args = TestBuildRunConfig()._make_args(
         host_filter="starsolo", host_index="/h", star_confirm=True, star_hostvirus_index="/idx"
     )
-    rc = _build_run_config(args, str(tmp_path) + "/", "/i.idx", "/t2g", None, "R1", "R2")
+    rc = _build_run_config(args, str(tmp_path) + "/", "/i.idx", "/t2g", "R1", "R2")
     loaded = yaml.safe_load(_write_run_config(rc).read_text())
     assert loaded["star_confirm"] is True and loaded["star_hostvirus_index"] == "/idx"

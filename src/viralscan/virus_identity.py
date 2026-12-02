@@ -26,7 +26,7 @@ Resolution, in order (the first that applies wins):
    before rule 2. A prefix name that is exactly a catalogue display name takes
    that row's key, taxid, sibling group and risk class (``MECH-A2``).
 
-An index built by ``viralscan build-ref`` or ``viralscan --reference`` also
+An index built by ``viralscan build ref`` or ``viralscan --reference`` also
 carries a **build manifest** (:func:`write_build_manifest`): the host and viral
 gene sets of the index, in ``<index>.build_manifest.json``. When the Run finds
 it, the manifest replaces the ``--gtf`` gene set, and a Run whose ``--gtf``
@@ -73,11 +73,15 @@ from pathlib import Path
 from typing import Any, Union, cast
 
 from viralscan import __version__ as _VIRALSCAN_VERSION
-from viralscan import virus_catalog
+from viralscan import gtf_reader, virus_catalog
+from viralscan.errors import ViralScanError
+from viralscan.manifest_io import RUN_MANIFEST, record_manifest_block, sha256_file
 from viralscan.outputs import analysis_genes_path
-from viralscan.utils import open_maybe_gzip
 
 log = logging.getLogger(__name__)
+
+#: Every ``gene_id`` of a GTF (plain or ``.gz``): the one reader, kept under the name callers import.
+gtf_gene_ids = gtf_reader.gtf_gene_ids
 
 TABLE_FILENAME = "virus_identity.tsv"
 
@@ -412,10 +416,9 @@ MANIFEST_SUFFIX = ".build_manifest.json"
 MANIFEST_SCHEMA_VERSION = "1.0"
 
 _VERSION_SUFFIX = re.compile(r"\.\d+$")
-_GENE_ID_RE = re.compile(r'gene_id "([^"]+)"')
 
 
-class BuildManifestContradiction(ValueError):
+class BuildManifestContradiction(ViralScanError, ValueError):
     """The Run's ``--gtf`` or index contradicts the index's build manifest."""
 
 
@@ -428,21 +431,6 @@ def manifest_path_for_index(index: PathLike) -> Path:
     """Where the build manifest of the kb index at ``index`` lives (next to it)."""
     index = Path(index)
     return index.with_name(index.name + MANIFEST_SUFFIX)
-
-
-def gtf_gene_ids(path: PathLike) -> set[str]:
-    """Every ``gene_id`` of a GTF (plain or ``.gz``)."""
-    ids: set[str] = set()
-    with open_maybe_gzip(path, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            if line.startswith("#"):
-                continue
-            cols = line.split("\t")
-            if len(cols) >= 9:
-                match = _GENE_ID_RE.search(cols[8])
-                if match:
-                    ids.add(match.group(1))
-    return ids
 
 
 @dataclass(frozen=True)
@@ -491,8 +479,6 @@ def write_build_manifest(
     }
     catalogue = virus_catalog.catalogue_path()
     if catalogue.is_file():
-        from viralscan.run_safety import sha256_file
-
         manifest["catalogue_sha256"] = sha256_file(catalogue)
     out = manifest_path_for_index(index)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -572,8 +558,6 @@ def catalogue_drift(manifest: BuildManifest) -> dict[str, Any]:
     block["expected_sha256"] = manifest.catalogue_sha256
     if not catalogue.is_file():
         return {**block, "status": "unavailable"}
-    from viralscan.run_safety import sha256_file
-
     block["actual_sha256"] = sha256_file(catalogue)
     block["status"] = "match" if block["actual_sha256"] == manifest.catalogue_sha256 else "drift"
     return block
@@ -581,8 +565,6 @@ def catalogue_drift(manifest: BuildManifest) -> dict[str, Any]:
 
 def _record_catalogue_drift(config: Any, manifest: BuildManifest) -> None:
     """Persist :func:`catalogue_drift` in the run manifest's per-sample block (AUD-13 A-18)."""
-    from viralscan.run_safety import RUN_MANIFEST, record_manifest_block
-
     run_root = Path(config.output).resolve().parent
     if (run_root / RUN_MANIFEST).is_file():
         record_manifest_block(
@@ -745,14 +727,17 @@ def _resolve_genes(
 ) -> list[GeneIdentity]:
     """Apply the resolution rules of the module docstring to every indexed gene."""
     genes: list[GeneIdentity] = []
-    from viralscan.virus_grouping import virus_name_for_gene
 
     name_map: dict[str, str] | None = None
     if t2g.legacy:
         name_map = virus_catalog.merged_name_map()
         for gene_id in t2g.accession:
             if gene_id in gtf_genes:
-                genes.append(_legacy_prefixed(gene_id, virus_name_for_gene(gene_id, name_map), cat))
+                genes.append(
+                    _legacy_prefixed(
+                        gene_id, virus_catalog.virus_name_for_gene(gene_id, name_map), cat
+                    )
+                )
             else:
                 genes.append(GeneIdentity(gene_id, "", HOST, False))
         if warn_legacy:
@@ -772,7 +757,11 @@ def _resolve_genes(
                 # prefix, as a legacy t2g does, so one genome is one virus.
                 if name_map is None:
                     name_map = virus_catalog.merged_name_map()
-                genes.append(_legacy_prefixed(gene_id, virus_name_for_gene(gene_id, name_map), cat))
+                genes.append(
+                    _legacy_prefixed(
+                        gene_id, virus_catalog.virus_name_for_gene(gene_id, name_map), cat
+                    )
+                )
             elif gene_id in gtf_genes and gene_id not in t2g.structural_host:
                 key = f"accession:{accession or gene_id}"
                 genes.append(
@@ -926,7 +915,7 @@ def write_identity_table(config: Any, gtf_gene_ids: set[str]) -> Path | None:
     else:
         log.warning(
             "No index build manifest at %s: host and viral genes come from the --gtf "
-            "gene set (the index was built outside `viralscan build-ref`/`--reference`).",
+            "gene set (the index was built outside `viralscan build ref`/`--reference`).",
             manifest or "(no index path)",
         )
         table = build_identity_table(t2g, gtf_gene_ids)

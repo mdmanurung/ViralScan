@@ -33,6 +33,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 
@@ -91,8 +92,8 @@ include-package-data = false
 where = ["src"]
 
 [tool.setuptools.package-data]
-"viralscan" = ["Snakefile", "templates/*.j2"]
-"viralscan.data" = ["anellovirus_accessions.tsv", "anellovirus_genes.tsv", "broad_discovery_accessions.tsv", "gene_program_vetoes.tsv", "gene_programs.tsv", "hpv_genes.tsv", "index_exclusions.tsv", "read_support_loci.tsv", "repeat_gene_merges.tsv", "virus_catalog.tsv", "virus_taxonomy.tsv"]
+"viralscan" = ["Snakefile", "templates/*.j2", "templates/*.html", "vendor/igv/igv.min.js", "vendor/igv/LICENSE"]
+"viralscan.data" = ["anellovirus_accessions.tsv", "anellovirus_genes.tsv", "broad_discovery_accessions.tsv", "demo/*", "gene_program_vetoes.tsv", "gene_programs.tsv", "index_exclusions.tsv", "read_support_loci.tsv", "virus_catalog.tsv", "virus_taxonomy.tsv"]
 "viralscan.schemas.v3" = ["*.json"]
 "viralscan.scripts" = ["emptydrops.R"]
 
@@ -107,6 +108,7 @@ markers = [
     "network: tests that hit the live NCBI API",
     "integration: end-to-end Snakemake smoke tests",
     "research: tests of repo-root analysis scripts (scripts/*), not the installed package",
+    "local_only: needs machine-local inputs no CI job provides (the gitignored GTF corpus, the NCBI flatfile cache, absolute-path panels, sdust, a real tchem binary); each test still skips itself when they are absent; run on a prepared machine with `pytest -m local_only`",
 ]
 
 [tool.ruff]

@@ -15,6 +15,8 @@ from urllib.parse import quote
 
 import requests
 
+from viralscan.errors import ViralScanError
+
 VIRAL_DATA_DOI = "10.5281/zenodo.20112332"
 VIRAL_DATA_RECORD_ID = "20112332"
 VIRAL_DATA_RECORD_URL = f"https://zenodo.org/api/records/{VIRAL_DATA_RECORD_ID}"
@@ -27,7 +29,7 @@ _FASTA_SUFFIXES = (".fa", ".fasta")
 _AUX_TSV_NAME = "anellovirus_accessions.tsv"
 
 
-class ViralScanDataError(RuntimeError):
+class ViralScanDataError(ViralScanError, RuntimeError):
     """Raised when ViralScan's external annotation data cannot be used."""
 
 
@@ -44,6 +46,13 @@ def cache_root(cache_dir: str | Path | None = None) -> Path:
 def viral_data_dir(cache_dir: str | Path | None = None) -> Path:
     """Return the directory containing fetched viral GTF annotations."""
     return cache_root(cache_dir) / "data"
+
+
+__all__ = [
+    "cache_valid",
+    "ensure_viral_data",
+    "fetch_viral_data",
+]
 
 
 def ensure_viral_data(cache_dir: str | Path | None = None) -> Path:
@@ -350,7 +359,7 @@ def bundled_anellovirus_fasta(cache_dir: str | Path | None = None) -> Path:
     if not fasta_name:
         raise ViralScanDataError(
             "The cached Zenodo archive does not include an anellovirus FASTA. "
-            "Use `viralscan build-ref --anellovirus` to build it from NCBI accessions, "
+            "Use `viralscan build ref --anellovirus` to build it from NCBI accessions, "
             "or re-run `viralscan data fetch` once a release with the bundled FASTA is available."
         )
     fasta_path = data_dir / str(fasta_name)

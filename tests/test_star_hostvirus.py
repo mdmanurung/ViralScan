@@ -1,6 +1,7 @@
 """STARsolo host-unmapped alignment against a combined HOST|/VIRUS| index (STAR-HOSTVIRUS-01)."""
 
 import gzip
+import json
 import random
 import shutil
 import subprocess
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import star_hostvirus, star_run
+from viralscan import chemistry, star_hostvirus, star_run
 from viralscan.star_hostvirus import (
     STAR_SUMMARY_COLUMNS,
     align_cmd,
@@ -73,7 +74,7 @@ def test_resolve_whitelist_default_explicit_and_none(tmp_path, monkeypatch):
     gz = tmp_path / "list.txt.gz"
     with gzip.open(gz, "wt") as fh:
         fh.write("ACGT\nTTTT\n")
-    monkeypatch.setattr(star_hostvirus, "onlist_path", lambda tech: str(gz))
+    monkeypatch.setattr(chemistry, "onlist_path", lambda tech: str(gz))
     plain = resolve_whitelist("10xv2", None, tmp_path)
     assert plain == str(tmp_path / "whitelist.txt")  # gunzipped: STAR cannot read .gz
     assert (tmp_path / "whitelist.txt").read_text() == "ACGT\nTTTT\n"
@@ -147,7 +148,7 @@ def test_align_host_unmapped_default_onlist_reaches_star(tmp_path, monkeypatch):
     gz = tmp_path / "list.txt.gz"
     with gzip.open(gz, "wt") as fh:
         fh.write("ACGT\n")
-    monkeypatch.setattr(star_hostvirus, "onlist_path", lambda tech: str(gz))
+    monkeypatch.setattr(chemistry, "onlist_path", lambda tech: str(gz))
     cmd, _ = _capture_align(tmp_path, monkeypatch, "10xv2")
     wl = cmd[cmd.index("--soloCBwhitelist") + 1]
     assert wl == str(tmp_path / "o" / "whitelist.txt")  # not STAR's raw "None"
@@ -159,7 +160,7 @@ def test_align_host_unmapped_default_onlist_reaches_star(tmp_path, monkeypatch):
 def test_align_host_unmapped_passes_barcode_length_to_run_star(
     tmp_path, monkeypatch, technology, cb_len
 ):
-    monkeypatch.setattr(star_hostvirus, "onlist_path", lambda tech: "None")
+    monkeypatch.setattr(chemistry, "onlist_path", lambda tech: "None")
     cmd, got = _capture_align(tmp_path, monkeypatch, technology, whitelist="wl.txt")
     assert got == cb_len
     assert cmd[cmd.index("--soloCBlen") + 1] == str(cb_len)
@@ -334,7 +335,7 @@ def _run_verb(monkeypatch, tmp_path, *extra, which="/usr/bin/STAR"):
     from viralscan import menu
 
     ins = _inputs(tmp_path)
-    argv = ["viralscan", "star-index", "--out-dir", str(tmp_path / "out"), *extra]
+    argv = ["viralscan", "build", "star-index", "--out-dir", str(tmp_path / "out"), *extra]
     for key, path in ins.items():
         argv += ["--" + key.replace("_", "-"), path]
     monkeypatch.setattr("sys.argv", argv)
@@ -365,7 +366,7 @@ def test_star_index_parser_options():
     assert (ns.threads, ns.force) == (8, False)
     assert ns.ram_bytes == star_hostvirus.DEFAULT_RAM_BYTES
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["star-index", "--out-dir", "o"])
+        build_parser().parse_args(["build", "star-index", "--out-dir", "o"])
 
 
 def test_star_index_verb_writes_manifest(monkeypatch, tmp_path):
@@ -581,3 +582,131 @@ def test_read_fates_written_before_prune(tmp_path):
     assert summarise_by_virus(bam, reads=reads) == summarise_by_virus(bam)
     prune_to_viral(bam)
     assert path.is_file()
+
+
+# ── CDS-only viral genes get exons (STAR-CDS-EXON-01) ───────────────────────────────
+#: V1.1: gene A has exons; gene B is CDS-only (gene row 11..40 wider than its CDS 15..35,
+#: as kb indexes it); gene C is CDS-only on two gene rows (terminal repeats); gene D has a
+#: CDS but no gene row (kb drops it). Exons made: B 1, C 2.
+_CDS_ONLY_GTF = (
+    'V1.1\tx\tgene\t1\t10\t.\t+\t.\tgene_id "A";\n'
+    'V1.1\tx\texon\t1\t10\t.\t+\t.\tgene_id "A"; transcript_id "tA";\n'
+    'V1.1\tx\tgene\t11\t40\t.\t-\t.\tgene_id "B";\n'
+    'V1.1\tx\tCDS\t15\t35\t.\t-\t0\tgene_id "B"; transcript_id "unassigned_transcript_1";\n'
+    'V1.1\tx\tgene\t50\t60\t.\t+\t.\tgene_id "C";\n'
+    'V1.1\tx\tgene\t90\t100\t.\t+\t.\tgene_id "C";\n'
+    'V1.1\tx\tCDS\t50\t60\t.\t+\t0\tgene_id "C"; transcript_id "unassigned_transcript_2";\n'
+    'V1.1\tx\tCDS\t70\t80\t.\t+\t0\tgene_id "D"; transcript_id "unassigned_transcript_3";\n'
+)
+
+
+def _prepared(tmp_path, text=_CDS_ONLY_GTF, prefix="VIRUS"):
+    src = tmp_path / "v.gtf"
+    src.write_text(text)
+    stats = {}
+    with open(tmp_path / "p.gtf", "w") as target:
+        genes = star_hostvirus.prepare_viral_gtf(src, target, prefix, stats)
+    rows = [ln.split("\t") for ln in (tmp_path / "p.gtf").read_text().splitlines()]
+    return rows, genes, stats
+
+
+def test_prepare_viral_gtf_adds_exons_for_cds_only_genes(tmp_path):
+    rows, genes, stats = _prepared(tmp_path)
+    exons = [(r[0], r[3], r[4], r[6]) for r in rows if r[2] == "exon"]
+    assert exons == [
+        ("VIRUS|V1.1", "1", "10", "+"),  # A, as given
+        ("VIRUS|V1.1", "11", "40", "-"),  # B: the gene span, strand kept
+        ("VIRUS|V1.1", "50", "60", "+"),  # C copy 1
+        ("VIRUS|V1.1", "90", "100", "+"),  # C copy 2
+    ]
+    assert len(rows) == 8 + 3  # every input line kept, three exons added
+    assert genes == {("V1.1", "A"), ("V1.1", "B"), ("V1.1", "C")}
+    assert stats == {
+        "viral_genes": 3,
+        "viral_genes_cds_only": 2,
+        "viral_exons_synthesized": 3,
+        "viral_genes_skipped_no_gene_row": 1,
+    }
+    new = [r[8] for r in rows[-3:]]
+    assert 'gene_id "B"; transcript_id "B";' in new[0]
+    assert 'transcript_id "C-c2";' in new[2]
+
+
+def test_prepare_viral_gtf_is_idempotent(tmp_path):
+    rows, _, _ = _prepared(tmp_path)
+    text = "\n".join("\t".join(r) for r in rows) + "\n"
+    rows2, _, stats2 = _prepared(tmp_path, text, prefix=None)
+    assert stats2["viral_exons_synthesized"] == 0
+    assert len(rows2) == len(rows)
+
+
+def test_write_reference_synthesizes_viral_exons_not_host(tmp_path):
+    (tmp_path / "h.fa").write_text(">chr1\nACGT\n")
+    (tmp_path / "v.fa").write_text(">V1.1\nACGT\n")
+    host = 'chr1\ts\tgene\t1\t4\t.\t+\t.\tgene_id "g";\n'
+    (tmp_path / "h.gtf").write_text(host)
+    (tmp_path / "v.gtf").write_text(_CDS_ONLY_GTF)
+    stats = {}
+    _, gtf = write_reference(
+        tmp_path / "h.fa", tmp_path / "v.fa", tmp_path / "h.gtf", tmp_path / "v.gtf",
+        tmp_path / "o", stats=stats,
+    )  # fmt: skip
+    lines = gtf.read_text().splitlines()
+    assert lines[0] == "HOST|" + host.strip()  # host untouched
+    assert sum(ln.startswith("HOST|") and "\texon\t" in ln for ln in lines) == 0
+    assert stats["viral_exons_synthesized"] == 3
+
+
+def test_kb_t2g_comparison_and_failure(tmp_path):
+    t2g = tmp_path / "t2g"
+    # cols: tx, gene, '', '', seqid, start, end, strand; host rows are ignored
+    rows = [("A", "A", "V1.1"), ("B", "B", "V1.1"), ("C", "C", "V1.1"), ("ENST1", "ENSG1", "chr1")]
+    t2g.write_text("".join(f"{t}\t{g}\t\t\t{s}\t1\t9\t+\n" for t, g, s in rows))
+    _, genes, _ = _prepared(tmp_path)
+    cmp = star_hostvirus.compare_gene_sets_to_t2g(genes, t2g)
+    assert (cmp["viral_genes_star"], cmp["viral_genes_kb"], cmp["n_only_star"]) == (3, 3, 0)
+    (tmp_path / "h.fa").write_text(">chr1\nACGT\n")
+    (tmp_path / "v.fa").write_text(">V1.1\nACGT\n")
+    (tmp_path / "h.gtf").write_text("")
+    (tmp_path / "v.gtf").write_text(_CDS_ONLY_GTF)
+    stats = {}
+    args = (tmp_path / "h.fa", tmp_path / "v.fa", tmp_path / "h.gtf", tmp_path / "v.gtf")
+    write_reference(*args, tmp_path / "ok", kb_t2g=t2g, stats=stats)
+    assert stats["kb_t2g"]["n_only_kb"] == 0
+    t2g.write_text(t2g.read_text() + "X\tE\t\t\tV1.1\t1\t9\t+\n")
+    with pytest.raises(ValueError, match="only in kb"):
+        write_reference(*args, tmp_path / "bad", kb_t2g=t2g)
+
+
+def test_star_index_manifest_records_synthesized_exons(monkeypatch, tmp_path):
+    _fake_build(monkeypatch)
+    _run_verb(monkeypatch, tmp_path)
+    m = star_hostvirus.read_index_manifest(tmp_path / "out" / "index")
+    # the fixture viral GTF has one gene row and no exon: one exon is made
+    assert m["schema"].endswith("/2")
+    assert m["viral_gtf_prep"] == {
+        "viral_genes": 1,
+        "viral_genes_cds_only": 1,
+        "viral_exons_synthesized": 1,
+        "viral_genes_skipped_no_gene_row": 0,
+    }
+
+
+def test_old_schema_index_is_refused(monkeypatch, tmp_path):
+    _fake_build(monkeypatch)
+    _run_verb(monkeypatch, tmp_path)
+    index = tmp_path / "out" / "index"
+    path = index / star_hostvirus.INDEX_MANIFEST
+    m = json.loads(path.read_text())
+    m["schema"] = "viralscan.star_hostvirus_index/1"
+    path.write_text(json.dumps(m))
+    problems = star_hostvirus.validate_index_manifest(index)
+    assert any("rebuild" in p for p in problems)
+
+
+def test_prepare_only_writes_reference_and_stops(monkeypatch, tmp_path):
+    _fake_build(monkeypatch)
+    _run_verb(monkeypatch, tmp_path, "--prepare-only", which=None)  # no STAR needed
+    out = tmp_path / "out"
+    assert (out / "reference" / "hostvirus.gtf").exists()
+    assert not (out / "index").exists()

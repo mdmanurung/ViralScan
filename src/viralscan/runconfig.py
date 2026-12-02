@@ -5,8 +5,10 @@ coerced and validated. It is the single write-side checkpoint: ``menu`` builds a
 ``RunConfig`` with :meth:`from_snakemake_config` and ``menu._write_run_config`` — the
 sole writer of ``config.yaml`` — serialises it with :meth:`to_yaml`. Snakemake reads
 that typed file (``--configfile``) and every downstream rule reads it back with
-:meth:`from_yaml`, a *trusted* typed load that performs no re-validation, because
-nothing but ``_write_run_config`` ever writes that file (PLAN ``MECH-C``).
+:meth:`load`, a *trusted* typed load that performs no re-validation, because
+nothing but ``_write_run_config`` ever writes that file (PLAN ``MECH-C``). A rerun
+verb that changes a value reads the file with :meth:`load` and calls
+:meth:`with_overrides`, which validates the result again (PLAN ``CONFIG-LOAD-01``).
 
 See ``CONTEXT.md`` ("Run Config") for the vocabulary.
 """
@@ -16,13 +18,19 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any, Union
 
 import yaml
 
-from viralscan.defaults import DEFAULTS, HOSTRESPONSE_MAX_SEEDS
+from viralscan.defaults import (
+    AF_RESOLUTION_METHODS,
+    AF_RESOLUTIONS,
+    DEFAULT_AF_RESOLUTION,
+    DEFAULTS,
+    HOSTRESPONSE_MAX_SEEDS,
+)
 from viralscan.hostresponse_contract import validate_evaluation
 from viralscan.sensitivity import CaptureScope
 
@@ -65,6 +73,10 @@ def _opt(value: Any) -> Union[str, None]:
     if s.strip().lower() in _UNSET_STRINGS:
         return None
     return s
+
+
+#: The typed values ``RunConfig.check_options`` checked, keyed by ``RunConfig`` field name.
+CheckedOptions = dict[str, Any]
 
 
 def _num(cfg_in: dict[str, Any], key: str, cast: Callable[[Any], Any]) -> Any:
@@ -142,13 +154,10 @@ class RunConfig:
     transcripts: str = ""
     sample1: str = ""
     sample2: str = ""
-    cores: int = 6
-    overwrite: str = "yes"
+    cores: int = DEFAULTS["cores"]
     gtf: Union[str, None] = None
     fasta: Union[str, None] = None
     visual: bool = True
-    f1: Union[str, None] = None
-    reference: bool = False
     umap: bool = False
     scautoqc: bool = False
     technology: str = "10xv3"
@@ -172,7 +181,11 @@ class RunConfig:
     multimap_primary_call: str = DEFAULTS["multimap_primary_call"]
     multimap_em_max_iter: int = DEFAULTS["multimap_em_max_iter"]
     multimap_em_tol: float = DEFAULTS["multimap_em_tol"]
+    # EMAF-SMALL-01: None = off (every cell fitted); N >= 1 = cells under N molecules are not fitted.
+    multimap_af_small_thresh: int | None = None
     multimap_molecule_assignments: bool = DEFAULTS["multimap_molecule_assignments"]
+    # EMAF-PARSIMONY-01: opt-in; the key is left out of config.yaml while it is "cb-umi" (to_dict).
+    multimap_af_resolution: str = DEFAULT_AF_RESOLUTION
     cell_types: Union[str, None] = None
     data_cache_dir: Union[str, None] = None
     host_index: Union[str, None] = None
@@ -195,15 +208,15 @@ class RunConfig:
     hostresponse_differential: bool = DEFAULTS["hostresponse_differential"]
     hostresponse_cv: str = "auto"
     hostresponse_groups: Union[str, None] = None
-    hostresponse_cv_folds: int = 5
+    hostresponse_cv_folds: int = DEFAULTS["hostresponse_cv_folds"]
     hostresponse_cell_type_column: Union[str, None] = None
     hostresponse_cell_types: Union[list[str], None] = None
     hostresponse_panel_in_fold: bool = False
-    hostresponse_permutations: int = 0
+    hostresponse_permutations: int = DEFAULTS["hostresponse_permutations"]
     hostresponse_permutation_unit: Union[str, None] = None
     hostresponse_permutation_block: Union[str, None] = None
-    hostresponse_min_negative_cells: int = 10
-    hostresponse_min_groups: int = 2
+    hostresponse_min_negative_cells: int = DEFAULTS["hostresponse_min_negative_cells"]
+    hostresponse_min_groups: int = DEFAULTS["hostresponse_min_groups"]
     # Cell-calling: report viral rates over called cells (primary) + all barcodes
     cell_calling: str = DEFAULTS["cell_calling"]
     called_cells_file: Union[str, None] = None
@@ -237,7 +250,7 @@ class RunConfig:
     # kb index's directory (anello_star/) unless given; None means no index.
     anello_align: bool = DEFAULTS["anello_align"]
     anello_index: Union[str, None] = None
-    # STARsolo host+virus confirmation arm (PLAN STAR-04); the index comes from `viralscan star-index`.
+    # STARsolo host+virus confirmation arm (PLAN STAR-04); the index comes from `viralscan build star-index`.
     star_confirm: bool = DEFAULTS["star_confirm"]
     star_hostvirus_index: Union[str, None] = None
     # Read-level evidence with host confirmation for detected anellovirus genera
@@ -249,12 +262,14 @@ class RunConfig:
 
     # ── construction ──────────────────────────────────────────────────────
     @classmethod
-    def from_snakemake_config(cls, cfg_in: dict[str, Any]) -> RunConfig:
-        """Build and validate a RunConfig from Snakemake's ``--config`` mapping.
+    def check_options(cls, cfg_in: dict[str, Any]) -> CheckedOptions:
+        """Check every rule that depends only on the options; return the typed values checked.
 
-        This is the single coercion + validation checkpoint. Required keys are
-        accessed with ``[]`` (a missing one is a programming error worth raising);
-        defaulted reporting parameters use ``.get`` against :data:`DEFAULTS`.
+        The pure half of :meth:`from_snakemake_config` (VALIDATE-ONCE-01): it needs no index,
+        output directory or sample, so ``menu.validate_run_request`` runs it once before the
+        output directory is touched, and the per-sample builds reuse its result through
+        ``from_snakemake_config(..., checked=...)`` instead of checking the same values again.
+        Raises ``ValueError`` with the message of the first rule that fails.
         """
 
         def hr_int(name: str, default: int) -> int:
@@ -263,10 +278,10 @@ class RunConfig:
 
         hr_cv = _opt(cfg_in.get("hostresponse_cv")) or "auto"
         hr_groups = _opt(cfg_in.get("hostresponse_groups"))
-        hr_folds = hr_int("cv_folds", 5)
-        hr_permutations = hr_int("permutations", 0)
-        hr_min_negative = hr_int("min_negative_cells", 10)
-        hr_min_groups = hr_int("min_groups", 2)
+        hr_folds = hr_int("cv_folds", DEFAULTS["hostresponse_cv_folds"])
+        hr_permutations = hr_int("permutations", DEFAULTS["hostresponse_permutations"])
+        hr_min_negative = hr_int("min_negative_cells", DEFAULTS["hostresponse_min_negative_cells"])
+        hr_min_groups = hr_int("min_groups", DEFAULTS["hostresponse_min_groups"])
         hr_n_seeds = hr_int("n_seeds", DEFAULTS["hostresponse_n_seeds"])
         if not 1 <= hr_n_seeds <= HOSTRESPONSE_MAX_SEEDS:
             raise ValueError(
@@ -337,6 +352,33 @@ class RunConfig:
         multimap_em_tol = float(cfg_in.get("multimap_em_tol", DEFAULTS["multimap_em_tol"]))
         if not multimap_em_tol > 0:
             raise ValueError(f"multimap_em_tol must be > 0, got {multimap_em_tol}.")
+        multimap_af_small_thresh = cfg_in.get("multimap_af_small_thresh")
+        if multimap_af_small_thresh is not None:
+            multimap_af_small_thresh = int(multimap_af_small_thresh)
+            if multimap_af_small_thresh < 0:
+                raise ValueError(
+                    f"multimap_af_small_thresh must be >= 0, got {multimap_af_small_thresh}."
+                )
+            if multimap_af_small_thresh == 0:
+                multimap_af_small_thresh = None  # alevin-fry's 0 disables the rule
+        multimap_af_resolution = cfg_in.get("multimap_af_resolution") or DEFAULT_AF_RESOLUTION
+        if multimap_af_resolution not in AF_RESOLUTIONS:
+            raise ValueError(
+                f"multimap_af_resolution must be one of {', '.join(AF_RESOLUTIONS)}, "
+                f"got {multimap_af_resolution!r}."
+            )
+        if multimap_af_resolution != DEFAULT_AF_RESOLUTION:
+            method_in = cfg_in.get("multimap_method", DEFAULTS["multimap_method"])
+            if method_in not in AF_RESOLUTION_METHODS:
+                raise ValueError(
+                    f"multimap_af_resolution={multimap_af_resolution} applies to "
+                    f"--multimap-method {'/'.join(AF_RESOLUTION_METHODS)} only, not {method_in}."
+                )
+            if _coerce_bool(cfg_in.get("multimap_molecule_assignments") or False):
+                raise ValueError(
+                    f"multimap_af_resolution={multimap_af_resolution} cannot write "
+                    "molecule_assignments: a merged molecule has no single CB-UMI row."
+                )
         multimap_primary_call = cfg_in.get(
             "multimap_primary_call", DEFAULTS["multimap_primary_call"]
         )
@@ -473,6 +515,126 @@ class RunConfig:
                 "evidence of absence."
             )
 
+        star_confirm = _coerce_bool(
+            cfg_in.get("star_confirm")
+            if cfg_in.get("star_confirm") is not None
+            else DEFAULTS["star_confirm"]
+        )
+        star_hostvirus_index = _opt(cfg_in.get("star_hostvirus_index"))
+        if star_confirm and not star_hostvirus_index:
+            raise ValueError("star_confirm is set but star_hostvirus_index is missing.")
+
+        # C-10: these reached snakemake/scanpy unchecked (--cores 0, umap_n_neighbors 0, ...).
+        cores = int(cfg_in.get("cores", DEFAULTS["cores"]))
+        se_threshold = int(cfg_in.get("se_threshold", DEFAULTS["se_threshold"]))
+        min_counts = int(cfg_in.get("min_counts", DEFAULTS["min_counts"]))
+        min_genes = int(cfg_in.get("min_genes", DEFAULTS["min_genes"]))
+        hvg_min_mean = float(cfg_in.get("hvg_min_mean", DEFAULTS["hvg_min_mean"]))
+        hvg_max_mean = float(cfg_in.get("hvg_max_mean", DEFAULTS["hvg_max_mean"]))
+        umap_n_neighbors = int(cfg_in.get("umap_n_neighbors", DEFAULTS["umap_n_neighbors"]))
+        # None (option not given on the CLI) resolves to the default here, once.
+        infected_min_molecules = float(
+            DEFAULTS["infected_min_molecules"]
+            if cfg_in.get("infected_min_molecules") is None
+            else cfg_in["infected_min_molecules"]
+        )
+        detection_min_cells = int(
+            DEFAULTS["detection_min_cells"]
+            if cfg_in.get("detection_min_cells") is None
+            else cfg_in["detection_min_cells"]
+        )
+        hostresponse_min_umi = int(
+            DEFAULTS["hostresponse_min_umi"]
+            if cfg_in.get("hostresponse_min_umi") is None
+            else cfg_in["hostresponse_min_umi"]
+        )
+        hostresponse_n_stab_iter = _num(cfg_in, "hostresponse_n_stab_iter", int)
+        hostresponse_top_n_genes = _num(cfg_in, "hostresponse_top_n_genes", int)
+        emptydrops_fdr = _num(cfg_in, "emptydrops_fdr", float)
+        emptydrops_niters = _num(cfg_in, "emptydrops_niters", int)
+        knee_min_umi = _num(cfg_in, "knee_min_umi", float)
+        check_numeric_ranges(
+            cores=cores,
+            se_threshold=se_threshold,
+            umap_n_neighbors=umap_n_neighbors,
+            min_counts=min_counts,
+            min_genes=min_genes,
+            hvg_min_mean=hvg_min_mean,
+            hvg_max_mean=hvg_max_mean,
+            infected_min_molecules=infected_min_molecules,
+            detection_min_cells=detection_min_cells,
+            hostresponse_min_umi=hostresponse_min_umi,
+            emptydrops_fdr=emptydrops_fdr,
+            emptydrops_niters=emptydrops_niters,
+            hostresponse_n_stab_iter=hostresponse_n_stab_iter,
+            hostresponse_top_n_genes=hostresponse_top_n_genes,
+            knee_min_umi=knee_min_umi,
+        )
+
+        return {
+            "cores": cores,
+            "se_threshold": se_threshold,
+            "detection_threshold": detection_threshold,
+            "infected_min_molecules": infected_min_molecules,
+            "detection_min_cells": detection_min_cells,
+            "hostresponse_min_umi": hostresponse_min_umi,
+            "min_counts": min_counts,
+            "min_genes": min_genes,
+            "hvg_min_mean": hvg_min_mean,
+            "hvg_max_mean": hvg_max_mean,
+            "umap_n_neighbors": umap_n_neighbors,
+            "multimap_pseudocount": multimap_pseudocount,
+            "multimap_primary_call": multimap_primary_call,
+            "multimap_em_max_iter": multimap_em_max_iter,
+            "multimap_em_tol": multimap_em_tol,
+            "multimap_af_small_thresh": multimap_af_small_thresh,
+            "multimap_af_resolution": multimap_af_resolution,
+            "hostresponse_cv": hr_cv,
+            "hostresponse_groups": hr_groups,
+            "hostresponse_cv_folds": hr_folds,
+            "hostresponse_cell_types": hr_types,
+            "hostresponse_permutations": hr_permutations,
+            "hostresponse_permutation_unit": hr_unit,
+            "hostresponse_min_negative_cells": hr_min_negative,
+            "hostresponse_min_groups": hr_min_groups,
+            "hostresponse_n_seeds": hr_n_seeds,
+            "hostresponse_n_stab_iter": hostresponse_n_stab_iter,
+            "hostresponse_top_n_genes": hostresponse_top_n_genes,
+            "emptydrops_fdr": emptydrops_fdr,
+            "emptydrops_niters": emptydrops_niters,
+            "knee_min_umi": knee_min_umi,
+            "positive_control_gene": positive_control_gene,
+            "positive_control_expected_molecules": positive_control_expected,
+            "positive_control_scope": positive_control_scope,
+            "positive_control_virus_key": positive_control_virus_key,
+            "require_positive_control": require_positive_control,
+            "gene_programs": gene_programs,
+            "programme_min_breadth": programme_min_breadth,
+            "programme_latent_min_breadth": programme_latent_min_breadth,
+            "programme_min_umi": programme_min_umi,
+            "programme_productive_min_molecules": programme_productive_min_molecules,
+            "programme_mixed_veto": programme_mixed_veto,
+            "programme_mixed_veto_alpha": programme_mixed_veto_alpha,
+            "star_confirm": star_confirm,
+            "star_hostvirus_index": star_hostvirus_index,
+        }
+
+    @classmethod
+    def from_snakemake_config(
+        cls, cfg_in: dict[str, Any], *, checked: CheckedOptions | None = None
+    ) -> RunConfig:
+        """Build and validate a RunConfig from Snakemake's ``--config`` mapping.
+
+        This is the single coercion + validation checkpoint. Required keys are
+        accessed with ``[]`` (a missing one is a programming error worth raising);
+        defaulted reporting parameters use ``.get`` against :data:`DEFAULTS`.
+        It runs :meth:`check_options`, then the two checks that need the built index
+        (``anello_align`` index, ``auto_evidence`` viral FASTA). A caller that already ran
+        :meth:`check_options` on the same option values passes the result as *checked* and
+        the rules are not run again.
+        """
+        ck = cls.check_options(cfg_in) if checked is None else checked
+
         anello_align = _coerce_bool(
             cfg_in.get("anello_align")
             if cfg_in.get("anello_align") is not None
@@ -483,15 +645,6 @@ class RunConfig:
             from viralscan.anello_align import resolve_index
 
             anello_index = _opt(cfg_in.get("anello_index")) or resolve_index(cfg_in["index"])
-
-        star_confirm = _coerce_bool(
-            cfg_in.get("star_confirm")
-            if cfg_in.get("star_confirm") is not None
-            else DEFAULTS["star_confirm"]
-        )
-        star_hostvirus_index = _opt(cfg_in.get("star_hostvirus_index"))
-        if star_confirm and not star_hostvirus_index:
-            raise ValueError("star_confirm is set but star_hostvirus_index is missing.")
 
         auto_evidence = _coerce_bool(
             cfg_in.get("auto_evidence")
@@ -520,48 +673,6 @@ class RunConfig:
                     "drop --no-multimapping."
                 )
 
-        # C-10: these reached snakemake/scanpy unchecked (--cores 0, umap_n_neighbors 0, ...).
-        cores = int(cfg_in.get("cores", 6))
-        se_threshold = int(cfg_in.get("se_threshold", DEFAULTS["se_threshold"]))
-        min_counts = int(cfg_in.get("min_counts", DEFAULTS["min_counts"]))
-        min_genes = int(cfg_in.get("min_genes", DEFAULTS["min_genes"]))
-        hvg_min_mean = float(cfg_in.get("hvg_min_mean", DEFAULTS["hvg_min_mean"]))
-        hvg_max_mean = float(cfg_in.get("hvg_max_mean", DEFAULTS["hvg_max_mean"]))
-        umap_n_neighbors = int(cfg_in.get("umap_n_neighbors", DEFAULTS["umap_n_neighbors"]))
-        # None (option not given on the CLI) resolves to the default here, once.
-        infected_min_molecules = float(
-            DEFAULTS["infected_min_molecules"]
-            if cfg_in.get("infected_min_molecules") is None
-            else cfg_in["infected_min_molecules"]
-        )
-        detection_min_cells = int(
-            DEFAULTS["detection_min_cells"]
-            if cfg_in.get("detection_min_cells") is None
-            else cfg_in["detection_min_cells"]
-        )
-        hostresponse_min_umi = int(
-            DEFAULTS["hostresponse_min_umi"]
-            if cfg_in.get("hostresponse_min_umi") is None
-            else cfg_in["hostresponse_min_umi"]
-        )
-        check_numeric_ranges(
-            cores=cores,
-            se_threshold=se_threshold,
-            umap_n_neighbors=umap_n_neighbors,
-            min_counts=min_counts,
-            min_genes=min_genes,
-            hvg_min_mean=hvg_min_mean,
-            hvg_max_mean=hvg_max_mean,
-            infected_min_molecules=infected_min_molecules,
-            detection_min_cells=detection_min_cells,
-            hostresponse_min_umi=hostresponse_min_umi,
-            emptydrops_fdr=_num(cfg_in, "emptydrops_fdr", float),
-            emptydrops_niters=_num(cfg_in, "emptydrops_niters", int),
-            hostresponse_n_stab_iter=_num(cfg_in, "hostresponse_n_stab_iter", int),
-            hostresponse_top_n_genes=_num(cfg_in, "hostresponse_top_n_genes", int),
-            knee_min_umi=_num(cfg_in, "knee_min_umi", float),
-        )
-
         host_index = _opt(cfg_in.get("host_index"))
         read_filter = _opt(cfg_in.get("read_filter")) or "off"
         # Precompute the FASTQ paths kb_count consumes so the Snakefile shell
@@ -580,18 +691,15 @@ class RunConfig:
             kb_r2 = cfg_in.get("kb_r2") or cfg_in["sample2"]
 
         return cls(
+            **ck,
             output=cfg_in["output"],
             index=cfg_in["index"],
             transcripts=cfg_in["transcripts"],
             sample1=cfg_in["sample1"],
             sample2=cfg_in["sample2"],
-            cores=cores,
-            overwrite="yes",
             gtf=_opt(cfg_in["gtf"]),
             fasta=_opt(cfg_in["fasta"]),
             visual=_coerce_bool(cfg_in["visual"]),
-            f1=_opt(cfg_in["f1"]),
-            reference=_coerce_bool(cfg_in["reference"]),
             umap=_coerce_bool(cfg_in["umap"]),
             scautoqc=_coerce_bool(cfg_in.get("scautoqc", False)),
             technology=cfg_in["technology"],
@@ -599,22 +707,8 @@ class RunConfig:
             whitelist=_opt(cfg_in["whitelist"]),
             strand=_opt(cfg_in.get("strand")),
             multimapping=_coerce_bool(cfg_in["multimapping"]),
-            se_threshold=se_threshold,
-            detection_threshold=detection_threshold,
-            infected_min_molecules=infected_min_molecules,
-            detection_min_cells=detection_min_cells,
-            hostresponse_min_umi=hostresponse_min_umi,
-            min_counts=min_counts,
-            min_genes=min_genes,
-            hvg_min_mean=hvg_min_mean,
-            hvg_max_mean=hvg_max_mean,
             hvg_min_disp=float(cfg_in.get("hvg_min_disp", DEFAULTS["hvg_min_disp"])),
-            umap_n_neighbors=umap_n_neighbors,
             multimap_method=cfg_in.get("multimap_method", DEFAULTS["multimap_method"]),
-            multimap_pseudocount=multimap_pseudocount,
-            multimap_primary_call=multimap_primary_call,
-            multimap_em_max_iter=multimap_em_max_iter,
-            multimap_em_tol=multimap_em_tol,
             multimap_molecule_assignments=_coerce_bool(
                 cfg_in.get("multimap_molecule_assignments")
                 if cfg_in.get("multimap_molecule_assignments") is not None
@@ -629,28 +723,17 @@ class RunConfig:
             kb_r1=kb_r1,
             kb_r2=kb_r2,
             host_h5ad=_opt(cfg_in.get("host_h5ad")),
-            hostresponse_cv=hr_cv,
-            hostresponse_groups=hr_groups,
-            hostresponse_cv_folds=hr_folds,
             hostresponse_cell_type_column=_opt(cfg_in.get("hostresponse_cell_type_column")),
-            hostresponse_cell_types=hr_types,
             hostresponse_panel_in_fold=_coerce_bool(
                 cfg_in.get("hostresponse_panel_in_fold") or False
             ),
-            hostresponse_permutations=hr_permutations,
-            hostresponse_permutation_unit=hr_unit,
             hostresponse_permutation_block=_opt(cfg_in.get("hostresponse_permutation_block")),
-            hostresponse_min_negative_cells=hr_min_negative,
-            hostresponse_min_groups=hr_min_groups,
-            hostresponse_n_seeds=hr_n_seeds,
-            hostresponse_n_stab_iter=_num(cfg_in, "hostresponse_n_stab_iter", int),
             hostresponse_use_hvg=_coerce_bool(
                 cfg_in.get("hostresponse_use_hvg", True)
                 if cfg_in.get("hostresponse_use_hvg") is not None
                 else True
             ),
             hostresponse_stab_min_prob=_num(cfg_in, "hostresponse_stab_min_prob", float),
-            hostresponse_top_n_genes=_num(cfg_in, "hostresponse_top_n_genes", int),
             hostresponse_enrichment=_coerce_bool(cfg_in.get("hostresponse_enrichment", False)),
             hostresponse_enrichment_db=cfg_in.get("hostresponse_enrichment_db")
             or "GO_Biological_Process_2023",
@@ -666,35 +749,18 @@ class RunConfig:
             ),
             cell_calling=cfg_in.get("cell_calling") or DEFAULTS["cell_calling"],
             called_cells_file=_opt(cfg_in.get("called_cells_file")),
-            emptydrops_fdr=_num(cfg_in, "emptydrops_fdr", float),
             emptydrops_lower=_num(cfg_in, "emptydrops_lower", int),
-            emptydrops_niters=_num(cfg_in, "emptydrops_niters", int),
             # `or` would swallow a legitimate seed of 0, so test for absence.
             emptydrops_seed=int(
                 DEFAULTS["emptydrops_seed"]
                 if cfg_in.get("emptydrops_seed") is None
                 else cfg_in["emptydrops_seed"]
             ),
-            knee_min_umi=_num(cfg_in, "knee_min_umi", float),
             cell_caller_rscript=cfg_in.get("cell_caller_rscript")
             or DEFAULTS["cell_caller_rscript"],
-            positive_control_gene=positive_control_gene,
             positive_control_receipt=_opt(cfg_in.get("positive_control_receipt")),
-            positive_control_expected_molecules=positive_control_expected,
-            positive_control_scope=positive_control_scope,
-            positive_control_virus_key=positive_control_virus_key,
-            require_positive_control=require_positive_control,
-            gene_programs=gene_programs,
-            programme_min_breadth=programme_min_breadth,
-            programme_latent_min_breadth=programme_latent_min_breadth,
-            programme_min_umi=programme_min_umi,
-            programme_productive_min_molecules=programme_productive_min_molecules,
-            programme_mixed_veto=programme_mixed_veto,
-            programme_mixed_veto_alpha=programme_mixed_veto_alpha,
             anello_align=anello_align,
             anello_index=anello_index,
-            star_confirm=star_confirm,
-            star_hostvirus_index=star_hostvirus_index,
             auto_evidence=auto_evidence,
             review_candidates=_coerce_bool(cfg_in.get("review_candidates", False)),
             host_fasta=host_fasta,
@@ -707,12 +773,13 @@ class RunConfig:
         )
 
     @classmethod
-    def from_yaml(cls, path: Union[str, Path]) -> RunConfig:
+    def load(cls, path: Union[str, Path]) -> RunConfig:
         """Trusted typed load of a ``config.yaml`` written by :meth:`to_yaml`.
 
-        Performs no semantic re-validation (the file is produced by ``menu._write_run_config``
-        after ``from_snakemake_config`` validated it) except that ``virus_key`` stays rejected.
-        Unknown keys (e.g. from a hand-edited file) are ignored.
+        The one reader of a run's ``config.yaml``. Performs no semantic re-validation (the file
+        is produced by ``menu._write_run_config`` after ``from_snakemake_config`` validated it)
+        except that ``virus_key`` stays rejected. Unknown keys (e.g. from a hand-edited file)
+        are ignored. A caller that changes a value goes on with :meth:`with_overrides`.
         """
         with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
@@ -734,11 +801,27 @@ class RunConfig:
             kwargs["output"] = out + os.sep
         return cls(**kwargs)
 
+    @classmethod
+    def from_yaml(cls, path: Union[str, Path]) -> RunConfig:
+        """Alias of :meth:`load`, kept for the Snakemake worker scripts."""
+        return cls.load(path)
+
+    def with_overrides(self, **overrides: Any) -> RunConfig:
+        """Copy with *overrides* applied, validated by :meth:`from_snakemake_config`.
+
+        ``dataclasses.replace`` rejects an unknown field name (``TypeError``). The result
+        then goes through the constructor's coercion and checks, so a legacy string boolean
+        becomes a bool and a bad value raises the same ``ValueError`` a fresh run would.
+        """
+        return type(self).from_snakemake_config(replace(self, **overrides).to_dict())
+
     # ── serialisation ─────────────────────────────────────────────────────
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
         if not out["scautoqc"]:
             del out["scautoqc"]  # opt-in key: absent unless enabled, so config.yaml is unchanged
+        if out["multimap_af_resolution"] == DEFAULT_AF_RESOLUTION:
+            del out["multimap_af_resolution"]  # same rule (EMAF-PARSIMONY-01)
         return out
 
     def to_yaml(self, path: Union[str, Path]) -> None:

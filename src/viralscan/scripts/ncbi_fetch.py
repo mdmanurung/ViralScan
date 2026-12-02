@@ -58,7 +58,9 @@ from pathlib import Path
 
 import requests
 
+from viralscan.errors import ViralScanError
 from viralscan.run_safety import sha256_file
+from viralscan.source_licences import draft_source_licence
 
 log = logging.getLogger("viralscan")
 
@@ -76,7 +78,7 @@ NONCODING_GENE_NAME_QUALIFIERS = ("locus_tag", "gene", "product")
 NONCODING_FEATURE_KEY = "misc_RNA"
 
 
-class NCBIFetchError(RuntimeError):
+class NCBIFetchError(ViralScanError, RuntimeError):
     """Raised when an NCBI download or parse fails."""
 
 
@@ -703,12 +705,7 @@ def cached_accession_provenance(accession: str, cache_dir: Path) -> dict[str, ob
         "retrieved_at": retrieved_at,
         "retrieval_status": "recorded" if retrieved_at else "unknown_legacy_cache",
         "taxonomy": taxonomy,
-        "source_licence": {
-            "status": "unreviewed",
-            "terms": None,
-            "source": "NCBI nuccore",
-            "review_required": True,
-        },
+        "source_licence": draft_source_licence("NCBI nuccore"),
     }
 
 
@@ -944,6 +941,11 @@ def _fetch_one(
         _gtf_stamp(gtf_path).write_text(str(GTF_FORMAT_VERSION))
 
     return fasta_path, gtf_path
+
+
+__all__ = [
+    "fetch_reference",
+]
 
 
 def fetch_reference(

@@ -38,8 +38,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import hpv_genes
-from viralscan.hpv_genes import (
+from extras.viralscan_curation import hpv_genes
+from extras.viralscan_curation.hpv_genes import (
     CAPSID_GENES,
     HIGH_RISK_GENOTYPES,
     REQUIRED_COLUMNS,
@@ -412,6 +412,7 @@ class TestAgainstNcbiCache:
             len(line.strip()) for line in path.read_text().splitlines() if not line.startswith(">")
         )
 
+    @pytest.mark.local_only
     def test_coordinates_lie_within_the_cached_fasta(self) -> None:
         checked = 0
         for version, rows in _group_by_version().items():
@@ -801,7 +802,7 @@ class TestCatalogueHasNotDrifted:
 
 
 def test_tsv_is_tab_separated_with_a_single_header() -> None:
-    path = REPO_ROOT / "src" / "viralscan" / "data" / "hpv_genes.tsv"
+    path = REPO_ROOT / "extras" / "viralscan_curation" / "data" / "hpv_genes.tsv"
     with open(path, newline="", encoding="utf-8") as handle:
         reader = csv.reader(handle, delimiter="\t")
         header = next(reader)

@@ -1,9 +1,9 @@
 # Release, support and security policy
 
-> **Draft for maintainer approval (PLAN `OPS-01`).** Contact routes below are
-> placeholders until maintainer metadata is settled (PLAN `REL-15`). Anything
-> tagged **DRAFT: maintainer decision** is a policy choice that the repository does not fix;
-> untagged statements restate `SECURITY.md`, `SUPPORT.md`, the release workflow or the
+> **Accepted as proposed (PLAN `OPS-01`, user decision 2026-11-04).** Only the private
+> maintainer contact below is still a placeholder, until maintainer metadata is settled (PLAN
+> `REL-15`). The security triage and fix targets have no value proposed yet and are marked "not set".
+> Untagged statements restate `SECURITY.md`, `SUPPORT.md`, the release workflow or the
 > pins listed under "What the repository pins today". The
 > root-level [`SUPPORT.md`](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md)
 > and [`SECURITY.md`](https://github.com/mdmanurung/ViralScan/blob/main/SECURITY.md)
@@ -20,8 +20,8 @@
 
 ## Contact routes
 
-**DRAFT: maintainer decision** (PLAN `REL-15`): every route other than GitHub Issues and
-GitHub Security Advisories.
+**DRAFT** (PLAN `REL-15`): the private maintainer contact (`<maintainer contact>`,
+`<maintainer security contact>`). GitHub Issues and GitHub Security Advisories are final.
 
 | Purpose | Route |
 |---|---|
@@ -37,34 +37,35 @@ institutional paths to any public route.
 
 Stated in `SECURITY.md`: 3.0 development receives security fixes during the release-candidate
 period, the latest stable 3.x line receives security and correctness fixes once 3.0 is stable,
-and pre-v3 scientific output formats are unsupported. The finer split below is a draft.
+and pre-v3 scientific output formats are unsupported. The finer split below is accepted.
 
 | Release line | Status | Receives |
 |---|---|---|
 | 3.0 pre-releases (`3.0.0.dev*`, release candidates) | Active development | All fixes; no stability promise between candidates |
 | Latest stable 3.x | Supported | Security and correctness patches |
-| Earlier stable 3.x minors | Not supported once a newer 3.x minor is stable (DRAFT: maintainer decision) | Upgrade to the latest 3.x |
+| Earlier stable 3.x minors | Not supported once a newer 3.x minor is stable | Upgrade to the latest 3.x |
 | 2.x and earlier | Scientific output unsupported | Nothing; counts must be rebuilt (see [migration](migration.md)) |
 
-Only the latest stable minor line is supported. A support window for the previous minor
-line is **DRAFT: maintainer decision** and is not promised here.
+Only the latest stable minor line is supported. There is no support window for the previous minor
+line.
 
 ## What the repository pins today
 
-These are read from the files named, not chosen here. A support promise for any of them is
-**DRAFT: maintainer decision**.
+These are read from the files named, not chosen here. The support promise for each is the
+supported-versions table above.
 
 | Item | Pinned value | Source |
 |---|---|---|
-| Package version | `3.0.0rc1` | `src/viralscan/__init__.py` |
+| Package version | `3.0.0b1` | `src/viralscan/__init__.py` |
 | Python (pip tier) | `>=3.10`; CI runs 3.10, 3.11 and 3.12 on ubuntu and macOS | `pyproject.toml`, `.github/workflows/ci.yml` |
 | Full workflow toolchain | Python 3.11 on `linux-64`; `kb-python` 0.30.2, kallisto 0.52.0, bustools 0.45.1, STAR 2.7.11b, snakemake 9.23.1 | `environment.yml` |
 | Release channel | tag `vMAJOR.MINOR.PATCH` publishes to PyPI and may advance the container `latest`; any other tag goes to TestPyPI | `.github/workflows/release.yml` |
-| Manifest schema | `reference_manifest.json` `schema_version` accepts `3.0.0` and `3.0.1` | `src/viralscan/schemas/v3/reference_manifest.schema.json` |
+| Reference manifest schema | `reference_manifest.json` `schema_version` accepts `3.0.0` and `3.0.1` | `src/viralscan/schemas/v3/reference_manifest.schema.json` |
+| Run contract versions | JSON `schema_version` `3.0.0`; `count_schema_version` `3.0.0`; output layout 3 (readers accept layouts 1, 2 and 3); inventory schema `1.1.0` | `src/viralscan/contract.py` |
 
 ## Versioning
 
-**DRAFT: maintainer decision**: the mapping of change types to version parts below. Releases use
+The mapping of change types to version parts below is accepted. Releases use
 `MAJOR.MINOR.PATCH` (the release workflow treats only a tag of exactly that shape as stable).
 
 - **PATCH**: bug, security and correctness fixes; documentation. It must not
@@ -77,6 +78,17 @@ These are read from the files named, not chosen here. A support promise for any 
   deviation record.
 - **MAJOR**: removal of a deprecated interface, or a change to the molecule
   counting contract or an output schema major version.
+
+## Resuming a run across versions
+
+`viralscan run --resume` continues a run only when the run was made by the same ViralScan version and
+the same options and inputs. The version is part of the run fingerprint, so a patch release also
+refuses a resume, with a message that names both versions. Start the run again in a new output
+directory, or finish it with the version that began it. `check run` reads output written by any
+3.x version, because the layout and schema versions above do not change within a MAJOR line.
+
+An unset option takes its documented default, so `--detection-min-cells 1` and leaving the flag out
+are the same run. Changing a default is a MINOR change and therefore also a different run.
 
 ## Patch releases
 
@@ -92,13 +104,13 @@ environment declaration does not enable required reviewers. Stable publication
 uses PyPI and may advance the container's `latest`; candidates use TestPyPI and
 keep `latest` unchanged. Licence and vulnerability reports require review.
 
-The triggers for a patch release are **DRAFT: maintainer decision**. Proposed: a security fix; a correctness bug that changes
+The triggers for a patch release are: a security fix; a correctness bug that changes
 reported viral counts, calls or denominators; data loss or a silent wrong-sample
 result; an installation break on a supported platform.
 
 Every patch release must:
 
-1. Pass the same gates as a minor release (lint, tests, `viralscan doctor`,
+1. Pass the same gates as a minor release (lint, tests, `viralscan check env`,
    docs-consistency tests); no gate is skipped for urgency.
 2. Add a `CHANGELOG.md` entry stating the affected versions and, for a
    correctness fix, whether previously produced results should be re-run.
@@ -110,8 +122,11 @@ versions and which output tables are affected.
 
 ## Deprecation
 
-**DRAFT: maintainer decision**: the whole section, including the minimum of one MINOR release
-before removal. No deprecation mechanism exists in the code yet; this describes the intended one.
+The whole section is accepted, including the minimum of one MINOR release
+before removal. The mechanism is `viralscan.utils.deprecation_message` (the CLI prints it as a `viralscan: warning:`
+line) and `viralscan.utils.warn_deprecated` (a `FutureWarning` for a Python name). Both name the
+replacement and the first release that may remove the interface, `DEPRECATION_REMOVAL` (3.1.0 for
+anything deprecated in 3.0). `tests/test_deprecation.py` pins the wording.
 
 - A CLI flag, output column, config key or Python API name is deprecated
   by (a) emitting a warning that names the replacement and the first release in
@@ -135,11 +150,11 @@ upstream, with a note in the advisory if ViralScan needs a version pin.
 | Step | Target |
 |---|---|
 | Acknowledge a private report | within 7 days (as stated in `SECURITY.md`) |
-| Triage and confirm or reject, with severity | DRAFT: maintainer decision: triage target |
-| Fix, patch release, advisory published | DRAFT: maintainer decision: fix target; coordinated with the reporter |
+| Triage and confirm or reject, with severity | Not set (no value proposed) |
+| Fix, patch release, advisory published | Not set (no value proposed); coordinated with the reporter |
 | Credit | reporter named in the advisory unless they decline |
 
 Reports are handled privately until a fixed release exists. Fixes ship as a
 patch release of the latest stable line; older lines are not backported.
 
-<!-- MAINTAINER: approve every item tagged DRAFT: maintainer decision (private contact, support windows, patch triggers, deprecation window, security response targets) before OPS-01 closes. -->
+<!-- MAINTAINER: supply the private contact (REL-15) and the security triage and fix targets before OPS-01 closes. -->

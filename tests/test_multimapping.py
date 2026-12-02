@@ -13,7 +13,6 @@ from viralscan.multimapping import (
     build_multimap_layers,
     em_cell_abundances,
     em_gene_abundances,
-    resolve_cb_umi_molecules,
     select_detection_matrix,
     should_write_multimap_evidence,
     summarize_multimap_evidence,
@@ -113,8 +112,8 @@ class TestBuildMultimapLayers:
         assert corrected[0, 0] == 4.0
         assert corrected[1, 0] == 2.0
 
-    def test_default_method_is_host_conservative(self) -> None:
-        assert DEFAULTS["multimap_method"] == "host-conservative"
+    def test_default_method_is_host_conservative_em_cell_af(self) -> None:
+        assert DEFAULTS["multimap_method"] == "host-conservative-em-cell-af"
         bus_df, barcode_to_idx, ec_map, viral_gene_indices, unique_counts = _toy_inputs()
         common = dict(
             n_cells=2,
@@ -125,10 +124,10 @@ class TestBuildMultimapLayers:
         )
         default_result = build_multimap_layers(bus_df, barcode_to_idx, ec_map, **common)
         explicit = build_multimap_layers(
-            bus_df, barcode_to_idx, ec_map, method="host-conservative", **common
+            bus_df, barcode_to_idx, ec_map, method="host-conservative-em-cell-af", **common
         )
-        # Calling with no method selects the default (host-conservative), which keeps
-        # host-virus ambiguous mass off viral genes.
+        # Calling with no method selects the default, which keeps host-virus ambiguous
+        # mass off viral genes and fits the other classes by the per-cell EM.
         np.testing.assert_allclose(default_result.corrected.toarray(), explicit.corrected.toarray())
 
     def test_unique_weighted_favors_high_unique_host_evidence(self) -> None:
@@ -219,24 +218,6 @@ class TestBuildMultimapLayers:
         assert result.host_viral_ambiguous[0, 1] == 1.0
         assert result.host_viral_selected[0, 1] == 0.5
         assert result.viral_ambiguous_upper[0, 1] == 1.0
-
-    def test_multiple_ecs_intersect_and_disjoint_collision_is_unresolved(self) -> None:
-        bus = pd.DataFrame(
-            [
-                {"barcode": "BC1", "umi": "U1", "ec": 0, "count": 8},
-                {"barcode": "BC1", "umi": "U1", "ec": 1, "count": 3},
-                {"barcode": "BC1", "umi": "U2", "ec": 2, "count": 1},
-                {"barcode": "BC1", "umi": "U2", "ec": 3, "count": 1},
-            ]
-        )
-        molecules, audit = resolve_cb_umi_molecules(
-            bus, {"BC1": 0}, {0: [0, 1], 1: [1, 2], 2: [0], 3: [2]}
-        )
-        assert molecules == [(0, (1,))]
-        assert audit.input_molecules == 2
-        assert audit.unique_molecules == 1
-        assert audit.unresolved_molecules == 1
-        assert audit.ignored_read_multiplicity == 9
 
     def test_streamed_bus_is_order_and_buffer_size_invariant(self, tmp_path) -> None:
         bus_df, barcode_to_idx, ec_map, viral_gene_indices, unique_counts = _toy_inputs()

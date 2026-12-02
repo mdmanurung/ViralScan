@@ -50,6 +50,9 @@ from pathlib import Path
 from typing import Any, NamedTuple, Optional, cast
 
 from viralscan.constants import ENSEMBL_SPECIES
+from viralscan.errors import ViralScanError
+from viralscan.fasta_reader import iter_fasta
+from viralscan.gtf_reader import genome_as_transcript_gtf as _genome_as_transcript_gtf
 from viralscan.kmer_sharing import near_duplicate_pairs
 from viralscan.reference_gates import record_index_inspect
 from viralscan.resources import (
@@ -61,6 +64,7 @@ from viralscan.resources import (
 )
 from viralscan.run_safety import run_in_group, sha256_file, software_identity
 from viralscan.sensitivity import DEFAULT_K
+from viralscan.source_licences import draft_source_licence
 from viralscan.validation import require_schema_valid, tool_provenance
 
 log = logging.getLogger("viralscan")
@@ -111,8 +115,10 @@ def _download(url: str, dest: Path, timeout: int = 120, retries: int = 3) -> Pat
     for attempt in range(retries):
         try:
             log.info("Downloading %s", url)
-            with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as fh:  # noqa: S310
+            part = dest.with_name(dest.name + ".part")
+            with urllib.request.urlopen(url, timeout=timeout) as resp, open(part, "wb") as fh:  # noqa: S310
                 shutil.copyfileobj(resp, fh)
+            part.replace(dest)  # a cut download never sits at the cache path
             dest.with_suffix(dest.suffix + ".retrieval.json").write_text(
                 json.dumps(
                     {
@@ -135,27 +141,30 @@ def _download(url: str, dest: Path, timeout: int = 120, retries: int = 3) -> Pat
     return dest  # unreachable
 
 
+def _verify_cached_download(path: Path) -> None:
+    """Fail unless *path* matches the sha256 recorded when it was fetched.
+
+    Never re-downloads: a mismatch means a truncated, edited or swapped file, and
+    the user decides (delete the file and its receipt to refetch).
+    """
+    receipt = path.with_suffix(path.suffix + ".retrieval.json")
+    recorded = json.loads(receipt.read_text()).get("sha256") if receipt.is_file() else None
+    if not recorded:
+        raise RuntimeError(
+            f"Cached download {path} has no recorded sha256 ({receipt.name} missing or "
+            "empty), so it cannot be verified. Delete the file and its receipt to refetch."
+        )
+    actual = sha256_file(path)
+    if actual != recorded:
+        raise RuntimeError(
+            f"Cached download {path} does not match its recorded sha256 "
+            f"(recorded {recorded}, found {actual}). It may be truncated or changed. "
+            "Delete the file and its receipt to refetch; it was not replaced."
+        )
+
+
 def _fasta_records(path: Path, *, upper: bool = True) -> list[tuple[str, str]]:
-    records: list[tuple[str, str]] = []
-    identifier: str | None = None
-    sequence: list[str] = []
-    with open(path) as handle:
-        for raw in handle:
-            line = raw.strip()
-            if not line:
-                continue
-            if line.startswith(">"):
-                if identifier is not None:
-                    records.append(
-                        (identifier, "".join(sequence).upper() if upper else "".join(sequence))
-                    )
-                identifier = line[1:].split()[0]
-                sequence = []
-            else:
-                sequence.append(line)
-    if identifier is not None:
-        records.append((identifier, "".join(sequence).upper() if upper else "".join(sequence)))
-    return records
+    return list(iter_fasta(path, upper=upper))
 
 
 #: dustmasker windows (union of both) and level behind the shipped panel (PLAN MASK-01).
@@ -282,7 +291,7 @@ def low_complexity_report(
     }
 
 
-class NearDuplicateError(ValueError):
+class NearDuplicateError(ViralScanError, ValueError):
     """A non-sibling near-duplicate record pair under ``--strict-reference`` (PLAN AUD3-05)."""
 
 
@@ -544,12 +553,7 @@ def write_reference_manifest(
             "retrieval_status": "unknown_local_input",
             "sha256": hashlib.sha256(sequence.encode()).hexdigest(),
             "length": len(sequence),
-            "source_licence": {
-                "status": "unreviewed",
-                "terms": None,
-                "source": "local_input",
-                "review_required": True,
-            },
+            "source_licence": draft_source_licence("local_input"),
             "cluster": None,
             "representative_status": "input" if is_viral else "host_transcript",
             "inclusion_rationale": (
@@ -636,12 +640,7 @@ def _host_input_provenance(fasta: Path, host_species: str) -> dict[str, object]:
             "organism": ENSEMBL_SPECIES[_ensembl_species_key(host_species)][0],
             "taxid": None,
         },
-        "source_licence": {
-            "status": "unreviewed",
-            "terms": None,
-            "source": "Ensembl cDNA",
-            "review_required": True,
-        },
+        "source_licence": draft_source_licence("Ensembl cDNA"),
     }
 
 
@@ -785,7 +784,7 @@ def _warn_if_host_like(gtf: Path, viral_ids: set[str], n_genes: int) -> None:
     log.warning(
         "%s looks like a host genome annotation (%d genes; chromosome-like seqnames: %s). "
         "--reference treats EVERY GTF gene as viral: its sequences are dust-masked and its "
-        "genes are labelled viral in the manifest and outputs. Use `viralscan build-ref` for "
+        "genes are labelled viral in the manifest and outputs. Use `viralscan build ref` for "
         "a host + virus reference, or supply a viral-only FASTA/GTF.",
         gtf,
         n_genes,
@@ -814,8 +813,13 @@ def prepare_reference_inputs(
     viral_gene_ids: set[str],
     mask: bool = True,
     strict_reference: bool = False,
+    host_species: str = "unspecified",
 ) -> tuple[Path, Path]:
-    """Apply the shared viral masking/manifest contract before production kb ref."""
+    """Apply the shared viral masking/manifest contract before production kb ref.
+
+    *host_species* is recorded in the manifest only (REF-03): a user-supplied FASTA/GTF carries no
+    species, so the caller says which one it is. It never changes the prepared FASTA or index.
+    """
     records = validate_reference_records(fasta, near_duplicates="off")  # screened with the manifest
     viral_ids: set[str] = set()
     host_ids: set[str] = set()
@@ -880,7 +884,7 @@ def prepare_reference_inputs(
         prepared,
         output_dir / "reference_manifest.json",
         profile="curated",
-        host_species="unspecified",
+        host_species=host_species,
         viral_identifiers=viral_ids,
         input_fasta=fasta,
         masking={"enabled": mask, "windows": list(DUST_WINDOWS), "level": DUST_LEVEL},
@@ -1442,6 +1446,12 @@ def _list_ensembl_files(species_name: str, url_base: str, retries: int = 3) -> l
     return parser.links
 
 
+__all__ = [
+    "build_combined_reference",
+    "fetch_host_cdna",
+]
+
+
 def fetch_host_cdna(
     species: str,
     out_dir: os.PathLike[str] | str,
@@ -1454,7 +1464,7 @@ def fetch_host_cdna(
     ----------
     species:
         Short species name, e.g. ``"human"``, ``"mouse"``.  Run
-        ``viralscan build-ref --list-species`` to see all supported names.
+        ``viralscan build ref --list-species`` to see all supported names.
     out_dir:
         Directory where downloaded files will be *copied* (symlinked from cache).
     cache_dir:
@@ -1499,6 +1509,7 @@ def fetch_host_cdna(
     if not cdna_cache.exists():
         _download(cdna_base + cdna_filename, cdna_cache)
     else:
+        _verify_cached_download(cdna_cache)
         log.info("Using cached cDNA FASTA: %s", cdna_cache)
 
     cdna_out = out_dir / cdna_filename
@@ -1525,6 +1536,7 @@ def fetch_host_cdna(
     if not gtf_cache.exists():
         _download(gtf_base + gtf_filename, gtf_cache)
     else:
+        _verify_cached_download(gtf_cache)
         log.info("Using cached GTF: %s", gtf_cache)
 
     gtf_out = out_dir / gtf_filename
@@ -1536,60 +1548,6 @@ def fetch_host_cdna(
 # ---------------------------------------------------------------------------
 # Viral GTF helper (port of extras/Viral_GTF_maker.py)
 # ---------------------------------------------------------------------------
-
-
-def _genome_as_transcript_gtf(fasta_text: str, accession: str) -> str:
-    """Convert a whole-genome FASTA to a minimal GTF.
-
-    Each sequence in *fasta_text* is represented as one gene, one transcript,
-    and one exon spanning the entire sequence.  The feature biotype is
-    ``whole_genome``, matching the convention in ``extras/Viral_GTF_maker.py``.
-
-    Parameters
-    ----------
-    fasta_text:
-        Plain-text (not gzip) FASTA content for a single viral genome.
-    accession:
-        NCBI accession used to construct stable gene/transcript IDs.
-
-    Returns
-    -------
-    GTF lines as a single string (no trailing newline).
-    """
-    lines: list[str] = []
-    current_header: str = ""
-    current_length: int = 0
-    seq_idx: int = 0
-
-    def _flush() -> None:
-        nonlocal seq_idx
-        if not current_header:
-            return
-        seq_idx += 1
-        gene_id = f"{accession}_gene{seq_idx}"
-        tx_id = f"{accession}_tx{seq_idx}"
-        attrs = (
-            f'gene_id "{gene_id}"; transcript_id "{tx_id}"; '
-            f'gene_name "{accession}"; gene_biotype "whole_genome";'
-        )
-        seqname = current_header.split()[0]
-        end = current_length if current_length > 0 else 1
-        for feature in ("gene", "transcript", "exon"):
-            lines.append(f"{seqname}\tViralScan\t{feature}\t1\t{end}\t.\t+\t.\t{attrs}")
-
-    for raw in fasta_text.splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith(">"):
-            _flush()
-            current_header = line[1:]
-            current_length = 0
-        else:
-            current_length += len(line)
-
-    _flush()
-    return "\n".join(lines)
 
 
 def host_cdna_as_gtf(
@@ -2681,7 +2639,7 @@ def build_anellovirus_reference(
 
 
 def build_ref_main(args: argparse.Namespace) -> None:
-    """Orchestrator called by ``viralscan build-ref``."""
+    """Orchestrator called by ``viralscan build ref``."""
     from viralscan.utils import configure_logging
 
     configure_logging(

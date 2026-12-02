@@ -42,8 +42,9 @@ from typing import TypedDict
 import numpy as np
 
 from viralscan.defaults import DEFAULTS
+from viralscan.errors import ViralScanError
 from viralscan.outputs import analysis_genes_path
-from viralscan.utils import open_maybe_gzip
+from viralscan.utils import open_maybe_gzip, strip_gem_group
 
 #: Total-UMI floor for the strategy-independent denominator, in host molecules
 #: per barcode. Chosen to sit above the empty-droplet mode and below the knee of
@@ -84,15 +85,7 @@ def _nonzero_totals(barcodes, totals) -> dict[str, float]:
     return {b: float(t) for b, t in zip(barcodes, totals) if t > 0}
 
 
-def _strip_suffix(bc: str) -> str:
-    """Drop a trailing 10x ``-1`` (or ``-N``) gem-group suffix if present."""
-    i = bc.rfind("-")
-    if i != -1 and bc[i + 1 :].isdigit():
-        return bc[:i]
-    return bc
-
-
-class CellCallingError(RuntimeError):
+class CellCallingError(ViralScanError, RuntimeError):
     """Raised when cell calling cannot produce a trustworthy mask.
 
     Cell calling sets the denominator for every reported viral rate. A failure
@@ -112,7 +105,7 @@ def external_cells(obs_names, barcode_file: os.PathLike[str] | str) -> np.ndarra
     path = Path(barcode_file)
     wanted = _external_barcodes(path)
 
-    canonical = [_strip_suffix(str(b)) for b in obs_names]
+    canonical = [strip_gem_group(str(b)) for b in obs_names]
     duplicates = len(canonical) - len(set(canonical))
     if duplicates:
         # Two raw barcodes collapsing to one canonical form makes membership
@@ -140,7 +133,7 @@ def external_cells(obs_names, barcode_file: os.PathLike[str] | str) -> np.ndarra
 
 def _external_barcodes(path: Path) -> set[str]:
     with open_maybe_gzip(path) as fh:
-        wanted = {_strip_suffix(line.strip()) for line in fh if line.strip()}
+        wanted = {strip_gem_group(line.strip()) for line in fh if line.strip()}
     if not wanted:
         raise CellCallingError(f"cell_calling=external: the called-cell list {path} is empty")
     return wanted
@@ -327,7 +320,7 @@ def solo_raw_dir(config) -> Path | None:
     cells from ambient on (1-2,659 barcodes, "insufficient unique points").
     The host matrix STAR already wrote is the one that can.
     """
-    if not getattr(config, "host_index", None) or resolve_method(config) != "emptydrops":
+    if not config.host_index or resolve_method(config) != "emptydrops":
         return None
     raw = Path(config.output) / "host_filtered" / "star_tmp" / "Solo.out" / "GeneFull" / "raw"
     missing = [
@@ -354,7 +347,7 @@ def read_host_matrix_totals(raw: Path) -> tuple[list[str], np.ndarray]:
     from scipy.io import mmread
     from scipy.sparse import coo_matrix
 
-    barcodes = [_strip_suffix(b) for b in (raw / "barcodes.tsv").read_text().splitlines()]
+    barcodes = [strip_gem_group(b) for b in (raw / "barcodes.tsv").read_text().splitlines()]
     matrix = coo_matrix(mmread(raw / "matrix.mtx"))
     n_features = len((raw / "features.tsv").read_text().splitlines())
     if matrix.shape != (n_features, len(barcodes)) or len(set(barcodes)) != len(barcodes):
@@ -391,7 +384,7 @@ def host_called_cells(config, solo_dir, min_comparable_umi: float) -> HostCellSe
     """emptyDrops on the STARsolo host matrix: the cell set of a two-step run."""
     barcodes, totals = read_host_matrix_totals(Path(solo_dir))  # fail on a corrupt matrix first
     _clear_input_receipt(config)
-    rscript = getattr(config, "cell_caller_rscript", DEFAULTS["cell_caller_rscript"])
+    rscript = config.cell_caller_rscript
     params = _emptydrops_params(config)
     out_tsv = _run_emptydrops(solo_dir, rscript=rscript, **params)
     cells = host_cells_from_tsv(out_tsv, min_comparable_umi)
@@ -468,10 +461,10 @@ def _digests(directory: Path, names) -> dict[str, str]:
 
 def _emptydrops_params(config) -> dict:
     return {
-        "fdr": float(getattr(config, "emptydrops_fdr", DEFAULTS["emptydrops_fdr"])),
-        "lower": float(getattr(config, "emptydrops_lower", DEFAULTS["emptydrops_lower"])),
-        "niters": int(getattr(config, "emptydrops_niters", DEFAULTS["emptydrops_niters"])),
-        "seed": int(getattr(config, "emptydrops_seed", DEFAULTS["emptydrops_seed"])),
+        "fdr": float(config.emptydrops_fdr),
+        "lower": float(config.emptydrops_lower),
+        "niters": int(config.emptydrops_niters),
+        "seed": int(config.emptydrops_seed),
     }
 
 
@@ -511,7 +504,7 @@ def _tool_provenance(rscript) -> dict:
 
 def _clear_input_receipt(config) -> None:
     """Remove a previous run's receipt, so a run that writes none cannot be mistaken for it."""
-    output = getattr(config, "output", None)
+    output = config.output
     if output:
         (Path(output) / "results" / "cell_calling_input.json").unlink(missing_ok=True)
 
@@ -536,7 +529,7 @@ def _host_only_emptydrops(obs, matrix_dir, config) -> np.ndarray:
     called set is written to ``<matrix_dir>/emptydrops_cells.tsv`` as before
     (its ``total`` column is now host UMIs), so every reader keeps working.
     """
-    output = getattr(config, "output", None)
+    output = config.output
     if not output:
         raise CellCallingError("host-only cell calling requires config.output (the run directory)")
     matrix_dir = Path(matrix_dir)
@@ -544,7 +537,7 @@ def _host_only_emptydrops(obs, matrix_dir, config) -> np.ndarray:
     matrix_genes = (matrix_dir / "cells_x_genes.genes.txt").read_text().splitlines()
     viral, partition = viral_partition(output, matrix_genes)
     params = _emptydrops_params(config)
-    rscript = getattr(config, "cell_caller_rscript", DEFAULTS["cell_caller_rscript"])
+    rscript = config.cell_caller_rscript
     out_tsv = matrix_dir / "emptydrops_cells.tsv"
     # A SIGKILL skips the TemporaryDirectory cleanup; sweep what an earlier run left behind.
     for stale in matrix_dir.glob(f"{_SCRATCH_PREFIX}*"):
@@ -603,7 +596,7 @@ def call_cells(adata, config, matrix_dir=None) -> np.ndarray:
     if len(obs) == 0:
         raise CellCallingError("cell calling requires at least one barcode")
 
-    if str(getattr(config, "cell_calling", "auto") or "auto").lower() == "auto":
+    if str(config.cell_calling or "auto").lower() == "auto":
         log.info("cell_calling=auto selected %s", method)
 
     if method != "emptydrops":
@@ -614,7 +607,7 @@ def call_cells(adata, config, matrix_dir=None) -> np.ndarray:
         return np.ones(adata.n_obs, dtype=bool)
 
     if method == "external":
-        f = getattr(config, "called_cells_file", None)
+        f = config.called_cells_file
         if not f:
             raise CellCallingError("cell_calling=external requires config.called_cells_file")
         return external_cells(obs, f)
@@ -644,7 +637,7 @@ def call_cells(adata, config, matrix_dir=None) -> np.ndarray:
         total = np.asarray(adata.X).sum(axis=1)
     else:
         raise CellCallingError(f"Unknown cell_calling method: {method!r}")
-    return knee_cells(total, min_umi=float(getattr(config, "knee_min_umi", 10.0)))
+    return knee_cells(total, min_umi=float(config.knee_min_umi))
 
 
 def read_emptydrops_mask(obs_names, out_tsv) -> np.ndarray:
@@ -676,9 +669,9 @@ def read_emptydrops_mask(obs_names, out_tsv) -> np.ndarray:
 
 def resolve_method(config) -> str:
     """``config.cell_calling`` with ``auto`` resolved to the method it runs."""
-    method = str(getattr(config, "cell_calling", "auto") or "auto").lower()
+    method = str(config.cell_calling or "auto").lower()
     if method == "auto":
-        method = "external" if getattr(config, "called_cells_file", None) else "emptydrops"
+        method = "external" if config.called_cells_file else "emptydrops"
     return method
 
 
@@ -696,6 +689,13 @@ def write_called_cells(obs_names, mask, outputpath) -> str:
     return path
 
 
+def read_called_barcodes(path) -> set:
+    """The barcodes listed in a ``called_cells.tsv`` (one per row, header skipped)."""
+    with open(path, encoding="utf-8") as fh:
+        fh.readline()
+        return {line.strip() for line in fh if line.strip()}
+
+
 def load_called_mask(adata, config, run_dir) -> np.ndarray:
     """The called-cell mask detection used for *run_dir*, over ``adata.obs_names``.
 
@@ -707,9 +707,7 @@ def load_called_mask(adata, config, run_dir) -> np.ndarray:
     """
     path = Path(run_dir) / CALLED_CELLS_TSV
     if path.is_file():
-        with open(path, encoding="utf-8") as fh:
-            fh.readline()
-            called = {line.strip() for line in fh if line.strip()}
+        called = read_called_barcodes(path)
         mask = np.isin(np.asarray(adata.obs_names, dtype=str), list(called))
         if not called or int(mask.sum()) != len(called):
             raise CellCallingError(

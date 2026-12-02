@@ -34,26 +34,51 @@ is built with Sphinx from `docs/` (`pip install ".[docs]"`, then
 ## Features
 
 - **195 pre-bundled viral reference annotations** (GTF) covering common
-  human-infecting viruses, distributed separately through Zenodo
-- **Host-aware reference building** with `viralscan build-ref` for combined
+  human-infecting viruses, kept as the bundled cache (a Zenodo archive follows once its DOI is registered)
+- **Host-aware reference building** with `viralscan build ref` for combined
   host + virus kallisto indexes
-- **Molecule-aware multimapping** uses `host-conservative` by default so
-  host–virus ambiguity does not create viral evidence; `equal`,
-  `unique-weighted`, `em-global`, and hierarchical `em-cell` are explicit alternatives
+- **Molecule-aware multimapping** uses `host-conservative-em-cell-af` by default: host–virus
+  ambiguity does not create viral evidence (as in `host-conservative`) and virus–virus and
+  host–host ambiguity is shared by a per-cell EM that follows unique support; `host-conservative`, `equal`,
+  `unique-weighted`, `em-global`, hierarchical `em-cell`, and `em-cell-af` (a per-cell EM that
+  mirrors alevin-fry and simpleaf) are explicit alternatives
 - **Per-cell and per-virus summary tables** (`viral_summary.tsv`,
   `per_cell_viral.tsv`) plus a self-contained HTML report
 - **Cell-type enrichment analysis** (`--cell-type-labels`) — Fisher exact test with
   BH correction for each virus × cell-type combination
 - **NCBI auto-fetch + local cache** (`--ncbi-accession`) — downloads FASTA +
   GTF via E-utilities and caches under `~/.cache/viralscan/ncbi/`
-- **`viralscan build-ref`** — builds a combined host + virus kallisto index
+- **`viralscan build ref`** — builds a combined host + virus kallisto index
   in one command
-- **Host-response analysis** (`viralscan hostresponse` or `--host-h5ad`) —
+- **Host-response analysis** (`viralscan rerun hostresponse` or `--host-h5ad`) —
   associates per-virus presence with host gene expression via L2 logistic
   regression + randomized-Lasso selection frequency (uncalibrated), with optional gget pathway enrichment
   (default `--cv auto`: group-disjoint CV when a donor/sample column is found or named, otherwise cell-level CV with a donor-leakage warning)
+- **Read-level evidence** (`viralscan evidence`) — post-hoc views of the reads behind
+  a call: a coverage map with gene lanes, a self-contained igv.js read browser
+  (`--html`), splice junctions (`--splice`) and gene-relative strand (`strand_qc.tsv`).
+  Nothing in a finished run changes. See [Read-level evidence](docs/read_level_evidence.md).
 - **Docker and Singularity containers** provided for fully reproducible runs
 - **Snakemake backend** — each step is a named rule with logged output
+
+---
+
+## What's new in 3.0
+
+- Commands sit in groups (`check`, `build`, `rerun`, `discover`) and every post-hoc
+  command takes `--run-dir RUN` with an optional `--sample`. `viralscan run --help`
+  lists 16 options; `--help-all` lists all of them.
+- `run --kb-params auto` fills `-x` and `--strand` from the detector, tchem and the
+  strand pilot; it needs tchem installed. Without it, `run` needs `--strand` unless tchem confirms a 3' chemistry.
+- Six `viral_summary.tsv` columns have new names, and `results/viral_summary_core.tsv`
+  holds the 12 core columns.
+- `viralscan.open_run` and `viralscan.compute` are the stable Python entry points.
+- Read-level evidence views: coverage map, igv.js browser page, splice junctions and
+  `strand_qc.tsv`. See [Read-level evidence](docs/read_level_evidence.md).
+
+Upgrading from an earlier build? The old names, the removed flags and the renamed
+columns are in [docs/migration.md](docs/migration.md), and every change is in the
+[changelog](CHANGELOG.md).
 
 ---
 
@@ -63,7 +88,7 @@ ViralScan can be installed using `pip` in a Python environment:
 
 ```bash
 pip install ViralScan            # pip tier: no Snakemake
-viralscan doctor --profile pip
+viralscan check env --profile pip
 ```
 
 A conda environment is recommended. It provides `snakemake`, `kb-python` and the
@@ -73,7 +98,14 @@ external tools (the **full tier**):
 conda env create -f environment.yml
 conda activate viralscan
 python -m pip install .          # use "-e ." for a development checkout
+python scripts/install_tchem.py --prefix "$CONDA_PREFIX"   # tchem v0.1.0, see below
+viralscan check env --profile full
 ```
+
+tchem is the chemistry second opinion that lets `run` confirm a 3' library. It has no conda or PyPI
+package, so it is a sha256-checked download; the commands, the barcode lists it needs and the
+container images are in [docs/installation.md](docs/installation.md#tchem-chemistry-second-opinion).
+`viralscan check env` prints the tchem version it finds and warns when it is not 0.1.0.
 
 The minimal original-style environment is
 `conda create -n bioenv -c conda-forge -c bioconda snakemake kb-python`, but only
@@ -90,12 +122,12 @@ track the source tree (v3 development); if `pip install ViralScan` installs an
 older release that lacks them, install from the checkout instead
 (`python -m pip install .` in a clone).
 
-The pip tier covers `build-ref`, `evidence`, `validate-run` and `doctor --profile pip`.
+The pip tier covers `build ref`, `evidence`, `check run` and `check env --profile pip`.
 It does not run the quantification workflow. `pip install "viralscan[full]"` adds
 the Python workflow dependencies (`snakemake`, `scanpy`, ...), but `kb`, `kallisto`,
 `bustools` and `STAR` are native binaries that pip does not provide: use the Conda
 flow above (or the container) for the full workflow, then check it with
-`viralscan doctor --profile full`. Without `snakemake`/`kb` on `PATH`, a workflow
+`viralscan check env --profile full`. Without `snakemake`/`kb` on `PATH`, a workflow
 run stops with an error naming the `full` extra.
 
 ### Container
@@ -105,7 +137,7 @@ docker run --rm -v "$PWD":/data ghcr.io/mdmanurung/viralscan:latest \
     --help
 ```
 
-Release container builds require the tested wheel and committed runtime lock.
+The Docker image and `Singularity.pixi.def` include tchem v0.1.0. Release container builds require the tested wheel and committed runtime lock.
 For HPC, generate the Apptainer definition from the tested OCI digest; see
 [installation](docs/installation.md).
 
@@ -120,7 +152,7 @@ There are 2 options:
 
 - provide your own pre-built index and transcript-to-gene map, or
 - let ViralScan create the index for you from FASTA + GTF files, or from NCBI
-  accessions (`viralscan build-ref` builds a combined host + virus index).
+  accessions (`viralscan build ref` builds a combined host + virus index).
 
 The standard 195-virus GTF annotation panel is hosted on Zenodo
 (`10.5281/zenodo.20112332`); see "Viral annotation panel cache" below.
@@ -144,8 +176,14 @@ single-dash spellings (`-s1 -s2 -gtf -fasta -ref ...`) were removed in 3.0 (see
 ### Option 1 - You already have a reference index
 
 ```bash
-viralscan run -t transcripts.txt -i index.idx -o output/ --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz
+viralscan run -t transcripts.txt -i index.idx -o output/ --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz --kb-params auto
 ```
+
+`--kb-params auto` fills `-x` and `--strand` from the built-in detector, tchem and the strand pilot. It
+accepts a value only when two signals agree (the detector and tchem for `-x`, tchem and the pilot for `--strand`) and otherwise stops with exit code 1 (a runtime stop: the strand is checked after the output directory exists). Without tchem it always stops, so pass `-x` and `--strand` yourself when tchem is not installed. Without `--kb-params auto`, `run` stops unless tchem confirms a 3' chemistry; pass
+`--strand forward|reverse|unstranded|auto` (and `-x`) to choose yourself. For 10x 5' or an unconfirmed
+library, read `viralscan check chemistry` first. tchem is a separate download, see
+[Installation](docs/installation.md#tchem-chemistry-second-opinion).
 
 ### Option 2 - ViralScan creates the index from FASTA + GTF
 
@@ -153,7 +191,7 @@ Provide the GTF and FASTA file(s). The index is placed in the output directory, 
 a subfolder called `index`:
 
 ```bash
-viralscan run -o output/ --reference --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz --fasta fasta.fasta --gtf gtf.gtf
+viralscan run -o output/ --reference --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz --fasta fasta.fasta --gtf gtf.gtf --kb-params auto
 ```
 
 `--reference`, `--visual` and `--multimapping` take no value; turn the last two off with
@@ -165,10 +203,10 @@ Split the names with a comma (without a space in between):
 
 ```bash
 # multiple samples
-viralscan run -t transcripts.txt -i index.idx -o output/ --r1 sample1_1.fastq.gz,sample2_1.fastq.gz --r2 sample1_2.fastq.gz,sample2_2.fastq.gz
+viralscan run -t transcripts.txt -i index.idx -o output/ --r1 sample1_1.fastq.gz,sample2_1.fastq.gz --r2 sample1_2.fastq.gz,sample2_2.fastq.gz --kb-params auto
 
 # multiple FASTA and GTF files
-viralscan run -o output/ --reference --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz --fasta fasta1.fasta,fasta2.fasta --gtf gtf1.gtf,gtf2.gtf
+viralscan run -o output/ --reference --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz --fasta fasta1.fasta,fasta2.fasta --gtf gtf1.gtf,gtf2.gtf --kb-params auto
 ```
 
 ### Option 3 - NCBI accession auto-fetch
@@ -181,7 +219,7 @@ are all in the local cache (`~/.cache/viralscan/ncbi/`) needs no email:
 
 ```bash
 export NCBI_EMAIL=you@example.org
-viralscan run --ncbi-accession NC_002021.3,NC_001512.1 -o output/ --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz
+viralscan run --ncbi-accession NC_002021.3,NC_001512.1 -o output/ --r1 sample_1.fastq.gz --r2 sample_2.fastq.gz --kb-params auto
 ```
 
 ### Viral annotation panel cache
@@ -189,8 +227,8 @@ viralscan run --ncbi-accession NC_002021.3,NC_001512.1 -o output/ --r1 sample_1.
 The standard 195-virus GTF panel is hosted on Zenodo
 (`10.5281/zenodo.20112332`). It is required only for an index that has no
 `<index>.build_manifest.json` (an index built by another tool, or by an older
-`build-ref`): such a run reads its viral gene list from this panel. An index built
-by `viralscan build-ref` carries its own gene list in that manifest and does not
+`build ref`): such a run reads its viral gene list from this panel. An index built
+by `viralscan build ref` carries its own gene list in that manifest and does not
 need the panel. When it is needed, fetch it once:
 
 ```bash
@@ -212,13 +250,13 @@ You can also set `VIRALSCAN_CACHE=/shared/viralscan-cache` for both commands.
 
 ### Recommended — Build a combined host + virus reference
 
-`viralscan build-ref` downloads a host transcriptome and one or more viral
+`viralscan build ref` downloads a host transcriptome and one or more viral
 sequences from NCBI, then builds a single kallisto index. This is the preferred
 host-aware workflow because reads compete against host and viral targets in the
 same alignment space:
 
 ```bash
-viralscan build-ref \
+viralscan build ref \
   --host human \
   --virus-accessions NC_002021.3 NC_045512.2 \
   --output viralscan_ref/ \
@@ -237,9 +275,9 @@ per-virus host-homology metrics; this full-genome build is intentionally an
 explicit, compute-intensive mode.
 
 Then quantify with the generated files. The default
-`--multimap-method conservative` (recorded as `host-conservative`) keeps host-virus ambiguous
-equivalence-class mass out of primary viral estimates (use `equal` for an
-explicit equal-allocation comparison):
+`--multimap-method conservative-em` (recorded as `host-conservative-em-cell-af`) keeps host-virus ambiguous
+equivalence-class mass out of primary viral estimates and shares the other ambiguous mass by a per-cell EM
+(`conservative` gives the earlier equal split; `equal` is an explicit equal-allocation comparison):
 
 ```bash
 viralscan run \
@@ -247,7 +285,8 @@ viralscan run \
   --transcripts viralscan_ref/t2g.txt \
   --output output/ \
   --r1 sample_R1.fastq.gz \
-  --r2 sample_R2.fastq.gz
+  --r2 sample_R2.fastq.gz \
+  --kb-params auto
 ```
 
 Optional host pre-subtraction is available with `--host-filter starsolo`, but
@@ -257,16 +296,17 @@ exact read IDs and CB–UMI-wide deletion can remove unrelated fragments.
 
 ### Associate viral presence with host gene expression
 
-After a completed run, `viralscan hostresponse` trains per-virus L2 logistic
+After a completed run, `viralscan rerun hostresponse` trains per-virus L2 logistic
 regression models predicting candidate-positive vs. candidate-negative molecule-
 support labels from host gene expression, then runs a randomized-Lasso selection-frequency ranking (uncalibrated: it does
 not control an error rate, and with hundreds of positives noise genes pass the threshold)
 to rank associated genes. Metrics use `--cv auto` by default: group-disjoint CV on `--groups <column>`, or on the one donor/sample-like obs column if exactly one exists; otherwise cell-level CV with a donor-leakage warning (`--cv cell` forces the legacy cell-level scheme, where a donor can span train and test). Provide a matched host-gene h5ad (same barcodes as
-the viralscan run):
+the viralscan run). `--run-dir` is the run root (the `-o` directory of `viralscan run`); add
+`--sample NAME` when the run has several samples:
 
 ```bash
-viralscan hostresponse \
-  -o output/sample/ \
+viralscan rerun hostresponse \
+  --run-dir output/ \
   --host-h5ad host_genes.h5ad
 ```
 
@@ -286,7 +326,7 @@ Optional pathway enrichment via gget requires the `[enrichment]` extra:
 
 ```bash
 pip install "viralscan[enrichment]"
-viralscan hostresponse --run-dir output/sample/ --host-h5ad host_genes.h5ad --enrichment
+viralscan rerun hostresponse --run-dir output/ --host-h5ad host_genes.h5ad --enrichment
 ```
 
 **Chemistry preflight.** If a run yields near-zero viral (or host) counts,
@@ -294,12 +334,19 @@ verify the barcode chemistry before re-running — a wrong `--technology`/`--whi
 makes `bustools` silently discard most reads:
 
 ```bash
-viralscan check-whitelist --r1 sample_R1.fastq.gz -w whitelist.txt -x 10xv3
+viralscan check whitelist --r1 sample_R1.fastq.gz -w whitelist.txt -x 10xv3
 ```
 
 ---
 
 ## Output
+
+**What to open first.** Open `output/sample/report.html`, then
+`results/viral_summary_core.tsv`, then `results/sensitivity.tsv` (read it before
+trusting a negative). `viralscan status --run-dir output/` lists the post-hoc steps
+run so far, and `viralscan.open_run("output").summary(core=True)` loads the core
+table in Python. The whole path from install to the report is on one page:
+[docs/happy_path.md](docs/happy_path.md).
 
 For an input named `sample_R1.fastq.gz`, key results are written under
 `output/sample/`:
@@ -320,18 +367,21 @@ schema including optional files (`cell_type_enrichment.tsv`, UMAP plots, etc.).
 
 ## Limitations
 
+See also [what ViralScan cannot tell you](docs/limitations.md).
+
 - **Formal v3 sensitivity, specificity, and comparative performance are not yet established.**
   The preregistered truth-panel holdout and harmonized comparator program must pass before those
   claims are made. Pre-v3 public-dataset results are historical and cannot validate v3.
 - **Multimapper allocations are model-based estimates.** `em-global` fits one sample-wide
-  abundance model; `em-cell` fits cell-local models shrunk toward that sample model. Their
+  abundance model; `em-cell` fits cell-local models shrunk toward that sample model; `em-cell-af` fits cell-local models with no
+  sample prior, as alevin-fry does. Their
   fractional allocations are not raw UMI observations or biological infection calls.
 - **Production scope is human paired-end droplet scRNA-seq.** Individual chemistry and workflow
   combinations remain unvalidated until they pass the v3 truth panel. Other hosts, bulk, spatial,
   long-read, and single-nucleus-specific models are experimental or future work.
 - **Cross-homology with host sequence** can create candidate viral evidence when a transcriptome
   reference lacks competing intronic or intergenic host sequence. The default
-  `host-conservative` method allocates mixed host-virus molecules only among compatible host
+  `host-conservative-em-cell-af` method (like `host-conservative`) allocates mixed host-virus molecules only among compatible host
   genes and keeps their ambiguity visible. Use full-host-genome competition and
   `viralscan evidence` for read-level diagnostics; neither alone confirms infection.
 - **Ambient RNA** from high-burden cells is not corrected. In samples with extreme
@@ -345,6 +395,14 @@ schema including optional files (`cell_type_enrichment.tsv`, UMAP plots, etc.).
 ## Reproducibility
 
 Validation experiments, benchmarks and manuscript analyses live in [ViralScan-reproducibility](https://github.com/mdmanurung/ViralScan-reproducibility).
+
+---
+
+## Support and policies
+
+- [SUPPORT.md](SUPPORT.md) and [SECURITY.md](SECURITY.md) are the short statements.
+- [Release, support and security policy](docs/release_policy.md): supported versions, patch releases, deprecation and disclosure. Draft until a maintainer approves it.
+- [Reference maintenance](docs/reference_maintenance.md): update cadence and manifest compatibility rules. Draft until a maintainer approves it.
 
 ---
 

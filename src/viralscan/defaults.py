@@ -4,7 +4,8 @@ from typing import Any
 
 # Host-response multi-seed regression uses a fixed seed list this long (scripts/hostresponse.DEFAULT_SEEDS).
 HOSTRESPONSE_MAX_SEEDS = 6
-DEFAULT_MULTIMAP_METHOD = "host-conservative"
+HOST_CONSERVATIVE_EM_CELL_AF = "host-conservative-em-cell-af"
+DEFAULT_MULTIMAP_METHOD = HOST_CONSERVATIVE_EM_CELL_AF
 MULTIMAP_METHODS = (
     "equal",
     "host-conservative",
@@ -12,6 +13,12 @@ MULTIMAP_METHODS = (
     "sibling-weighted",
     "em-global",
     "em-cell",
+    "em-cell-af",
+    HOST_CONSERVATIVE_EM_CELL_AF,
+)
+# Methods that run the EM and so read --multimap-em-max-iter and --multimap-em-tol.
+EM_MULTIMAP_METHODS = frozenset(
+    {"em-global", "em-cell", "em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF}
 )
 # CLI-facing names (PLAN Q72-Q74). The parser resolves an alias to its canonical engine name at parse
 # time, so configs, manifests, outputs and the protocol grid only ever record canonical names.
@@ -21,12 +28,31 @@ MULTIMAP_METHODS = (
 # Caveat (AUD3-07/P9-01): em-global's stop rule can leave a ~2.6-molecule residue on a zero-unique-support
 # viral gene at 1e6 unique / 4e6 ambiguous molecules (docs/v3_counting_contract.md); re-evaluate before a
 # G5 pick makes it the default.
+# `em-cell-af` (PLAN EM-CELL-AF-01) is an expert value like em-global: a per-cell EM that mirrors
+# alevin-fry's (simpleaf's) allocation of ambiguous molecules. It has no alias and is not listed in --help.
+# `host-conservative-em-cell-af` (PLAN MULTIMAP-DEFAULT-01) is the default since 2026-12-01 (user decision,
+# overriding the 2026-11-26 "no default change before G5" decision). Host-virus ambiguous classes follow
+# `host-conservative` (viral genes get no mass); every other ambiguous class is allocated by the em-cell-af
+# per-cell EM. Alias `conservative-em`. On EBV SRR12682296 host-conservative gave EBV-2 16.1 % of EBV
+# molecules against a 396:1 unique ratio (equal sibling split); the hybrid fixes that. The old default
+# stays selectable as `--multimap-method conservative`.
 MULTIMAP_METHOD_ALIASES = {
+    "conservative-em": HOST_CONSERVATIVE_EM_CELL_AF,
     "conservative": "host-conservative",
     "em": "em-cell",
     "equal": "equal",
 }
+# Methods that act on --multimap-af-small-thresh (they call em_cell_af_abundances).
+AF_SMALL_THRESH_METHODS = ("em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF)
 MULTIMAP_PRIMARY_CALLS = ("selected-method",)
+# Molecule resolution of `em-cell-af` (PLAN EMAF-PARSIMONY-01): `cb-umi` intersects the ECs of one
+# corrected CB-UMI (every other method); `parsimony` ports alevin-fry's per-cell UMI graph. Not a
+# DEFAULTS entry on purpose: an unset flag stays None and adds no manifest option, so run
+# fingerprints do not change (the pattern of --strand).
+AF_RESOLUTIONS = ("cb-umi", "parsimony")
+DEFAULT_AF_RESOLUTION = "cb-umi"
+# Methods whose molecules may be parsimony-resolved.
+AF_RESOLUTION_METHODS = ("em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF)
 
 # Cell-calling: which barcodes are real (non-empty-droplet) cells, so viral rates
 # are reported over called cells (primary) as well as all barcodes (secondary).
@@ -40,7 +66,9 @@ DEFAULTS: dict[str, Any] = {
     # One "infected" rule for detection, enrichment and the UMAP (AUD-06): a cell is
     # infected for a virus when its summed allocated molecules reach this value.
     # Cells with 0 < weight < this are counted as sub-threshold, never dropped.
-    "infected_min_molecules": 1.0,
+    # 2.0 since 2026-11-09 (user decision, PLAN INFECTED-MINMOL-02): one molecule is
+    # too weak to call a cell infected. The sample-level `detection_threshold` stays 1.
+    "infected_min_molecules": 2.0,
     # Detection gate (AUD-07): distinct called cells that must be infected.
     "detection_min_cells": 1,
     "min_counts": 1000,
@@ -54,7 +82,7 @@ DEFAULTS: dict[str, Any] = {
     "multimap_method": DEFAULT_MULTIMAP_METHOD,
     "multimap_pseudocount": 1.0,
     "multimap_primary_call": "selected-method",
-    # EM multimapper resolution (em-global and em-cell)
+    # EM multimapper resolution (em-global, em-cell and em-cell-af)
     "multimap_em_max_iter": 100,
     "multimap_em_tol": 1e-6,
     # Write results/molecule_assignments.tsv.gz: one row per molecule with its selected-method weights (SW-03)
@@ -70,6 +98,15 @@ DEFAULTS: dict[str, Any] = {
     "hostresponse_depth_match": False,
     "hostresponse_control_mito": True,
     "hostresponse_differential": False,
+    # Evaluation settings for `hostresponse` (were literals in runconfig.py and menu.py).
+    "hostresponse_cv_folds": 5,
+    "hostresponse_permutations": 0,
+    "hostresponse_min_negative_cells": 10,
+    "hostresponse_min_groups": 2,
+    # Threads for `viralscan run`. Utility subcommands keep their own smaller defaults.
+    "cores": 6,
+    # `run --kb-params`: off | auto (PLAN KBPARAMS-01). Informational for resume.
+    "kb_params": "off",
     # Cell-calling (non-empty-droplet identification for the primary denominator)
     "cell_calling": DEFAULT_CELL_CALLING,
     "emptydrops_fdr": 0.01,
@@ -107,7 +144,7 @@ DEFAULTS: dict[str, Any] = {
     # re-enable once the filters are recalibrated (pre-registered user decision,
     # grill 2026-10-03).
     "anello_align": False,
-    # STARsolo confirmation arm on host-filtered reads against a `viralscan star-index`
+    # STARsolo confirmation arm on host-filtered reads against a `viralscan build star-index`
     # host+virus index (PLAN STAR-04). Adds star_* columns to viral_summary.tsv; changes no call.
     "star_confirm": False,
     # Read-level host confirmation (viralscan evidence) for each detected

@@ -6,6 +6,8 @@ duplicated verbatim in ``detection.py`` and ``umap.py``; both modules now
 import it from here.
 """
 
+__all__ = ["ENSEMBL_SPECIES", "VIRUS_NAME_MAP"]
+
 VIRUS_NAME_MAP: dict[str, str] = {
     "AICHI": "Aichi virus",
     "AUSBATLYSSA": "Australian Bat Lyssavirus",
@@ -354,7 +356,7 @@ VIRUS_GENE_ID_ALIASES: dict[str, str] = {
     "Ydv": "Yaba-like disease virus",  # panel token is lower-case v
 }
 
-# Ensembl species registry used by `viralscan build-ref`.
+# Ensembl species registry used by `viralscan build ref`.
 # Keys are the short names accepted on the CLI (case-insensitive).
 # Values are (ensembl_species_name, genome_assembly_name) tuples.
 # Species names match the directory layout at
@@ -386,8 +388,10 @@ ENSEMBL_SPECIES: dict[str, tuple[str, str]] = {
 # the divergent regions are lower: direct repeats ~85%, U86-U100 ~72%, immediate-
 # early genes ~70%). The HSV-1/2 genome-wide identity figure (~80% was quoted
 # here) is UNVERIFIED: no source was checked. When one sibling dominates by
-# SIBLING_CROSSMAP_RATIO_THRESHOLD or more, the weaker signal is likely
-# EM bleed from shared-region multimappers rather than genuine co-infection.
+# SIBLING_CROSSMAP_RATIO_THRESHOLD or more in unique molecules (PLAN
+# SIBLING-UNIQUE-01; allocated totals are flattened by the allocation itself), the
+# weaker signal is likely bleed from shared-region multimappers rather than genuine
+# co-infection.
 #
 # NOT the same list as `sibling_virus_pairs` in
 # ViralScan-reproducibility/analysis/v3_validation/protocol.yaml, despite the shared name. That one is an

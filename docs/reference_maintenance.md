@@ -1,12 +1,7 @@
----
-orphan: true
----
-
 # Reference updates and manifest compatibility
 
-> **Draft for maintainer approval (PLAN `OPS-02`).** Cadences are proposals;
-> the invariants in the first section are not. Anything tagged
-> **DRAFT: maintainer decision** is a policy choice the repository does not fix.
+> **Accepted as proposed (PLAN `OPS-02`, user decision 2026-11-04).** The triggers and the contents of
+> a new version below are the policy. No review interval was proposed, so it is marked "not set".
 
 ## Invariants
 
@@ -31,14 +26,14 @@ orphan: true
 6. **Thresholds are not retuned retrospectively** when a reference is refreshed
    (PLAN `OPS-05`).
 
-## Update cadence (proposed)
+## Update cadence
 
-**DRAFT: maintainer decision**: the review interval, the triggers and the contents of a
-new version below. Nothing in the repository enforces a cadence.
+The triggers and the contents of a new version below are accepted. Nothing in the repository
+enforces a cadence.
 
 | Trigger | Action |
 |---|---|
-| Scheduled review (interval: DRAFT: maintainer decision) | Re-check source accessions in RefSeq/GenBank for withdrawn, suspended or superseded records; compare against the manifest; publish a new version only if something material changed |
+| Scheduled review (interval: not set, no value proposed) | Re-check source accessions in RefSeq/GenBank for withdrawn, suspended or superseded records; compare against the manifest; publish a new version only if something material changed |
 | A reported error (wrong annotation, wrong taxon, contaminated record) | Treated as a scientific incident; new reference version plus a note on which prior results are affected |
 | New viral taxa of interest | Added as a new version through the profile mechanism (`--profile`); never silently into an existing one |
 | Code release | Does not by itself change a reference; panels are reviewed independently of code releases, as `SUPPORT.md` states |
@@ -78,7 +73,7 @@ Cadence enforcement is a maintainer process, not code.
 
 New reference builds record `reference_manifest.json` and
 `reference_reproducibility.json`. The production `--reference` path applies the
-same default viral masking and low-complexity gate as `build-ref`: dustmasker
+same default viral masking and low-complexity gate as `build ref`: dustmasker
 windows 64 and 30 at level 30, followed by the targeted k-mer mask. Host cDNA is
 identified from its GTF transcript rows and is preserved; GTF coordinates remain
 unchanged. Raw and prepared FASTAs both undergo duplicate ID/sequence checks.
@@ -92,9 +87,16 @@ unknown taxonomy unless source metadata is supplied. Cluster representatives
 and excluded members retain CD-HIT decisions; partial-panel fetch failures retain
 their accession and reason.
 
-Source licences are structured records with `status: unreviewed`, empty terms,
-and an explicit review requirement. This records the remaining review; it does
-not grant redistribution rights. Reviewed source terms remain a maintainer task.
+Source licences are structured records with `status: unreviewed`, a draft terms
+summary (prefixed `DRAFT, needs maintainer/legal review`), and an explicit review
+requirement. The drafts come from `src/viralscan/source_licences.py` and are laid
+out in [reference_licences.md](reference_licences.md). They record the remaining
+review; they do not grant redistribution rights. Reviewed source terms remain a
+maintainer task.
+
+`viralscan --reference` records the host species as `unspecified` unless you pass
+`--reference-host-species "Homo sapiens"`. The label goes into the manifest only;
+it does not change the index.
 
 `content_sha256` and the reproducibility audit cover sequence/provenance content
 and deterministic FASTA/GTF/t2g checksums. Output paths, build/retrieval dates,
@@ -108,4 +110,4 @@ compared with `python scripts/compare_reference_reproducibility.py A.json B.json
 establish deterministic preparation and mocked t2g content. They do not prove
 binary kallisto index reproducibility or a real full-panel rebuild.
 
-<!-- MAINTAINER: choose the reference review interval and approve every item tagged DRAFT: maintainer decision before OPS-02 closes. -->
+<!-- MAINTAINER: choose the reference review interval before OPS-02 closes. -->

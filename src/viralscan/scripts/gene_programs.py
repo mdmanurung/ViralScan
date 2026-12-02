@@ -42,6 +42,8 @@ from viralscan.gene_programs import (
     validate_catalogue,
     write_program_outputs,
 )
+from viralscan.defaults import DEFAULTS
+from viralscan.outputs import V3Outputs
 from viralscan.run_context import RunContext
 from viralscan.runconfig import RunConfig
 from viralscan.scripts.cellcalling import load_called_mask
@@ -59,8 +61,6 @@ log = setup_script_logging()
 #: Older summaries used ``total_umi``; v3 uses ``viral_molecules_total_est``.
 _MOLECULE_COLUMNS = ("viral_molecules_total_est", "total_umi")
 
-config: RunConfig = RunConfig()
-output: str = ""
 # Injected by Snakemake into the script namespace; declared (not assigned) so the
 # `"snakemake" in globals()` guard below still holds when run outside Snakemake.
 snakemake: Any
@@ -82,7 +82,8 @@ def _detected_viruses(path: str) -> tuple[list[str], str]:
     with open(path, newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))
     if not rows:
-        raise ValueError(f"layer-1 summary is empty: {path}")
+        # No row at all (header-only or empty file): nothing was detected.
+        return [], _MOLECULE_COLUMNS[0]
     column = next((c for c in _MOLECULE_COLUMNS if c in rows[0]), None)
     if column is None:
         raise ValueError(
@@ -156,7 +157,7 @@ def _panel_form(config: RunConfig) -> str:
     configured GTF path where that is informative, and defaults to ``bundled``,
     whose IDs are the most specific.
     """
-    gtf = str(getattr(config, "gtf", "") or "")
+    gtf = str(config.gtf or "")
     if "starsolo" in gtf:
         return "starsolo"
     if "serratus" in gtf or "merged" in gtf:
@@ -347,14 +348,22 @@ def run_one(
 
 
 def main(
-    adata_path: str, summary_path: str, done_path: str, results_root: str | None = None
+    config: RunConfig,
+    output: str,
+    adata_path: str,
+    summary_path: str,
+    done_path: str,
+    results_root: str | None = None,
 ) -> None:
+    """Score the gene programmes of one Run; ``output`` is the run directory it reads."""
     catalogue = load_catalogue()
     problems = validate_catalogue(catalogue)
     if problems:
         raise ValueError("gene-programme catalogue is invalid:\n  " + "\n  ".join(problems))
     viruses, molecule_column = _detected_viruses(summary_path)
     log.info("layer 1 detected %d virus row(s): %s", len(viruses), ", ".join(viruses))
+    if not viruses:
+        log.info("no virus detected by layer 1: writing empty gene-programme tables")
 
     adata = sc.read_h5ad(adata_path)
     # Score the called cells only, the denominator layer 1 reports over; the
@@ -362,33 +371,37 @@ def main(
     called = load_called_mask(adata, config, output)
     adata = adata[called].copy()
     veto_settings = load_veto_settings()
-    veto_override = str(getattr(config, "programme_mixed_veto", "catalogue"))
+    veto_override = str(config.programme_mixed_veto)
     cells = run_one(
         adata,
         viruses,
         catalogue,
-        min_breadth=int(getattr(config, "programme_min_breadth", 2)),
+        min_breadth=int(config.programme_min_breadth),
         form=_panel_form(config),
         identity=load_run_identity(output),
-        latent_min_breadth=int(getattr(config, "programme_latent_min_breadth", 1)),
-        min_umi=float(getattr(config, "programme_min_umi", 0.0)),
-        productive_min_molecules=int(getattr(config, "programme_productive_min_molecules", 1)),
+        latent_min_breadth=int(config.programme_latent_min_breadth),
+        min_umi=float(config.programme_min_umi),
+        productive_min_molecules=int(config.programme_productive_min_molecules),
         veto_settings=veto_settings,
         mixed_veto_override=veto_override,
-        mixed_veto_alpha=float(getattr(config, "programme_mixed_veto_alpha", 0.01)),
+        mixed_veto_alpha=float(config.programme_mixed_veto_alpha),
     )
     summary = summarise_programs(
         cells,
         catalogue,
-        min_breadth=int(getattr(config, "programme_min_breadth", 2)),
-        latent_min_breadth=int(getattr(config, "programme_latent_min_breadth", 1)),
-        min_umi=float(getattr(config, "programme_min_umi", 0.0)),
-        productive_min_molecules=int(getattr(config, "programme_productive_min_molecules", 1)),
+        min_breadth=int(config.programme_min_breadth),
+        latent_min_breadth=int(config.programme_latent_min_breadth),
+        min_umi=float(config.programme_min_umi),
+        productive_min_molecules=int(config.programme_productive_min_molecules),
         viruses=viruses,
         marker_resolution=cells.attrs.get("marker_resolution"),
     )
     _attach_layer1_totals(summary, summary_path, molecule_column)
     summary["n_called_cells"] = adata.n_obs
+    # PROG-INDEXKIND-01: which index and host filter produced the unique-layer evidence.
+    summary["index_kind"], summary["host_filter"] = index_state(
+        adata.uns, config.host_filter_aligner
+    )
     # PROG-MIXED-VETO-01: which veto each virus was called with (blank: no programme model).
     modelled = set(catalogue_virus_facts(catalogue))
     vetoes = {
@@ -406,7 +419,7 @@ def main(
         vetoes[v].rho if v in vetoes else None for v in summary["virus_name"]
     ]
     summary["mixed_veto_alpha"] = [
-        float(getattr(config, "programme_mixed_veto_alpha", 0.01)) if r == "betabinomial" else None
+        float(config.programme_mixed_veto_alpha) if r == "betabinomial" else None
         for r in summary["mixed_veto_rule"]
     ]
     cells["lytic_programme"] = lytic_programme_flags(cells["state"])
@@ -416,6 +429,16 @@ def main(
     if done_path:
         with open(done_path, "w") as handle:
             handle.write("done\n")
+
+
+def index_state(uns: Any, host_filter_aligner: str | None) -> tuple[str, str]:
+    """``(index_kind, host_filter)`` of a run, for the summary columns (PROG-INDEXKIND-01).
+
+    ``index_kind`` is what multimap stamped on the H5AD (``combined``, ``virus_only``,
+    ``host_only``), or ``unknown`` for an H5AD without the stamp. ``host_filter`` is the
+    host-filter aligner, or ``none`` when no host filter ran.
+    """
+    return str(uns.get("index_kind", "unknown")), host_filter_aligner or "none"
 
 
 def lytic_programme_flags(states: pd.Series) -> pd.Series:
@@ -436,6 +459,8 @@ def _attach_layer1_totals(summary: pd.DataFrame, layer1_path: str, molecule_colu
     joining it here keeps the two layers from being compared by hand.
     """
     if summary.empty:
+        summary["layer1_molecules"] = pd.Series(dtype=object)
+        summary["layer1_molecule_column"] = pd.Series(dtype=object)
         return
     with open(layer1_path, newline="", encoding="utf-8") as handle:
         totals = {
@@ -447,15 +472,15 @@ def _attach_layer1_totals(summary: pd.DataFrame, layer1_path: str, molecule_colu
 
 def run(ctx: RunContext, done_file: str) -> None:
     """Snakemake entry point for one Run."""
-    global config, output
     from viralscan.kb_outputs import KbCountOutputs
 
     config = ctx.config
-    output = config.output
     outputs = KbCountOutputs.from_config_output(config.output)
     main(
+        config,
+        config.output,
         str(outputs.adata_multimap),
-        os.path.join(config.output, "results", "viral_summary.tsv"),
+        str(V3Outputs.from_config_output(config.output).viral_summary),
         done_file,
     )
 

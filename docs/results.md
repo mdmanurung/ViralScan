@@ -1,7 +1,10 @@
 # Results
 
-After `viralscan validate-run --run-dir output/` reports `"ok": true`, open
+After `viralscan check run --run-dir output/` reports `"ok": true`, open
 `output/<sample>/report.html` for the overview and then read the tables below.
+The short answer to "what do I open first" is `report.html`, then
+`results/viral_summary_core.tsv`, then `results/sensitivity.tsv`
+([the order and why](happy_path.md#6-what-to-open-first)).
 The first half of this page says what the main results mean; the second half
 gives five checks that move a `detected` row from "the run is technically sound"
 to "what this candidate supports". Exact column definitions are in the
@@ -12,7 +15,7 @@ to "what this candidate supports". Exact column definitions are in the
 
 | Question | File | First fields to read |
 |---|---|---|
-| What did this run find? | `results/viral_summary.tsv` | `virus_name`, `viral_molecules_total_est`, `infected_called`, `n_called_cells`, `pct_infected_called`, `detected` |
+| What did this run find? | `results/viral_summary_core.tsv` (12 columns; the full table is `results/viral_summary.tsv`) | `virus_name`, `viral_molecules_total_est`, `infected_called_cells`, `n_called_cells`, `pct_infected_called`, `detected` |
 | Which cells carry a candidate? | `results/per_cell_viral.tsv` | `barcode`, `virus_name`, `viral_molecules_total_est`, `viral_fraction`, `is_called_cell` |
 | What is the per-cell denominator? | `results/called_cells.tsv` | `barcode` (one row per called cell) |
 | Could a negative be real? | `results/sensitivity.tsv` | `virus_name`, `observed_molecules`, `detected`, `capture`, `lod95_molecules`, `informative_negative`, `negative_blockers` |
@@ -54,7 +57,7 @@ the reason in `denominator_note`.
   total (default 1).
 
 A cell is infected for a virus when its summed allocated molecules reach
-`--infected-min-molecules` (default 1.0). Weaker cells are counted in
+`--infected-min-molecules` (default 2.0). Weaker cells are counted in
 `infected_subthreshold_cells`, never dropped.
 
 `detected = false` means *candidate only*: the virus had signal in the
@@ -65,7 +68,7 @@ Passing the gate is candidate evidence, not a confirmed infection.
 
 | Field | Numerator / denominator | Use |
 |---|---|---|
-| `pct_infected` | infected cells over **all barcodes** | Screening view; diluted by empty droplets |
+| `pct_infected_barcodes` | infected cells over **all barcodes** | Screening view; diluted by empty droplets |
 | `pct_infected_called` | infected called cells over `n_called_cells` | Within-run per-cell candidate-support rate |
 | `pct_infected_comparable` | Infected cells within the comparable set over called barcodes clearing an absolute host-UMI floor (200 host molecules) | Comparing runs that used different host-filtering strategies |
 
@@ -88,7 +91,7 @@ schema compatibility.
 
 The values below are **illustrative**, not from a real sample.
 
-| virus_name | viral_molecules_total_est | infected_called | n_called_cells | pct_infected_called | background_umis | detected |
+| virus_name | viral_molecules_total_est | infected_called_cells | n_called_cells | pct_infected_called | background_molecules | detected |
 |---|---:|---:|---:|---:|---:|---|
 | Epstein-Barr virus | 412.0 | 37 | 9,850 | 0.38 | 19.5 | true |
 | Human herpesvirus 6B | 6.0 | 0 | 9,850 | 0.00 | 6.0 | false |
@@ -98,7 +101,7 @@ called cells carry support, over 9,850 called cells (0.38 %), with 19.5 molecule
 outside the called set. It passed the gate, so `detected` is true.
 
 Read the second row as: 6 estimated molecules, all of them in barcodes outside
-the called set (`background_umis = 6.0`), and no infected called cell. It is a
+the called set (`background_molecules = 6.0`), and no infected called cell. It is a
 candidate that failed the called-cell gate. That pattern is consistent with
 ambient RNA, barcode swapping or empty droplets; it does not establish that the
 virus is absent.
@@ -106,7 +109,7 @@ virus is absent.
 For each row you intend to use:
 
 1. Filter on `detected` to separate the detected set from candidates.
-2. Read `n_called_cells` and `background_umis` before any percentage.
+2. Read `n_called_cells` and `background_molecules` before any percentage.
 3. Check `role`, `reference_risk_flags`, `artifact_risk` and
    `sibling_crossmap_note`. These are labels, never filters.
 4. Check `host_homology_status`; `not_measured` is not zero homology.
@@ -147,7 +150,7 @@ calibrated probabilities.
 
 ### 1. Run integrity
 
-**Artifacts.** `viralscan validate-run --run-dir output/` and its JSON report;
+**Artifacts.** `viralscan check run --run-dir output/` and its JSON report;
 `output/run_complete.json`; `output/run_manifest.json`;
 `results/reference_provenance.json`.
 
@@ -162,10 +165,10 @@ a number:
 - `input_fingerprints` / `input_paths`: the exact FASTQ, index, `t2g`, GTF and
   external-list bytes.
 - `options`: the run's configured thresholds and methods.
-- `defaults_status`: `provisional` on every `3.0.0.devN` build, because the
-  detection defaults are not yet validated against the truth panel. Numbers from
-  such a run are provisional; the field becomes `final` from the release
-  candidate.
+- `defaults_status`: `provisional` on every pre-release build (`devN`, `bN`, `rcN`), because the
+  defaults, including the multimap method, are not yet validated against the
+  truth panel. Numbers from such a run are provisional; the field becomes
+  `final` once G5 has closed and the defaults are approved (`DEF-FREEZE-01`).
 - `chemistry_sanity`: post-count library checks, including failed or
   unavailable checks.
 - `reference_catalogue` / `catalogue_drift`: whether the packaged virus
@@ -179,12 +182,12 @@ a call is infection.
 ### 2. Cell support
 
 **Artifacts.** `results/called_cells.tsv`, `results/viral_summary.tsv`
-(`n_called_cells`, `infected_called`, `pct_infected_called`, `background_umis`),
+(`n_called_cells`, `infected_called_cells`, `pct_infected_called`, `background_molecules`),
 `results/chemistry_sanity.json`, and `results/cell_calling_input.json` for
 two-step runs.
 
 The called-cell list is the denominator. Molecules in barcodes outside it are
-`background_umis` and never count toward the detection gate. That signal is
+`background_molecules` and never count toward the detection gate. That signal is
 consistent with ambient RNA, barcode swapping or empty droplets, and the run
 does not say which. Check that the denominator matches the experiment:
 
@@ -203,14 +206,14 @@ does not say which. Check that the denominator matches the experiment:
   `results/called_cells.tsv` records its intersection with the viral matrix.
 
 Check chemistry before trusting an all-empty or all-background pattern.
-`viralscan check-whitelist` reports the barcode–whitelist match rate; the main
+`viralscan check whitelist` reports the barcode–whitelist match rate; the main
 run also detects chemistry from the first 100k R1 reads and stops when the reads
 fit no single chemistry, when samples in one run disagree, or when an explicit
 `--technology` contradicts the reads. `--require-chemistry-sanity` turns an
 error or an unavailable post-count check into a stop.
 
 **Next action.** If the denominator is wrong, fix the external list or the
-chemistry and re-run. If the signal is only in `background_umis`, treat the row
+chemistry and re-run. If the signal is only in `background_molecules`, treat the row
 as a candidate and continue to checks 3 to 5. The
 [cell-calling and denominators](vignettes/cell_calling_denominators.ipynb)
 notebook shows an external-list example and a wrong-list failure on synthetic
@@ -227,7 +230,7 @@ Separate the evidence by where the molecules came from:
 
 - **Unique support** is unambiguous molecule evidence.
 - **Allocated ambiguous support** is a model estimate. For a combined host +
-  virus reference, the default `host-conservative` method sends mixed
+  virus reference, the default `host-conservative-em-cell-af` method sends mixed
   host–virus molecule mass only to compatible host genes, keeping it out of
   primary viral estimates. `host_viral_ambig_fraction` reports how much of the
   virus's signal was host–virus ambiguous.
@@ -236,8 +239,10 @@ Separate the evidence by where the molecules came from:
   a genuine infection spreads across the genes. This is gene-level breadth, not
   genome coverage.
 - `sibling_crossmap_note` warns when near-identical viruses can exchange
-  molecules (for example HHV-6A/6B or EBV types). Allocation cannot prove which
-  sibling is present.
+  molecules (for example HHV-6A/6B or EBV types). The weaker sibling is flagged
+  when its unique molecules (`molecules_unique`) are at least 50 times fewer than the
+  dominant sibling's, or are zero while it has allocated molecules. The note names
+  the allocated totals too. Allocation cannot prove which sibling is present.
 - `host_homology_status` says whether the reference genomes were measured
   against the host genome. `not_measured` is **not** zero homology. The maximum
   identity and coverage fields are observations, with no threshold applied.
@@ -247,7 +252,7 @@ Separate the evidence by where the molecules came from:
   `reference_risk_flags` likewise qualify a call without suppressing it.
 
 **Next action.** For a call that matters, re-run allocation with
-`viralscan rerun-multimap --run-dir output/ -o output_equal/ --multimap-method equal`
+`viralscan rerun multimap --run-dir output/ -o output_equal/ --multimap-method equal`
 as an explicit comparison, and inspect reads for the exact target with check 4.
 If reference coverage is the problem, rebuild with the host genome or the
 expanded anellovirus panel; see [Reference panel](reference_panel.md). The
@@ -256,6 +261,8 @@ works through an ambiguous host–virus case on synthetic data.
 
 ### 4. Read inspection
 
+The [read-level evidence guide](read_level_evidence.md) explains each output below and how to read the coverage map, the igv.js browser page and `strand_qc.tsv`.
+
 **Artifacts.** A `viralscan evidence` output directory. The command needs a
 completed run, an exact target, and, for competitive alignment, both the viral
 and host FASTA. Competitive alignment needs `minimap2` and `samtools` on `PATH`,
@@ -263,12 +270,12 @@ and `--blast` also needs BLAST+ (`blastn`, `makeblastdb`):
 
 ```bash
 viralscan evidence \
-  --run-dir output/sample/ \
+  --run-dir output/ \
   --viral-fasta EBV.fa \
   --host-fasta GRCh38.fa \
   --virus EBV \
-  --blast --read-start-profile --cell-tags \
-  -o output/sample/evidence/
+  --blast --read-start-profile --cell-tags
+# writes output/sample/posthoc/evidence/EBV/; add --sample NAME when the run has several samples
 ```
 
 `--viral-fasta` requires `--host-fasta`; alignment and BLAST are competitive, so

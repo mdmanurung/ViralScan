@@ -21,7 +21,8 @@ from viralscan.defaults import DEFAULTS
 
 _SUBCOMMANDS = {"run", "data", "build-ref", "evidence", "evidence-plot", "rerun-multimap",
                 "rerun-programs", "doctor", "validate-run", "hostresponse", "check-whitelist",
-                "check-chemistry", "star-index", "--help"}  # fmt: skip
+                "check-chemistry", "star-index", "check", "build", "rerun", "discover", "dev",
+                "--help"}  # fmt: skip
 # `run` requires these; a test that passes its own -o/--r1/--r2 overrides them (last wins).
 _RUN_REQUIRED = ["run", "-o", "out", "--r1", "s_R1.fastq.gz", "--r2", "s_R2.fastq.gz"]
 
@@ -52,7 +53,7 @@ class TestHelpFlag:
 
     def test_build_ref_help_exits_zero(self) -> None:
         with pytest.raises(SystemExit) as exc:
-            _parse(["build-ref", "--help"])
+            _parse(["build", "ref", "--help"])
         assert exc.value.code == 0
 
 
@@ -119,14 +120,17 @@ class TestDefaults:
     def test_detection_threshold_default(self) -> None:
         assert _parse([]).detection_threshold == DEFAULTS["detection_threshold"]
 
+    def test_infected_min_molecules_default_is_two(self) -> None:
+        """INFECTED-MINMOL-02: a concrete 2.0, so the run fingerprint carries it."""
+        assert DEFAULTS["infected_min_molecules"] == 2.0
+        assert _parse([]).infected_min_molecules == 2.0
+        assert _parse(["--infected-min-molecules", "1"]).infected_min_molecules == 1.0
+
     def test_min_counts_default(self) -> None:
         assert _parse([]).min_counts == DEFAULTS["min_counts"]
 
     def test_min_genes_default(self) -> None:
         assert _parse([]).min_genes == DEFAULTS["min_genes"]
-
-    def test_se_threshold_default(self) -> None:
-        assert _parse([]).se_threshold == DEFAULTS["se_threshold"]
 
     def test_hvg_min_mean_default(self) -> None:
         assert _parse([]).hvg_min_mean == DEFAULTS["hvg_min_mean"]
@@ -145,9 +149,6 @@ class TestDefaults:
 
     def test_multimap_pseudocount_default(self) -> None:
         assert _parse([]).multimap_pseudocount == DEFAULTS["multimap_pseudocount"]
-
-    def test_multimap_primary_call_default(self) -> None:
-        assert _parse([]).multimap_primary_call == DEFAULTS["multimap_primary_call"]
 
     def test_run_requires_output_and_reads(self) -> None:
         with pytest.raises(SystemExit) as exc:
@@ -175,7 +176,7 @@ class TestDefaults:
         assert args.positive_control_scope is None
         assert args.positive_control_virus_key is None
 
-    @pytest.mark.parametrize("value", ["exact_sequence", "virus_key", "panel_mechanics"])
+    @pytest.mark.parametrize("value", ["exact_sequence", "panel_mechanics"])
     def test_positive_control_scope_valid_choices_accepted(self, value) -> None:
         assert _parse(["--positive-control-scope", value]).positive_control_scope == value
 
@@ -236,12 +237,6 @@ class TestFlagParsing:
 
     def test_multimap_method_parsed(self) -> None:
         assert _parse(["--multimap-method", "unique-weighted"]).multimap_method == "unique-weighted"
-
-    def test_multimap_primary_call_parsed(self) -> None:
-        assert (
-            _parse(["--multimap-primary-call", "selected-method"]).multimap_primary_call
-            == "selected-method"
-        )
 
     def test_multimap_pseudocount_parsed(self) -> None:
         assert _parse(["--multimap-pseudocount", "0.25"]).multimap_pseudocount == 0.25
@@ -330,7 +325,6 @@ class TestBuildRunConfig:
             outs=path_overrides.get("outs", "/out/sample/"),
             index=path_overrides.get("index", "/ref/index.idx"),
             transcripts=path_overrides.get("transcripts", "/ref/t2g.txt"),
-            f1=path_overrides.get("f1"),
             s1=path_overrides.get("s1", "R1.fastq.gz"),
             s2=path_overrides.get("s2", "R2.fastq.gz"),
         ).to_dict()
@@ -482,40 +476,40 @@ class TestBuildKbRefInputs:
 
 class TestBuildRefSubcommand:
     def test_subcommand_detected(self) -> None:
-        args = _parse(["build-ref"])
+        args = _parse(["build", "ref"])
         assert args._subcommand == "build-ref"
 
     def test_host_parsed(self) -> None:
-        args = _parse(["build-ref", "--host", "human"])
+        args = _parse(["build", "ref", "--host", "human"])
         assert args.host == "human"
 
     def test_virus_accessions_parsed(self) -> None:
-        args = _parse(["build-ref", "--virus-accessions", "NC_045512.2", "NC_002021.1"])
+        args = _parse(["build", "ref", "--virus-accessions", "NC_045512.2", "NC_002021.1"])
         assert args.virus_accessions == ["NC_045512.2", "NC_002021.1"]
 
     def test_no_kb_ref_flag(self) -> None:
-        args = _parse(["build-ref", "--no-kb-ref"])
+        args = _parse(["build", "ref", "--no-kb-ref"])
         assert args.no_kb_ref is True
 
     def test_no_kb_ref_defaults_false(self) -> None:
-        args = _parse(["build-ref"])
+        args = _parse(["build", "ref"])
         assert args.no_kb_ref is False
 
     def test_list_species_flag(self) -> None:
-        args = _parse(["build-ref", "--list-species"])
+        args = _parse(["build", "ref", "--list-species"])
         assert args.list_species is True
 
     def test_expanded_anellovirus_is_opt_in(self) -> None:
-        assert _parse(["build-ref"]).anellovirus is False
-        assert _parse(["build-ref", "--anellovirus"]).anellovirus is True
+        assert _parse(["build", "ref"]).anellovirus is False
+        assert _parse(["build", "ref", "--anellovirus"]).anellovirus is True
 
     def test_partial_panel_is_opt_in(self) -> None:
-        assert _parse(["build-ref"]).allow_partial_panel is False
-        assert _parse(["build-ref", "--allow-partial-panel"]).allow_partial_panel is True
+        assert _parse(["build", "ref"]).allow_partial_panel is False
+        assert _parse(["build", "ref", "--allow-partial-panel"]).allow_partial_panel is True
 
     def test_genome_dlist_is_explicit(self) -> None:
-        assert _parse(["build-ref"]).genome_dlist is None
-        assert _parse(["build-ref", "--genome-dlist", "GRCh38.fa"]).genome_dlist == "GRCh38.fa"
+        assert _parse(["build", "ref"]).genome_dlist is None
+        assert _parse(["build", "ref", "--genome-dlist", "GRCh38.fa"]).genome_dlist == "GRCh38.fa"
 
 
 # ── data subcommand ───────────────────────────────────────────────────────────
@@ -751,6 +745,23 @@ class TestRerunRunManifest:
         assert written["run_fingerprint"] != "old-fingerprint"
         assert written["derived_from"] == str(tmp_path / "src")
 
+    def test_manifest_records_the_rerun_small_thresh(self, tmp_path):
+        from viralscan.menu import _rewrite_run_manifest
+
+        root = self._run_root(tmp_path)
+        path = root / "run_manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["options"] = {"multimap_method": "em-cell-af", "multimap_af_small_thresh": 50}
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        def options_after(**kw):
+            _rewrite_run_manifest(root, source_dir=tmp_path, new_method="em-cell-af", **kw)
+            return json.loads(path.read_text(encoding="utf-8"))["options"]
+
+        assert options_after()["multimap_af_small_thresh"] == 50  # unset keeps the source value
+        assert options_after(af_small_thresh=100)["multimap_af_small_thresh"] == 100
+        assert "multimap_af_small_thresh" not in options_after(af_small_thresh=0)
+
     def test_a_sample_directory_holds_no_manifest(self, tmp_path):
         """Guards the regression: rewriting per sample finds nothing to rewrite."""
         from viralscan.menu import _rewrite_run_manifest
@@ -878,8 +889,8 @@ def test_build_ref_cores_defaults_to_legacy_and_parses() -> None:
     from viralscan.cli.parsers import build_parser
 
     parser = build_parser()
-    assert parser.parse_args(["build-ref", "-o", "x"]).cores is None
-    assert parser.parse_args(["build-ref", "-o", "x", "--cores", "3"]).cores == 3
+    assert parser.parse_args(["build", "ref", "-o", "x"]).cores is None
+    assert parser.parse_args(["build", "ref", "-o", "x", "--cores", "3"]).cores == 3
 
 
 # ── DISC-14: `run --discover` ───────────────────────────────────────────────

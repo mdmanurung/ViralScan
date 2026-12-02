@@ -24,10 +24,16 @@ from scipy import sparse
 
 from viralscan import star_run
 from viralscan.kb_outputs import KbCountOutputs
-from viralscan.multimapping import build_multimap_layers, viral_group_matrices
+from viralscan.contract import COUNT_SCHEMA_VERSION
+from viralscan.multimapping import (
+    build_multimap_layers,
+    em_nonconvergence_note,
+    viral_group_matrices,
+)
 from viralscan.outputs import V3Outputs, analysis_genes_path
 from viralscan.run_context import RunContext
 from viralscan.runconfig import RunConfig
+from viralscan.utils import strip_gem_group
 from viralscan.validation import require_schema_valid, tool_path
 from viralscan.virus_grouping import (
     identity_path,
@@ -41,9 +47,6 @@ log = logging.getLogger("viralscan")
 # Run-level state, populated by run() from the Run Context. Declared here so the
 # helper functions can reference them as module globals; the module imports
 # cleanly without Snakemake because nothing reads these at import time.
-config: RunConfig = RunConfig()
-output: str = ""
-kb: KbCountOutputs = KbCountOutputs.from_config_output(config.output)
 
 
 def _bustools() -> str:
@@ -74,16 +77,9 @@ def viral_gene_partition(run_output: str) -> set[str]:
     return set()
 
 
-def strip_10x_suffix(barcode: str) -> str:
-    """Remove only the trailing '-1' lane suffix added by 10x Cell Ranger.
-
-    A global ``str.replace("-1", "")`` would corrupt any barcode containing
-    '-1' at a non-trailing position; ``removesuffix`` strips just the terminal one.
-    """
-    return barcode.removesuffix("-1")
-
-
-def define_paths() -> tuple[str, str, str, str, str, str, str, str, str]:
+def define_paths(
+    config: RunConfig, kb: KbCountOutputs
+) -> tuple[str, str, str, str, str, str, str, str, str]:
     """
     Define the paths to read for the rest of the code
     ---------------------------------------------------------------------
@@ -260,7 +256,7 @@ def load_barcodes(barcodes_file):
     """
     with open(barcodes_file) as f:
         barcodes = [line.strip() for line in f]
-    barcodes = [strip_10x_suffix(bc) for bc in barcodes]
+    barcodes = [strip_gem_group(bc) for bc in barcodes]
     if len(set(barcodes)) != len(barcodes):
         dupes = sorted({bc for bc in barcodes if barcodes.count(bc) > 1})
         raise ValueError(
@@ -334,6 +330,29 @@ def load_transcripts(transcript_file, t2g_file):
     return transcripts, t2g_map
 
 
+def read_ec_transcripts(
+    ec_file: str, transcripts: list, t2g_map: dict, gene_ids: list
+) -> tuple[dict[int, tuple[int, ...]], dict[int, int]]:
+    """Transcript labels of each EC, and the transcript -> gene index map (EMAF-PARSIMONY-01).
+
+    Only for ``--multimap-af-resolution parsimony``, which builds alevin-fry's transcript-level
+    graph. ``read_ec`` has already rejected any transcript that cannot be mapped to a gene.
+    """
+    gene_id_to_idx = {gid: i for i, gid in enumerate(gene_ids)}
+    ec_transcripts: dict[int, tuple[int, ...]] = {}
+    transcript_gene: dict[int, int] = {}
+    with open(ec_file) as f:
+        for line in f:
+            parts = line.strip().split("\t")
+            if len(parts) < 2:
+                continue
+            members = sorted({int(x) for x in parts[1].split(",") if x.isdigit()})
+            for j in members:
+                transcript_gene[j] = gene_id_to_idx[t2g_map[transcripts[j]]]
+            ec_transcripts[int(parts[0])] = tuple(members)
+    return ec_transcripts, transcript_gene
+
+
 def read_ec(ec_file, transcripts, t2g_map, gene_ids):
     """
     Read the EC file (from kb count) and create a mapping.
@@ -349,19 +368,98 @@ def read_ec(ec_file, transcripts, t2g_map, gene_ids):
     """
     ec_map = {}
     gene_id_to_idx: dict = {gid: i for i, gid in enumerate(gene_ids)}
+    out_of_range: set[int] = set()
+    no_gene_row: set[str] = set()
+    gene_not_indexed: set[str] = set()
+    empty_ecs = 0
     with open(ec_file) as f:
-        for _i, line in enumerate(f):
+        for line in f:
             parts = line.strip().split("\t")
             if len(parts) < 2:
                 continue
             ec_id = int(parts[0])
-            transcript_indices = [int(x) for x in parts[1].split(",") if x.isdigit()]
-            transcript_ids = [transcripts[j] for j in transcript_indices if j < len(transcripts)]
-            gene_ids_ec = [t2g_map.get(tr) for tr in transcript_ids if tr in t2g_map]
-            gene_indices = [gene_id_to_idx[gid] for gid in gene_ids_ec if gid in gene_id_to_idx]
+            gene_indices = []
+            for j in (int(x) for x in parts[1].split(",") if x.isdigit()):
+                if j >= len(transcripts):
+                    out_of_range.add(j)
+                elif transcripts[j] not in t2g_map:
+                    no_gene_row.add(transcripts[j])
+                elif t2g_map[transcripts[j]] not in gene_id_to_idx:
+                    gene_not_indexed.add(t2g_map[transcripts[j]])
+                else:
+                    gene_indices.append(gene_id_to_idx[t2g_map[transcripts[j]]])
             if gene_indices:
                 ec_map[ec_id] = gene_indices
+            else:
+                empty_ecs += 1
+    # A dropped transcript shrinks an EC's gene set, so a host+viral molecule can read as
+    # unique viral. Stop and name what is missing instead of counting on the shrunken set.
+    if out_of_range or no_gene_row or gene_not_indexed:
+        raise ValueError(
+            f"{ec_file}: ECs reference transcripts that cannot be mapped to a gene in this run. "
+            f"{len(out_of_range)} transcript indices beyond transcripts.txt "
+            f"(e.g. {sorted(out_of_range)[:3]}); "
+            f"{len(no_gene_row)} transcripts missing from the t2g "
+            f"(e.g. {sorted(no_gene_row)[:3]}); "
+            f"{len(gene_not_indexed)} t2g genes missing from genes.txt "
+            f"(e.g. {sorted(gene_not_indexed)[:3]}). "
+            "Use the t2g and genes.txt of the same kb ref and kb count."
+        )
+    if empty_ecs:
+        log.warning(
+            "%s of %s ECs list no transcripts; the molecule intersection skips them (P1-01)",
+            empty_ecs,
+            empty_ecs + len(ec_map),
+        )
     return ec_map
+
+
+def align_adata_to_text_files(adata_orig, barcode_to_idx, gene_ids):
+    """
+    Reorder the kb h5ad to the barcodes.txt / genes.txt order the BUS text uses.
+    ---------------------------------------------------------------------
+    The count layers are indexed by the text-file rows and columns, so the h5ad
+    obs and var must be in that order. Names must match as sets (barcodes after
+    the -1 strip); a different order is fixed by name, a different set raises.
+    ---------------------------------------------------------------------
+    Returns:
+        adata_orig (anndata.AnnData): rows follow barcodes.txt, columns genes.txt
+    """
+    obs_stripped = [strip_gem_group(bc) for bc in adata_orig.obs_names]
+    barcodes = list(barcode_to_idx)
+    var_names = list(adata_orig.var_names)
+    problems = []
+    if len(set(obs_stripped)) != len(obs_stripped) or set(obs_stripped) != set(barcodes):
+        only_h5ad = sorted(set(obs_stripped) - set(barcodes))
+        only_txt = sorted(set(barcodes) - set(obs_stripped))
+        problems.append(
+            f"barcodes: {len(only_h5ad)} only in the h5ad (e.g. {only_h5ad[:3]}), "
+            f"{len(only_txt)} only in barcodes.txt (e.g. {only_txt[:3]})"
+        )
+    if len(set(var_names)) != len(var_names) or set(var_names) != set(gene_ids):
+        only_h5ad = sorted(set(var_names) - set(gene_ids))
+        only_txt = sorted(set(gene_ids) - set(var_names))
+        problems.append(
+            f"genes: {len(only_h5ad)} only in the h5ad (e.g. {only_h5ad[:3]}), "
+            f"{len(only_txt)} only in genes.txt (e.g. {only_txt[:3]})"
+        )
+    if problems:
+        raise ValueError(
+            "kb h5ad does not match the text files of the same run: " + "; ".join(problems)
+        )
+    if obs_stripped == barcodes and var_names == list(gene_ids):
+        return adata_orig
+    log.warning(
+        "kb h5ad order differs from barcodes.txt / genes.txt; reordered by name "
+        "(%s of %s barcodes, %s of %s genes moved)",
+        sum(a != b for a, b in zip(obs_stripped, barcodes, strict=True)),
+        len(barcodes),
+        sum(a != b for a, b in zip(var_names, gene_ids, strict=True)),
+        len(gene_ids),
+    )
+    row_of = {bc: i for i, bc in enumerate(obs_stripped)}
+    col_of = {g: i for i, g in enumerate(var_names)}
+    return adata_orig[[row_of[bc] for bc in barcodes], [col_of[g] for g in gene_ids]].copy()
 
 
 def create_new_h5ad(
@@ -390,7 +488,7 @@ def create_new_h5ad(
     return adata, viral_counts
 
 
-def stamp_gene_identity(adata, gene_ids, table: Optional[VirusIdentityTable]) -> None:
+def stamp_gene_identity(adata, gene_ids, table: Optional[VirusIdentityTable], output: str) -> None:
     """Publish index composition and roles from the single run identity source.
 
     Viral roles are curated reference roles, never inferred biological claims.
@@ -460,7 +558,15 @@ def stamp_viral_groups(adata, gene_ids, table: Optional[VirusIdentityTable], lay
 
 
 def final_results(
-    viral_counts, adata_orig, viral_gene_indices, adata, n_cells, layers, drop_audit=None
+    viral_counts,
+    adata_orig,
+    viral_gene_indices,
+    adata,
+    n_cells,
+    layers,
+    config: RunConfig,
+    kb: KbCountOutputs,
+    drop_audit=None,
 ):
     """
     Adding the final data to the adata file and write conclusions to the summary file.
@@ -501,7 +607,7 @@ def final_results(
     adata.layers["counts_viral_ambiguous_upper"] = layers.viral_ambiguous_upper
     adata.uns["multimap_method"] = config.multimap_method
     adata.uns["multimap_pseudocount"] = config.multimap_pseudocount
-    adata.uns["count_schema_version"] = "3.0.0"
+    adata.uns["count_schema_version"] = COUNT_SCHEMA_VERSION
     adata.uns["quantification_unit"] = "bustools-resolved-cb-umi-molecule"
     adata.uns["molecule_audit"] = {
         "input_molecules": layers.audit.input_molecules,
@@ -516,6 +622,9 @@ def final_results(
         **(drop_audit or {}),
     }
     adata.uns["multimap_diagnostics"] = layers.method_diagnostics
+    note = em_nonconvergence_note(layers.method_diagnostics)
+    if note:
+        log.warning(note)
 
     audit = adata.uns["molecule_audit"]
     # The count audit is a published artifact with a shipped schema, and until
@@ -546,7 +655,6 @@ def final_results(
 
 def run(ctx, done_file):
     """Entry point: build multimapper layers for one Run, then touch done_file."""
-    global config, output, kb
     config = ctx.config
     output = config.output
     kb = ctx.outputs
@@ -562,7 +670,7 @@ def run(ctx, done_file):
             genes_file,
             gene_names_file,
             t2g_file,
-        ) = define_paths()
+        ) = define_paths(config, kb)
 
         # Materialize the exact corrected/sorted BUS boundary. Raw output.bus
         # is neither corrected nor sorted and is never a valid v3 count input.
@@ -603,6 +711,8 @@ def run(ctx, done_file):
         adata_orig, genes_from_matrix, n_genes = load_adata(adata_file)
         barcode_to_idx, n_cells = load_barcodes(barcodes_file)
         gene_ids, gene_names = load_genes(genes_file, gene_names_file, n_genes)
+        adata_orig = align_adata_to_text_files(adata_orig, barcode_to_idx, gene_ids)
+        genes_from_matrix = list(adata_orig.var_names)
         transcripts, t2g_map = load_transcripts(transcript_file, t2g_file)
 
         # Continue with workflow
@@ -624,6 +734,12 @@ def run(ctx, done_file):
             if identity is not None
             else None
         )
+        parsimony = config.multimap_af_resolution == "parsimony"
+        ec_transcripts, transcript_gene = (
+            read_ec_transcripts(ec_file, transcripts, t2g_map, gene_ids)
+            if parsimony
+            else (None, None)
+        )
         layers = build_multimap_layers(
             bus_df=Path(txt_file),
             barcode_to_idx=barcode_to_idx,
@@ -636,6 +752,7 @@ def run(ctx, done_file):
             pseudocount=config.multimap_pseudocount,
             em_max_iter=config.multimap_em_max_iter,
             em_tol=config.multimap_em_tol,
+            af_small_thresh=config.multimap_af_small_thresh,
             sibling_groups=sibling_groups,
             molecule_assignments=(
                 Path(output) / "results" / "molecule_assignments.tsv.gz"
@@ -643,6 +760,9 @@ def run(ctx, done_file):
                 else None
             ),
             gene_names=gene_ids if config.multimap_molecule_assignments else None,
+            af_resolution=config.multimap_af_resolution,
+            ec_transcripts=ec_transcripts,
+            transcript_gene=transcript_gene,
         )
         corrected_matrix = layers.unique + layers.corrected
         adata, viral_counts = create_new_h5ad(
@@ -654,10 +774,18 @@ def run(ctx, done_file):
             viral_gene_indices,
             n_genes,
         )
-        stamp_gene_identity(adata, gene_ids, identity)
+        stamp_gene_identity(adata, gene_ids, identity, output)
         stamp_viral_groups(adata, gene_ids, identity, layers)
         final_results(
-            viral_counts, adata_orig, viral_gene_indices, adata, n_cells, layers, drop_audit
+            viral_counts,
+            adata_orig,
+            viral_gene_indices,
+            adata,
+            n_cells,
+            layers,
+            config,
+            kb,
+            drop_audit,
         )
 
     with open(done_file, "w") as f:
