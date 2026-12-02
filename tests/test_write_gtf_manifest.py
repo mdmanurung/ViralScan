@@ -32,6 +32,7 @@ def test_write_and_check(tmp_path):
     assert m.main(["--data-dir", str(d), "--check", str(out)]) == 1  # missing
 
 
+@pytest.mark.local_only
 def test_real_data(tmp_path):
     if not list(m.DEFAULT_DIR.glob("*.gtf")):
         pytest.skip("bundled GTFs absent")

@@ -107,14 +107,119 @@ def _prefixed_gtf(source: str | Path, prefix: str, target: TextIO) -> None:
                 target.write(f"{prefix}|{line}")
 
 
+def _gene_key(gene_id: str) -> str:
+    """kb removes whitespace inside a gene_id (``RVA_s4_g p1`` is ``RVA_s4_gp1`` in t2g)."""
+    return "".join(gene_id.split())
+
+
+def prepare_viral_gtf(
+    source: str | Path,
+    target: TextIO,
+    prefix: str | None = "VIRUS",
+    stats: dict[str, Any] | None = None,
+) -> set[tuple[str, str]]:
+    """Write *source* to *target* with an ``exon`` for every gene that has none (STAR-CDS-EXON-01).
+
+    STAR (``--sjdbGTFfeatureExon exon``) builds genes from ``exon`` lines only, and most viral
+    GTFs are CDS-only (the cat42d panel: 2,458 of 6,115 genes). ``kb ref`` (ngs_tools) makes
+    one transcript per such gene spanning its ``gene`` row, ID = ``gene_id``; the exon added
+    here is that same span, so STAR and kb count the same genes. A second ``gene`` row of one
+    gene (terminal repeats) gets its own exon with transcript ``<gene_id>-c2`` and so on. A
+    gene with neither exon nor ``gene`` row is dropped by kb too and stays absent, counted in
+    ``viral_genes_skipped_no_gene_row``. Other lines are copied unchanged, then prefixed with
+    ``<prefix>|`` on the seqid (``prefix=None`` writes the seqids as they are).
+
+    Returns the ``(seqid, gene_id)`` set STAR will see. *stats* gets ``viral_genes``,
+    ``viral_genes_cds_only``, ``viral_exons_synthesized`` and
+    ``viral_genes_skipped_no_gene_row``.
+    """
+    from viralscan.gtf_reader import parse_attributes
+
+    has_exon: set[tuple[str, str]] = set()
+    gene_rows: dict[tuple[str, str], list[list[str]]] = {}
+    seen: set[tuple[str, str]] = set()
+    with open(source, encoding="utf-8") as handle:
+        for line in handle:
+            cols = line.rstrip("\n").split("\t")
+            if line.startswith("#") or len(cols) != 9:
+                continue
+            gid = parse_attributes(cols[8]).get("gene_id")
+            if not gid:
+                continue
+            key = (cols[0], gid)
+            seen.add(key)
+            if cols[2] == "exon":
+                has_exon.add(key)
+            elif cols[2] == "gene":
+                gene_rows.setdefault(key, []).append(cols)
+    missing = seen - has_exon
+    synth = {k: v for k, v in gene_rows.items() if k in missing}
+    with open(source, encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("#") or not line.strip() or prefix is None:
+                target.write(line)
+            else:
+                target.write(f"{prefix}|{line}")
+    n_exons = 0
+    for key in sorted(synth):
+        for copy, cols in enumerate(synth[key], start=1):
+            tid = key[1] if copy == 1 else f"{key[1]}-c{copy}"
+            attrs = f'gene_id "{key[1]}"; transcript_id "{tid}"; viralscan_norm "star_exon";'
+            seqid = cols[0] if prefix is None else f"{prefix}|{cols[0]}"
+            row = [seqid, cols[1], "exon", cols[3], cols[4], ".", cols[6], ".", attrs]
+            target.write("\t".join(row) + "\n")
+            n_exons += 1
+    if stats is not None:
+        stats.update(
+            viral_genes=len(has_exon | set(synth)),
+            viral_genes_cds_only=len(synth),
+            viral_exons_synthesized=n_exons,
+            viral_genes_skipped_no_gene_row=len(missing - set(synth)),
+        )
+    return has_exon | set(synth)
+
+
+def compare_gene_sets_to_t2g(star_genes: set[tuple[str, str]], t2g: str | Path) -> dict[str, Any]:
+    """Compare the STAR viral ``(seqid, gene_id)`` set with a kb ``t2g`` over the same seqids.
+
+    Whitespace in gene IDs is ignored on both sides (kb strips it). Returns the counts and the
+    first differences; ``only_star`` and ``only_kb`` are empty when the sets agree.
+    """
+    seqids = {s for s, _ in star_genes}
+    kb: set[tuple[str, str]] = set()
+    with open(t2g, encoding="utf-8") as handle:
+        for line in handle:
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) >= 5 and cols[4] in seqids:
+                kb.add((cols[4], _gene_key(cols[1])))
+    star = {(s, _gene_key(g)) for s, g in star_genes}
+    only_star, only_kb = sorted(star - kb), sorted(kb - star)
+    return {
+        "viral_genes_star": len(star),
+        "viral_genes_kb": len(kb),
+        "only_star": [f"{s}:{g}" for s, g in only_star[:20]],
+        "only_kb": [f"{s}:{g}" for s, g in only_kb[:20]],
+        "n_only_star": len(only_star),
+        "n_only_kb": len(only_kb),
+    }
+
+
 def write_reference(
     host_fasta: str | Path,
     viral_fasta: str | Path,
     host_gtf: str | Path,
     viral_gtf: str | Path,
     out_dir: str | Path,
+    kb_t2g: str | Path | None = None,
+    stats: dict[str, Any] | None = None,
 ) -> tuple[Path, Path]:
-    """Write ``hostvirus.fa`` and ``hostvirus.gtf`` with ``HOST|`` / ``VIRUS|`` seqids."""
+    """Write ``hostvirus.fa`` and ``hostvirus.gtf`` with ``HOST|`` / ``VIRUS|`` seqids.
+
+    The viral GTF gets an ``exon`` for every gene without one (:func:`prepare_viral_gtf`); the
+    host GTF is copied as given. With *kb_t2g*, the viral gene set is compared with kb's and a
+    difference raises ``ValueError``. *stats* receives the preparation counts (and the
+    comparison under ``kb_t2g``).
+    """
     from viralscan.evidence import write_competitive_fasta
 
     out = Path(out_dir)
@@ -122,9 +227,19 @@ def write_reference(
     fasta = out / "hostvirus.fa"
     gtf = out / "hostvirus.gtf"
     write_competitive_fasta(str(host_fasta), str(viral_fasta), str(fasta))
+    stats = {} if stats is None else stats
     with open(gtf, "w", encoding="utf-8") as target:
         _prefixed_gtf(host_gtf, "HOST", target)
-        _prefixed_gtf(viral_gtf, "VIRUS", target)
+        genes = prepare_viral_gtf(viral_gtf, target, "VIRUS", stats)
+    if kb_t2g is not None:
+        cmp = compare_gene_sets_to_t2g(genes, kb_t2g)
+        stats["kb_t2g"] = cmp
+        if cmp["n_only_star"] or cmp["n_only_kb"]:
+            raise ValueError(
+                f"STAR viral genes differ from {kb_t2g}: {cmp['n_only_star']} only in the GTF "
+                f"(first {cmp['only_star'][:5]}), {cmp['n_only_kb']} only in kb "
+                f"(first {cmp['only_kb'][:5]}). The index would count other genes than kb."
+            )
     return fasta, gtf
 
 
@@ -168,11 +283,13 @@ def build_star_hostvirus_index(
 
 # ── index orchestration + manifest (STAR-03) ────────────────────────────────────────
 INDEX_MANIFEST = "star_hostvirus_index.json"
-INDEX_MANIFEST_SCHEMA = "viralscan.star_hostvirus_index/1"
+#: /2 (STAR-CDS-EXON-01): the viral GTF got an exon for every CDS-only gene. A /1 index has
+#: only the exon-annotated viral genes, so it is refused and must be rebuilt.
+INDEX_MANIFEST_SCHEMA = "viralscan.star_hostvirus_index/2"
 _INPUT_KEYS = ("host_fasta", "host_gtf", "viral_fasta", "viral_gtf")
 _MANIFEST_KEYS = (
     "schema", "viralscan_version", "created_utc", "star_version", "genome_generate_args",
-    "inputs", "contigs", "threads", "ram_bytes",
+    "inputs", "contigs", "threads", "ram_bytes", "viral_gtf_prep",
 )  # fmt: skip
 #: Files a finished ``genomeGenerate`` always leaves in the index directory.
 _INDEX_FILES = ("Genome", "SA", "SAindex", "chrName.txt")
@@ -205,11 +322,14 @@ def write_index_manifest(
     threads: int,
     ram_bytes: int,
     now: datetime.datetime | None = None,
+    viral_gtf_prep: dict[str, Any] | None = None,
 ) -> Path:
     """Write ``star_hostvirus_index.json`` into *index_dir*; returns its path.
 
     *inputs* maps ``host_fasta``/``host_gtf``/``viral_fasta``/``viral_gtf`` to paths; each is
     recorded with its streamed sha256. *cmd* is the exact ``genomeGenerate`` command.
+    *viral_gtf_prep* is the :func:`prepare_viral_gtf` count dict (``viral_exons_synthesized``,
+    ``viral_genes_cds_only`` ...) plus the optional kb t2g comparison.
     """
     from viralscan import __version__
     from viralscan.run_safety import sha256_file
@@ -230,6 +350,7 @@ def write_index_manifest(
         "contigs": contigs,
         "threads": threads,
         "ram_bytes": ram_bytes,
+        "viral_gtf_prep": viral_gtf_prep or {},
     }
     path = Path(index_dir) / INDEX_MANIFEST
     tmp = path.with_name(path.name + ".tmp")
@@ -262,7 +383,11 @@ def validate_index_manifest(index_dir: str | Path, verify_inputs: bool = False) 
         return [f"{INDEX_MANIFEST} is not valid JSON: {exc}"]
     problems = [f"manifest field {k!r} missing" for k in _MANIFEST_KEYS if k not in m]
     if m.get("schema") != INDEX_MANIFEST_SCHEMA:
-        problems.append(f"schema {m.get('schema')!r} != {INDEX_MANIFEST_SCHEMA!r}")
+        problems.append(
+            f"schema {m.get('schema')!r} != {INDEX_MANIFEST_SCHEMA!r}; indexes built before "
+            "STAR-CDS-EXON-01 lack the CDS-only viral genes, rebuild with "
+            "`viralscan build star-index --force`"
+        )
     for k in ("host", "virus"):
         if not m.get("contigs", {}).get(k):
             problems.append(f"manifest records no {k.upper()}| contigs")
@@ -291,8 +416,14 @@ def star_index(
     star: str = "STAR",
     now: datetime.datetime | None = None,
     sa_index_nbases: int = 14,
+    kb_t2g: str | Path | None = None,
+    prepare_only: bool = False,
 ) -> Path:
     """Build the host+virus index under ``out_dir/index`` (reference in ``out_dir/reference``).
+
+    The viral GTF is prepared first (:func:`prepare_viral_gtf`: an exon for every CDS-only
+    gene) and, with *kb_t2g*, its gene set must equal kb's. *prepare_only* stops after writing
+    ``out_dir/reference`` and returns that directory; no index and no manifest are made.
 
     The manifest is written last, so a missing manifest means an unfinished build. An existing
     ``out_dir/index`` raises ``FileExistsError`` unless *force*, which removes it (and
@@ -300,14 +431,17 @@ def star_index(
     """
     out = Path(out_dir)
     index, ref = out / "index", out / "reference"
-    if index.exists() and any(index.iterdir()):
+    if not prepare_only and index.exists() and any(index.iterdir()):
         if not force:
             raise FileExistsError(f"{index} is not empty; pass --force to rebuild it")
         if not (index / INDEX_MANIFEST).exists():
             raise FileExistsError(f"{index} has no {INDEX_MANIFEST}; refusing to delete it")
         shutil.rmtree(index)
         shutil.rmtree(ref, ignore_errors=True)
-    fasta, gtf = write_reference(host_fasta, viral_fasta, host_gtf, viral_gtf, ref)
+    prep: dict[str, Any] = {}
+    fasta, gtf = write_reference(host_fasta, viral_fasta, host_gtf, viral_gtf, ref, kb_t2g, prep)
+    if prepare_only:
+        return ref
     build_star_hostvirus_index(fasta, gtf, index, threads, ram_bytes, star, sa_index_nbases)
     write_index_manifest(
         index,
@@ -321,6 +455,7 @@ def star_index(
         threads,
         ram_bytes,
         now,
+        prep,
     )  # fmt: skip
     return index
 
@@ -595,6 +730,10 @@ def prune_to_viral(bam: str | Path, samtools: str = "samtools") -> Path:
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m viralscan.star_hostvirus")
     sub = p.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("prepare-gtf", help="write a viral GTF with an exon for every CDS-only gene")
+    g.add_argument("--viral-gtf", required=True)
+    g.add_argument("--out", required=True)
+    g.add_argument("--prefix", default=None, help="seqid prefix, e.g. VIRUS (default: none)")
     r = sub.add_parser("reference")
     for a in ("host-fasta", "viral-fasta", "host-gtf", "viral-gtf", "out-dir"):
         r.add_argument(f"--{a}", required=True)
@@ -617,7 +756,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--prune", action="store_true", help="write the per-virus TSV, keep only a VIRUS| BAM"
     )
     args = p.parse_args(argv)
-    if args.cmd == "reference":
+    if args.cmd == "prepare-gtf":
+        prep: dict[str, Any] = {}
+        with open(args.out, "w", encoding="utf-8") as target:
+            prepare_viral_gtf(args.viral_gtf, target, args.prefix, prep)
+        print(json.dumps(prep, sort_keys=True))
+    elif args.cmd == "reference":
         fa, gtf = write_reference(
             args.host_fasta, args.viral_fasta, args.host_gtf, args.viral_gtf, args.out_dir
         )

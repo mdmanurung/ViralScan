@@ -50,7 +50,8 @@ classes only, with the cell's unique molecules as fixed mass. Reason: on EBV SRR
 gives EBV-2 16.1 % of EBV molecules against a 396:1 unique-molecule ratio (it splits sibling classes
 equally), `em-cell-af` gives 4.1 % but also shares host-virus mass into viral genes, which risks
 host-homology false positives on combined host+virus indexes. The hybrid keeps the host exclusion and
-fixes the sibling split. G5 still compares the methods on planted truth; `--multimap-method conservative`
+fixes the sibling split. G5 still compares the methods on planted truth, so the default is provisional (`defaults_status` stays
+`provisional` until the defaults freeze, PLAN `DEF-FREEZE-01`); `--multimap-method conservative`
 restores the earlier default. `multimap_diagnostics` records `model_scope: cell` and `cell_models` (cells
 with at least one fitted class) and no `global_model`; `counts_host_viral_selected` is zero.
 

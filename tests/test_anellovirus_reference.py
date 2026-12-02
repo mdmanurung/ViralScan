@@ -121,6 +121,7 @@ class TestPanelLoads:
     def test_load_accession_table_matches_the_file(self) -> None:
         assert len(load_accession_table()) == 2041
 
+    @pytest.mark.local_only
     def test_documented_panel_counts_match_the_packaged_tables(self) -> None:
         """Counts quoted in docs and help text (2,041 / 2,021 / 2,511 / 1,994) must not drift."""
         import csv

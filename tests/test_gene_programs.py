@@ -383,6 +383,7 @@ class TestCatalogueIntegrity:
             expected = "complete" if row["virus"] in EXPECTED_COMPLETE else "partial"
             assert row["panel_completeness"] == expected, row
 
+    @pytest.mark.local_only
     def test_every_marker_resolves_in_the_bundled_panel(self) -> None:
         """A curated marker that names no real gene is a silent no-op."""
         if not BUNDLED_GTFS:

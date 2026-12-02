@@ -161,6 +161,7 @@ class TestBundledGtfs:
         assert d.is_dir(), f"data/ directory not found at {d}"
         return d
 
+    @pytest.mark.local_only
     def test_data_dir_has_gtf_files(self, data_dir: Path) -> None:
         gtfs = list(data_dir.glob("*.gtf"))
         if not gtfs:
@@ -170,21 +171,18 @@ class TestBundledGtfs:
             )
         assert len(gtfs) > 0
 
-    def test_dengue_gtf_parseable(self, data_dir: Path) -> None:
-        dengue = data_dir / "Denguevirus_NC_001477.gtf"
-        if not dengue.exists():
-            pytest.skip("Dengue GTF not present")
+    def test_dengue_style_gtf_parseable(self, tmp_path: Path) -> None:
+        # Stands in for the gitignored Denguevirus_NC_001477.gtf, which a clean checkout lacks.
+        dengue = tmp_path / "Denguevirus_NC_001477.gtf"
+        dengue.write_text(
+            'NC_001477.1\t.\tgene\t95\t10273\t.\t+\t.\tgene_id "DENV_polyprotein"; '
+            'transcript_id "DENV_polyprotein";\n'
+        )
         result = _parse_gtf_file(dengue)
-        assert len(result) > 0
-
-    def test_dengue_gtf_contains_expected_gene_id(self, data_dir: Path) -> None:
         # The Dengue GTF uses DENV_ gene_id prefixes (not the chromosome accession).
-        dengue = data_dir / "Denguevirus_NC_001477.gtf"
-        if not dengue.exists():
-            pytest.skip("Dengue GTF not present")
-        result = _parse_gtf_file(dengue)
         assert any("DENV" in acc for acc in result)
 
+    @pytest.mark.local_only
     def test_all_bundled_gtfs_parseable(self, data_dir: Path) -> None:
         """Every bundled GTF must be parseable without raising exceptions."""
         gtfs = list(data_dir.glob("*.gtf"))
@@ -197,6 +195,7 @@ class TestBundledGtfs:
                 errors.append(f"{p.name}: {exc}")
         assert not errors, "Errors in bundled GTFs:\n" + "\n".join(errors)
 
+    @pytest.mark.local_only
     def test_bundled_gtfs_produce_non_empty_sets(self, data_dir: Path) -> None:
         """Each bundled GTF should yield at least one accession."""
         gtfs = list(data_dir.glob("*.gtf"))

@@ -480,6 +480,7 @@ def golden_tables():
     return tables
 
 
+@pytest.mark.local_only
 class TestGoldenIndexes:
     def test_every_viral_gene_is_catalogued_and_every_host_gene_is_ensembl(self, golden_tables):
         for name, table in golden_tables.items():

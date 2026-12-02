@@ -1054,3 +1054,10 @@ accession). `scripts/star_confirm.read_summary` now only reads the TSV. Without 
 - **Why**: keeps the host exclusion and fixes the sibling split. G5 still compares the methods on planted truth.
 - **Alternatives**: em-cell-af as-is (leaks host-virus mass to viral genes); keep host-conservative (EBV-2 inflated); em-cell-af only on virus-only indexes (two behaviours by index type).
 - **Supersedes**: the "no default change before G5" part of the 2026-11-26 decision "Specificity default via G5; CVE exception; 3.0.0 without G6".
+
+### [2026-12-01] Literature basis for the hybrid multimap default (agent decision, autonomous mode)
+- **Context**: MULTIMAP-DEFAULT-01 made `host-conservative-em-cell-af` the default on the strength of one seen EBV library (EBV-2 share 16.1 % -> 4.1 %). The user asked on 2026-12-01 for decisions defensible from evidence and literature.
+- **Decision (agent, autonomous mode)**: keep the hybrid default, stamped `defaults_status=provisional` until G5 scores it on planted truth. Its per-cell EM follows published practice: alevin allocates gene-ambiguous UMIs by EM instead of discarding or splitting them, which its authors report removes a bias of tools that discard them (Srivastava et al. 2019, Genome Biol 20:65, doi:10.1186/s13059-019-1670-y); alevin-fry keeps that approach and reports fewer false-positive expression calls than lightweight alternatives (He et al. 2022, Nat Methods 19:316-322, doi:10.1038/s41592-022-01408-3). The host-exclusion step keeps ViralScan's own host-homology safeguard, which neither paper tests for viral reads.
+- **Why**: equal splitting of sibling-strain classes contradicts the 396:1 unique-molecule ratio on EBV SRR12682296 and the published EM practice; no further default change before planted-truth G5 (repro G5-EXPLORE-ALLOC-01 runs the explore comparison on dsr_round2c planted EBV).
+- **Alternatives**: revert to `host-conservative` until G5 (rejected: known sibling bias); `em-global` (0.4 % EBV-2; residue caveat AUD3-07, unvalidated).
+- **Supersedes**: none (adds the literature basis to the 2026-12-01 user decision).

@@ -1,0 +1,2 @@
+run_accession	experiment_accession	sample_accession	study_accession	fastq_ftp	fastq_md5	fastq_bytes	read_count	base_count	library_layout	instrument_platform	scientific_name
+SRR12682296	SRX9162428	SAMN16231004	PRJNA664714	ftp.sra.ebi.ac.uk/vol1/fastq/SRR126/096/SRR12682296/SRR12682296_1.fastq.gz;ftp.sra.ebi.ac.uk/vol1/fastq/SRR126/096/SRR12682296/SRR12682296_2.fastq.gz	dd1bfe5861d10c89e0f67b836d3ea262;54c5806e695152f7d03a01d8159f8261	2273612250;8672883135	127045580	15753651920	PAIRED	ILLUMINA	Homo sapiens

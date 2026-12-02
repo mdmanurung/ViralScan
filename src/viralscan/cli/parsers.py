@@ -234,6 +234,56 @@ def _build_data_parser(subparsers: Any) -> None:
     fetch.set_defaults(_subcommand="data-fetch")
 
 
+def _build_fetch_sra_parser(subparsers: Any) -> None:
+    """Register the 'fetch-sra' subcommand (PLAN FETCH-SRA-01)."""
+    p = subparsers.add_parser(
+        "fetch-sra",
+        help="Resolve an SRA/ENA/GEO accession, advise kb parameters, download the reads.",
+        description=(
+            "Resolve an accession to runs (ENA; GSM/GSE through NCBI), pull the first 1,000,000\n"
+            "spots of one run per experiment, name the barcode read R1 and the cDNA read R2 from\n"
+            "read length, and run the kb parameter advice (chemistry, tchem, strand pilot).\n"
+            "The fetch refuses (exit 1) unless every parameter is accepted. Otherwise it downloads\n"
+            "every run in full (ENA FASTQ with md5 check, else SRA Toolkit) and writes\n"
+            "fetch_manifest.json with the sha256 of each decompressed FASTQ, then prints the\n"
+            "`viralscan run` command. A failed download removes its partial files; there is no\n"
+            "truncated fallback. The strand pilot needs -i/-t; without them nothing is downloaded.\n\n"
+            "Example:\n"
+            "  viralscan fetch-sra SRR12682296 -o reads/ -i index.idx -t t2g.txt"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument(
+        "accession", metavar="ACCESSION", help="SRR/ERR/DRR, SRX, SRP, SRS, PRJ, SAMN, GSM or GSE."
+    )
+    p.add_argument("--output", "-o", required=True, metavar="DIR", help="Output directory.")
+    p.add_argument("--index", "-i", default=None, help="kallisto index (enables the strand pilot).")
+    p.add_argument("--t2g", "-t", default=None, help="t2g file (enables the strand pilot).")
+    p.add_argument("--cores", "-c", type=int, default=4, help="Threads for the strand pilot.")
+    p.add_argument(
+        "--max-sra-gb",
+        type=float,
+        default=None,
+        metavar="N",
+        help="Refuse when the expected download exceeds N GB (default: no cap).",
+    )
+    p.add_argument(
+        "--tmp-dir",
+        default=None,
+        metavar="DIR",
+        help="Scratch space for subsets and SRA Toolkit temp files (default: $TMPDIR).",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="Skip the free-space check and replace a finished fetch in --output.",
+    )
+    _add_tchem_args(p)
+    _add_verbosity_args(p)
+    p.set_defaults(_subcommand="fetch-sra")
+
+
 def _build_star_index_parser(subparsers: Any) -> None:
     """Register the 'star-index' subcommand."""
     p = subparsers.add_parser(
@@ -242,7 +292,9 @@ def _build_star_index_parser(subparsers: Any) -> None:
         description=(
             "Prefix the host and viral FASTA/GTF with HOST| / VIRUS|, run STAR genomeGenerate "
             "and write star_hostvirus_index.json (input sha256, STAR version, exact arguments, "
-            "contig counts) next to the index. Output: <out-dir>/reference/ and <out-dir>/index/."
+            "contig counts, viral exons synthesized) next to the index. Genes with no exon line "
+            "(CDS-only viral genes) get one over their gene row, as kb does. Output: "
+            "<out-dir>/reference/ and <out-dir>/index/."
         ),
     )
     for name in ("host-fasta", "host-gtf", "viral-fasta", "viral-gtf", "out-dir"):
@@ -271,6 +323,24 @@ def _build_star_index_parser(subparsers: Any) -> None:
         action="store_true",
         default=False,
         help="Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest).",
+    )
+    p.add_argument(
+        "--kb-t2g",
+        metavar="PATH",
+        default=None,
+        help=(
+            "t2g of the kb index built from the same viral GTF (<ref>/panel.t2g). The viral "
+            "gene set STAR will see must equal kb's, or the build stops before STAR runs."
+        ),
+    )
+    p.add_argument(
+        "--prepare-only",
+        action="store_true",
+        default=False,
+        help=(
+            "Write <out-dir>/reference/ (hostvirus.fa and hostvirus.gtf, with an exon for every "
+            "CDS-only viral gene) and stop; no STAR run, no index."
+        ),
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="star-index")
@@ -1744,6 +1814,7 @@ def build_parser(*, essential_help: bool = False) -> argparse.ArgumentParser:
     )
     _build_run_parser(subparsers, essential_help=essential_help)
     _build_data_parser(subparsers)
+    _build_fetch_sra_parser(subparsers)
     _build_translated_parser(subparsers)
     _build_evidence_parser(subparsers)
     _build_evidence_plot_parser(subparsers)

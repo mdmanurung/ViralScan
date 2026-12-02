@@ -2,7 +2,8 @@
 """Render flag/default/help tables from the argparse parser into docs/cli_reference.md.
 
 Only text between ``<!-- BEGIN GENERATED: <name> -->`` and ``<!-- END GENERATED -->``
-is rewritten; hand-written prose stays. ``--check`` exits 1 if the doc is stale.
+is rewritten; hand-written prose stays. ``--check`` exits 1 if the doc is stale or if the
+hand-written flag tables disagree with argparse (unknown flag, wrong default; HYG-15).
 
     PYTHONPATH=src python scripts/gen_cli_reference.py [--check]
 """
@@ -79,6 +80,118 @@ def tables() -> dict[str, str]:
     return out
 
 
+SECTION = re.compile(r"^## `viralscan ([^`]+)`(?: and `viralscan ([^`]+)`)?", re.M)
+FLAG = re.compile(r"(?<![\w-])(--?[A-Za-z][\w-]*)")
+LITERAL = re.compile(r"^`([^`]+)`$")
+_EMPTY_DEFAULT = (None, False, argparse.SUPPRESS)
+
+
+def _split_row(line: str) -> list[str]:
+    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def _same_value(default: object, text: str) -> bool:
+    try:
+        return float(default) == float(text)
+    except (TypeError, ValueError):
+        return str(default) == text
+
+
+def _default_problem(action: argparse.Action, cell: str) -> str | None:
+    """Return why a hand-written Default cell contradicts the parser, or None."""
+    default = action.default
+    plain = cell.strip("*_ ")
+    literal = LITERAL.match(cell)
+    if literal:
+        text = literal.group(1)
+        if "<" in text:  # a path template such as <run-dir>/posthoc/x, not a value
+            return None
+        if default in _EMPTY_DEFAULT:
+            # The parser leaves the default to code; the help text must then state the value.
+            if text.lower() in (action.help or "").lower():
+                return None
+            return (
+                f"table says {cell}, parser default is {default!r} and its help does not say {text}"
+            )
+        if isinstance(default, (str, int, float)) and not _same_value(default, text):
+            return f"table says {cell}, parser default is {default!r}"
+    elif plain.lower() in ("off", "none", "(none)") and default not in _EMPTY_DEFAULT:
+        return f"table says {plain!r}, parser default is {default!r}"
+    elif plain.lower() == "(required)" and not action.required:
+        return "table says required, parser does not require it"
+    return None
+
+
+def check_prose(text: str, root: argparse.ArgumentParser) -> list[str]:
+    """Check the hand-written flag tables of each ``## `viralscan ...` `` section against argparse.
+
+    Every flag named in a table row must exist on that section's parser, and a single-literal
+    Default cell must equal the parser default. Generated regions are skipped.
+    """
+    text = REGION.sub(lambda m: "\n" * m.group(0).count("\n"), text)  # keep line numbers
+    subs: dict[str, argparse.ArgumentParser] = {}
+
+    def walk(prefix: str, parser: argparse.ArgumentParser) -> None:
+        for name, sub in _subparsers(parser).items():
+            subs[f"{prefix} {name}".strip()] = sub
+            walk(f"{prefix} {name}".strip(), sub)
+
+    walk("", root)
+    problems: list[str] = []
+    parsers: list[argparse.ArgumentParser] = []
+    columns: list[str] = []
+    for no, line in enumerate(text.splitlines(), 1):
+        heading = SECTION.match(line)
+        if heading:
+            names = [n for n in heading.groups() if n]
+            missing = [n for n in names if n not in subs]
+            problems += [
+                f"line {no}: heading names unknown command `viralscan {n}`" for n in missing
+            ]
+            parsers = [subs[n] for n in names if n in subs]
+            columns = []
+            continue
+        if line.startswith("## "):
+            parsers, columns = [], []
+            continue
+        if not parsers or not line.startswith("|"):
+            columns = [] if not line.startswith("|") else columns
+            continue
+        cells = _split_row(line)
+        if cells[0] in ("Flag", "Argument/flag"):
+            columns = cells
+            continue
+        if not columns or set(cells[0]) <= set("-: "):
+            continue
+        flags = FLAG.findall(" ".join(re.findall(r"`([^`]*)`", cells[0])))
+        if "Short" in columns:
+            flags += FLAG.findall(cells[columns.index("Short")])
+        if not flags or not cells[0].startswith("`-"):
+            continue
+        actions = {}
+        for flag in flags:
+            found = [a for p in parsers for a in p._actions if flag in a.option_strings]
+            if not found:
+                problems.append(
+                    f"line {no}: `{flag}` is not a flag of `viralscan {' / '.join(subs_name(subs, parsers))}`"
+                )
+            else:
+                actions[flag] = found[0]
+        if "Default" in columns and actions:
+            action = next(iter(actions.values()))
+            cell = cells[columns.index("Default")] if len(cells) > columns.index("Default") else ""
+            why = _default_problem(action, cell)
+            if why:
+                problems.append(f"line {no}: `{flags[0]}`: {why}")
+    return problems
+
+
+def subs_name(
+    subs: dict[str, argparse.ArgumentParser], parsers: list[argparse.ArgumentParser]
+) -> list[str]:
+    return [n for n, p in subs.items() if p in parsers]
+
+
 def render(text: str, generated: dict[str, str]) -> str:
     def sub(m: re.Match) -> str:
         name = m.group("name")
@@ -96,10 +209,14 @@ def main() -> int:
     current = DOC.read_text(encoding="utf-8")
     new = render(current, tables())
     if args.check:
+        from viralscan.menu import build_parser
+
+        problems = check_prose(current, build_parser())
+        for problem in problems:
+            print(f"{DOC.name}: {problem}", file=sys.stderr)
         if new != current:
             print(f"{DOC} is stale; run: python scripts/gen_cli_reference.py", file=sys.stderr)
-            return 1
-        return 0
+        return 1 if problems or new != current else 0
     DOC.write_text(new, encoding="utf-8")
     return 0
 

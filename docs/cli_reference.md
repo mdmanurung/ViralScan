@@ -6,7 +6,7 @@ the installed version. This page documents the public CLI as of ViralScan
 
 <!-- BEGIN GENERATED: subcommands -->
 
-`run`, `data`, `data fetch`, `translated`, `evidence`, `evidence-plot`, `status`, `demo`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
+`run`, `data`, `data fetch`, `fetch-sra`, `translated`, `evidence`, `evidence-plot`, `status`, `demo`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
 
 <!-- END GENERATED -->
 
@@ -26,13 +26,15 @@ or reuses the reference, then dispatches the Snakemake workflow.
 For host-aware viral detection, the recommended workflow is to build a combined
 host+virus reference with `viralscan build ref`, then pass its `index.idx` and
 `t2g.txt` to this command. The default multimapping method is
-`conservative` (canonical name `host-conservative`), which keeps host-virus ambiguous EC mass out of primary
-viral estimates — the conservative choice for combined host+virus references where
-host-virus cross-homology can create candidate evidence. Use
+`conservative-em` (canonical name `host-conservative-em-cell-af`), which keeps host-virus ambiguous EC mass out of
+primary viral estimates and shares virus-virus and host-host ambiguous mass by a per-cell EM. This is the
+conservative choice for combined host+virus references where
+host-virus cross-homology can create candidate evidence. `--multimap-method conservative` keeps the
+earlier default (host-virus mass excluded, the rest split equally). Use
 `--multimap-method equal` for an explicit equal-allocation comparison, or
-`--multimap-method em` for iterated, cell-local allocation. `--multimap-method` shows three options
-(`conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
-names `host-conservative`, `equal` and `em-cell`, and run manifests, `config.yaml`, h5ad `uns` and outputs
+`--multimap-method em` for iterated, cell-local allocation. `--multimap-method` shows four options
+(`conservative-em`, `conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
+names `host-conservative-em-cell-af`, `host-conservative`, `em-cell` and `equal`, and run manifests, `config.yaml`, h5ad `uns` and outputs
 record only the canonical name. The expert values `unique-weighted`, `sibling-weighted`, `em-global`, `em-cell-af` (a per-cell EM that mirrors the allocation of alevin-fry and simpleaf; see [the counting contract](v3_counting_contract.md)) (and the
 canonical names themselves) are still accepted but not listed. `em-global` can leave a small residue on a gene with zero unique support at extreme count ratios and its tolerance matters; see
 [the counting contract](v3_counting_contract.md) before using it.
@@ -77,7 +79,7 @@ removed in 3.0 and now fail with the replacement named; see [migration.md](migra
 | `--strand {forward,reverse,unstranded,auto}` | | *(required unless tchem confirms 3′)* | Read strandedness passed to `kb count --strand`. Without the flag the run stops and prints `kbparams` advice, unless tchem confirms a 3′ chemistry (a `10x 3'` or `Drop-seq` layout); a confirmed 3′ run then keeps `unstranded` under the pinned kallisto. 10x 5′ libraries need `reverse` or `unstranded` (F-020). On `--resume` the check is skipped when the manifest records a strand or kb already finished. `auto` (opt-in) pilots all three on the first 1M read pairs per sample and picks `reverse` or `forward` if it keeps ≥0.8 of the unstranded pseudoalignment rate (larger ratio wins, tie → `unstranded`), else `unstranded`; recorded as `strand_inference` in `run_manifest.json` and reused on `--resume` |
 | `--cores N` | `-c` | `6` | CPU cores |
 | `--multimapping` / `--no-multimapping` | | on | Multimapping correction |
-| `--multimap-method METHOD` | | `host-conservative` | Multimapper allocation: `conservative`, `em`, or `equal` |
+| `--multimap-method METHOD` | | `host-conservative-em-cell-af` | Multimapper allocation: `conservative-em` (the default), `conservative`, `em`, or `equal` |
 | `--multimap-pseudocount FLOAT` | | `1.0` | Positive pseudocount for `unique-weighted` |
 | `--multimap-em-max-iter N` | | `100` | Maximum iterations for `em-global`, `em-cell` or `em-cell-af` |
 | `--multimap-em-tol FLOAT` | | `1e-6` | Convergence tolerance for `em-global`, `em-cell` or `em-cell-af` (per-gene change in molecules for `em-cell-af`) |
@@ -467,7 +469,7 @@ viralscan rerun multimap --run-dir out/ --multimap-method conservative   # -> ou
 viralscan rerun multimap --run-dir out/ -o out_em/ --multimap-method em --cores 8
 ```
 
-**Tip:** the default (`conservative`) is the safe choice; use
+**Tip:** `conservative-em` (the `run` default) and `conservative` are the safe choices; use
 `equal` for an equal-allocation comparison or `em` for iterated cell-local
 allocation. Always validate the new result tree before analysis.
 
@@ -503,7 +505,7 @@ completed multimap step (`log/multimap.done`). Results are written to
 | `--use-hvg` / `--no-use-hvg` | | on | Use highly variable genes as features; `--no-use-hvg` uses all genes |
 | `--stab-min-prob P` | | from config or `0.6` | Min selection probability to call a gene stably associated |
 | `--top-n-genes N` | | from config or `50` | Top N stable genes to pass to pathway enrichment |
-| `--min-umi N` | | from config or `10` | Min selected-method viral molecule estimate for the per-cell raw candidate-support label |
+| `--min-molecules N` | | from config or `10` | Min selected-method viral molecule estimate for the per-cell raw candidate-support label |
 | `--label {raw,cpm,fraction}` | | `raw` | Candidate-support label (see **Depth-confound controls** below) |
 | `--depth-match` | | off | Restrict each virus to a depth-matched cohort to reduce measured depth imbalance; residual confounding can remain |
 | `--mito-control` / `--no-mito-control` | | on | Add per-cell %mito as a covariate to the per-gene E-values |
@@ -633,11 +635,50 @@ table below.
 
 ---
 
+## `viralscan fetch-sra` — reads from an SRA, ENA or GEO accession
+
+```
+viralscan fetch-sra ACCESSION -o DIR [-i index.idx -t t2g.txt] [--max-sra-gb N] [--tmp-dir DIR] [--force]
+```
+
+Gives `kb count` the automatic per-accession setup that scRecounter gives STARsolo (PLAN `FETCH-SRA-01`).
+`ACCESSION` is an SRR/ERR/DRR, SRX, SRP, SRS, PRJ or SAMN accession (resolved through ENA) or a GSM/GSE
+accession (run list from NCBI E-utils, then ENA; set `NCBI_API_KEY` for the faster NCBI rate).
+
+1. **Subset.** The first 1,000,000 spots of one run per experiment. ENA files are streamed and cut early,
+   so nothing is downloaded in full; SRA-only runs use `fastq-dump -X`.
+2. **Roles.** The file with the shorter mean read length is R1 (barcode and UMI), the longer is R2 (cDNA).
+   With three or more files, those under 26 bp are technical (index) reads and get the names `I1`, `I2`.
+   Equal lengths fall back to file order and the manifest says so. Single-end runs are refused.
+3. **Advice.** The `-x`, `-w` and `--strand` come from the same signals as `run --kb-params auto`:
+   the chemistry detector, the tchem second opinion and the 1M-pair strand pilot. The pilot needs
+   `-i` and `-t`; without them the command stops after the chemistry and downloads nothing. The fetch
+   refuses (exit 1, reason in `fetch_manifest.json` with `status: refused`) unless every parameter is
+   `accepted`, so tchem must be installed. Chemistries with no kb-bundled on-list (10x GEM-X 5',
+   Multiome) are refused; fetch those reads another way and pass your own `-w` to `run`.
+4. **Download.** Each run goes to `DIR/<run>/fastq/<run>_R1.fastq.gz` and `<run>_R2.fastq.gz`. ENA FASTQ
+   over HTTPS is first, with the ENA md5 checked. A run with no ENA FASTQ, or one whose ENA download
+   fails after 3 retries, uses the SRA Toolkit (`prefetch`, `vdb-validate`, `fasterq-dump
+   --split-files --include-technical`, temp files under `--tmp-dir`, default `$TMPDIR`). A file with
+   fewer reads than the archive lists is rejected. If a run still fails, every FASTQ of the fetch is
+   removed and the command exits 1; there is no truncated fallback.
+5. **Record.** `DIR/fetch_manifest.json` holds the runs, URLs, ENA md5, tool versions, the roles, the
+   advice and the sha256 of each **decompressed** FASTQ (never the `.gz` bytes). `experiments` lists the
+   runs of each experiment in the order to concatenate lanes; runs are not merged, and each run is one
+   sample for `viralscan run`.
+
+The command prints the `viralscan run` line to use. `--max-sra-gb N` refuses a fetch whose expected size
+exceeds N GB (default: no cap). Free space must be at least 3 x the expected size in the temp directory
+(SRA Toolkit route) and 1 x in `DIR`, unless `--force`. Flags: see the generated table below.
+
+---
+
 ## `viralscan build star-index` — host + viral STAR index
 
 Builds the single STAR index used by `viralscan run --star-confirm`. It prefixes the host and viral FASTA/GTF
 with `HOST|` / `VIRUS|`, runs `STAR --runMode genomeGenerate`, and writes `star_hostvirus_index.json` (input
-sha256 values, STAR version, exact arguments, contig counts). `run` refuses an index without that manifest.
+sha256 values, STAR version, exact arguments, contig counts, viral exons synthesized). `run` refuses an index without that manifest.
+STAR builds genes from `exon` lines only, and most viral GTFs are CDS-only, so the viral GTF first gets one `exon` over the `gene` row of every gene that has none (the span `kb ref` indexes), so STAR and kb count the same viral genes. The host GTF is copied as given. Indexes built before this (manifest schema `/1`) are refused by `run`; rebuild them with `--force`. `--kb-t2g <ref>/panel.t2g` stops the build when the STAR viral gene set differs from kb's. `--prepare-only` writes `<out-dir>/reference/` and stops, with no STAR run.
 Output: `<out-dir>/reference/` and `<out-dir>/index/`. A human genome plus the full panel took about 77 GB RAM
 and ~50 min; this is a one-off build, so do not run it on a login node.
 
@@ -654,6 +695,8 @@ viralscan build star-index --host-fasta GRCh38.fa --host-gtf GRCh38.gtf \
 | `--threads N` | `-c` | `8` | STAR threads |
 | `--ram-bytes N` | | `85000000000` | STAR `--limitGenomeGenerateRAM` |
 | `--force` | | off | Rebuild over an existing `<out-dir>/index` (only if it holds a star-index manifest) |
+| `--kb-t2g PATH` | | *(none)* | kb `t2g` of the same viral GTF; the build stops if the viral gene sets differ |
+| `--prepare-only` | | off | Write `<out-dir>/reference/` and stop (no index) |
 
 See the Output reference for what `--star-confirm` adds and does not do. In particular, HHV-6A/6B/7 telomeric repeat reads exceed STAR's 100-locus cap and are absent from every `star_*` column (`star_host_competing` is a lower bound), and `star_molecules` is a Unique-mode, repeat-depleted lower bound.
 
@@ -906,6 +949,28 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--resume` | `False` | Resume only when run_manifest.json exactly matches this invocation and the run was made by the same ViralScan version. |
 | `--overwrite` | `False` | Explicitly replace a non-empty output directory after confirmation. |
 | `--yes, -y` | `False` | Answer the --overwrite confirmation; does not imply overwrite or resume. |
+| `--verbose` | `False` | Enable DEBUG-level logging. |
+| `--quiet` | `False` | Suppress INFO messages. |
+
+<!-- END GENERATED -->
+
+### viralscan fetch-sra
+
+<!-- BEGIN GENERATED: fetch-sra -->
+
+| Flag | Default | Help |
+|------|---------|------|
+| `accession` | *required* | SRR/ERR/DRR, SRX, SRP, SRS, PRJ, SAMN, GSM or GSE. |
+| `--output, -o DIR` | *required* | Output directory. |
+| `--index, -i INDEX` | *(none)* | kallisto index (enables the strand pilot). |
+| `--t2g, -t T2G` | *(none)* | t2g file (enables the strand pilot). |
+| `--cores, -c CORES` | `4` | Threads for the strand pilot. |
+| `--max-sra-gb N` | *(none)* | Refuse when the expected download exceeds N GB (default: no cap). |
+| `--tmp-dir DIR` | *(none)* | Scratch space for subsets and SRA Toolkit temp files (default: $TMPDIR). |
+| `--force` | `False` | Skip the free-space check and replace a finished fetch in --output. |
+| `--tchem TCHEM` | `auto` | TusslChemistry (tchem) second opinion on the chemistry. auto (default): use it when a tchem binary is found, otherwise skip silently; require: stop when it is missing or unusable; off: skip. A disagreement with -x, or a tchem verdict of ambiguous/no_match, stops the run unless --force-technology. |
+| `--tchem-bin PATH` | *(none)* | tchem executable (default: $VIRALSCAN_TCHEM, then PATH). |
+| `--tchem-whitelists DIR` | *(none)* | Directory of tchem barcode lists (default: $VIRALSCAN_TCHEM_WHITELISTS). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -1238,6 +1303,8 @@ the row not estimable.
 | `--cores, -c, --threads N` | `8` | STAR threads. Default: 8. (--threads is an alias.) |
 | `--ram-bytes RAM_BYTES` | `85000000000` | STAR --limitGenomeGenerateRAM in bytes. GRCh38 + 2,343 viral genomes needed about 77 GB RAM and ~50 min. Default: 85000000000. |
 | `--force` | `False` | Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest). |
+| `--kb-t2g PATH` | *(none)* | t2g of the kb index built from the same viral GTF (<ref>/panel.t2g). The viral gene set STAR will see must equal kb's, or the build stops before STAR runs. |
+| `--prepare-only` | `False` | Write <out-dir>/reference/ (hostvirus.fa and hostvirus.gtf, with an exon for every CDS-only viral gene) and stop; no STAR run, no index. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 

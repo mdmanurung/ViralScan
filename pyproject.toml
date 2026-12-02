@@ -108,6 +108,7 @@ markers = [
     "network: tests that hit the live NCBI API",
     "integration: end-to-end Snakemake smoke tests",
     "research: tests of repo-root analysis scripts (scripts/*), not the installed package",
+    "local_only: needs machine-local inputs no CI job provides (the gitignored GTF corpus, the NCBI flatfile cache, absolute-path panels, sdust, a real tchem binary); each test still skips itself when they are absent; run on a prepared machine with `pytest -m local_only`",
 ]
 
 [tool.ruff]

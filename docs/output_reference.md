@@ -268,7 +268,7 @@ The marker is deleted whenever a run starts, resumes or overwrites, and never to
 
 A `--resume` keeps the first attempt's `chemistry_detection` and `tool_binaries` blocks and logs its own in `resume_attempts` (a list of `{at, chemistry_detection, tool_binaries}`). `Runtime` in a sample's `summary.txt` adds up the finished attempts, so a resume that finds nothing to do leaves it unchanged.
 
-`run_manifest.json` also carries `defaults_status`. It is `provisional` on every `3.0.0.devN` build: the detection defaults are not yet validated against the truth panel (gate G5), so any number from such a run is provisional. It becomes `final` from the release candidate. Like `completion_marker`, the field is outside `run_fingerprint`, so `--resume` still matches older manifests.
+`run_manifest.json` also carries `defaults_status`. It is `provisional` on every pre-release build (`3.0.0.devN`, `3.0.0bN`, `3.0.0rcN`): the defaults, including `multimap_method` (`host-conservative-em-cell-af`), are not yet validated against the truth panel (gate G5), so any number from such a run is provisional. It becomes `final` once G5 has closed and the defaults are approved (PLAN `DEF-FREEZE-01`). Like `completion_marker`, the field is outside `run_fingerprint`, so `--resume` still matches older manifests.
 
 Two more `run_manifest.json` fields are also outside `run_fingerprint`. `input_paths` maps each hashed input (`<option>:<index>`, as in `input_fingerprints`) to its resolved absolute path, so `viralscan check run` finds the inputs from any working directory; manifests without it fall back to the option value. `fetched_reference` is written by an `--ncbi-accession` run once the NCBI FASTA and GTF have been fetched or read from the cache: the accessions and the sha256 of both files. On `--resume` a different hash is refused (the accession changed upstream); use `--overwrite`.
 
@@ -1109,6 +1109,8 @@ index holding the host genome (`HOST|` contigs) and the viral panel (`VIRUS|`), 
 `viralscan build star-index`. Multimappers are kept (up to 100 loci), so a viral read that also fits the host stays
 visible. Barcodes are corrected against the chemistry's on-list; `--strand` maps to `--soloStrand`
 (`unstranded` when unset).
+
+The index must come from ViralScan with `STAR-CDS-EXON-01` (manifest schema `/2`): the build adds an `exon` to every CDS-only viral gene, as kb indexes it. An older index has STAR genes only for exon-annotated viral genes (for example 16 of 96 for EBV-1), so its `star_*` columns undercount; `run` refuses it, and `viralscan build star-index --force` rebuilds it.
 
 - `star_hostvirus/viral.bam` (+ `.bai`): the `VIRUS|`-only records, coordinate-sorted, with `CB`/`UB`
   tags. The full BAM and STAR's temporary directory are deleted after summarising.

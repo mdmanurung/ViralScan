@@ -412,6 +412,7 @@ class TestAgainstNcbiCache:
             len(line.strip()) for line in path.read_text().splitlines() if not line.startswith(">")
         )
 
+    @pytest.mark.local_only
     def test_coordinates_lie_within_the_cached_fasta(self) -> None:
         checked = 0
         for version, rows in _group_by_version().items():
