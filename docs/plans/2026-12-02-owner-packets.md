@@ -4,7 +4,7 @@ Three packets of copy-paste steps for the owner. Nothing here is signed, merged,
 
 This page replaces the command parts of `docs/plans/2026-12-01-owner-steps.md` and refreshes `docs/plans/2026-12-01-release-roadmap.md`. The earlier pages keep the drafted authors text and the per-advisory rationale.
 
-Every command below was read from a file or run read-only on 2026-12-02. Sources: package `origin/main` `58152e86`; repro `origin/codex/dev-infected-min2` tip `9dc54a51` (`analysis/v3_validation/G3_SIGNOFF_CHECKLIST.md`, `protocol.yaml`, `deviations.yaml`, `scripts/check_g3_diff.py`, `PLAN.md`); `.github/workflows/release.yml` and `image-audit.yml`; `security/reviewed_exceptions.yaml`; `.grype.yaml`; GitHub state read with `gh api` and `gh pr`. Values that changed since 2026-12-01 are listed at the end.
+Every command below was read from a file or run read-only on 2026-12-02. Sources: package `origin/main` `58152e86`; repro `origin/codex/dev-infected-min2` tip `e20ac30e` (`analysis/v3_validation/G3_SIGNOFF_CHECKLIST.md`, `protocol.yaml`, `deviations.yaml`, `scripts/check_g3_diff.py`, `PLAN.md`); `.github/workflows/release.yml` and `image-audit.yml`; `security/reviewed_exceptions.yaml`; `.grype.yaml`; GitHub state read with `gh api` and `gh pr`. Values that changed since 2026-12-01 are listed at the end.
 
 Conventions. `PKG` is a clone of `mdmanurung/ViralScan`. `REPRO` is a clone of `mdmanurung/ViralScan-reproducibility`. Text in `<angle brackets>` is for you to fill. A line starting `# expect` is the output to compare with.
 
@@ -35,7 +35,7 @@ git show origin/codex/dev-infected-min2:schemas/v3/validation_protocol.schema.js
 
 ```
 # expect
-9dc54a51c7485f9b4d4d2be81cd9c6c4504e1f62
+e20ac30e3645227a694d2cc0d55867b5b6c559c4
 64:  contract_sha256: 5f5597e3df5436da7fc794d19fd4ce9c8e83719123f06ee6239f410288173e4e       (harmonization)
 65:  dependent_fields_sha256: ab6f98dfb42f6c811d1cb0d4ec500304daac0efef4ed09c067ececaf1c4f72e3
 1059:  contract_sha256: 983de63c04d0523b8c280d73d3337bf968af916ca38ca4a4a4c82fec370573f8     (calibration)
@@ -48,6 +48,46 @@ git show origin/codex/dev-infected-min2:schemas/v3/validation_protocol.schema.js
 ```
 
 (The grep also prints lines 14, 15, 768 and 3609: two null thresholds and two section digests that G3 recomputes.) If any value differs, the branch moved. Stop and read `G3_SIGNOFF_CHECKLIST.md` at the new tip.
+
+Tips on 2026-12-02 after `DEV-051`. Test-only commits were merged down the chain (the `protocol_version` pins of `DEV-034` item 5), so each head moved:
+
+| repro PR | head tip |
+|---|---|
+| #35 | `79c16517ba76656331eb570437517fc338d6398c` |
+| #41 | `c337816ae3c0b8d99611ec39fa75a55d6cbbb3c2` |
+| #42 | `8b87efaba5f3abe276eeb2bdfdcbcfbc4fe28981` |
+| #45 | `e20ac30e3645227a694d2cc0d55867b5b6c559c4` |
+
+The digests did not change with those commits. The tip can move again, so before you sign, re-read it:
+
+```
+git ls-remote origin refs/heads/codex/dev-infected-min2
+```
+
+If the tip differs from `e20ac30e`, rerun the five commands above against it and compare the digests. Use the new tip everywhere this page says `e20ac30e`.
+
+#### Chain-CI failures that remain until `PACKAGE_BASE_SHA` moves
+
+Repro CI runs against the pinned package commit `3728a969`. On 2026-12-02 I ran the six tests below in a scratch clone of repro `e20ac30e` against the pin and against package `main` `9fb88ec8`. All six fail at both, because of the package side and not the chain content:
+
+- `tests/test_artifact_inventory.py::test_repository_artifact_inventory_is_valid`: row 33 pins `schemas/v3/validation_protocol.schema.json` at `7332788c`, and the pinned package file hashes to `f9d00c00` ("stale artifact sha256").
+- `tests/test_claim_registry.py::test_repository_claim_registry_is_valid_and_covered`: claim `v3-validation-harmonization` pins the same schema file, with the same `7332788c` against `f9d00c00` mismatch.
+- `tests/test_sci05_round14_code.py::test_both_schema_copies_agree_on_the_downgrade_and_frozen_at_rules`: it compares the repro schema with the package schema byte for byte. They differ at byte 7305, where the package copy lacks the `host-conservative-em-cell-af` enum value.
+- `tests/test_validation_protocol.py::test_packaged_schema_matches_the_canonical_schema` and `tests/test_validation_protocol_round12.py::test_both_schema_copies_are_identical_and_match_the_pin`: the schema pinned in the package (`f9d00c00`) differs from the repro canonical schema (`7332788c`).
+- `tests/test_workflow_comparison.py::test_page_is_current`: the package `docs/workflow_comparison.md` is stale at the pin and at package `main`. It still lists the virtus workflows and the `W10a`/`W10b` paragraph that `DEV-034` dropped.
+
+What each open package PR changes, as tested in scratch (#195 at `447acff4`, #275 at `9277ffef`):
+
+| package PR | schema | `test_page_is_current` | the two schema-copy tests and the round-14 test | inventory and claim tests |
+|---|---|---|---|---|
+| #195 | `7332788c` | passes | pass | fail: other pinned files are stale (for example `tests/test_multimapping.py`), so A5 re-pins them |
+| #275 | `7332788c` | fails (page not regenerated) | pass | fail |
+
+So #195 carries the regenerated `docs/workflow_comparison.md` that `test_page_is_current` needs. Merging #195 is part of the pin move, and the pin must name a commit that holds #195. A pin that holds only #275 leaves `test_page_is_current` failing.
+
+Two earlier chain failures are fixed and no longer appear: `test_generate_truth_panel_real` (two tests) and `test_v3_scorer_m04`. Test-only commits `e5b6e7a5` and `79c16517` pin `protocol_version` 0.3.0 in them, because `DEV-034` item 5 moves it to 0.4.0 and the version feeds the stage seeds. No golden value changed.
+
+After the pin move (A4) and the re-pin (A5), all six should pass. Confirm it with the A6 checks and the chain CI.
 
 Package schema blobs, same hash on all three:
 
@@ -710,6 +750,6 @@ Local worktrees and local branches are the agent's to prune, not part of this pa
 - Merged: package #276 (`fetch-sra`), #277 (STAR CDS exon fix), #278 (roadmap and owner steps), #279, #280 (uv.lock bumps, sdist docs), #281 (HYG-14, HYG-15), #282 (soupsieve, 3.10 exceptions), #283 (docs and CLI drift tests), #284 (micromamba 2.10 pin). Still open: #195 and #275.
 - `reviewed_exceptions.yaml` has 7 entries, not 8. Five of them (3 to 7 above) are `uv.lock` leftovers on the Python 3.10 branch and below Python 3.11.5; the 3.11 and newer branch is fixed.
 - Repro #35 is MERGEABLE now (the roadmap said CONFLICTING).
-- Chain tip is `9dc54a51` with `DEV-051` (was `04ad7650`, `DEV-049`). `DEV-050` and `DEV-051` add `PFR-21` to `PFR-23`, move `PFR-20` evidence to location `repo` (no `work-tree` entry is left), and move `pre_freeze_runs.inventory_sha256` to `541134ab` and `frozen_inputs.contract_sha256` to `af8b77a6`. New open owner items: seed `20261104` (`PFR-21`), the `GSE351695` check for `PFR-22`, and `PFR-23` / `DEV-051` confirms (A1).
+- Chain tip is `e20ac30e` with `DEV-051` (was `04ad7650`, `DEV-049`; `9dc54a51` before the test-only merge-down commits). `DEV-050` and `DEV-051` add `PFR-21` to `PFR-23`, move `PFR-20` evidence to location `repo` (no `work-tree` entry is left), and move `pre_freeze_runs.inventory_sha256` to `541134ab` and `frozen_inputs.contract_sha256` to `af8b77a6`. New open owner items: seed `20261104` (`PFR-21`), the `GSE351695` check for `PFR-22`, and `PFR-23` / `DEV-051` confirms (A1).
 - The image audit passed on `main` `6b6ede32` (run `46705162932`). `main` moved since; dispatch again (B6).
 - The `GHCR` package does not exist yet (404).
