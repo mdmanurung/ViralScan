@@ -132,6 +132,7 @@ REQUIRED_V3_SCHEMAS = (
     "claim_registry.schema.json",
     "count_audit.schema.json",
     "evidence_manifest.schema.json",
+    "fetch_manifest.schema.json",
     "h5ad_contract.json",
     "positive_control_receipt.schema.json",
     "positive_control_report.schema.json",
