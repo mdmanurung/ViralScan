@@ -4,7 +4,7 @@ Three packets of copy-paste steps for the owner. Nothing here is signed, merged,
 
 This page replaces the command parts of `docs/plans/2026-12-01-owner-steps.md` and refreshes `docs/plans/2026-12-01-release-roadmap.md`. The earlier pages keep the drafted authors text and the per-advisory rationale.
 
-Every command below was read from a file or run read-only on 2026-12-02. Sources: package `origin/main` `58152e86`; repro `origin/codex/dev-infected-min2` tip `04ad7650` (`analysis/v3_validation/G3_SIGNOFF_CHECKLIST.md`, `protocol.yaml`, `deviations.yaml`, `scripts/check_g3_diff.py`, `PLAN.md`); `.github/workflows/release.yml` and `image-audit.yml`; `security/reviewed_exceptions.yaml`; `.grype.yaml`; GitHub state read with `gh api` and `gh pr`. Values that changed since 2026-12-01 are listed at the end.
+Every command below was read from a file or run read-only on 2026-12-02. Sources: package `origin/main` `58152e86`; repro `origin/codex/dev-infected-min2` tip `9dc54a51` (`analysis/v3_validation/G3_SIGNOFF_CHECKLIST.md`, `protocol.yaml`, `deviations.yaml`, `scripts/check_g3_diff.py`, `PLAN.md`); `.github/workflows/release.yml` and `image-audit.yml`; `security/reviewed_exceptions.yaml`; `.grype.yaml`; GitHub state read with `gh api` and `gh pr`. Values that changed since 2026-12-01 are listed at the end.
 
 Conventions. `PKG` is a clone of `mdmanurung/ViralScan`. `REPRO` is a clone of `mdmanurung/ViralScan-reproducibility`. Text in `<angle brackets>` is for you to fill. A line starting `# expect` is the output to compare with.
 
@@ -35,19 +35,19 @@ git show origin/codex/dev-infected-min2:schemas/v3/validation_protocol.schema.js
 
 ```
 # expect
-04ad765050c07df58cfd241c4bf15e1938e3187c
+9dc54a51c7485f9b4d4d2be81cd9c6c4504e1f62
 64:  contract_sha256: 5f5597e3df5436da7fc794d19fd4ce9c8e83719123f06ee6239f410288173e4e       (harmonization)
 65:  dependent_fields_sha256: ab6f98dfb42f6c811d1cb0d4ec500304daac0efef4ed09c067ececaf1c4f72e3
 1059:  contract_sha256: 983de63c04d0523b8c280d73d3337bf968af916ca38ca4a4a4c82fec370573f8     (calibration)
-2571:  inventory_sha256: 281768b6aa33a8440b60c1069256cbb87eb2d8fa86858f2cf34e5dc0929fdef9   (pre_freeze_runs)
-3079:  schema_sha256: 9f33e6904a29bb42da816b8ac1e2f8f63cda92b72faa8dc6f7a96a4fbfc1e4c9      (frozen_inputs)
-3111:  contract_sha256: 4bd4fe215f914350d61b17357245280c42ec0054171cb67d985c80ea691e10e6    (frozen_inputs)
-3464:  contract_sha256: 66b2d0c5a0128db9e222c5208ed9100ba6a954bb047420ffa215dbd6ec5ef26c    (workflow_matrix)
-2293:    record_sha256: 7e37ece46403fe0d324aaae5af41730ff0a5b221b03a03978241c8bdff4ad7df    (DEV-049)
+2571:  inventory_sha256: 541134ab0f12947795cbf2f1017eef449824a3dbc8fe5951e5db5aeabb43537e   (pre_freeze_runs)
+3156:  schema_sha256: 9f33e6904a29bb42da816b8ac1e2f8f63cda92b72faa8dc6f7a96a4fbfc1e4c9      (frozen_inputs)
+3188:  contract_sha256: af8b77a6aff9608496d7a12587d89f1594d399ed600b578a3005347e22201e7c    (frozen_inputs)
+3541:  contract_sha256: 66b2d0c5a0128db9e222c5208ed9100ba6a954bb047420ffa215dbd6ec5ef26c    (workflow_matrix)
+2396:    record_sha256: da7a003cd5ee5042808e90a91dc766bdcfa1c1fc46f6fcbe9b79a6bdb8ab406f    (DEV-051)
 7332788c5115eb6195bf666944f06f38492c5cbe44c1b3a3331248d8b2e7835d  -                         (schema file)
 ```
 
-(The grep also prints lines 14, 15, 768 and 3532: two null thresholds and two section digests that G3 recomputes.) If any value differs, the branch moved. Stop and read `G3_SIGNOFF_CHECKLIST.md` at the new tip.
+(The grep also prints lines 14, 15, 768 and 3609: two null thresholds and two section digests that G3 recomputes.) If any value differs, the branch moved. Stop and read `G3_SIGNOFF_CHECKLIST.md` at the new tip.
 
 Package schema blobs, same hash on all three:
 
@@ -68,12 +68,17 @@ git show origin/codex/protocol-hybrid-allocation:src/viralscan/schemas/v3/valida
 
 Precondition: you hold the owner-only holdout registry (EVID-06, `GSE336913`, Set 3). Agents have no access.
 
-Check these accessions against it: `GSE351695`, `GSE230239`, `GSE154900` (the `PFR-20` runs of 2026-11-26 to 2026-11-27). `GSE351695` and `GSE230239` are listed under `other_datasets` in the protocol. `GSE154900` GSM4682311 is a context-only protocol dataset.
+Check these accessions against it: `GSE351695`, `GSE230239`, `GSE154900` (the `PFR-20` runs of 2026-11-26 to 2026-11-27). `GSE351695` and `GSE230239` are listed under `other_datasets` in the protocol. `GSE154900` GSM4682311 is a context-only protocol dataset. `PFR-22` (`DEV-050`) also plants held-out EBV genomes into `GSE351695` GSM10139029, so the same `GSE351695` check covers it.
 
-The record `DEV-048` and the checklist both name this as `OWNER OPEN`. No command: the registry is outside both repos.
+The records `DEV-048` and `DEV-050` and the checklist name this as `OWNER OPEN`. No command: the registry is outside both repos.
 
 - If none of the three is in the registry: note it in the sign-off sentence (A6) and go on.
-- If one is: do not sign. Tell the agent session. `PFR-20` and the dataset role need a new ledger record first (the ledger is append-only).
+- If one is: do not sign. Tell the agent session. `PFR-20`, `PFR-22` and the dataset role need a new ledger record first (the ledger is append-only).
+
+Two more owner items sit in the same records. Neither needs the registry.
+
+- Seed `20261104` (`TARGET-VERDICT-01`, `PFR-21`, `DEV-050`): confirm it, or decline the row. It is a seed, so it has no recommended value.
+- `PFR-23` (`DEV-051`, `G5-EXPLORE-ALLOC-02`, 2026-12-02 to 2026-12-03): confirm that the planted HSV-1 and KSHV libraries are the context-only datasets `hsv1_srr8315713` and `kshv_gse190558`, and keep the row or decline it. `DEV-051` is still a draft, `proposed_pending_user_signoff`.
 - Undo: nothing changes in A1.
 
 ### A2. The three values
@@ -96,9 +101,9 @@ None of them is a command. Each is yours to approve or change. The user approved
 
 3. Holdout salt. This is a secret you create; it is not a value in the signing commit. `scripts/generate_truth_panel.py` reads it from `--holdout-salt-file`. The file must be owner-only (`chmod 600`) and at least 16 bytes, or the script refuses. The generator writes `holdout_salt_sha256` into its manifest. The text of `seeds.generation` says the protocol publishes the salt hash "before any holdout sample is generated", but no protocol field holds it and `check_g3_diff.py` allows no such path. Decide where the hash is recorded (a ledger record or the sidecar) before the first holdout generation. This is a gap in the files, not a step this page can give you.
 
-Also confirm the four decisions in the checklist section "Decisions for you": the sixth grid level (`host-conservative-em-cell-af`), the M2 rule (the G5 winner replaces `supported_scope.primary_allocation`), and keeping `PFR-17` to `PFR-20`.
+Also confirm the four decisions in the checklist section "Decisions for you": the sixth grid level (`host-conservative-em-cell-af`), the M2 rule (the G5 winner replaces `supported_scope.primary_allocation`), and keeping `PFR-17` to `PFR-23` (`DEV-046` to `DEV-051`; each row stands or is declined on its own).
 
-One thing to know about `PFR-20`: its evidence entry `scripts/fetch_10x_library.sh` is recorded as location `work-tree` (sha256 `804374342c457d1635e413a7335e1c0590e17c0c6f5a9dea97dfdf13f7946f92`). That file exists only on `origin/codex/cmp-simpleaf`, which has no PR and is not in repro `main`. Either sign with it as recorded, or have an agent merge that branch and add a ledger record that moves it to location `repo` before you sign.
+`PFR-20` evidence: its entry `scripts/fetch_10x_library.sh` is location `repo` since `DEV-050` (repro PR 50 merged; sha256 `804374342c457d1635e413a7335e1c0590e17c0c6f5a9dea97dfdf13f7946f92` unchanged). Nothing to do. `DEV-050` also re-hashes the `PFR-17` entry `scripts/functional_check_b1.sh` to the `main` version.
 
 ### A3. Merge order, repro then package
 
@@ -696,7 +701,7 @@ codex/tracker-resync-2026-10-27 b761cf68c014
 LIST
 ```
 
-Undo: `git push origin <sha>:refs/heads/<branch>` restores a branch while GitHub still holds the commit. Keep this page's list as the record. Branches kept on purpose in the repro: `codex/cmp-simpleaf` (PFR-20 evidence, no PR), `codex/lane-r2-veto-strand`, `codex/param-consensus`, `codex/round-2026-11-10-stage12` and the others with unmerged tips.
+Undo: `git push origin <sha>:refs/heads/<branch>` restores a branch while GitHub still holds the commit. Keep this page's list as the record. Branches kept on purpose in the repro: `codex/cmp-simpleaf` (earlier home of the PFR-20 evidence script, now in repro `main` through PR 50), `codex/lane-r2-veto-strand`, `codex/param-consensus`, `codex/round-2026-11-10-stage12` and the others with unmerged tips.
 
 Local worktrees and local branches are the agent's to prune, not part of this packet.
 
@@ -705,6 +710,6 @@ Local worktrees and local branches are the agent's to prune, not part of this pa
 - Merged: package #276 (`fetch-sra`), #277 (STAR CDS exon fix), #278 (roadmap and owner steps), #279, #280 (uv.lock bumps, sdist docs), #281 (HYG-14, HYG-15), #282 (soupsieve, 3.10 exceptions), #283 (docs and CLI drift tests), #284 (micromamba 2.10 pin). Still open: #195 and #275.
 - `reviewed_exceptions.yaml` has 7 entries, not 8. Five of them (3 to 7 above) are `uv.lock` leftovers on the Python 3.10 branch and below Python 3.11.5; the 3.11 and newer branch is fixed.
 - Repro #35 is MERGEABLE now (the roadmap said CONFLICTING).
-- Chain tip is `04ad7650` with DEV-049. `PFR-19` evidence is location `repo`; `PFR-20` still has one `work-tree` entry.
+- Chain tip is `9dc54a51` with `DEV-051` (was `04ad7650`, `DEV-049`). `DEV-050` and `DEV-051` add `PFR-21` to `PFR-23`, move `PFR-20` evidence to location `repo` (no `work-tree` entry is left), and move `pre_freeze_runs.inventory_sha256` to `541134ab` and `frozen_inputs.contract_sha256` to `af8b77a6`. New open owner items: seed `20261104` (`PFR-21`), the `GSE351695` check for `PFR-22`, and `PFR-23` / `DEV-051` confirms (A1).
 - The image audit passed on `main` `6b6ede32` (run `46705162932`). `main` moved since; dispatch again (B6).
 - The `GHCR` package does not exist yet (404).
