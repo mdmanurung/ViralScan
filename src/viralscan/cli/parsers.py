@@ -292,7 +292,9 @@ def _build_star_index_parser(subparsers: Any) -> None:
         description=(
             "Prefix the host and viral FASTA/GTF with HOST| / VIRUS|, run STAR genomeGenerate "
             "and write star_hostvirus_index.json (input sha256, STAR version, exact arguments, "
-            "contig counts) next to the index. Output: <out-dir>/reference/ and <out-dir>/index/."
+            "contig counts, viral exons synthesized) next to the index. Genes with no exon line "
+            "(CDS-only viral genes) get one over their gene row, as kb does. Output: "
+            "<out-dir>/reference/ and <out-dir>/index/."
         ),
     )
     for name in ("host-fasta", "host-gtf", "viral-fasta", "viral-gtf", "out-dir"):
@@ -321,6 +323,24 @@ def _build_star_index_parser(subparsers: Any) -> None:
         action="store_true",
         default=False,
         help="Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest).",
+    )
+    p.add_argument(
+        "--kb-t2g",
+        metavar="PATH",
+        default=None,
+        help=(
+            "t2g of the kb index built from the same viral GTF (<ref>/panel.t2g). The viral "
+            "gene set STAR will see must equal kb's, or the build stops before STAR runs."
+        ),
+    )
+    p.add_argument(
+        "--prepare-only",
+        action="store_true",
+        default=False,
+        help=(
+            "Write <out-dir>/reference/ (hostvirus.fa and hostvirus.gtf, with an exon for every "
+            "CDS-only viral gene) and stop; no STAR run, no index."
+        ),
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="star-index")
