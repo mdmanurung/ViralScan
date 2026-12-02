@@ -209,7 +209,7 @@
           "items": {"$ref": "#/$defs/chemistry"}
         },
         "primary_workflow": {"const": "combined-host-plus-virus"},
-        "primary_allocation": {"const": "host-conservative"},
+        "primary_allocation": {"const": "host-conservative-em-cell-af"},
         "cross_tool_primary_layer": {"const": "counts_unique"},
         "five_prime": {
           "type": "object",
@@ -660,8 +660,8 @@
         "status": {"const": "frozen"},
         "resolution_task": {"const": "SCI-02"},
         "frozen_at": {"type": "string", "format": "date-time"},
-        "contract_sha256": {"const": "a44536dfaf67a2a32686280313fc143ce0b359762dfabc186f40c212c002f8fb"},
-        "dependent_fields_sha256": {"const": "9b2944105d348f5df93e6bbe14ea7e684cfa4f02254776fcaed7c7ec8a8e15e4"},
+        "contract_sha256": {"const": "5f5597e3df5436da7fc794d19fd4ce9c8e83719123f06ee6239f410288173e4e"},
+        "dependent_fields_sha256": {"const": "ab6f98dfb42f6c811d1cb0d4ec500304daac0efef4ed09c067ececaf1c4f72e3"},
         "normative_precedence": {"const": "harmonization-controls-cell-feature-layer-and-denominator-semantics"},
         "decision_timing": {"const": "before-any-viral-outcome-is-inspected"},
         "outcome_blinding": {"$ref": "#/$defs/outcomeBlinding"},
@@ -941,7 +941,7 @@
       "properties": {
         "id": {"const": "viralscan-selected-total"},
         "viralscan_source": {"const": "X"},
-        "allocation_method": {"const": "host-conservative"},
+        "allocation_method": {"const": "host-conservative-em-cell-af"},
         "unit": {"const": "molecule-estimate"},
         "composition": {"const": "counts_unique-plus-counts_ambiguous_allocated"}
       }
@@ -993,7 +993,7 @@
       "properties": {
         "id": {"const": "viralscan-product-evidence"},
         "molecule_source": {"const": "X"},
-        "allocation_method": {"const": "host-conservative"},
+        "allocation_method": {"const": "host-conservative-em-cell-af"},
         "read_qc_source": {"const": "exact-read-evidence"},
         "cell_score_requirement": {"const": "deferred-no-continuous-score-id-at-G3"},
         "calibration_scope": {"const": "training-only"},
