@@ -1,7 +1,7 @@
 # Reference updates and manifest compatibility
 
-> **Accepted as proposed (PLAN `OPS-02`, user decision 2026-11-04).** The triggers and the contents of
-> a new version below are the policy. No review interval was proposed, so it is marked "not set".
+> **Accepted (PLAN `OPS-02`, user decisions 2026-11-04 and 2026-12-03).** The triggers, the
+> 6-month scheduled review interval, and the contents of a new version below are the policy.
 
 ## Invariants
 
@@ -33,7 +33,7 @@ enforces a cadence.
 
 | Trigger | Action |
 |---|---|
-| Scheduled review (interval: not set, no value proposed) | Re-check source accessions in RefSeq/GenBank for withdrawn, suspended or superseded records; compare against the manifest; publish a new version only if something material changed |
+| Scheduled review (every 6 months) | Re-check source accessions in RefSeq/GenBank for withdrawn, suspended or superseded records; compare against the manifest; publish a new version only if something material changed |
 | A reported error (wrong annotation, wrong taxon, contaminated record) | Treated as a scientific incident; new reference version plus a note on which prior results are affected |
 | New viral taxa of interest | Added as a new version through the profile mechanism (`--profile`); never silently into an existing one |
 | Code release | Does not by itself change a reference; panels are reviewed independently of code releases, as `SUPPORT.md` states |
@@ -109,5 +109,3 @@ compared with `python scripts/compare_reference_reproducibility.py A.json B.json
 (exit 0 when identical, 1 with a per-field diff). Toy tests
 establish deterministic preparation and mocked t2g content. They do not prove
 binary kallisto index reproducibility or a real full-panel rebuild.
-
-<!-- MAINTAINER: choose the reference review interval before OPS-02 closes. -->
