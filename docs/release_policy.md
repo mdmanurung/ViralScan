@@ -1,8 +1,8 @@
 # Release, support and security policy
 
-> **Accepted as proposed (PLAN `OPS-01`, user decision 2026-11-04).** Only the private
+> **Accepted (PLAN `OPS-01`, user decisions 2026-11-04 and 2026-12-03).** Only the private
 > maintainer contact below is still a placeholder, until maintainer metadata is settled (PLAN
-> `REL-15`). The security triage and fix targets have no value proposed yet and are marked "not set".
+> `REL-15`). The security triage (7 days) and fix (90 days) targets were confirmed on 2026-12-03.
 > Untagged statements restate `SECURITY.md`, `SUPPORT.md`, the release workflow or the
 > pins listed under "What the repository pins today". The
 > root-level [`SUPPORT.md`](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md)
@@ -150,11 +150,11 @@ upstream, with a note in the advisory if ViralScan needs a version pin.
 | Step | Target |
 |---|---|
 | Acknowledge a private report | within 7 days (as stated in `SECURITY.md`) |
-| Triage and confirm or reject, with severity | Not set (no value proposed) |
-| Fix, patch release, advisory published | Not set (no value proposed); coordinated with the reporter |
+| Triage and confirm or reject, with severity | within 7 days |
+| Fix, patch release, advisory published | within 90 days; coordinated with the reporter |
 | Credit | reporter named in the advisory unless they decline |
 
 Reports are handled privately until a fixed release exists. Fixes ship as a
 patch release of the latest stable line; older lines are not backported.
 
-<!-- MAINTAINER: supply the private contact (REL-15) and the security triage and fix targets before OPS-01 closes. -->
+<!-- MAINTAINER: supply the private contact (REL-15) before OPS-01 closes. -->
