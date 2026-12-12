@@ -49,6 +49,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, cast
 
+import numpy as np
+
 from viralscan.constants import ENSEMBL_SPECIES
 from viralscan.errors import ViralScanError
 from viralscan.fasta_reader import iter_fasta
@@ -210,6 +212,14 @@ def _max_tandem_period(window: str, max_tandem: int) -> int:
     return best
 
 
+def _window_sums(mask: np.ndarray, k: int) -> np.ndarray:
+    """Sliding sum of a 1-D boolean/int mask over every window of width *k*."""
+    cs = np.empty(len(mask) + 1, dtype=np.int32)
+    cs[0] = 0
+    np.cumsum(mask, dtype=np.int32, out=cs[1:])
+    return cs[k:] - cs[:-k]
+
+
 def low_complexity_kmer_counts(
     sequence: str,
     k: int = DEFAULT_K,
@@ -227,28 +237,65 @@ def low_complexity_kmer_counts(
     which is why the gate is an absolute count and not a fraction.
     """
     counts = {"pure_homopolymer": 0, "long_run": 0, "few_bases": 0, "tandem": 0, "total": 0}
+    if k <= 0:
+        return counts
     seq = sequence.upper()
-    for start in range(len(seq) - k + 1):
-        window = seq[start : start + k]
-        if set(window) - set("ACGT"):
-            continue
-        counts["total"] += 1
-        distinct = len(set(window))
-        if distinct == 1:
-            counts["pure_homopolymer"] += 1
-            continue
-        longest = run = 1
-        for i in range(1, k):
-            run = run + 1 if window[i] == window[i - 1] else 1
-            longest = max(longest, run)
-        if longest > max_run:
-            counts["long_run"] += 1
-            continue
-        if distinct < min_bases:
-            counts["few_bases"] += 1
-            continue
-        if _max_tandem_period(window, max_tandem):
-            counts["tandem"] += 1
+    n = len(seq)
+    if n < k:
+        return counts
+
+    b = np.frombuffer(seq.encode("ascii", errors="replace"), dtype=np.uint8)
+    is_a = b == 65
+    is_c = b == 67
+    is_g = b == 71
+    is_t = b == 84
+    valid = _window_sums(~(is_a | is_c | is_g | is_t), k) == 0
+    total = int(valid.sum())
+    if total == 0:
+        return counts
+    counts["total"] = total
+
+    distinct = (
+        (_window_sums(is_a, k) > 0).astype(np.int8)
+        + (_window_sums(is_c, k) > 0).astype(np.int8)
+        + (_window_sums(is_g, k) > 0).astype(np.int8)
+        + (_window_sums(is_t, k) > 0).astype(np.int8)
+    )
+    pure = valid & (distinct == 1)
+    counts["pure_homopolymer"] = int(pure.sum())
+    rem = valid & ~pure
+
+    r = max_run + 1
+    if r <= k and rem.any():
+        if r <= 1:
+            long_run = rem.copy()
+        else:
+            m = r - 1
+            run_start = _window_sums(b[1:] == b[:-1], m) == m
+            long_run = rem & (_window_sums(run_start, k - r + 1) > 0)
+        counts["long_run"] = int(long_run.sum())
+        rem &= ~long_run
+
+    if rem.any():
+        few = rem & (distinct < min_bases)
+        counts["few_bases"] = int(few.sum())
+        rem &= ~few
+
+    if rem.any() and max_tandem >= 1:
+        tandem = np.zeros(n - k + 1, dtype=bool)
+        for period in range(1, max_tandem + 1):
+            compared = k - period
+            if compared <= 0:
+                break
+            agree = _window_sums(b[period:] == b[:-period], compared)
+            thresh = int(math.ceil(LOW_COMPLEXITY_PERIODIC_FRACTION * compared))
+            while thresh > 0 and (thresh - 1) / compared >= LOW_COMPLEXITY_PERIODIC_FRACTION:
+                thresh -= 1
+            while thresh / compared < LOW_COMPLEXITY_PERIODIC_FRACTION:
+                thresh += 1
+            tandem |= agree >= thresh
+        counts["tandem"] = int((tandem & rem).sum())
+
     return counts
 
 

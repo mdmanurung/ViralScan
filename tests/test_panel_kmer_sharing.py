@@ -114,3 +114,44 @@ def test_shares_any_matches_np_isin() -> None:
     assert not _shares_any(np.array([], dtype=np.uint64), union)
     assert not _shares_any(union, np.array([], dtype=np.uint64))
     assert _shares_any(np.array([union[-1]]), union)  # last element: the wrap-around index
+
+
+def test_doubling_canonical_kmers_matches_bit_reference() -> None:
+    """PLAN BUILDREF-SPEED-01: O(log k) doubling matches bit-by-bit 2-bit encoding for k=1..31."""
+    import numpy as np
+
+    from viralscan.kmer_sharing import canonical_kmers, near_duplicate_pairs
+
+    def ref_canonical(seq: bytes, k: int) -> np.ndarray:
+        tbl = {ord("A"): 0, ord("C"): 1, ord("G"): 2, ord("T"): 3}
+        out: set[int] = set()
+        upper = seq.upper()
+        for i in range(len(upper) - k + 1):
+            win = upper[i : i + k]
+            if any(b not in tbl for b in win):
+                continue
+            fwd = 0
+            rev = 0
+            for j, b in enumerate(win):
+                code = tbl[b]
+                fwd = (fwd << 2) | code
+                rev |= (3 - code) << (2 * j)
+            out.add(min(fwd, rev))
+        return np.array(sorted(out), dtype=np.uint64)
+
+    seq = _seq(42, 120) + b"nN" + _seq(43, 80).lower()
+    for k in (1, 2, 3, 5, 11, 15, 16, 23, 31):
+        assert np.array_equal(canonical_kmers(seq, k), ref_canonical(seq, k))
+
+    # Deferred np.unique in near_duplicate_pairs finds exact viral-host twin on either strand
+    virus = _seq(7, 80).decode()
+    host_twin = _revcomp(virus.encode()).decode()
+    host_other = _seq(8, 100).decode()
+    pairs = near_duplicate_pairs(
+        [("H1", host_other), ("H2", host_twin), ("V1", virus)],
+        viral_ids={"V1"},
+        k=11,
+    )
+    assert len(pairs) == 1
+    assert {pairs[0][0], pairs[0][1]} == {"V1", "H2"}
+    assert pairs[0][2] == 1.0

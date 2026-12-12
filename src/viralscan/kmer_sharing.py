@@ -21,21 +21,45 @@ for _i, _b in enumerate(b"ACGT"):
     _CODE[_b + 32] = _i  # lower case
 
 
-def canonical_kmers(seq: bytes, k: int) -> np.ndarray:
-    """Sorted distinct canonical k-mers (2 bits per base, k <= 31) of one sequence."""
+def _canonical_kmers_raw(seq: bytes, k: int) -> np.ndarray:
+    """Unsorted valid canonical k-mers (2 bits per base, k <= 31) of one sequence."""
     code = _CODE[np.frombuffer(seq, dtype=np.uint8)]
     n = len(code) - k + 1
     if n <= 0:
         return np.empty(0, dtype=np.uint64)
+    c = (code & np.uint8(3)).astype(np.uint64)
+    rc = np.uint64(3) - c
     fwd = np.zeros(n, dtype=np.uint64)
     rev = np.zeros(n, dtype=np.uint64)
-    for j in range(k):
-        window = code[j : j + n]
-        fwd = (fwd << np.uint64(2)) | (window & np.uint8(3)).astype(np.uint64)
-        rev |= (np.uint64(3) - (window & np.uint8(3)).astype(np.uint64)) << np.uint64(2 * j)
-    bad = np.concatenate(([0], np.cumsum(code > 3, dtype=np.int64)))
+    p_fwd = c
+    p_rev = rc
+    bit = 1
+    rem = k
+    offset = 0
+    while rem:
+        if rem & 1:
+            fwd <<= np.uint64(2 * bit)
+            fwd |= p_fwd[offset : offset + n]
+            rev |= p_rev[offset : offset + n] << np.uint64(2 * offset)
+            offset += bit
+        rem >>= 1
+        if rem:
+            shift = np.uint64(2 * bit)
+            p_fwd = (p_fwd[:-bit] << shift) | p_fwd[bit:]
+            p_rev = p_rev[:-bit] | (p_rev[bit:] << shift)
+            bit <<= 1
+    bad = np.empty(len(code) + 1, dtype=np.int32)
+    bad[0] = 0
+    np.cumsum(code > 3, dtype=np.int32, out=bad[1:])
     ok = (bad[k : k + n] - bad[:n]) == 0
-    return np.unique(np.minimum(fwd, rev)[ok])
+    np.minimum(fwd, rev, out=fwd)
+    result: np.ndarray = fwd[ok]
+    return result
+
+
+def canonical_kmers(seq: bytes, k: int) -> np.ndarray:
+    """Sorted distinct canonical k-mers (2 bits per base, k <= 31) of one sequence."""
+    return np.unique(_canonical_kmers_raw(seq, k))
 
 
 def sharing(
@@ -135,9 +159,9 @@ def near_duplicate_pairs(
         viral_union = np.unique(np.concatenate(list(kmers.values())))
         for name, seq in records:
             if name not in viral_ids:
-                host = canonical_kmers(seq.encode(), k)
+                host = _canonical_kmers_raw(seq.encode(), k)
                 if _shares_any(host, viral_union):
-                    kmers[name] = host
+                    kmers[name] = np.unique(host)
     if not sum(len(a) for a in kmers.values()):
         return []
     names = list(kmers)
