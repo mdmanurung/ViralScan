@@ -331,9 +331,9 @@ def verify_exact_control(config: Any, table: Any, count_layer: str) -> dict[str,
             "count_strategy": strategy,
             "index_sha256": sha256_file(Path(config.index)),
         }
-        for field, expected in checks.items():
-            if receipt[field] != expected:
-                raise ValueError(f"exact-control receipt {field} differs from this run")
+        for key, expected in checks.items():
+            if receipt[key] != expected:
+                raise ValueError(f"exact-control receipt {key} differs from this run")
 
         def pinned_file(field: str) -> Path:
             item = receipt[field]
