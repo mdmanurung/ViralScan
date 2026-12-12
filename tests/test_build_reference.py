@@ -271,6 +271,93 @@ class TestLowComplexityKmers:
         assert low_complexity_kmer_fraction(clean)[0] > 0
         assert low_complexity_kmer_fraction(masked)[0] == 0
 
+    def test_vectorized_counts_match_scalar_oracle(self):
+        """PLAN BUILDREF-SPEED-01: vectorized low_complexity_kmer_counts matches the scalar rule."""
+        import random
+
+        from viralscan.scripts.build_reference import (
+            DEFAULT_K,
+            LOW_COMPLEXITY_MAX_RUN,
+            LOW_COMPLEXITY_MAX_TANDEM,
+            LOW_COMPLEXITY_MIN_BASES,
+            _max_tandem_period,
+        )
+
+        def scalar_oracle(
+            sequence: str,
+            k: int = DEFAULT_K,
+            max_run: int = LOW_COMPLEXITY_MAX_RUN,
+            min_bases: int = LOW_COMPLEXITY_MIN_BASES,
+            max_tandem: int = LOW_COMPLEXITY_MAX_TANDEM,
+        ) -> dict[str, int]:
+            counts = {
+                "pure_homopolymer": 0,
+                "long_run": 0,
+                "few_bases": 0,
+                "tandem": 0,
+                "total": 0,
+            }
+            if k <= 0:
+                return counts
+            seq = sequence.upper()
+            for start in range(len(seq) - k + 1):
+                window = seq[start : start + k]
+                if set(window) - set("ACGT"):
+                    continue
+                counts["total"] += 1
+                distinct = len(set(window))
+                if distinct == 1:
+                    counts["pure_homopolymer"] += 1
+                    continue
+                longest = run = 1
+                for i in range(1, k):
+                    run = run + 1 if window[i] == window[i - 1] else 1
+                    longest = max(longest, run)
+                if longest > max_run:
+                    counts["long_run"] += 1
+                    continue
+                if distinct < min_bases:
+                    counts["few_bases"] += 1
+                    continue
+                if _max_tandem_period(window, max_tandem):
+                    counts["tandem"] += 1
+            return counts
+
+        rng = random.Random(20261212)
+        cases = [
+            "",
+            "ACGT",
+            "A" * 30,
+            "A" * 31,
+            "a" * 35 + "n" + "c" * 31,
+            "AT" * 25,
+            "CAG" * 15,
+            "ACGT" * 12 + "A" * 10 + "TGCA" * 8,
+            "ACGTACGT" * 5 + "é" + "TGCATGCA" * 5,
+            "ACGTRYSW" * 10,
+        ]
+        for _ in range(40):
+            length = rng.choice([0, 15, 31, 60, 120, 220])
+            alphabet = rng.choice(["ACGT", "AAACGT", "AC", "ACGTN", "ACG"])
+            cases.append("".join(rng.choice(alphabet) for _ in range(length)))
+        for seq in cases:
+            assert low_complexity_kmer_counts(seq) == scalar_oracle(seq)
+        # Edge parameter values
+        probe = "ACGTTTGCA" * 8 + "A" * 12 + "CAG" * 11
+        for k, max_run, min_bases, max_tandem in [
+            (0, 8, 3, 6),
+            (1, 0, 1, 0),
+            (5, 0, 2, 2),
+            (11, 1, 3, 4),
+            (31, 31, 4, 0),
+            (31, 8, 3, 6),
+        ]:
+            assert low_complexity_kmer_counts(
+                probe, k=k, max_run=max_run, min_bases=min_bases, max_tandem=max_tandem
+            ) == scalar_oracle(
+                probe, k=k, max_run=max_run, min_bases=min_bases, max_tandem=max_tandem
+            )
+
 
 # ---------------------------------------------------------------------------
 # CAT-01: the fetched NCBI GTF must survive into the combined reference
