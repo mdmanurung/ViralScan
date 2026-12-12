@@ -2,17 +2,19 @@
 
 ViralScan installs in two tiers.
 
-- **pip tier** (`pip install ViralScan`, Python ≥ 3.10): `build ref`, `evidence`,
+- **pip tier** (`pip install ViralScan`, Python ≥ 3.11): `build ref`, `evidence`,
   `check run`, `check env --profile pip`. No Snakemake or native tools needed.
 - **Full tier** (quantification workflow): Python 3.11 on `linux-64` (the canonical,
   tested toolchain), [kb-python](https://www.kallistobus.tools/) (`kb` command) and
-  [Snakemake](https://snakemake.readthedocs.io/en/stable/) 9 (`>=9,<10`; it installs on Python 3.11
-  and later only), plus kallisto, bustools and STAR. EmptyDrops cell calling additionally needs R with
-  `DropletUtils`. `pip install "ViralScan[full]"` adds the Python packages of this tier, not the native
-  tools: on Python 3.10 it installs no Snakemake, and `kb`, kallisto, bustools and STAR always come
-  from conda. `evidence-plot` coverage tracks also need `pyBigWig` (`conda install -c bioconda pybigwig`).
-- **Python versions:** 3.10, 3.11 and 3.12 are tested in CI. Python 3.13 is not tested and not
-  declared in the package classifiers, so it is unsupported for 3.0 (decision D-PY).
+  [Snakemake](https://snakemake.readthedocs.io/en/stable/) 9 (`>=9,<10`), plus kallisto,
+  bustools and STAR. EmptyDrops cell calling additionally needs R with `DropletUtils`.
+  `pip install "ViralScan[full]"` adds the Python packages of this tier, not the native
+  tools: `kb`, kallisto, bustools and STAR always come from conda. `evidence-plot` coverage
+  tracks also need `pyBigWig` (included in `environment.yml`, or `pip install "ViralScan[coverage]"`).
+- **Python versions:** 3.11 and 3.12 are tested in CI (Python 3.10 is end-of-life and
+  unsupported from 3.0). Python 3.13 is not tested and not declared in the package
+  classifiers, so it is unsupported for 3.0. Optional `--scautoqc` (`sctk==0.2.0`)
+  requires Python 3.11 only.
 
 ## Conda (recommended)
 

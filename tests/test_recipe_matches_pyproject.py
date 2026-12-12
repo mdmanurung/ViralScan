@@ -19,9 +19,10 @@ def test_recipe_entry_point_is_the_pyproject_script() -> None:
 
 def test_recipe_python_bound_is_requires_python() -> None:
     requires = PYPROJECT["project"]["requires-python"]
-    assert requires == ">=3.10"
+    assert requires == ">=3.11"
     assert f"python {requires}" in RECIPE
     assert "python >=3.9" not in RECIPE
+    assert "python >=3.10" not in RECIPE
 
 
 def test_recipe_snakemake_major_matches_the_full_extra() -> None:

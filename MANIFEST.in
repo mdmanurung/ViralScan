@@ -2,6 +2,8 @@ include LICENSE
 include README.md
 include CHANGELOG.md
 include CITATION.cff
+include SECURITY.md
+include SUPPORT.md
 include environment.yml
 include environment.coverage.yml
 include environment.explicit.txt
@@ -15,13 +17,21 @@ include docs/api.md
 include docs/changelog.md
 include docs/cli_reference.md
 include docs/conf.py
+include docs/evidence_unit.md
 include docs/faq.md
+include docs/happy_path.md
 include docs/index.md
 include docs/installation.md
+include docs/limitations.md
+include docs/migration.md
 include docs/output_reference.md
 include docs/quickstart.md
-include docs/results.md
+include docs/read_level_evidence.md
+include docs/reference_licences.md
+include docs/reference_maintenance.md
 include docs/reference_panel.md
+include docs/release_policy.md
+include docs/results.md
 include docs/tester_packet.md
 include docs/requirements.txt
 include docs/v3_counting_contract.md
@@ -43,8 +53,10 @@ global-exclude __pycache__ *.py[cod] *.h5ad *.bam *.cram *.fastq *.fastq.gz
 include src/viralscan/data/demo/R1.fastq src/viralscan/data/demo/R2.fastq
 include src/viralscan/data/anellovirus_accessions.tsv
 include src/viralscan/data/anellovirus_genes.tsv
+include src/viralscan/data/gene_program_vetoes.tsv
 include src/viralscan/data/gene_programs.tsv
 include src/viralscan/data/broad_discovery_accessions.tsv
 include src/viralscan/data/index_exclusions.tsv
 include src/viralscan/data/read_support_loci.tsv
 include src/viralscan/data/virus_catalog.tsv
+include src/viralscan/data/virus_taxonomy.tsv

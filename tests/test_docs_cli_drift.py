@@ -372,8 +372,7 @@ def test_release_policy_pins_match_sources() -> None:
         assert f"{label} {pinned}" in policy, f"release_policy.md: {name} {pinned}"
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     matrix = re.search(r"python-version: \[([^\]]*)\]", ci).group(1)
-    assert "3.10, 3.11 and 3.12" in policy and [v.strip('" ') for v in matrix.split(",")] == [
-        "3.10",
+    assert "3.11 and 3.12" in policy and [v.strip('" ') for v in matrix.split(",")] == [
         "3.11",
         "3.12",
     ]

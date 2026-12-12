@@ -8,7 +8,7 @@ package:
 source:
   # Source from the published PyPI sdist. Fill `sha256` after the PyPI release
   # (e.g. `grayskull pypi ViralScan`, or from https://pypi.org/project/ViralScan/#files).
-  url: https://pypi.io/packages/source/V/ViralScan/viralscan-{{ version }}.tar.gz
+  url: https://pypi.org/packages/source/v/viralscan/viralscan-{{ version }}.tar.gz
   sha256: 0000000000000000000000000000000000000000000000000000000000000000
 
 build:
@@ -20,26 +20,35 @@ build:
 
 requirements:
   host:
-    - python >=3.10
+    - python >=3.11
     - pip
-    - setuptools >=61
+    - setuptools >=77.0
   run:
-    - python >=3.10
-    # external bioinformatics tools (provide the `kb`/`kallisto`/`bustools`/`STAR` binaries)
+    - python >=3.11
+    # external bioinformatics tools (provide the `kb`/`kallisto`/`bustools`/`STAR` and evidence/cell-calling binaries)
     - kb-python >=0.30.2
     - kallisto >=0.52.0
     - bustools >=0.45.1
     - star >=2.7.11b
     - snakemake-minimal >=9,<10
+    - samtools >=1.23
+    - minimap2 >=2.31
+    - blast >=2.17
+    - cd-hit >=4.8.1
+    - r-base >=4.5
+    - bioconductor-dropletutils >=1.30
     # python stack
-    - scanpy
-    - anndata
+    - scanpy >=1.10
+    - anndata >=0.9
     - pandas
     - numpy
     - scipy >=1.11
     - scikit-learn >=1.0
     - matplotlib-base
+    - seaborn
     - plotly
+    - pyfiglet
+    - pybigwig
     - pyyaml
     - requests >=2.28
     - jinja2 >=3.0
@@ -64,7 +73,7 @@ about:
     with host-aware reference building, multimapping correction, per-cell/per-virus
     summaries, and an optional host-response module.
   dev_url: https://github.com/mdmanurung/ViralScan
-  doc_url: https://viralscan.readthedocs.io
+  doc_url: https://mdmanurung.github.io/ViralScan/
 
 extra:
   recipe-maintainers:

@@ -9,6 +9,7 @@ on:
       - Dockerfile
       - environment.explicit.txt
       - .dockerignore
+      - .grype.yaml
       - .github/workflows/image-audit.yml
   workflow_dispatch:
 

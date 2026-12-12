@@ -14,7 +14,7 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: ["--maxkb=500"]
-        exclude: ^(analysis|results)/  # 1 MB there, via check-tracked-file-sizes below
+        exclude: ^(analysis|results)/
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.8
