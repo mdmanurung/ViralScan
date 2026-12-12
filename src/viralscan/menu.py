@@ -23,7 +23,7 @@ from viralscan.cli.parsers import (  # noqa: F401  (private builders re-exported
     _add_verbosity_args,
     _build_check_chemistry_parser,
     _build_check_whitelist_parser,
-    _build_data_parser,
+    _build_data_fetch_parser,
     _build_doctor_parser,
     _build_evidence_parser,
     _build_evidence_plot_parser,
@@ -69,7 +69,7 @@ from viralscan.run_safety import (
     write_run_complete,
 )
 from viralscan.runconfig import CheckedOptions, RunConfig
-from viralscan.utils import configure_logging, deprecation_message, split_comma_paths
+from viralscan.utils import configure_logging, split_comma_paths
 
 log = logging.getLogger("viralscan")
 
@@ -1971,14 +1971,7 @@ def _main() -> None:
     verb = getattr(args, "_subcommand", None)
     from viralscan import posthoc_record
 
-    alias_for = getattr(args, "_alias_for", None)
-    if alias_for:  # old top-level name (CMDGROUP-01): same handler, one warning
-        print(
-            "viralscan: warning: "
-            + deprecation_message(f"viralscan {verb}", f"viralscan {alias_for}"),
-            file=sys.stderr,
-        )
-    if verb in posthoc_record.VERBS:  # keyed on the canonical (old) verb name, never the group path
+    if verb in posthoc_record.VERBS:  # keyed on the canonical verb name, never the group path
         # every post-hoc invocation leaves a record (PLAN EVID-01), whatever its outcome
         with posthoc_record.attempt(verb, args):
             _dispatch(args)
@@ -2020,9 +2013,6 @@ def _run_subcommand(args: argparse.Namespace) -> None:
     if getattr(args, "_subcommand", None) == "fetch-sra":
         _run_fetch_sra_subcommand(args)
         return
-
-    if getattr(args, "_subcommand", None) == "data":
-        _die("Missing data command. Use `viralscan data fetch`.")
 
     from viralscan.cli.parsers import COMMAND_GROUPS
 

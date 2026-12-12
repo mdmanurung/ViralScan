@@ -20,7 +20,7 @@ def _main(*extra: str) -> argparse.Namespace:
 
 
 def _rerun(method: str) -> argparse.Namespace:
-    argv = ["rerun-multimap", "--run-dir", "x", "-o", "y", "--multimap-method", method]
+    argv = ["rerun", "multimap", "--run-dir", "x", "-o", "y", "--multimap-method", method]
     return build_parser().parse_args(argv)
 
 
@@ -62,7 +62,8 @@ def test_every_canonical_name_still_accepted_silently(
 
 def test_help_lists_exactly_four_options() -> None:
     subs = build_parser()._subparsers._group_actions[0].choices
-    for parser in (subs["run"], subs["rerun-multimap"]):
+    rerun_subs = subs["rerun"]._subparsers._group_actions[0].choices
+    for parser in (subs["run"], rerun_subs["multimap"]):
         action = _action(parser)
         assert action.choices is None
         assert action.metavar == "{conservative-em,conservative,em,equal}"

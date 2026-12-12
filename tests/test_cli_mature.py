@@ -58,14 +58,13 @@ def test_threads_is_alias_of_cores(path):
 
 
 def test_translated_index_output_and_cores_aliases():
-    sub = _sub("translated-index")
+    build_subs = build_parser()._subparsers._group_actions[0].choices["build"]
+    sub = build_subs._subparsers._group_actions[0].choices["translated-index"]
     ns = sub.parse_args(
         ["--proteins-dir", "p", "--host-mask", "h", "--output", "d", "--cores", "3"]
     )
     assert (ns.out_dir, ns.threads) == ("d", 3)
-    ns = sub.parse_args(
-        ["--proteins-dir", "p", "--host-mask", "h", "--out-dir", "d", "--threads", "3"]
-    )
+    ns = sub.parse_args(["--proteins-dir", "p", "--host-mask", "h", "-o", "d", "--threads", "3"])
     assert (ns.out_dir, ns.threads) == ("d", 3)
 
 

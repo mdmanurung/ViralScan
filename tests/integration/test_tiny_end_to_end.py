@@ -263,7 +263,8 @@ class TestValidateRunAcceptsTheResult:
         """Exercises every SW-02 schema check against a real artifact."""
         report_path = tmp_path / "validate.json"
         _viralscan(
-            "validate-run",
+            "check",
+            "run",
             "--run-dir",
             str(completed_run),
             "--json",
@@ -298,7 +299,8 @@ class TestCompletionMarker:
                 sys.executable,
                 "-m",
                 "viralscan.menu",
-                "validate-run",
+                "check",
+                "run",
                 "--run-dir",
                 str(copy),
                 "--no-verify-inputs",
@@ -352,7 +354,8 @@ class TestReadFilterFeedsKb:
     def test_validate_run_accepts_a_filtered_run(self, read_filter_run, tmp_path) -> None:
         report_path = tmp_path / "validate.json"
         _viralscan(
-            "validate-run",
+            "check",
+            "run",
             "--run-dir",
             str(read_filter_run),
             "--json",
@@ -395,7 +398,7 @@ EVIDENCE_ARTIFACTS = (
 
 
 def _validate(run: Path, report_path: Path, repo: Path) -> dict:
-    _viralscan("validate-run", "--run-dir", str(run), "--json", str(report_path), cwd=repo)
+    _viralscan("check", "run", "--run-dir", str(run), "--json", str(report_path), cwd=repo)
     return json.loads(report_path.read_text(encoding="utf-8"))
 
 
@@ -409,7 +412,7 @@ def documented_sequence(tmp_path_factory) -> dict:
     steps: dict = {}
 
     # 1. preflight
-    doctor = _viralscan("doctor", "--profile", "full", cwd=repo)
+    doctor = _viralscan("check", "env", "--profile", "full", cwd=repo)
     steps["doctor"] = json.loads(doctor.stdout)
 
     # 2 + 3 + 4. reference build, visuals on, external cell calling: one command.
@@ -443,6 +446,7 @@ def documented_sequence(tmp_path_factory) -> dict:
     evidence = work / "evidence"
     _viralscan(
         "evidence",
+        "run",
         "--run-dir", str(out),  # the run root; its only sample is picked
         "-o", str(evidence),
         "--virus", "VIRUS_TARGET",

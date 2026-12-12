@@ -312,11 +312,11 @@ def test_fasta_and_index_are_consistent() -> None:
 def test_html_flag_is_off_by_default_on_both_verbs() -> None:
     from viralscan.cli.parsers import parse_args
 
-    base = ["evidence", "--run-dir", "r", "--virus", "EBV"]
+    base = ["evidence", "run", "--run-dir", "r", "--virus", "EBV"]
     assert parse_args(base).html is False
     assert parse_args([*base, "--html"]).html is True
-    assert parse_args(["evidence-plot", "--evidence-dir", "e"]).html is False
-    ns = parse_args(["evidence-plot", "--evidence-dir", "e", "--html", "--viral-fasta", "v.fa"])
+    assert parse_args(["evidence", "plot", "--evidence-dir", "e"]).html is False
+    ns = parse_args(["evidence", "plot", "--evidence-dir", "e", "--html", "--viral-fasta", "v.fa"])
     assert ns.html is True and ns.viral_fasta == "v.fa"
 
 

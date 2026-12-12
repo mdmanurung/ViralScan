@@ -14,7 +14,7 @@ from viralscan.runconfig import RunConfig
 
 class TestEvidenceParser:
     def test_help_exits_zero(self) -> None:
-        with patch("sys.argv", ["viralscan", "evidence", "--help"]):
+        with patch("sys.argv", ["viralscan", "evidence", "run", "--help"]):
             from viralscan.menu import create_help
 
             with pytest.raises(SystemExit) as exc:
@@ -24,7 +24,7 @@ class TestEvidenceParser:
     def test_subcommand_attribute(self) -> None:
         with patch(
             "sys.argv",
-            ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
+            ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
             from viralscan.menu import create_help
 
@@ -34,7 +34,7 @@ class TestEvidenceParser:
     def test_parses_required_args(self) -> None:
         with patch(
             "sys.argv",
-            ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
+            ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
             from viralscan.menu import create_help
 
@@ -43,7 +43,7 @@ class TestEvidenceParser:
         assert args.output == "out/"
 
     def test_requires_run_dir(self) -> None:
-        with patch("sys.argv", ["viralscan", "evidence", "-o", "out/", "--virus", "EBV"]):
+        with patch("sys.argv", ["viralscan", "evidence", "run", "-o", "out/", "--virus", "EBV"]):
             from viralscan.menu import create_help
 
             with pytest.raises(SystemExit):
@@ -51,7 +51,9 @@ class TestEvidenceParser:
 
     def test_output_is_optional(self) -> None:
         # CLI-UNIFY-02: the default is <run-dir>/posthoc/evidence/<virus>, resolved at run time.
-        with patch("sys.argv", ["viralscan", "evidence", "--run-dir", "run/", "--virus", "EBV"]):
+        with patch(
+            "sys.argv", ["viralscan", "evidence", "run", "--run-dir", "run/", "--virus", "EBV"]
+        ):
             from viralscan.menu import create_help
 
             assert create_help().output is None
@@ -59,7 +61,7 @@ class TestEvidenceParser:
     def test_blast_default_false(self) -> None:
         with patch(
             "sys.argv",
-            ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
+            ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
             from viralscan.menu import create_help
 
@@ -72,6 +74,7 @@ class TestEvidenceParser:
             [
                 "viralscan",
                 "evidence",
+                "run",
                 "--run-dir",
                 "run/",
                 "-o",
@@ -87,7 +90,7 @@ class TestEvidenceParser:
         assert args.blast is True
 
     def test_virus_is_required(self) -> None:
-        with patch("sys.argv", ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/"]):
+        with patch("sys.argv", ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/"]):
             from viralscan.menu import create_help
 
             with pytest.raises(SystemExit):
@@ -96,7 +99,7 @@ class TestEvidenceParser:
     def test_virus_flag(self) -> None:
         with patch(
             "sys.argv",
-            ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
+            ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
             from viralscan.menu import create_help
 
@@ -106,7 +109,7 @@ class TestEvidenceParser:
     def test_cores_default(self) -> None:
         with patch(
             "sys.argv",
-            ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
+            ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
             from viralscan.menu import create_help
 
@@ -119,6 +122,7 @@ class TestEvidenceParser:
             [
                 "viralscan",
                 "evidence",
+                "run",
                 "--run-dir",
                 "run/",
                 "-o",
@@ -137,7 +141,7 @@ class TestEvidenceParser:
     def test_viral_fasta_default_none(self) -> None:
         with patch(
             "sys.argv",
-            ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
+            ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
             from viralscan.menu import create_help
 
@@ -150,6 +154,7 @@ class TestEvidenceParser:
             [
                 "viralscan",
                 "evidence",
+                "run",
                 "--run-dir",
                 "run/",
                 "-o",
@@ -168,7 +173,7 @@ class TestEvidenceParser:
     def test_verbose_default_false(self) -> None:
         with patch(
             "sys.argv",
-            ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
+            ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
             from viralscan.menu import create_help
 
@@ -178,7 +183,7 @@ class TestEvidenceParser:
     def test_quiet_default_false(self) -> None:
         with patch(
             "sys.argv",
-            ["viralscan", "evidence", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
+            ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
             from viralscan.menu import create_help
 
@@ -230,6 +235,7 @@ class TestEvidenceDispatch:
                 [
                     "viralscan",
                     "evidence",
+                    "run",
                     "--run-dir",
                     str(root),
                     "-o",

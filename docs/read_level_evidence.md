@@ -41,7 +41,7 @@ Skip it for a first look at a run. Start with `report.html` and
 ## Run it
 
 ```bash
-viralscan evidence \
+viralscan evidence run \
   --run-dir output/ --sample SAMPLE \
   --virus EBV \
   --viral-fasta EBV.fa --host-fasta GRCh38.fa --host-gtf GRCh38.gtf \
@@ -88,7 +88,7 @@ Molecules the kallisto index never captured are outside every evidence run.
 | `strand_qc.tsv` | Gene-relative strand of the viral reads. See below. |
 | `splice/` (with `--splice`) | `splice.bam`, `junctions.tsv`, `splice_summary.tsv`, `splice_manifest.json`. |
 | `igv_browser.html` (with `--html`) | One self-contained read browser. See below. |
-| `coverage_map.<target>.png/.pdf/.tsv.gz/.json` | The coverage map, from `viralscan evidence-plot --coverage-map`. See below. |
+| `coverage_map.<target>.png/.pdf/.tsv.gz/.json` | The coverage map, from `viralscan evidence plot --coverage-map`. See below. |
 
 `--splice` realigns the member reads of counted virus-best molecules to the viral
 genome alone with `minimap2 -ax splice:sr`. A junction counts molecules, with
@@ -100,7 +100,7 @@ because CDS gaps are never treated as introns.
 ## Read the coverage map
 
 ```bash
-viralscan evidence-plot --coverage-map \
+viralscan evidence plot --coverage-map \
   --evidence-dir output/SAMPLE/posthoc/evidence/EBV \
   --target 'VIRUS|<accession>' --annotation viral_genes.gtf
 ```
@@ -268,11 +268,11 @@ viralscan run -o out --reference --fasta fx/reference.fasta --gtf fx/combined.gt
   --no-visual --cell-calling external --called-cells-file fx/called_cells.txt \
   --infected-min-molecules 1 --yes
 
-viralscan evidence --run-dir out -o evidence --virus VIRAL_GENOME \
+viralscan evidence run --run-dir out -o evidence --virus VIRAL_GENOME \
   --viral-fasta fx/viral.fasta --host-fasta fx/host.fasta --host-gtf fx/host.gtf \
   --splice --html --dedup umi --sampling-seed 42 -c 2
 
-viralscan evidence-plot --coverage-map --evidence-dir evidence \
+viralscan evidence plot --coverage-map --evidence-dir evidence \
   --target 'VIRUS|VIRAL_GENOME' --annotation fx/combined.gtf
 ```
 
@@ -286,7 +286,7 @@ The checkout was commit `70742f44` with minimap2 2.31 and samtools from the
 
 The evidence folder is the HPV16 run of the reproducibility repository
 (`data/runs/round_2026-11-04_target_verdicts/hpv16/SRR19537341/evidence_splice`,
-made with `viralscan evidence --splice`). It was copied to a scratch directory,
+made with `viralscan evidence run --splice`). It was copied to a scratch directory,
 so the run was not changed. The panel GTF names the contig `NC_001526.4` and the
 BAM names it `VIRUS|NC_001526.4`, so the GTF got the same prefix first:
 
@@ -294,7 +294,7 @@ BAM names it `VIRUS|NC_001526.4`, so the GTF got the same prefix first:
 sed 's/^NC_001526\.4\t/VIRUS|NC_001526.4\t/' \
   src/viralscan/data/Human_papillomavirus_16_18_NC_001526.gtf > hpv16.gtf
 
-viralscan evidence-plot --coverage-map --evidence-dir evidence_splice \
+viralscan evidence plot --coverage-map --evidence-dir evidence_splice \
   --target 'VIRUS|NC_001526.4' --annotation hpv16.gtf -o hpv16_fig
 ```
 

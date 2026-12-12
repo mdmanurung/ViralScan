@@ -4,13 +4,13 @@ ViralScan v3 does **not** migrate legacy outputs. There is no converter, and
 none is planned. The v3 counting contract, identity table and evidence tiers
 are not reconstructable from pre-v3 result files.
 
-- **Rebuild only.** Rebuild the reference with `viralscan build-ref` and rerun
+- **Rebuild only.** Rebuild the reference with `viralscan build ref` and rerun
   v3 from the original FASTQ files.
 - **Do not compare or carry over old values.** Result values from earlier
   versions (counts, percentages, virus lists) must not be compared with v3
   output or copied into v3 tables, reports or manuscripts. Differences reflect
   changed definitions, not just changed numbers.
-- **Old run directories** are not accepted by `viralscan validate-run` as v3
+- **Old run directories** are not accepted by `viralscan check run` as v3
   runs; keep them as archives and write new results to a fresh `--output`.
 
 See the [output reference](output_reference.md) for the v3 schema and the
@@ -23,7 +23,7 @@ See the [output reference](output_reference.md) for the v3 schema and the
 
 - **Finish or restart runs begun by another version.** `--resume` refuses a run made by a different
   ViralScan version, and says which version made it. Start the run again in a new `--output`, or
-  finish it with the version that began it. `validate-run` still reads the finished output.
+  finish it with the version that began it. `viralscan check run` still reads the finished output.
 - **Pass `--strand` for 5' and unconfirmed chemistries.** `run` without `--strand` exits 2 unless
   tchem confirms a 3' chemistry. Use `--strand forward|reverse|unstranded|auto`, or `--kb-params auto`
   to let the built-in detector, tchem and the strand pilot choose and stop on disagreement.

@@ -50,6 +50,49 @@ def _digest(root: Path) -> dict[str, str]:
 def test_exported_from_the_package() -> None:
     assert viralscan.open_run is open_run
     assert viralscan.Run is Run
+    assert hasattr(viralscan, "ViralScanError")
+    assert hasattr(viralscan, "references")
+
+
+def test_run_enrichment_uses_run_adata_and_respects_write_flag(tmp_path: Path) -> None:
+    sample_dir = _make_run(tmp_path)
+    (tmp_path / "run_manifest.json").write_text(
+        json.dumps({"schema_version": "3.0.0", "options": {"infected_min_molecules": 1.0}})
+    )
+    ct_csv = tmp_path / "cell_types.csv"
+    pd.DataFrame({"barcode": ["AAAC", "AAAG", "AAAT"], "cell_type": ["B", "T", "T"]}).to_csv(
+        ct_csv, index=False
+    )
+    run = open_run(tmp_path)
+    df = run.enrichment(ct_csv, group_by_virus={"EBV": ["EBV_g"]})
+    assert list(df["virus"]) == ["EBV", "EBV"]
+    assert not (sample_dir / "results" / "cell_type_enrichment.tsv").exists()
+
+    df_written = run.enrichment(ct_csv, group_by_virus={"EBV": ["EBV_g"]}, write=True)
+    assert len(df_written) == 2
+    assert (sample_dir / "results" / "cell_type_enrichment.tsv").is_file()
+
+
+def test_run_extract_reads_delegates_to_extract_virus_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sample_dir = _make_run(tmp_path)
+    captured: dict[str, object] = {}
+
+    def fake_extract(run_dir, viruses, out_dir, **kwargs):
+        captured["run_dir"] = run_dir
+        captured["viruses"] = viruses
+        captured["out_dir"] = out_dir
+        captured["kwargs"] = kwargs
+        return {"EBV": "ok"}
+
+    monkeypatch.setattr("viralscan.reads.extract_virus_reads", fake_extract)
+    run = open_run(tmp_path)
+    out = run.extract_reads("EBV", tmp_path / "reads", cores=2)
+    assert out == {"EBV": "ok"}
+    assert captured["run_dir"] == sample_dir
+    assert captured["viruses"] == "EBV"
+    assert captured["kwargs"] == {"cores": 2, "viral_fasta": None, "host_fasta": None}
 
 
 def test_run_root_and_sample_dir_give_the_same_run(tmp_path: Path) -> None:

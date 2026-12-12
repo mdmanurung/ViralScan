@@ -813,7 +813,7 @@ class TestFetchHostCdna:
             patch("viralscan.scripts.build_reference._ensembl_release") as mock_rel,
         ):
             result_fasta, result_gtf = fetch_host_cdna(
-                "mouse", out_dir, cache_dir, ensembl_release=109
+                "mouse", out_dir, cache_dir=cache_dir, ensembl_release=109
             )
             # _download should NOT have been called because cache files exist
             mock_dl.assert_not_called()
@@ -845,7 +845,7 @@ class TestFetchHostCdna:
         ):
             for rel in (116, 117):
                 fa, _gtf = fetch_host_cdna(
-                    "human", tmp_path / f"o{rel}", tmp_path / "c", ensembl_release=rel
+                    "human", tmp_path / f"o{rel}", cache_dir=tmp_path / "c", ensembl_release=rel
                 )
                 outs.append(fa)
         # both releases fetched their own cDNA and each output holds its own release's bytes
@@ -865,7 +865,7 @@ class TestFetchHostCdna:
             with pytest.raises(RuntimeError, match="--ensembl-release"):
                 _ensembl_release()
             with pytest.raises(RuntimeError, match="--ensembl-release"):
-                fetch_host_cdna("human", tmp_path / "o", tmp_path / "c")
+                fetch_host_cdna("human", tmp_path / "o", cache_dir=tmp_path / "c")
 
 
 # ---------------------------------------------------------------------------

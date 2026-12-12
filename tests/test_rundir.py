@@ -12,10 +12,10 @@ from viralscan.discovery import DiscoveryError
 from viralscan.run_safety import RunSafetyError, require_fresh_output
 
 SAMPLE_VERB_ARGV = {
-    "evidence": ["evidence", "--virus", "EBV"],
-    "rerun-programs": ["rerun-programs"],
-    "hostresponse": ["hostresponse", "--host-h5ad", "h.h5ad"],
-    "host-loss": ["host-loss", "--truth", "t.tsv"],
+    "evidence": ["evidence", "run", "--virus", "EBV"],
+    "rerun-programs": ["rerun", "programs"],
+    "hostresponse": ["rerun", "hostresponse", "--host-h5ad", "h.h5ad"],
+    "host-loss": ["dev", "host-loss", "--truth", "t.tsv"],
 }
 
 
@@ -128,7 +128,7 @@ def test_dispatch_still_takes_a_sample_directory(tmp_path, monkeypatch, verb, ca
 def test_dispatch_of_an_ambiguous_root_is_one_error_line(tmp_path, caplog):
     root = make_root(tmp_path, samples=("S1", "S2"))
     with pytest.raises(SystemExit) as exc:
-        menu._dispatch(parse_args(["rerun-programs", "--run-dir", str(root)]))
+        menu._dispatch(parse_args(["rerun", "programs", "--run-dir", str(root)]))
     assert exc.value.code == 1
     assert "choose one with --sample" in caplog.text
 
@@ -161,7 +161,7 @@ def test_discover_output_uses_the_same_guard(tmp_path):
 
 def test_record_of_a_root_form_verb_names_the_sample_and_hashes_its_config(tmp_path):
     root = make_root(tmp_path)
-    args = parse_args(["rerun-programs", "--run-dir", str(root)])
+    args = parse_args(["rerun", "programs", "--run-dir", str(root)])
     current = posthoc_record.Attempt("rerun-programs", args, [])
     current.start()
     rundir.use_sample_dir(args)  # what _run_subcommand does before the verb

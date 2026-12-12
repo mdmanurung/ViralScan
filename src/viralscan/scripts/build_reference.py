@@ -1493,15 +1493,10 @@ def _list_ensembl_files(species_name: str, url_base: str, retries: int = 3) -> l
     return parser.links
 
 
-__all__ = [
-    "build_combined_reference",
-    "fetch_host_cdna",
-]
-
-
 def fetch_host_cdna(
     species: str,
     out_dir: os.PathLike[str] | str,
+    *,
     cache_dir: Optional[os.PathLike[str] | str] = None,
     ensembl_release: Optional[int] = None,
 ) -> tuple[Path, Path]:
@@ -1793,8 +1788,9 @@ def _finish_reference_build(
 
 def build_combined_reference(
     host_species: str,
-    virus_accessions: list[str],
+    virus_accessions: Iterable[str],
     out_dir: os.PathLike[str] | str,
+    *,
     email: Optional[str] = None,
     api_key: Optional[str] = None,
     cache_dir: Optional[os.PathLike[str] | str] = None,
@@ -1853,6 +1849,7 @@ def build_combined_reference(
     # Late import to avoid circular dependency at module load time.
     from viralscan.scripts.ncbi_fetch import fetch_reference as _ncbi_fetch
 
+    virus_accessions = list(virus_accessions)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     genome_dlist_path = Path(genome_dlist) if genome_dlist else None
@@ -1866,7 +1863,7 @@ def build_combined_reference(
     # GTF (see Step 5) — it is kept only for provenance. The combined GTF is generated
     # from the cDNA FASTA headers so seqnames match.
     host_fasta_gz, _host_gtf_gz = fetch_host_cdna(
-        host_species, out_dir / "host", cache_dir, ensembl_release=ensembl_release
+        host_species, out_dir / "host", cache_dir=cache_dir, ensembl_release=ensembl_release
     )
 
     log.info("Step 2/5  Fetching %d viral accessions from NCBI …", len(virus_accessions))
