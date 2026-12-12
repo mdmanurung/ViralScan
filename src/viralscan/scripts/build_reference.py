@@ -1810,13 +1810,13 @@ def build_combined_reference(
     -----
     1. Download Ensembl cDNA FASTA + GTF for *host_species*.
     2. Download NCBI FASTA for each accession in *virus_accessions*
-       (via :func:`viralscan.scripts.ncbi_fetch.fetch_reference`).
-    2b. If *include_anellovirus*, fetch the 2,041 packaged anellovirus accessions
-        (skip-and-log on individual failures; abort only if >50% fail).
-    3. Emit catalogue/NCBI gene structure, or a whole-genome placeholder when absent.
-    4. Concatenate decompressed host cDNA + viral FASTAs → plain-text ``combined.fa``.
-    5. Concatenate host GTF + viral GTFs → ``combined.gtf``.
-    6. If *run_kb_ref* is ``True`` and ``kb`` is on ``$PATH``:
+       (via :func:`viralscan.references.fetch_reference`).
+    3. If *include_anellovirus*, fetch the 2,041 packaged anellovirus accessions
+       (skip-and-log on individual failures; abort only if >50% fail).
+    4. Emit catalogue/NCBI gene structure, or a whole-genome placeholder when absent.
+    5. Concatenate decompressed host cDNA + viral FASTAs → plain-text ``combined.fa``.
+    6. Concatenate host GTF + viral GTFs → ``combined.gtf``.
+    7. If *run_kb_ref* is ``True`` and ``kb`` is on ``$PATH``:
        ``kb ref -i index.idx -g t2g.txt -f1 cdna.fa combined.fa combined.gtf``
 
     Parameters
