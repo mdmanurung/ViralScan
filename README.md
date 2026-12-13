@@ -10,7 +10,7 @@
 [![codecov](https://codecov.io/gh/mdmanurung/ViralScan/branch/main/graph/badge.svg)](https://codecov.io/gh/mdmanurung/ViralScan)
 [![PyPI](https://img.shields.io/pypi/v/ViralScan)](https://pypi.org/project/ViralScan/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](https://pypi.org/project/ViralScan/)
+[![Python](https://img.shields.io/badge/python-%E2%89%A53.11-blue)](https://pypi.org/project/ViralScan/)
 
 ## Introduction
 
@@ -401,8 +401,8 @@ Validation experiments, benchmarks and manuscript analyses live in [ViralScan-re
 ## Support and policies
 
 - [SUPPORT.md](SUPPORT.md) and [SECURITY.md](SECURITY.md) are the short statements.
-- [Release, support and security policy](docs/release_policy.md): supported versions, patch releases, deprecation and disclosure. Draft until a maintainer approves it.
-- [Reference maintenance](docs/reference_maintenance.md): update cadence and manifest compatibility rules. Draft until a maintainer approves it.
+- [Release, support and security policy](docs/release_policy.md): supported versions, patch releases, deprecation and disclosure. Accepted as proposed (`OPS-01`; private contact and triage targets pending `REL-15`).
+- [Reference maintenance](docs/reference_maintenance.md): update cadence and manifest compatibility rules. Accepted as proposed (`OPS-02`; review interval pending).
 
 ---
 

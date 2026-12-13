@@ -10,7 +10,7 @@
 
    ```bash
    pip install grayskull
-   grayskull pypi ViralScan==2.4.0
+   grayskull pypi ViralScan==3.0.0
    ```
 
    or copy the sha256 from the PyPI *Download files* page.

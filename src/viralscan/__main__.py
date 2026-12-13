@@ -7,8 +7,8 @@ import sys
 
 
 def main() -> None:
-    if sys.version_info < (3, 10):  # noqa: UP036 (old interpreters ignore requires-python)
-        sys.exit(f"viralscan needs Python >= 3.10 (found {sys.version.split()[0]}).")
+    if sys.version_info < (3, 11):  # noqa: UP036 (old interpreters ignore requires-python)
+        sys.exit(f"viralscan needs Python >= 3.11 (found {sys.version.split()[0]}).")
     if sys.argv[1:2] == ["--version"]:
         from viralscan import __version__
 

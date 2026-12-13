@@ -2,7 +2,6 @@ name: viralscan
 channels:
   - conda-forge
   - bioconda
-  - defaults
 dependencies:
   # Python runtime
   - python=3.11  # canonical full-workflow toolchain (linux-64); do not loosen without a passing full run
@@ -36,11 +35,14 @@ dependencies:
   - pandas>=1.5
   - scipy>=1.11
   - matplotlib>=3.7
-  - scanpy>=1.9
+  - seaborn
+  - scanpy>=1.10
   - anndata>=0.9
   - jsonschema>=4.0
   - scikit-learn>=1.0
   - plotly>=5.13
+  - pyfiglet
+  - pybigwig
 
   # Utility
   - pyyaml>=6.0

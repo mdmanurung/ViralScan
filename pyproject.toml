@@ -24,12 +24,11 @@ dependencies = [
     "jsonschema",
 ]
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Operating System :: POSIX :: Linux",
@@ -43,7 +42,7 @@ classifiers = [
 full = [
     # environment.yml pins snakemake=9.23.1; the workflow relies on Snakemake 9
     # behaviour, so the pip extra must not resolve to an older major.
-    "snakemake>=9,<10; python_version >= '3.11'",
+    "snakemake>=9,<10",
     "scanpy>=1.10",
     "scikit-learn>=1.0",
     "plotly",
@@ -67,6 +66,9 @@ scautoqc = [
 ]
 enrichment = [
     "gget>=0.27",
+]
+coverage = [
+    "pyBigWig",
 ]
 docs = [
     "sphinx>=8.0",
@@ -113,7 +115,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 # Lint the shipped package + its tests only. Repo-root research/analysis/build
 # scripts and data dirs are out of scope for the package's lint gate.
 extend-exclude = [
@@ -143,7 +145,9 @@ extend-exclude = [
 select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM"]
 ignore = [
     "E501",     # line length is enforced by the formatter
-    "UP007",    # `X | None` PEP-604 style — cosmetic; both spellings are valid on >=3.10, not enforced
+    "UP007",    # `X | None` PEP-604 style — cosmetic; both spellings are valid on >=3.11, not enforced
+    "UP017",    # `datetime.UTC` vs `timezone.utc` — cosmetic; both valid on >=3.11 (avoids churning frozen oracles)
+    "UP042",    # `StrEnum` vs `(str, Enum)` — cosmetic
     "UP045",    # same, for Optional
     "B905",     # `zip(strict=...)` is available on >=3.10 but not required; 42 existing calls are length-safe by construction
     "SIM117",   # nested `with` (readable for stacked patch() in tests)
@@ -161,17 +165,17 @@ ignore = [
 "src/viralscan/scripts/hostresponse.py" = ["F821"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 warn_unused_configs = true
 # Third-party scientific libs ship no/partial stubs; don't fail on missing imports.
 ignore_missing_imports = true
 
 # The scverse/accelerator stack (anndata, scanpy, numba, zarr, …) ships `py.typed`
 # and uses PEP 695 (`class Foo[T]`) syntax that mypy rejects while type-checking
-# against python_version=3.10 (e.g. anndata>=0.13). Their bodies are not ours to
+# against python_version=3.11 (e.g. anndata>=0.13). Their bodies are not ours to
 # check, so skip-follow them — treat as Any without parsing. This keeps the lint
 # job robust across upstream releases instead of pinning mypy's target to 3.12
-# (which would forfeit 3.10-syntax gating on our own code) or pinning the deps.
+# (which would forfeit 3.11-syntax gating on our own code) or pinning the deps.
 [[tool.mypy.overrides]]
 module = [
     "anndata.*",
