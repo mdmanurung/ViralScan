@@ -50,12 +50,23 @@ REMOVED_OPTIONS = {
         "--cell-types": "--cell-type-labels",
         "--hostresponse-control-mito": "--hostresponse-mito-control",
         "--no-hostresponse-control-mito": "--no-hostresponse-mito-control",
+        "--programme-min-umi": "--programme-min-molecules",
+        "--hostresponse-min-umi": "--hostresponse-min-molecules",
     },
+    "rerun-programs": {"--programme-min-umi": "--programme-min-molecules"},
     "hostresponse": {
         "--hostresponse-min-umi": "--min-molecules",
+        "--min-umi": "--min-molecules",
         "--detection-threshold": "--min-molecules",
         "-o": "--run-dir (the input run directory; --output now names where hostresponse writes)",
     },
+    "discover": {
+        "--host-subtract": "--host-filter",
+        "--called-cells": "--called-cells-file",
+    },
+    "translated": {"--cells": "--called-cells-file"},
+    "star-index": {"--out-dir": "--output / -o"},
+    "translated-index": {"--out-dir": "--output / -o"},
     "validate-run": {"--json-output": "--json"},
     "check-whitelist": _READS,
     "check-chemistry": _READS,
@@ -90,21 +101,8 @@ REMOVED_VALUES = {
         ),
     },
 }
-# Renamed options (PLAN FLAGS-01): subcommand -> {old: new}. The old spelling still parses, prints
-# a deprecation line to stderr (utils.deprecation_message, removal 3.1.0) and is hidden from --help.
-DEPRECATED_OPTIONS = {
-    "run": {
-        "--programme-min-umi": "--programme-min-molecules",
-        "--hostresponse-min-umi": "--hostresponse-min-molecules",
-    },
-    "rerun-programs": {"--programme-min-umi": "--programme-min-molecules"},
-    "hostresponse": {"--min-umi": "--min-molecules"},
-    "discover": {
-        "--host-subtract": "--host-filter",
-        "--called-cells": "--called-cells-file",
-    },
-    "translated": {"--cells": "--called-cells-file"},
-}
+# Renamed options: kept empty in 3.0 (all previous aliases moved to REMOVED_OPTIONS).
+DEPRECATED_OPTIONS: dict[str, dict[str, str]] = {}
 # The original CLI's value form (`--visual False`); BooleanOptionalAction takes no value.
 _BOOL_WORDS = frozenset({"true", "false", "1", "0", "yes", "no"})
 _BOOL_FLAGS = frozenset({"--reference", "--visual", "--multimapping"})
@@ -189,19 +187,9 @@ def _add_tchem_args(parser: Any) -> None:
     )
 
 
-def _build_data_parser(subparsers: Any) -> None:
-    """Register the 'data' subcommand group."""
-    data = subparsers.add_parser(
-        "data",
-        help="Manage ViralScan reference data downloads.",
-        description="Manage ViralScan's external viral annotation data.",
-    )
-    data.set_defaults(_subcommand="data")
-    data_subparsers = data.add_subparsers(
-        dest="_data_command",
-        parser_class=_NoAbbrevParser,
-    )
-    fetch = data_subparsers.add_parser(
+def _build_data_fetch_parser(subparsers: Any) -> None:
+    """Register the 'data fetch' leaf subcommand."""
+    fetch = subparsers.add_parser(
         "fetch",
         help="Download bundled viral GTF annotations from Zenodo.",
         description=(
@@ -234,6 +222,9 @@ def _build_data_parser(subparsers: Any) -> None:
     fetch.set_defaults(_subcommand="data-fetch")
 
 
+_build_data_parser = _build_data_fetch_parser  # kept for frozen-oracle test import
+
+
 def _build_fetch_sra_parser(subparsers: Any) -> None:
     """Register the 'fetch-sra' subcommand (PLAN FETCH-SRA-01)."""
     p = subparsers.add_parser(
@@ -249,7 +240,7 @@ def _build_fetch_sra_parser(subparsers: Any) -> None:
             "`viralscan run` command. A failed download removes its partial files; there is no\n"
             "truncated fallback. The strand pilot needs -i/-t; without them nothing is downloaded.\n\n"
             "Example:\n"
-            "  viralscan fetch-sra SRR12682296 -o reads/ -i index.idx -t t2g.txt"
+            "  viralscan data fetch-sra SRR12682296 -o reads/ -i index.idx -t t2g.txt"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -297,8 +288,16 @@ def _build_star_index_parser(subparsers: Any) -> None:
             "<out-dir>/reference/ and <out-dir>/index/."
         ),
     )
-    for name in ("host-fasta", "host-gtf", "viral-fasta", "viral-gtf", "out-dir"):
+    for name in ("host-fasta", "host-gtf", "viral-fasta", "viral-gtf"):
         p.add_argument(f"--{name}", required=True, metavar="PATH")
+    p.add_argument(
+        "--output",
+        "-o",
+        dest="out_dir",
+        required=True,
+        metavar="PATH",
+        help="Output directory (writes <output>/reference/ and <output>/index/).",
+    )
     p.add_argument(
         "--cores",
         "-c",
@@ -306,8 +305,8 @@ def _build_star_index_parser(subparsers: Any) -> None:
         dest="threads",
         metavar="N",
         type=int,
-        default=8,
-        help="STAR threads. Default: 8. (--threads is an alias.)",
+        default=4,
+        help="STAR threads. Default: 4. (--threads is an alias.)",
     )
     p.add_argument(
         "--ram-bytes",
@@ -366,7 +365,7 @@ def _build_translated_index_parser(subparsers: Any) -> None:
     p.add_argument(
         "--host-mask", required=True, metavar="FASTA", help="Host cDNA/DNA FASTA for the D-list"
     )
-    p.add_argument("--output", "-o", "--out-dir", dest="out_dir", required=True, metavar="DIR")
+    p.add_argument("--output", "-o", dest="out_dir", required=True, metavar="DIR")
     p.add_argument(
         "--palmdb",
         action=argparse.BooleanOptionalAction,
@@ -589,12 +588,12 @@ def _build_ref_parser(subparsers: Any) -> None:
         "--cores",
         "-c",
         type=int,
-        default=None,
+        default=4,
         metavar="N",
         help=(
             "Total CPU budget for kb ref, minimap2 homology and cd-hit-est. "
             "Native workers are bounded to N (kb ref min(8, N), minimap2 min(3, N), "
-            "cd-hit-est -T N). Unset keeps the legacy requests (8 / 3 / all CPUs)."
+            "cd-hit-est -T N). Default: 4."
         ),
     )
     _add_verbosity_args(p)
@@ -612,7 +611,7 @@ def _build_evidence_parser(subparsers: Any) -> None:
             "coverage and BLAST evidence. These outputs are diagnostic and do not by themselves "
             "confirm infection.\n\n"
             "Example:\n"
-            "  viralscan evidence --run-dir output/ --sample S1 --viral-fasta viruses.fa \\\n"
+            "  viralscan evidence run --run-dir output/ --sample S1 --viral-fasta viruses.fa \\\n"
             "      --virus EBV --blast\n\n"
             "Writes to <run-dir>/<sample>/posthoc/evidence/<virus>/ unless --output is given."
         ),
@@ -754,7 +753,7 @@ def _build_evidence_plot_parser(subparsers: Any) -> None:
             "With --cross-call, also pool the alignments of all given directories into one TSV "
             "and figure of host loci (1 kb bins) and viral positions, recurrent ones first.\n\n"
             "Example:\n"
-            "  viralscan evidence-plot --evidence-dir ev/callA ev/callB -o plots/ \\\n"
+            "  viralscan evidence plot --evidence-dir ev/callA ev/callB -o plots/ \\\n"
             "      --cross-call plots/cross_call_loci"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -1589,7 +1588,10 @@ def _build_check_whitelist_parser(subparsers: Any) -> None:
         help="Barcode whitelist (optionally .gz).",
     )
     p.add_argument(
-        "--technology", "-x", default="10xv3", help="Single-cell technology (default: 10xv3)."
+        "--technology",
+        "-x",
+        required=True,
+        help="Single-cell technology (sets the barcode geometry, e.g. 10xv2, 10xv3, 10xv4, dropseq).",
     )
     p.add_argument(
         "--min-match-rate",
@@ -1642,10 +1644,12 @@ def _build_check_chemistry_parser(subparsers: Any) -> None:
     p.set_defaults(_subcommand="check-chemistry")
 
 
-# CMDGROUP-01: grouped verbs. Each entry is group -> {new word: canonical verb}. The canonical
-# verb is the name the handler, ``rundir.SAMPLE_VERBS`` and ``posthoc_record.VERBS`` key on
-# (it is ``args._subcommand``); the old top-level name equals it and stays as a hidden alias.
+# Grouped CLI verbs. Each entry is group -> {subcommand word: canonical internal verb}.
+# The canonical verb is the name handlers, ``rundir.SAMPLE_VERBS`` and ``posthoc_record.VERBS``
+# key on (stored on ``args._subcommand``). Flat legacy aliases were removed in 3.0.
 COMMAND_GROUPS: dict[str, dict[str, str]] = {
+    "data": {"fetch": "data-fetch", "fetch-sra": "fetch-sra"},
+    "evidence": {"run": "evidence", "plot": "evidence-plot"},
     "check": {
         "chemistry": "check-chemistry",
         "run": "validate-run",
@@ -1666,6 +1670,8 @@ COMMAND_GROUPS: dict[str, dict[str, str]] = {
     "dev": {"host-loss": "host-loss"},
 }
 _GROUP_HELP = {
+    "data": "Download bundled viral annotations or SRA/ENA/GEO sequencing reads.",
+    "evidence": "Extract, visualize (IGV), plot, and score reads behind viral calls.",
     "check": "Check chemistry, a finished run, the environment or a barcode whitelist.",
     "discover": "Kraken2 taxonomic discovery on a completed run.",
     "rerun": "Redo a post-hoc step on a completed run.",
@@ -1675,23 +1681,22 @@ _GROUP_HELP = {
 
 
 class _Slot:
-    """Hands a verb's builder a parser name of our choosing; an alias is hidden from the help."""
+    """Hands a verb's builder the subcommand word used inside its group."""
 
-    def __init__(self, subparsers: Any, name: str, alias_of: str | None = None) -> None:
-        self._subparsers, self._name, self._alias_of = subparsers, name, alias_of
+    def __init__(self, subparsers: Any, name: str) -> None:
+        self._subparsers, self._name = subparsers, name
 
     def add_parser(self, _canonical: str, **kwargs: Any) -> Any:
-        if self._alias_of:
-            kwargs.pop("help", None)  # no help= means argparse lists no entry for the alias
-        p = self._subparsers.add_parser(self._name, **kwargs)
-        if self._alias_of:
-            p.set_defaults(_alias_for=self._alias_of)
-        return p
+        return self._subparsers.add_parser(self._name, **kwargs)
 
 
 def _build_command_groups(subparsers: Any) -> None:
-    """Register the check/discover/rerun/build/dev groups and the old top-level names (aliases)."""
+    """Register the data/evidence/check/discover/rerun/build/dev subcommand groups."""
     builders = {
+        "data-fetch": _build_data_fetch_parser,
+        "fetch-sra": _build_fetch_sra_parser,
+        "evidence": _build_evidence_parser,
+        "evidence-plot": _build_evidence_plot_parser,
         "check-chemistry": _build_check_chemistry_parser,
         "validate-run": _build_validate_run_parser,
         "doctor": _build_doctor_parser,
@@ -1711,9 +1716,7 @@ def _build_command_groups(subparsers: Any) -> None:
         g = subparsers.add_parser(
             group,
             help=_GROUP_HELP[group],
-            description=_GROUP_HELP[group]
-            if group != "dev"
-            else "Developer and benchmark verbs; not part of the supported interface.",
+            description=_GROUP_HELP[group],
         )
         g.set_defaults(_subcommand=None, _missing_group=group)  # a child sets _subcommand
         gsub = g.add_subparsers(
@@ -1721,27 +1724,6 @@ def _build_command_groups(subparsers: Any) -> None:
         )
         for word, verb in words.items():
             builders[verb](_Slot(gsub, word))
-    for group, words in COMMAND_GROUPS.items():
-        for word, verb in words.items():
-            if verb == group:  # `discover` is also the group name: see the legacy parser below
-                continue
-            builders[verb](_Slot(subparsers, verb, alias_of=f"{group} {word}"))
-    # `viralscan discover --run-dir ...` (before CMDGROUP-01) shares its name with the group.
-    legacy = _NoAbbrevParser(prog="viralscan discover", allow_abbrev=False)
-    legacy_sub = legacy.add_subparsers(dest="_legacy")
-    builders["discover"](_Slot(legacy_sub, "discover", alias_of="discover run"))
-    legacy_parser = legacy_sub.choices["discover"]
-    legacy_parser.prog = "viralscan discover"
-    discover_group = subparsers.choices["discover"]
-    group_parse = discover_group.parse_known_args
-
-    def parse_discover(args: Any = None, namespace: Any = None) -> Any:
-        words = COMMAND_GROUPS["discover"]
-        if args and args[0] not in words and args[0] not in ("-h", "--help"):
-            return legacy_parser.parse_known_args(args, namespace)
-        return group_parse(args, namespace)
-
-    discover_group.parse_known_args = parse_discover
 
 
 def _usage() -> str:
@@ -1766,28 +1748,27 @@ def build_parser(*, essential_help: bool = False) -> argparse.ArgumentParser:
         description=(
             "ViralScan — viral load quantification from single-cell RNA-seq.\n\n"
             "Subcommands:\n"
-            "  run             Quantify viral load from FASTQ samples.\n"
-            "  data fetch      Download the viral annotation panel from Zenodo.\n"
-            "  build ref       Build a combined host + virus kallisto reference.\n"
-            "  build star-index  Build the STAR host + viral-panel index.\n"
+            "  run                  Quantify viral load from FASTQ samples.\n"
+            "  data fetch           Download the viral annotation panel from Zenodo.\n"
+            "  data fetch-sra       Resolve an SRA/ENA/GEO accession and download reads.\n"
+            "  build ref            Build a combined host + virus kallisto reference.\n"
+            "  build star-index     Build the STAR host + viral-panel index.\n"
             "  build translated-index  Build the kallisto translated-search protein index.\n"
-            "  translated      Protein-level kallisto search of a completed run (posthoc).\n"
-            "  evidence        Trace/extract the reads behind viral calls.\n"
-            "  evidence-plot   Plot molecule-level host versus virus alignments.\n"
-            "  rerun multimap  Switch multimapping method without redoing kb count.\n"
-            "  rerun programs  Re-score gene programmes on a completed run.\n"
-            "  rerun hostresponse  Run host-response analysis on a completed run.\n"
-            "  discover run    Kraken2 taxonomic discovery on a completed run.\n"
-            "  discover collapse  Project a discovery to species/genus/family.\n"
-            "  discover states    Assign candidate states to a published discovery.\n"
-            "  check chemistry Diagnose bulk/single-cell, chemistry, 3'/5' and strand.\n"
-            "  check whitelist Check barcode whitelist/chemistry compatibility.\n"
-            "  check env       Check Python and full-workflow dependencies.\n"
-            "  check run       Validate v3 schemas and count invariants.\n"
-            "  status          List the post-hoc steps run on a completed run.\n"
-            "  demo            Run the bundled tiny dataset and check it (needs the full tier).\n\n"
-            "The old names (build-ref, doctor, validate-run, discover-collapse, ...) still work "
-            "and warn; they may be removed in 3.1.0 or later.\n\n"
+            "  translated           Protein-level kallisto search of a completed run (posthoc).\n"
+            "  evidence run         Trace/extract the reads behind viral calls.\n"
+            "  evidence plot        Plot molecule-level host versus virus alignments.\n"
+            "  rerun multimap       Switch multimapping method without redoing kb count.\n"
+            "  rerun programs       Re-score gene programmes on a completed run.\n"
+            "  rerun hostresponse   Run host-response analysis on a completed run.\n"
+            "  discover run         Kraken2 taxonomic discovery on a completed run.\n"
+            "  discover collapse    Project a discovery to species/genus/family.\n"
+            "  discover states      Assign candidate states to a published discovery.\n"
+            "  check chemistry      Diagnose bulk/single-cell, chemistry, 3'/5' and strand.\n"
+            "  check whitelist      Check barcode whitelist/chemistry compatibility.\n"
+            "  check env            Check Python and full-workflow dependencies.\n"
+            "  check run            Validate v3 schemas and count invariants.\n"
+            "  status               List the post-hoc steps run on a completed run.\n"
+            "  demo                 Run the bundled tiny dataset and check it (needs the full tier).\n\n"
             "Recommended host-aware workflow: run 'viralscan build ref' once, "
             "then quantify with the generated -i/-t files.\n\n"
             "There are 3 ways to run quantification:\n"
@@ -1813,11 +1794,7 @@ def build_parser(*, essential_help: bool = False) -> argparse.ArgumentParser:
         parser_class=_NoAbbrevParser,
     )
     _build_run_parser(subparsers, essential_help=essential_help)
-    _build_data_parser(subparsers)
-    _build_fetch_sra_parser(subparsers)
     _build_translated_parser(subparsers)
-    _build_evidence_parser(subparsers)
-    _build_evidence_plot_parser(subparsers)
     _build_status_parser(subparsers)
     _build_demo_parser(subparsers)
     _build_command_groups(subparsers)
@@ -2196,7 +2173,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=DEFAULTS["star_confirm"],
         help=(
             "STARsolo confirmation arm (PLAN STAR-04): align the host-filtered reads to the "
-            "host+virus index given by --star-hostvirus-index (built by `viralscan "
+            "host+virus index given by --star-hostvirus-index (built by `viralscan build "
             "star-index`) and add star_* per-virus support columns to viral_summary.tsv, "
             "plus results/star_support_by_virus.tsv. Labels only: no call, tier or "
             "threshold changes. Requires --host-filter starsolo and STAR/samtools on PATH. "

@@ -8,9 +8,5 @@ worker modules stay workflow internals; import these names instead of ``scripts.
 from viralscan.scripts.cellcalling import CellCallingError, external_cells
 from viralscan.scripts.detection import check_sibling_crossmapping, compute_stats
 
-__all__ = [
-    "CellCallingError",
-    "check_sibling_crossmapping",
-    "compute_stats",
-    "external_cells",
-]
+# Kept for internal tests/notebooks; not part of the stable 3.x public API.
+_EXPORTS = (CellCallingError, check_sibling_crossmapping, compute_stats, external_cells)

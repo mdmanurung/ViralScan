@@ -407,7 +407,7 @@ def _parse_evidence(*extra):
 
     from viralscan.menu import create_help
 
-    argv = ["viralscan", "evidence", "--run-dir", "r/", "-o", "o/", "--virus", "EBV", *extra]
+    argv = ["viralscan", "evidence", "run", "--run-dir", "r/", "-o", "o/", "--virus", "EBV", *extra]
     with patch("sys.argv", argv):
         return create_help()
 

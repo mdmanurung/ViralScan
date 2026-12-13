@@ -44,24 +44,31 @@ def test_virus_key_error_names_the_replacements(capsys):
 
 
 @pytest.mark.parametrize(
-    ("argv", "dest", "value"),
+    ("argv", "needle"),
     [
-        (["run", "--programme-min-umi", "2"], "programme_min_umi", 2.0),
-        (["run", "--hostresponse-min-umi", "7"], "hostresponse_min_umi", 7),
-        (["rerun", "programs", "--run-dir", "r", "--programme-min-umi", "2"], "programme_min_umi", 2.0),
-        (["rerun", "hostresponse", "--run-dir", "r", "--host-h5ad", "h", "--min-umi", "5"], "hostresponse_min_umi", 5),
-        (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--host-subtract", "starsolo"], "host_subtract", "starsolo"),
-        (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--called-cells=c.tsv"], "called_cells", "c.tsv"),
-        (["translated", "--run-dir", "r", "--index-dir", "d", "--cells", "c.tsv"], "cells", "c.tsv"),
+        (["run", "--programme-min-umi", "2"], "--programme-min-molecules"),
+        (["run", "--hostresponse-min-umi", "7"], "--hostresponse-min-molecules"),
+        (["rerun", "programs", "--run-dir", "r", "--programme-min-umi", "2"], "--programme-min-molecules"),
+        (["rerun", "hostresponse", "--run-dir", "r", "--host-h5ad", "h", "--min-umi", "5"], "--min-molecules"),
+        (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--host-subtract", "starsolo"], "--host-filter"),
+        (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--called-cells=c.tsv"], "--called-cells-file"),
+        (["translated", "--run-dir", "r", "--index-dir", "d", "--cells", "c.tsv"], "--called-cells-file"),
+        (["build", "star-index", "--host-fasta", "a", "--host-gtf", "b", "--viral-fasta", "c", "--viral-gtf", "d", "--out-dir", "o"], "--output"),
+        (["build", "translated-index", "--proteins-dir", "p", "--host-mask", "m", "--out-dir", "o"], "--output"),
     ],
 )  # fmt: skip
-def test_old_spelling_still_parses_with_a_deprecation_line(argv, dest, value, capsys):
+def test_removed_old_spellings_exit_2_and_name_replacement(argv, needle, capsys):
     if argv[0] == "run":
         argv = RUN + argv[1:]
-    args = parse_args(argv)
-    assert getattr(args, dest) == value
+    with pytest.raises(SystemExit) as exc:
+        parse_args(argv)
+    assert exc.value.code == 2
     err = capsys.readouterr().err
-    assert "is deprecated; use" in err and "3.1.0" in err
+    assert "was removed; use" in err and needle in err
+
+
+def test_deprecated_options_is_empty_in_3_0():
+    assert DEPRECATED_OPTIONS == {}
 
 
 def test_every_new_spelling_parses_without_a_warning(capsys):

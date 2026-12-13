@@ -361,7 +361,7 @@ def test_annotated_introns_use_exon_gaps_of_one_transcript_only(tmp_path: Path) 
 def test_splice_flag_is_off_by_default() -> None:
     from viralscan.cli.parsers import parse_args
 
-    base = ["evidence", "--run-dir", "r", "--virus", "EBV"]
+    base = ["evidence", "run", "--run-dir", "r", "--virus", "EBV"]
     assert parse_args(base).splice is False
     assert parse_args([*base, "--splice"]).splice is True
 

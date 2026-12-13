@@ -235,7 +235,8 @@ class TestRerunMultimapParser:
             "sys.argv",
             [
                 "viralscan",
-                "rerun-multimap",
+                "rerun",
+                "multimap",
                 "--run-dir",
                 "source/",
                 "-o",
@@ -257,7 +258,8 @@ class TestRerunMultimapParser:
             "sys.argv",
             [
                 "viralscan",
-                "rerun-multimap",
+                "rerun",
+                "multimap",
                 "--run-dir",
                 "source/",
                 "-o",
@@ -412,7 +414,7 @@ class TestRerunMultimapEmCellAf:
     """CI-TOOLS-01: ``rerun multimap --multimap-method em-cell-af`` (EM-CELL-AF-01) had no test."""
 
     def test_parser_accepts_the_hidden_method(self) -> None:
-        argv = ["viralscan", "rerun-multimap", "--run-dir", "source/", "-o", "out/"]
+        argv = ["viralscan", "rerun", "multimap", "--run-dir", "source/", "-o", "out/"]
         with patch("sys.argv", [*argv, "--multimap-method", "em-cell-af"]):
             from viralscan.menu import create_help
 

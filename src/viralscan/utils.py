@@ -51,12 +51,6 @@ def get_layer(adata: Any, name: str, default: Any = None) -> Any:
     return layers[alias]
 
 
-__all__ = [
-    "configure_logging",
-    "setup_script_logging",
-]
-
-
 def configure_logging(verbose: bool = False, quiet: bool = False) -> None:
     """Configure the root *viralscan* logger.
 

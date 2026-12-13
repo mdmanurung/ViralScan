@@ -1631,7 +1631,7 @@ from a complete called-cell percentage. Empty input still produces the full head
 ### Accession coverage map
 
 ```bash
-viralscan evidence-plot --coverage-map --evidence-dir results/evidence/target \
+viralscan evidence plot --coverage-map --evidence-dir results/evidence/target \
     --target 'VIRUS|accession' --annotation genes.gtf
 ```
 
@@ -1674,7 +1674,7 @@ raw and deduplicated depth TSVs and samtools depth policy are unchanged.
 ### Candidate evidence review
 
 ```bash
-viralscan evidence --review-candidates --run-dir completed/ --sample SAMPLE \
+viralscan evidence run --review-candidates --run-dir completed/ --sample SAMPLE \
     --output completed/SAMPLE/posthoc/evidence/review
 ```
 

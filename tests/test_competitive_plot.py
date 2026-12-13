@@ -261,7 +261,8 @@ def test_cross_call_ranks_the_recurrent_locus_first(tmp_path: Path) -> None:
 def test_cli_subcommand_writes_figures_and_cross_call(evidence: Path, tmp_path: Path) -> None:
     args = build_parser().parse_args(
         [
-            "evidence-plot",
+            "evidence",
+            "plot",
             "--evidence-dir",
             str(evidence),
             "-o",

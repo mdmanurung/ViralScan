@@ -1,4 +1,4 @@
-"""API-BOUNDARY-01: the documented stable names are exactly the modules' ``__all__``."""
+"""API-BOUNDARY-01: the documented stable names are exactly the public modules' ``__all__``."""
 
 import importlib
 import re
@@ -9,21 +9,28 @@ import pytest
 DOC = (Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text(encoding="utf-8")
 
 STABLE = {
-    "viralscan.enrichment": {"cell_type_enrichment", "write_cell_type_enrichment"},
-    "viralscan.data_fetch": {"cache_valid", "ensure_viral_data", "fetch_viral_data"},
-    "viralscan.errors": {"ViralScanError"},
+    "viralscan": {"Run", "ViralScanError", "__version__", "open_run", "references"},
     "viralscan.run": {"Run", "open_run"},
-    "viralscan.compute": {
-        "CellCallingError",
-        "check_sibling_crossmapping",
-        "compute_stats",
-        "external_cells",
+    "viralscan.errors": {"ViralScanError"},
+    "viralscan.references": {
+        "build_combined_reference",
+        "cache_valid",
+        "ensure_viral_data",
+        "fetch_host_cdna",
+        "fetch_reference",
+        "fetch_viral_data",
     },
-    "viralscan.utils": {"configure_logging", "setup_script_logging"},
-    "viralscan.constants": {"ENSEMBL_SPECIES", "VIRUS_NAME_MAP"},
-    "viralscan.scripts.ncbi_fetch": {"fetch_reference"},
-    "viralscan.scripts.build_reference": {"build_combined_reference", "fetch_host_cdna"},
 }
+
+INTERNAL_NO_PUBLIC_ALL = [
+    "viralscan.compute",
+    "viralscan.constants",
+    "viralscan.data_fetch",
+    "viralscan.enrichment",
+    "viralscan.scripts.build_reference",
+    "viralscan.scripts.ncbi_fetch",
+    "viralscan.utils",
+]
 
 
 @pytest.mark.parametrize("module_name, names", sorted(STABLE.items()))
@@ -34,10 +41,16 @@ def test_all_matches_the_stable_list(module_name: str, names: set[str]) -> None:
         assert hasattr(module, name)
 
 
+@pytest.mark.parametrize("module_name", INTERNAL_NO_PUBLIC_ALL)
+def test_internal_modules_do_not_advertise_public_all(module_name: str) -> None:
+    module = importlib.import_module(module_name)
+    assert not hasattr(module, "__all__")
+
+
 def test_every_documented_stable_name_has_a_heading() -> None:
     headings = set(re.findall(r"^### `(\w+)`", DOC, re.M))
-    stable = set().union(*STABLE.values())
-    assert stable <= headings | {"cache_valid"}, stable - headings
+    stable = set().union(*STABLE.values()) - {"__version__"}
+    assert stable <= headings, stable - headings
 
 
 def test_no_private_or_missing_names_are_documented() -> None:
@@ -47,12 +60,14 @@ def test_no_private_or_missing_names_are_documented() -> None:
     assert "## Stability" in DOC
 
 
-def test_compute_names_are_the_worker_objects() -> None:
-    """The facade re-exports; it must not copy."""
-    from viralscan import compute
-    from viralscan.scripts import cellcalling, detection
+def test_references_facade_reexports_without_copying() -> None:
+    """The references facade re-exports the canonical callables."""
+    from viralscan import data_fetch, references
+    from viralscan.scripts import build_reference, ncbi_fetch
 
-    assert compute.compute_stats is detection.compute_stats
-    assert compute.check_sibling_crossmapping is detection.check_sibling_crossmapping
-    assert compute.external_cells is cellcalling.external_cells
-    assert compute.CellCallingError is cellcalling.CellCallingError
+    assert references.build_combined_reference is build_reference.build_combined_reference
+    assert references.fetch_host_cdna is build_reference.fetch_host_cdna
+    assert references.fetch_reference is ncbi_fetch.fetch_reference
+    assert references.fetch_viral_data is data_fetch.fetch_viral_data
+    assert references.ensure_viral_data is data_fetch.ensure_viral_data
+    assert references.cache_valid is data_fetch.cache_valid

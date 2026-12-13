@@ -269,7 +269,7 @@ and host FASTA. Competitive alignment needs `minimap2` and `samtools` on `PATH`,
 and `--blast` also needs BLAST+ (`blastn`, `makeblastdb`):
 
 ```bash
-viralscan evidence \
+viralscan evidence run \
   --run-dir output/ \
   --viral-fasta EBV.fa \
   --host-fasta GRCh38.fa \

@@ -142,7 +142,7 @@ def test_names_default_alias_and_rerun_parser() -> None:
     assert METHOD in MULTIMAP_METHODS
     assert MULTIMAP_METHOD_ALIASES["conservative-em"] == METHOD
     assert MULTIMAP_METHOD_ALIASES["conservative"] == "host-conservative"
-    argv = ["viralscan", "rerun-multimap", "--run-dir", "s/", "-o", "o/"]
+    argv = ["viralscan", "rerun", "multimap", "--run-dir", "s/", "-o", "o/"]
     for name in ("conservative-em", METHOD):
         with patch("sys.argv", [*argv, "--multimap-method", name]):
             from viralscan.menu import create_help

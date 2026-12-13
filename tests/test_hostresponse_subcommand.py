@@ -51,6 +51,7 @@ class TestHostresponseParser:
             "sys.argv",
             [
                 "viralscan",
+                "rerun",
                 "hostresponse",
                 "--run-dir",
                 "out/",
@@ -79,6 +80,7 @@ class TestHostresponseParser:
             "sys.argv",
             [
                 "viralscan",
+                "rerun",
                 "hostresponse",
                 "--run-dir",
                 "out/",
@@ -108,6 +110,7 @@ class TestHostresponseParser:
             "sys.argv",
             [
                 "viralscan",
+                "rerun",
                 "hostresponse",
                 "--run-dir",
                 "out/",
@@ -136,6 +139,7 @@ class TestHostresponseParser:
             "sys.argv",
             [
                 "viralscan",
+                "rerun",
                 "hostresponse",
                 "--run-dir",
                 "o/",
@@ -155,12 +159,13 @@ class TestHostresponseParser:
             "sys.argv",
             [
                 "viralscan",
+                "rerun",
                 "hostresponse",
                 "--run-dir",
                 "o/",
                 "--host-h5ad",
                 "h.h5ad",
-                "--min-umi",
+                "--min-molecules",
                 "3",
             ],
         ):

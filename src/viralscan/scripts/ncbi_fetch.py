@@ -943,14 +943,10 @@ def _fetch_one(
     return fasta_path, gtf_path
 
 
-__all__ = [
-    "fetch_reference",
-]
-
-
 def fetch_reference(
     accessions: Iterable[str],
     out_dir: str | os.PathLike[str],
+    *,
     email: str | None = None,
     api_key: str | None = None,
     cache_dir: str | os.PathLike[str] | None = None,

@@ -8,12 +8,15 @@ directory and never changes an output. Stable names: ``open_run`` and ``Run``.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import anndata
     import pandas
+
+    from viralscan.reads import VirusReads
 
 __all__ = ["Run", "open_run"]
 
@@ -44,7 +47,7 @@ class Run:
         )
         return manifest
 
-    def summary(self, core: bool = False) -> pandas.DataFrame:
+    def summary(self, *, core: bool = False) -> pandas.DataFrame:
         """``results/viral_summary.tsv``: one row per candidate virus, as a DataFrame.
 
         ``core=True`` reads the 12-column ``results/viral_summary_core.tsv`` instead.
@@ -54,7 +57,7 @@ class Run:
         outputs = V3Outputs(self.sample_dir)
         return self._read_tsv(outputs.viral_summary_core if core else outputs.viral_summary)
 
-    def cells(self, called_only: bool = False) -> pandas.DataFrame:
+    def cells(self, *, called_only: bool = False) -> pandas.DataFrame:
         """``results/per_cell_viral.tsv``: one row per infected cell and virus.
 
         ``called_only=True`` keeps rows whose ``is_called_cell`` is true, the
@@ -80,6 +83,83 @@ class Run:
         if not path.is_file():
             raise FileNotFoundError(f"No count matrix under {kb.counts_dir}")
         return anndata.read_h5ad(path)
+
+    def enrichment(
+        self,
+        cell_types: str | Path,
+        *,
+        viruses: str | Iterable[str] | None = None,
+        group_by_virus: dict[str, list[str]] | None = None,
+        min_molecules: float | None = None,
+        write: bool = False,
+    ) -> pandas.DataFrame:
+        """Compute per-virus cell-type enrichment (one-sided Fisher exact + BH FDR).
+
+        Uses the run's ``adata`` and ``results/virus_identity.tsv`` gene grouping by default.
+        Leaves the run directory untouched unless ``write=True`` (which writes
+        ``results/cell_type_enrichment.tsv``).
+        """
+        from viralscan.defaults import DEFAULTS
+        from viralscan.enrichment import cell_type_enrichment, write_cell_type_enrichment
+        from viralscan.runconfig import RunConfig
+        from viralscan.virus_catalog import merged_name_map
+        from viralscan.virus_grouping import (
+            group_genes_by_identity,
+            group_genes_by_virus,
+        )
+        from viralscan.virus_identity import TABLE_FILENAME, VirusIdentityTable
+
+        adata = self.adata()
+        if group_by_virus is None:
+            identity_path = self.sample_dir / "results" / TABLE_FILENAME
+            if identity_path.is_file():
+                table = VirusIdentityTable.read_tsv(identity_path)
+                groups, _ = group_genes_by_identity(list(adata.var_names), table)
+            else:
+                groups, _ = group_genes_by_virus(list(adata.var_names), merged_name_map())
+        else:
+            groups = dict(group_by_virus)
+
+        if viruses is not None:
+            wanted = {viruses} if isinstance(viruses, str) else set(viruses)
+            groups = {v: genes for v, genes in groups.items() if v in wanted}
+
+        if min_molecules is None:
+            opts = (
+                self.manifest().get("options", {})
+                if (self.root / "run_manifest.json").is_file()
+                else {}
+            )
+            min_molecules = float(
+                opts.get("infected_min_molecules", DEFAULTS["infected_min_molecules"])
+            )
+
+        cfg = RunConfig(cell_types=str(cell_types), infected_min_molecules=float(min_molecules))
+        df = cell_type_enrichment(adata, groups, cfg)
+        if write:
+            write_cell_type_enrichment(df, str(self.sample_dir))
+        return df
+
+    def extract_reads(
+        self,
+        viruses: str | Iterable[str],
+        out_dir: str | Path,
+        *,
+        cores: int = 4,
+        viral_fasta: str | Path | None = None,
+        host_fasta: str | Path | None = None,
+    ) -> dict[str, VirusReads]:
+        """Extract reads supporting one or more detected viruses into ``out_dir``."""
+        from viralscan.reads import extract_virus_reads
+
+        return extract_virus_reads(
+            self.sample_dir,
+            viruses,
+            out_dir,
+            cores=cores,
+            viral_fasta=viral_fasta,
+            host_fasta=host_fasta,
+        )
 
     def _read_tsv(self, path: Path) -> pandas.DataFrame:
         import pandas as pd

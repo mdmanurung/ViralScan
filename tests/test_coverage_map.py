@@ -105,7 +105,7 @@ def test_coverage_map_cli_dispatch(evidence_dir):
     from viralscan.menu import build_parser
 
     args = build_parser().parse_args(
-        ["evidence-plot", "--coverage-map", "--evidence-dir", str(evidence_dir)]
+        ["evidence", "plot", "--coverage-map", "--evidence-dir", str(evidence_dir)]
     )
     run_evidence_plot(args)
     assert table(evidence_dir).shape[0] == 1000

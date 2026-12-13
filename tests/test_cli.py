@@ -518,7 +518,8 @@ class TestBuildRefSubcommand:
 class TestDataSubcommand:
     def test_data_group_detected(self) -> None:
         args = _parse(["data"])
-        assert args._subcommand == "data"
+        assert args._subcommand is None
+        assert args._missing_group == "data"
 
     def test_fetch_subcommand_detected(self) -> None:
         args = _parse(["data", "fetch"])
@@ -885,11 +886,11 @@ def test_snakemake_failure_is_a_clean_error_not_a_traceback(
     assert f"see {tmp_path}/log" in caplog.text
 
 
-def test_build_ref_cores_defaults_to_legacy_and_parses() -> None:
+def test_build_ref_cores_defaults_to_4_and_parses() -> None:
     from viralscan.cli.parsers import build_parser
 
     parser = build_parser()
-    assert parser.parse_args(["build", "ref", "-o", "x"]).cores is None
+    assert parser.parse_args(["build", "ref", "-o", "x"]).cores == 4
     assert parser.parse_args(["build", "ref", "-o", "x", "--cores", "3"]).cores == 3
 
 

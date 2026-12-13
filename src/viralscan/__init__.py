@@ -12,6 +12,8 @@ value at build time via ``[tool.setuptools.dynamic] version = {attr =
 
 __version__ = "3.0.0b1"
 
+from viralscan import references  # noqa: E402
+from viralscan.errors import ViralScanError  # noqa: E402
 from viralscan.run import Run, open_run  # noqa: E402
 
-__all__ = ["Run", "__version__", "open_run"]
+__all__ = ["Run", "ViralScanError", "__version__", "open_run", "references"]

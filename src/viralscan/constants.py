@@ -6,7 +6,7 @@ duplicated verbatim in ``detection.py`` and ``umap.py``; both modules now
 import it from here.
 """
 
-__all__ = ["ENSEMBL_SPECIES", "VIRUS_NAME_MAP"]
+# Internal constants (not part of the stable 3.x public API).
 
 VIRUS_NAME_MAP: dict[str, str] = {
     "AICHI": "Aichi virus",

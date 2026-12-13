@@ -6,7 +6,7 @@ the installed version. This page documents the public CLI as of ViralScan
 
 <!-- BEGIN GENERATED: subcommands -->
 
-`run`, `data`, `data fetch`, `fetch-sra`, `translated`, `evidence`, `evidence-plot`, `status`, `demo`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
+`run`, `translated`, `status`, `demo`, `data`, `data fetch`, `data fetch-sra`, `evidence`, `evidence run`, `evidence plot`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
 
 <!-- END GENERATED -->
 
@@ -323,7 +323,7 @@ refuses a kallisto below 0.51.1, which does not translate the D-list.
 |------|---------|------|
 | `--proteins-dir DIR` | *required* | prepare_viral_proteins output |
 | `--host-mask FASTA` | *required* | Host cDNA/DNA FASTA for the D-list |
-| `--output, -o, --out-dir DIR` | *required* |  |
+| `--output, -o DIR` | *required* |  |
 | `--palmdb, --no-palmdb` | `True` | Add the PalmDB RdRP proteins (downloaded, sha256-pinned). Default: on. |
 | `--cores, -c, --threads N` | `4` | kb ref threads. Default: 4. (--threads is an alias.) |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
@@ -355,10 +355,10 @@ the translated matrix), a receipt and a completion marker. `--counts-dir` summar
 
 <!-- END GENERATED -->
 
-## `viralscan evidence` — trace reads behind viral calls
+## `viralscan evidence run` — trace reads behind viral calls
 
 ```
-viralscan evidence [OPTIONS]
+viralscan evidence run [OPTIONS]
 ```
 
 Trace the reads whose corrected (barcode, UMI) molecule was assigned to viral
@@ -388,7 +388,7 @@ confirm infection.
 Example:
 
 ```bash
-viralscan evidence \
+viralscan evidence run \
   --run-dir output/ \
   --viral-fasta EBV.fa \
   --host-fasta GRCh38.fa \
@@ -399,7 +399,7 @@ viralscan evidence \
 
 ---
 
-## `viralscan evidence-plot` — molecule-level host versus virus alignment
+## `viralscan evidence plot` — molecule-level host versus virus alignment
 
 Draws `competitive_alignment.png` and `.pdf` for each `viralscan evidence` directory (the evidence files are
 only read). Counts default to one representative read per corrected cell barcode and UMI (the read with the best viral
@@ -424,7 +424,7 @@ ViralScan-reproducibility repository writes separate `molecule_read_verdicts.tsv
 Legacy evidence with only raw QC must be regenerated before it can support those checks.
 
 ```bash
-viralscan evidence-plot --evidence-dir ev/callA ev/callB -o plots/ --cross-call plots/cross_call_loci
+viralscan evidence plot --evidence-dir ev/callA ev/callB -o plots/ --cross-call plots/cross_call_loci
 ```
 
 ---
@@ -606,7 +606,7 @@ whenever an explicit `--whitelist` is supplied.
 |------|-------|---------|-------------|
 | `--r1 R1` | | *(required)* | R1 FASTQ (the barcode read; optionally `.gz`) |
 | `--whitelist PATH` | `-w` | *(required)* | Barcode whitelist, one barcode per line (optionally `.gz`) |
-| `--technology X` | `-x` | `10xv3` | Single-cell technology (sets the barcode length/offset) |
+| `--technology X` | `-x` | *(required)* | Single-cell technology (sets the barcode length/offset) |
 | `--min-match-rate F` | | `0.5` | Minimum acceptable barcode match rate |
 | `--n-sample N` | | `100000` | Number of R1 reads to sample |
 
@@ -636,10 +636,10 @@ table below.
 
 ---
 
-## `viralscan fetch-sra` — reads from an SRA, ENA or GEO accession
+## `viralscan data fetch-sra` — reads from an SRA, ENA or GEO accession
 
 ```
-viralscan fetch-sra ACCESSION -o DIR [-i index.idx -t t2g.txt] [--max-sra-gb N] [--tmp-dir DIR] [--force]
+viralscan data fetch-sra ACCESSION -o DIR [-i index.idx -t t2g.txt] [--max-sra-gb N] [--tmp-dir DIR] [--force]
 ```
 
 Gives `kb count` the automatic per-accession setup that scRecounter gives STARsolo (PLAN `FETCH-SRA-01`).
@@ -685,15 +685,15 @@ and ~50 min; this is a one-off build, so do not run it on a login node.
 
 ```bash
 viralscan build star-index --host-fasta GRCh38.fa --host-gtf GRCh38.gtf \
-  --viral-fasta viral.fa --viral-gtf viral.gtf --out-dir star_hostvirus_ref --threads 16
+  --viral-fasta viral.fa --viral-gtf viral.gtf --output star_hostvirus_ref --cores 16
 ```
 
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
 | `--host-fasta PATH`, `--host-gtf PATH` | | *required* | Host genome FASTA and annotation |
 | `--viral-fasta PATH`, `--viral-gtf PATH` | | *required* | Viral panel FASTA and annotation |
-| `--out-dir PATH` | | *required* | Output directory |
-| `--threads N` | `-c` | `8` | STAR threads |
+| `--output PATH` | `-o` | *required* | Output directory |
+| `--cores N` | `-c` | `4` | STAR threads (`--threads` is an alias) |
 | `--ram-bytes N` | | `85000000000` | STAR `--limitGenomeGenerateRAM` |
 | `--force` | | off | Rebuild over an existing `<out-dir>/index` (only if it holds a star-index manifest) |
 | `--kb-t2g PATH` | | *(none)* | kb `t2g` of the same viral GTF; the build stops if the viral gene sets differ |
@@ -884,7 +884,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--anellovirus-gene-ids, --no-anellovirus-gene-ids` | `True` | Treat the expanded anellovirus panel's {accession}_geneN IDs as viral. Required for any reference built with `viralscan build ref --reference-panel anellovirus` (or the bundled-panel builder), because those GTFs are materialized into the index rather than the panel directory. Off means 2,021 of 2,041 anellovirus genomes are counted but never reported. Default: True. |
 | `--gene-programs, --no-gene-programs` | `False` | Second layer: for viruses the detection rule already called, infer the viral gene programme (latent vs productive) per cell from uniquely-placing molecules, and write results/gene_program_summary.tsv and results/gene_program_cells.tsv. Only nine viruses have a programme model; for the rest a 'not_applicable' row is emitted so silence is not read as 'programme not detected'. Off by default. Default: False. |
 | `--anello-align, --no-anello-align` | `False` | Anellovirus alignment branch (PLAN ANDET-09): align every host-unmapped read to the panel's anellovirus genomes with STARsolo, independent of kallisto, and add alignment_* evidence columns plus detection_source to viral_summary.tsv. Runs only with --host-filter starsolo and an anello_star/ index next to the kb index (built by scripts/build_bundled_panel_ref.py); otherwise alignment_status records why it was skipped. The columns are labels, never filters. Default: False. |
-| `--star-confirm, --no-star-confirm` | `False` | STARsolo confirmation arm (PLAN STAR-04): align the host-filtered reads to the host+virus index given by --star-hostvirus-index (built by `viralscan star-index`) and add star_* per-virus support columns to viral_summary.tsv, plus results/star_support_by_virus.tsv. Labels only: no call, tier or threshold changes. Requires --host-filter starsolo and STAR/samtools on PATH. Default: False. |
+| `--star-confirm, --no-star-confirm` | `False` | STARsolo confirmation arm (PLAN STAR-04): align the host-filtered reads to the host+virus index given by --star-hostvirus-index (built by `viralscan build star-index`) and add star_* per-virus support columns to viral_summary.tsv, plus results/star_support_by_virus.tsv. Labels only: no call, tier or threshold changes. Requires --host-filter starsolo and STAR/samtools on PATH. Default: False. |
 | `--star-hostvirus-index PATH` | *(none)* | Directory of a finished `viralscan build star-index` index (must hold star_hostvirus_index.json). Required by --star-confirm. |
 | `--discover` | `False` | After the run completes, run `viralscan discover run` on every sample (Kraken2 on the host-unmapped reads, defaults --confidence 0.05 --minimum-hit-groups 4 --polya-trim), writing <output>/<sample>/posthoc/discovery/ (PLAN DISC-14). Requires --host-filter and --kraken2-db; kraken2 and k2 on PATH. Never changes the primary results. |
 | `--kraken2-db DIR` | *(none)* | Kraken2 database directory for --discover (hash.k2d, opts.k2d, taxo.k2d). |
@@ -957,7 +957,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 
 ### viralscan fetch-sra
 
-<!-- BEGIN GENERATED: fetch-sra -->
+<!-- BEGIN GENERATED: data fetch-sra -->
 
 | Flag | Default | Help |
 |------|---------|------|
@@ -1015,7 +1015,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--cluster` | `False` | (--anellovirus) Run cd-hit-est clustering at 95% identity after masking. |
 | `--reference-panel PANEL` | *(none)* | Build a pre-defined reference panel. Currently supported: 'anellovirus'. Uses the bundled FASTA from `viralscan data fetch` when available, otherwise falls back to NCBI accession download (same as --anellovirus). Combine with --no-mask / --cluster for masking/clustering options. |
 | `--list-species` | `False` | Print all supported host species and exit. |
-| `--cores, -c N` | *(none)* | Total CPU budget for kb ref, minimap2 homology and cd-hit-est. Native workers are bounded to N (kb ref min(8, N), minimap2 min(3, N), cd-hit-est -T N). Unset keeps the legacy requests (8 / 3 / all CPUs). |
+| `--cores, -c N` | `4` | Total CPU budget for kb ref, minimap2 homology and cd-hit-est. Native workers are bounded to N (kb ref min(8, N), minimap2 min(3, N), cd-hit-est -T N). Default: 4. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -1023,7 +1023,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 
 ### viralscan evidence
 
-<!-- BEGIN GENERATED: evidence -->
+<!-- BEGIN GENERATED: evidence run -->
 
 | Flag | Default | Help |
 |------|---------|------|
@@ -1054,7 +1054,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 
 ### viralscan evidence-plot
 
-<!-- BEGIN GENERATED: evidence-plot -->
+<!-- BEGIN GENERATED: evidence plot -->
 
 | Flag | Default | Help |
 |------|---------|------|
@@ -1260,7 +1260,7 @@ the row not estimable.
 |------|---------|------|
 | `--r1 R1` | *required* | R1 FASTQ (barcode read). |
 | `--whitelist, -w PATH` | *required* | Barcode whitelist (optionally .gz). |
-| `--technology, -x TECHNOLOGY` | `10xv3` | Single-cell technology (default: 10xv3). |
+| `--technology, -x TECHNOLOGY` | *required* | Single-cell technology (sets the barcode geometry, e.g. 10xv2, 10xv3, 10xv4, dropseq). |
 | `--min-match-rate F` | `0.5` | Minimum acceptable barcode match rate (default: 0.5). |
 | `--n-sample N` | `100000` | Number of R1 reads to sample (default: 100000). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
@@ -1300,8 +1300,8 @@ the row not estimable.
 | `--host-gtf PATH` | *required* |  |
 | `--viral-fasta PATH` | *required* |  |
 | `--viral-gtf PATH` | *required* |  |
-| `--out-dir PATH` | *required* |  |
-| `--cores, -c, --threads N` | `8` | STAR threads. Default: 8. (--threads is an alias.) |
+| `--output, -o PATH` | *required* | Output directory (writes <output>/reference/ and <output>/index/). |
+| `--cores, -c, --threads N` | `4` | STAR threads. Default: 4. (--threads is an alias.) |
 | `--ram-bytes RAM_BYTES` | `85000000000` | STAR --limitGenomeGenerateRAM in bytes. GRCh38 + 2,343 viral genomes needed about 77 GB RAM and ~50 min. Default: 85000000000. |
 | `--force` | `False` | Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest). |
 | `--kb-t2g PATH` | *(none)* | t2g of the kb index built from the same viral GTF (<ref>/panel.t2g). The viral gene set STAR will see must equal kb's, or the build stops before STAR runs. |

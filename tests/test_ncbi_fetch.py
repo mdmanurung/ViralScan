@@ -967,7 +967,10 @@ class TestFetchReferenceHardening:
     def test_duplicates_collapse_version_aware(self, tmp_path, monkeypatch) -> None:
         cache = self._seed(tmp_path, monkeypatch)
         fa, gtf = fetch_reference(
-            ["NC_000001", "NC_000001", "NC_000001.2"], tmp_path / "o", "a@b.c", cache_dir=cache
+            ["NC_000001", "NC_000001", "NC_000001.2"],
+            tmp_path / "o",
+            email="a@b.c",
+            cache_dir=cache,
         )
         assert fa.read_text().count(">") == 1
         assert gtf.read_text().count("\texon\t") == 1
@@ -983,11 +986,11 @@ class TestFetchReferenceHardening:
 
         monkeypatch.setattr(ncbi_fetch, "_efetch", fake_efetch)
         fa, _gtf = fetch_reference(
-            ["NC_000001", "NC_000002"], tmp_path / "o", "a@b.c", cache_dir=tmp_path / "c"
+            ["NC_000001", "NC_000002"], tmp_path / "o", email="a@b.c", cache_dir=tmp_path / "c"
         )
         # second pass is served from cache; chunks must not be glued together
         fa, _gtf = fetch_reference(
-            ["NC_000001", "NC_000002"], tmp_path / "o", "a@b.c", cache_dir=tmp_path / "c"
+            ["NC_000001", "NC_000002"], tmp_path / "o", email="a@b.c", cache_dir=tmp_path / "c"
         )
         assert [ln for ln in fa.read_text().splitlines() if ln.startswith(">")] == [
             ">NC_000001.2 Foo",
@@ -1007,4 +1010,4 @@ class TestFetchReferenceHardening:
         blocker.write_text("not a directory")
         _mock_http(monkeypatch, "unused")
         with pytest.raises(NCBIFetchError, match="cache"):
-            fetch_reference(["NC_000001"], tmp_path / "o", "a@b.c", cache_dir=blocker / "sub")
+            fetch_reference(["NC_000001"], tmp_path / "o", email="a@b.c", cache_dir=blocker / "sub")
