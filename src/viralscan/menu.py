@@ -2114,6 +2114,15 @@ def _run_subcommand(args: argparse.Namespace) -> None:
         from viralscan.posthoc_record import status_table
 
         status_dir = Path(args.run_dir).resolve()
+        if not status_dir.is_dir():
+            _die(f"Run directory does not exist: {status_dir}", 2)
+        if not (status_dir / "run_manifest.json").is_file() and not rundir.is_sample_dir(
+            status_dir
+        ):
+            _die(
+                f"No run_manifest.json in {status_dir}. Point --run-dir at a viralscan run directory.",
+                2,
+            )
         if rundir.is_sample_dir(status_dir):
             rundir.warn_sample_dir(status_dir)
         print(status_table(status_dir), end="")
