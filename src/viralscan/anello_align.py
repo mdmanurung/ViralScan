@@ -25,7 +25,7 @@ import operator
 import re
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -453,11 +453,25 @@ def _find(haystack: str, needle: str, max_mismatch: int) -> int:
     # Pigeonhole: split the needle into max_mismatch + 1 disjoint segments; any
     # hit leaves one of them exact. No exact segment anywhere means no hit, which
     # skips the slow scan for almost every read (DEF-01 runs this on all reads).
-    k = len(needle) // (max_mismatch + 1)
-    if k and not any(needle[j * k : (j + 1) * k] in haystack for j in range(max_mismatch + 1)):
-        return -1
-    for i in range(len(haystack) - len(needle) + 1):
-        if sum(a != b for a, b in zip(haystack[i:], needle)) <= max_mismatch:
+    # So only the offsets that put a segment on an exact match need counting.
+    m = len(needle)
+    last = len(haystack) - m
+    k = m // (max_mismatch + 1)
+    starts: Iterable[int] = range(last + 1)
+    if k:
+        seeded = set()
+        for offset in range(0, k * (max_mismatch + 1), k):
+            seed = needle[offset : offset + k]
+            at = haystack.find(seed, offset)
+            while at >= 0:
+                if at - offset <= last:
+                    seeded.add(at - offset)
+                at = haystack.find(seed, at + 1)
+        if not seeded:
+            return -1
+        starts = sorted(seeded)
+    for i in starts:
+        if sum(map(operator.ne, haystack[i : i + m], needle)) <= max_mismatch:
             return i
     return -1
 
@@ -472,6 +486,9 @@ def _edge_len(seq: str, oligo: str) -> int:
     A read that starts inside an oligo keeps only its 3' end, which a full-length
     search never sees (the covid leak: 4,762 reads).
     """
+    # Most reads start with no seed of any tail: one C-level test rejects them.
+    if not _edge_seed_match(oligo)(seq):
+        return 0
     length = len(seq)
     for n, allowed, tail, seeds in _edge_table(oligo):
         if n > length:
@@ -484,6 +501,14 @@ def _edge_len(seq: str, oligo: str) -> int:
         if sum(map(operator.ne, seq, tail)) <= allowed:
             return n
     return 0
+
+
+@functools.cache
+def _edge_seed_match(oligo: str) -> Callable[[str], object]:
+    """``match`` of a regex that succeeds when a read carries any seed of ``_edge_table``."""
+    seeds = sorted({seed for row in _edge_table(oligo) for seed in row[3]})
+    branches = (f".{{{start}}}{re.escape(seed)}" for start, seed in seeds)
+    return re.compile("|".join(branches) or "(?!)", re.DOTALL).match
 
 
 @functools.cache
@@ -532,11 +557,11 @@ def read_body(seq: str) -> str:
 
 def dinucleotide_entropy(seq: str) -> float:
     """Shannon entropy in bits over the 16 dinucleotides (0 for a homopolymer)."""
-    pairs = [seq[i : i + 2] for i in range(len(seq) - 1)]
-    if not pairs:
+    total = len(seq) - 1
+    if total < 1:
         return 0.0
-    total = len(pairs)
-    return -sum((n / total) * math.log2(n / total) for n in Counter(pairs).values())
+    counts = Counter(map(operator.add, seq, seq[1:])).values()
+    return -sum((n / total) * math.log2(n / total) for n in counts)
 
 
 def is_complex_body(seq: str, aligned: Optional[tuple[int, int]] = None) -> bool:

@@ -1,4 +1,4 @@
-"""Raw output and failure parity against the frozen read filter."""
+"""Output content and failure parity against the frozen read filter."""
 
 import gzip
 import importlib.util
@@ -18,6 +18,12 @@ CB = "ACGTACGTACGTACGTAAACCCGGGTTT"
 BODY = "ACGT" * 6
 
 
+def _content(path):
+    # Gzip framing differs since READFILTER-SPEED-01 (one member per chunk); content must not.
+    data = path.read_bytes()
+    return gzip.decompress(data) if path.suffix == ".gz" else data
+
+
 def _run(fn, root, r1, r2, technology, mode):
     root.mkdir(exist_ok=True)
     p1, p2 = root.parent / "input1.fastq", root.parent / "input2.fastq"
@@ -28,7 +34,7 @@ def _run(fn, root, r1, r2, technology, mode):
         error = None
     except Exception as exc:
         counts, error = None, (type(exc), str(exc))
-    return counts, error, {p.name: p.read_bytes() for p in root.iterdir()}
+    return counts, error, {p.name: _content(p) for p in root.iterdir()}
 
 
 def _records(seqs, mate):
@@ -38,8 +44,7 @@ def _records(seqs, mate):
 @pytest.mark.parametrize("technology", ["10xv2", "10xv3", "10xv4", "dropseq"])
 @pytest.mark.parametrize("mode", ["artefact", "tso-trim"])
 @pytest.mark.parametrize("failure", [None, "mismatch", "truncated"])
-def test_raw_files_counts_and_late_failure_match(tmp_path, monkeypatch, technology, mode, failure):
-    monkeypatch.setattr(gzip.time, "time", lambda: 1234567890)
+def test_file_contents_counts_and_late_failure_match(tmp_path, technology, mode, failure):
     seqs = [BODY, "ACgtACGT" * 3, "G" * 90, aa.TSO + "T" * 65, BODY * 25] * 4
     r1 = _records([CB + ("G" * i) for i in range(len(seqs))], 1)
     r2 = _records(seqs, 2)
@@ -47,7 +52,7 @@ def test_raw_files_counts_and_late_failure_match(tmp_path, monkeypatch, technolo
         r2 = r2.replace(f"@read{len(seqs) - 1}/2", "@different/2")
     elif failure == "truncated":
         r2 = r2[:-3].rsplit("\n", 1)[0]
-    # Identical absolute output paths also preserve gzip filename headers.
+    # Identical absolute output paths keep the error messages identical.
     out = tmp_path / "output"
     expected = _run(original.filter_pairs, out, r1, r2, technology, mode)
     for p in out.iterdir():
