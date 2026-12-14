@@ -221,7 +221,7 @@ def _run_rerun_programs(args: argparse.Namespace) -> None:
     if alpha is not None and not 0 < alpha < 1:
         _die("--programme-mixed-veto-alpha must be in (0, 1).", 2)
 
-    config = RunConfig.load(config_path)
+    config = RunConfig.load_here(config_path)
     # Layer 2 reads the H5AD and layer 1's summary. It never re-derives counts
     # from the BUS, so the pre-v3 primary-call guard — which exists to stop
     # multimap re-derivation producing a matrix the v3 count contract cannot
@@ -697,7 +697,7 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
             "The viralscan run must be complete (at least through the analysis step)."
         )
 
-    cfg = RunConfig.load(config_yaml)
+    cfg = RunConfig.load_here(config_yaml)
     kb = KbCountOutputs.from_config_output(cfg.output)
     virus_h5ad = str(kb.current_adata(multimapping=cfg.multimapping))
     if not Path(virus_h5ad).exists():

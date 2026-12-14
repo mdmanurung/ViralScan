@@ -802,6 +802,42 @@ class RunConfig:
         return cls(**kwargs)
 
     @classmethod
+    def load_here(cls, path: Union[str, Path]) -> RunConfig:
+        """:meth:`load` for a run that may have been copied or moved (PLAN ``E2E-MOVEDRUN-01``).
+
+        ``config.yaml`` always sits in its own output directory, but the file keeps absolute
+        paths of the place the run was made. ``output``, and every saved path below it
+        (``kb_r1``, ``kb_r2``), are moved to where the file is now. Nothing is re-validated,
+        as in :meth:`load`: an old or partial run stays readable.
+        """
+        config = cls.load(path)
+        here = os.path.dirname(os.path.abspath(path)) + os.sep
+        old = getattr(config, "output", None)  # a test double may have none
+        if not old:
+            return config
+        moved: dict[str, Any] = {}
+        if os.path.normpath(old) != os.path.normpath(here):
+            roots = [os.path.dirname(d.rstrip(os.sep)) + os.sep for d in (old, here)]
+            for f in fields(config):
+                value = getattr(config, f.name)
+                if not isinstance(value, str):
+                    continue
+                if value.startswith(old):
+                    moved[f.name] = here + value[len(old) :]
+                elif value.startswith(roots[0]):  # <run>/index/, beside the sample folders
+                    beside = roots[1] + value[len(roots[0]) :]
+                    if os.path.exists(beside):
+                        moved[f.name] = beside
+        # A rerun's copy has the new ``output`` but still names the source's filtered reads.
+        for name in ("kb_r1", "kb_r2"):
+            saved = Path(moved.get(name) or getattr(config, name, "") or "")
+            if saved.parent.name in ("host_filtered", "read_filtered"):
+                local = os.path.join(here, saved.parent.name, saved.name)
+                if os.path.exists(local):
+                    moved[name] = local
+        return replace(config, **moved) if moved else config
+
+    @classmethod
     def from_yaml(cls, path: Union[str, Path]) -> RunConfig:
         """Alias of :meth:`load`, kept for the Snakemake worker scripts."""
         return cls.load(path)
