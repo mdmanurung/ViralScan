@@ -65,7 +65,7 @@ One sample of a finished run, returned by `open_run()`. Attributes: `root` (`Pat
 | `run.summary(core=False)` | `pandas.DataFrame` | `results/viral_summary.tsv` (`core=True` reads the 12-column `viral_summary_core.tsv`). |
 | `run.cells(called_only=False)` | `pandas.DataFrame` | `results/per_cell_viral.tsv` (`called_only=True` keeps called cells only). |
 | `run.adata()` | `anndata.AnnData` | `adata_multimap.h5ad`, falling back to `adata.h5ad`. |
-| `run.enrichment(cell_types, *, viruses=None, group_by_virus=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Leaves the run directory untouched unless `write=True`. |
+| `run.enrichment(cell_types, *, viruses=None, group_by_virus=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Tests the viruses the run marks as detected; `viruses=` or `group_by_virus=` replaces that list. `write=True` writes `posthoc/enrichment/cell_type_enrichment.tsv` and never changes `results/`. |
 | `run.extract_reads(viruses, out_dir, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses into `out_dir`. |
 
 #### Cell-type enrichment example

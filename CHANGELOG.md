@@ -32,6 +32,8 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 
 ### Fixed since 3.0.0rc1
 
+- **`Run.enrichment()` tests only detected viruses (PLAN `E2E-ENRICHFAMILY-01`). OUTPUT-CHANGING** for the Python API. It tested every indexed virus, so its adjusted p-values differed from `results/cell_type_enrichment.tsv`. Pass `viruses=` to test others.
+- **`Run.enrichment(write=True)` writes to `posthoc/enrichment/` (PLAN `E2E-ENRICHWRITE-01`). OUTPUT-CHANGING.** It added a file to `results/`, so `check run` then failed.
 - **`viralscan demo` takes `-o`, `-c`, `--verbose` and `--quiet` (PLAN `E2E-DEMOARGS-01`),** like the other commands.
 - **`data fetch-sra` and `check chemistry` refuse a missing index, t2g or R2 file at once (PLAN `E2E-PREFLIGHT-01`),** not after a minute of work.
 - **`evidence run --review-candidates` no longer needs `--virus` (PLAN `E2E-REVIEWCAND-01`).** The candidate review never reads the target, but argparse required `--virus` anyway. It is now optional with `--review-candidates` and still required (exit 2, one error line) for a target run. `docs/cli_reference.md` regenerated. Found by the 2026-12-13 end-to-end test (case `P4-01c`).
