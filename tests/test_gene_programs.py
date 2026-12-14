@@ -540,6 +540,58 @@ class TestResolveMarkers:
         )
         assert [m.var_name for m in resolved] == ["unassigned_gene_3"]
 
+    def test_build_ref_ids_resolve_through_the_accession_prefix(self) -> None:
+        """E2E-PROGIDS-01: `build ref` names genes <accession>_<ID>; none of 17 EBV markers matched."""
+        rows = [r for r in _catalog() if r["virus"] == "Epstein-Barr virus"]
+        usable = [r for r in rows if r["available_in_starsolo"] == "true"]
+        var_names = [f"NC_007605.1_{r['gene_id_starsolo']}" for r in usable]
+        resolved, unresolved = resolve_markers("Epstein-Barr virus", var_names, "bundled")
+        assert {m.var_name for m in resolved} == set(var_names)
+        assert not [u for u in unresolved if u.gene_id and u.reason.startswith("the gene ID is on")]
+
+    def test_build_ref_writes_a_slash_in_a_gene_name_as_an_underscore(self) -> None:
+        row = dict(next(r for r in _catalog() if r["virus"] == "Epstein-Barr virus"))
+        row.update(gene_id_starsolo="HHV4_BBLF2/BBLF3", gene_id_bundled="EPSTEIN_HHV4_BBLF2/BBLF3")
+        resolved, _ = resolve_markers(
+            "Epstein-Barr virus", ["NC_007605.1_HHV4_BBLF2_BBLF3"], "bundled", catalogue=[row]
+        )
+        assert [m.var_name for m in resolved] == ["NC_007605.1_HHV4_BBLF2_BBLF3"]
+
+    def test_exact_match_still_wins_over_the_prefix_fallback(self) -> None:
+        row = next(r for r in _catalog() if r["virus"] == "Epstein-Barr virus")
+        both = [row["gene_id_bundled"], f"NC_007605.1_{row['gene_id_starsolo']}"]
+        resolved, _ = resolve_markers("Epstein-Barr virus", both, "bundled", catalogue=[row])
+        assert [m.var_name for m in resolved] == [row["gene_id_bundled"]]
+
+    def test_an_id_on_two_accessions_is_not_guessed(self) -> None:
+        row = next(r for r in _catalog() if r["virus"] == "Epstein-Barr virus")
+        var_names = [
+            f"NC_007605.1_{row['gene_id_starsolo']}",
+            f"NC_009334.1_{row['gene_id_starsolo']}",
+        ]
+        resolved, unresolved = resolve_markers(
+            "Epstein-Barr virus", var_names, "bundled", catalogue=[row]
+        )
+        assert resolved == []
+        assert "NC_007605.1" in unresolved[0].reason and "NC_009334.1" in unresolved[0].reason
+
+    def test_prefix_fallback_does_not_normalise_padding_or_use_unavailable_ids(self) -> None:
+        row = dict(next(r for r in _catalog() if r["virus"] == "Epstein-Barr virus"))
+        row.update(
+            gene_id_starsolo="HHV6gp041",
+            gene_id_bundled="X_HHV6gp041",
+            gene_id_merged="X_HHV6gp041",
+        )
+        resolved, _ = resolve_markers(
+            "Epstein-Barr virus", ["NC_001664.4_HHV6gp41"], "bundled", catalogue=[row]
+        )
+        assert resolved == []
+        row.update(gene_id_starsolo="unassigned_gene_3", available_in_starsolo="false")
+        resolved, _ = resolve_markers(
+            "Epstein-Barr virus", ["NC_007605.1_unassigned_gene_3"], "bundled", catalogue=[row]
+        )
+        assert resolved == []
+
     def test_unknown_virus_resolves_to_nothing_without_raising(self) -> None:
         resolved, unresolved = resolve_markers("Not a virus", [], "bundled")
         assert resolved == [] and unresolved == []
