@@ -33,7 +33,7 @@ with the [tchem section](#tchem-chemistry-second-opinion) below.
 Optional extras, each installed with `python -m pip install -e '.[<extra>]'` in that
 environment: `scautoqc` (SCTK and pybiomart for `--scautoqc`; the first opt-in run
 queries Ensembl and caches the annotations in the sample's
-`results/scautoqc_gene_annotations.tsv`) and `enrichment` (`gget>=0.27` for
+`results/scautoqc_gene_annotations.tsv`) and `enrichment` (`gget>=0.27.9` for
 `viralscan rerun hostresponse --enrichment`). Standard quantification and host-response
 analysis need neither.
 
