@@ -678,6 +678,7 @@ def _hostresponse_viral_file(output_dir: Path, analysis_txt: Path) -> Path:
 
 def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
     """Run host-response analysis on an existing viralscan output directory."""
+    from viralscan.hostresponse_contract import validate_evaluation
     from viralscan.kb_outputs import KbCountOutputs
     from viralscan.runconfig import RunConfig
     from viralscan.scripts.cellcalling import CALLED_CELLS_TSV
@@ -722,6 +723,20 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
     enrichment_db = (
         args.enrichment_db or cfg.hostresponse_enrichment_db or "GO_Biological_Process_2023"
     )
+    evaluation = _hostresponse_evaluation_kwargs(args, cfg)
+    try:
+        validate_evaluation(
+            cv_mode=evaluation["cv_mode"],
+            groups_column=evaluation["groups_column"],
+            permutations=evaluation["permutations"],
+            permutation_unit=evaluation["permutation_unit"],
+            permutation_block=evaluation["permutation_block"],
+            cell_type_column=evaluation["cell_type_column"],
+            cell_types=evaluation["cell_types"],
+            panel_in_fold=evaluation["panel_in_fold"],
+        )
+    except ValueError as exc:
+        _die(str(exc), 2)
 
     out_dir = str(
         Path(args.output).resolve() if args.output else posthoc_dir(output_dir, "hostresponse")
@@ -754,7 +769,7 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
             control_mito=args.mito_control,
             annotate_symbols=args.gene_symbols,
             differential=args.differential,
-            **_hostresponse_evaluation_kwargs(args, cfg),
+            **evaluation,
         )
     except BaseException:
         if backup.is_dir():
