@@ -44,8 +44,19 @@ def cache_root(cache_dir: str | Path | None = None) -> Path:
 
 
 def viral_data_dir(cache_dir: str | Path | None = None) -> Path:
-    """Return the directory containing fetched viral GTF annotations."""
-    return cache_root(cache_dir) / "data"
+    """Return the directory containing fetched viral GTF annotations.
+
+    ``cache_dir`` is the cache root. The data directory itself, as :func:`fetch_viral_data`
+    returns it, is accepted too (PLAN ``E2E-DATAFETCH-01``).
+    """
+    root = cache_root(cache_dir)
+    if (
+        root.name == "data"
+        and (root / MANIFEST_NAME).is_file()
+        and not (root / "data" / MANIFEST_NAME).exists()
+    ):
+        return root
+    return root / "data"
 
 
 def ensure_viral_data(cache_dir: str | Path | None = None) -> Path:
