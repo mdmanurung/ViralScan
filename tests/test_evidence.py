@@ -647,3 +647,25 @@ def test_hotspot_uses_sliding_50bp_window_b32(starts, expected) -> None:
         assert flags["coverage_hotspot"]["status"] == (
             "flagged" if expected >= 0.5 else "not_flagged"
         )
+
+
+class TestVirusOptionalForReview:
+    """E2E-REVIEWCAND-01: `evidence run --review-candidates` demanded --virus, which it never reads."""
+
+    @staticmethod
+    def _args(*extra: str):
+        from viralscan.cli.parsers import build_parser
+
+        return build_parser().parse_args(["evidence", "run", "--run-dir", "RUN", *extra])
+
+    def test_review_candidates_parses_without_virus(self) -> None:
+        args = self._args("--review-candidates")
+        assert args.review_candidates and args.virus is None
+
+    def test_a_target_run_without_virus_is_a_usage_error(self, caplog) -> None:
+        from viralscan.scripts.evidence_run import run_evidence
+
+        with pytest.raises(SystemExit) as stop:
+            run_evidence(self._args())
+        assert stop.value.code == 2
+        assert "--virus is required" in caplog.text
