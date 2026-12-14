@@ -312,3 +312,62 @@ def test_cross_call_deduplicates_molecules_even_when_representative_reads_differ
         )
     (row,) = cp.cross_call_loci(dirs, tmp_path / "shared")
     assert row["n_molecules"] == 1 and row["n_calls"] == 2
+
+
+def _sample_evidence(root: Path, sample: str) -> Path:
+    path = root / "run" / sample / "posthoc" / "evidence" / "EBV"
+    path.mkdir(parents=True)
+    return path
+
+
+def test_same_virus_in_two_samples_gets_two_output_folders(tmp_path: Path) -> None:
+    """E2E-PLOTCOLLIDE-01: both samples wrote to <output>/EBV and the second overwrote the first."""
+    dirs = [_sample_evidence(tmp_path, "S1"), _sample_evidence(tmp_path, "S2")]
+    folders = cp._output_folders(dirs, tmp_path / "out")
+    assert [f.name for f in folders] == ["S1_EBV", "S2_EBV"]
+
+
+def test_auto_evidence_layout_and_a_repeated_directory(tmp_path: Path) -> None:
+    dirs = [tmp_path / "posthoc" / s / "results" / "evidence" / "Alpha" for s in ("S1", "S2")]
+    for path in dirs:
+        path.mkdir(parents=True)
+    labels = cp._labels([*dirs, dirs[0]])
+    assert labels == ["S1_Alpha", "S2_Alpha", "S1_Alpha"]
+
+
+def test_distinct_names_keep_their_plain_folder_names(tmp_path: Path) -> None:
+    a, b = tmp_path / "ev_a", tmp_path / "ev_b"
+    assert [f.name for f in cp._output_folders([a, b], tmp_path / "out")] == ["ev_a", "ev_b"]
+    assert cp._output_folders([a, b], None) == [None, None]
+
+
+def test_two_directories_that_cannot_be_told_apart_are_refused(tmp_path: Path) -> None:
+    one = tmp_path / "a" / "evidence" / "EBV"
+    two = tmp_path / "a" / "posthoc" / "evidence" / "EBV"
+    one.mkdir(parents=True)
+    two.mkdir(parents=True)
+    with pytest.raises(ValueError, match="told apart"):
+        cp._output_folders([one, two], tmp_path / "out")
+
+
+def test_labels_use_more_parents_and_keep_symlink_names(tmp_path: Path) -> None:
+    deep = [tmp_path / run / "ebv" / "posthoc" / "evidence" / "EBV" for run in ("runA", "runB")]
+    for path in deep:
+        path.mkdir(parents=True)
+    assert cp._labels(deep) == ["runA_ebv_EBV", "runB_ebv_EBV"]
+    for name, target in zip(("ctrl", "case"), deep, strict=True):
+        (tmp_path / name).symlink_to(target)
+    assert cp._labels([tmp_path / "ctrl", tmp_path / "case"]) == ["ctrl", "case"]
+
+
+def test_evidence_plot_cli_draws_each_sample_into_its_own_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dirs = [_sample_evidence(tmp_path, "S1"), _sample_evidence(tmp_path, "S2")]
+    seen: list[Path] = []
+    monkeypatch.setattr(cp, "plot_competitive_alignment", lambda d, out, *a: seen.append(out) or [])
+    args = build_parser().parse_args(
+        ["evidence", "plot", "--evidence-dir", *map(str, dirs), "-o", str(tmp_path / "out")]
+    )
+    cp.run_evidence_plot(args)
+    assert seen == [tmp_path / "out" / "S1_EBV", tmp_path / "out" / "S2_EBV"]
