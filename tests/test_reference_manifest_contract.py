@@ -278,3 +278,19 @@ def test_draft_licences_stay_unreviewed_and_match_the_licence_table():
         assert record["source"] == source and f"`{source}`" in doc
         assert record["terms"].startswith("DRAFT, needs maintainer/legal review")
     assert draft_source_licence("unknown source")["terms"] is None
+
+
+def test_gzipped_input_fasta_prepares_like_the_plain_file(tmp_path):
+    """E2E-GZREF-01: `run --reference --fasta ref.fa.gz` died on a UTF-8 decode of the gzip bytes."""
+    import gzip
+
+    fasta, gtf = _inputs(tmp_path)
+    gz = tmp_path / "ref.fa.gz"
+    gz.write_bytes(gzip.compress(fasta.read_bytes()))
+    plain, _ = builder.prepare_reference_inputs(
+        fasta, gtf, tmp_path / "plain", viral_gene_ids={"ENSG1", "V1_g"}, mask=False
+    )
+    zipped, _ = builder.prepare_reference_inputs(
+        gz, gtf, tmp_path / "zipped", viral_gene_ids={"ENSG1", "V1_g"}, mask=False
+    )
+    assert zipped.read_bytes() == plain.read_bytes()

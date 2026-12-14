@@ -67,6 +67,7 @@ from viralscan.resources import (
 from viralscan.run_safety import run_in_group, sha256_file, software_identity
 from viralscan.sensitivity import DEFAULT_K
 from viralscan.source_licences import draft_source_licence
+from viralscan.utils import open_maybe_gzip
 from viralscan.validation import require_schema_valid, tool_provenance
 
 log = logging.getLogger("viralscan")
@@ -920,11 +921,12 @@ def prepare_reference_inputs(
                 len(replacement[name]) != len(seq) for name, seq in viral_records
             ):
                 raise ValueError("Masking changed viral identifiers or sequence lengths")
-    headers = {
-        line[1:].split()[0]: line[1:]
-        for line in fasta.read_text().splitlines()
-        if line.startswith(">")
-    }
+    with open_maybe_gzip(fasta) as fasta_handle:  # --fasta may be .fa.gz
+        headers = {
+            line[1:].split()[0]: line[1:]
+            for line in fasta_handle.read().splitlines()
+            if line.startswith(">")
+        }
     _write_fasta(prepared, [(headers[name], replacement.get(name, seq)) for name, seq in records])
     validate_reference_records(prepared, near_duplicates="off")
     manifest = write_reference_manifest(
