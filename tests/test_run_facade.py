@@ -136,7 +136,7 @@ def test_missing_table_and_matrix_raise(tmp_path: Path) -> None:
 def test_several_samples_need_a_name(tmp_path: Path) -> None:
     _make_run(tmp_path, "a")
     _make_run(tmp_path, "b")
-    with pytest.raises(ValueError, match="--sample"):
+    with pytest.raises(ValueError, match="sample="):
         open_run(tmp_path)
     assert open_run(tmp_path, sample="b").sample == "b"
     with pytest.raises(ValueError, match="not in run"):
@@ -158,3 +158,23 @@ def test_reading_never_writes(tmp_path: Path) -> None:
     run = open_run(tmp_path)
     run.manifest(), run.summary(), run.cells(), run.cells(called_only=True), run.adata()
     assert _digest(tmp_path) == before
+
+
+def test_open_run_accepts_dot_and_a_repeated_sample_name(tmp_path, monkeypatch):
+    """E2E-OPENRUN-01: open_run(".") and open_run(sample_dir, sample=...) were refused."""
+    from viralscan import ViralScanError, open_run
+    from viralscan.run_safety import RUN_COMPLETE, RUN_MANIFEST
+
+    root = tmp_path / "run"
+    for name in ("S1", "S2"):
+        (root / name).mkdir(parents=True)
+        (root / name / "config.yaml").write_text("output: x\n")
+    (root / RUN_MANIFEST).write_text("{}")
+    (root / RUN_COMPLETE).write_text("{}")
+    assert open_run(root / "S1", sample="S1").sample == "S1"
+    monkeypatch.chdir(root / "S2")
+    assert open_run(".").sample == "S2"
+    with pytest.raises(ViralScanError, match="sample=") as caught:
+        open_run(root)
+    assert isinstance(caught.value, ValueError)
+    assert "--sample" not in str(caught.value)

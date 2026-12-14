@@ -12,6 +12,8 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from viralscan.errors import ViralScanError
+
 if TYPE_CHECKING:
     import anndata
     import pandas
@@ -21,6 +23,10 @@ if TYPE_CHECKING:
 __all__ = ["Run", "open_run"]
 
 PER_CELL_TSV = Path("results") / "per_cell_viral.tsv"
+
+
+class RunOpenError(ViralScanError, ValueError):
+    """The path is not a finished run, or the sample is missing or ambiguous."""
 
 
 class Run:
@@ -173,13 +179,13 @@ def open_run(path: str | Path, sample: str | None = None) -> Run:
     """Open a finished run read-only.
 
     ``path`` is the run root (the ``-o`` directory) or one sample directory. ``sample``
-    names the sample when the root holds several. Raises ``ValueError`` when the path is
-    not a finished run or the sample is ambiguous.
+    names the sample when the root holds several. Raises :class:`RunOpenError` (a
+    ``ValueError``) when the path is not a finished run or the sample is ambiguous.
     """
     from viralscan.discovery import DiscoveryError, resolve_sample_dir
 
-    path = Path(path)
-    if (path / "config.yaml").is_file() and sample is None:
+    path = Path(path).resolve()  # "." has no name and is its own parent
+    if (path / "config.yaml").is_file() and sample in (None, path.name):
         root = path.parent  # a sample directory
         sample = path.name
     else:
@@ -187,5 +193,7 @@ def open_run(path: str | Path, sample: str | None = None) -> Run:
     try:
         sample_dir = resolve_sample_dir(root, sample)
     except DiscoveryError as err:
-        raise ValueError(str(err)) from err
+        raise RunOpenError(
+            str(err).replace("--sample", "sample=").replace("--run-dir", "path")
+        ) from err
     return Run(root, sample_dir)
