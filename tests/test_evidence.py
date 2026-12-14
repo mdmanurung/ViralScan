@@ -669,3 +669,75 @@ class TestVirusOptionalForReview:
             run_evidence(self._args())
         assert stop.value.code == 2
         assert "--virus is required" in caplog.text
+
+
+class TestGenomeAccessionSelector:
+    """E2E-VIRUSACC-01: --virus NC_007605.1 is documented but named no target."""
+
+    @staticmethod
+    def _table():
+        from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+
+        def gene(gene_id, accession, key, name):
+            return GeneIdentity(
+                gene_id=gene_id,
+                genome_accession=accession,
+                status="catalogued",
+                viral=True,
+                virus_key=key,
+                virus_name=name,
+            )
+
+        return VirusIdentityTable(
+            (
+                gene("NC_007605.1_HHV4_BZLF1", "NC_007605.1", "taxid:10376", "Epstein-Barr virus"),
+                gene("NC_007605.1_HHV4_BRLF1", "NC_007605.1", "taxid:10376", "Epstein-Barr virus"),
+                gene(
+                    "NC_009334.1_HHV4tp2_gp01",
+                    "NC_009334.1",
+                    "taxid:12509",
+                    "Human gammaherpesvirus 4 type 2",
+                ),
+            )
+        )
+
+    def test_versioned_and_bare_accession_resolve_to_that_genome(self) -> None:
+        table = self._table()
+        genes = table.viral_gene_ids()
+        for query in ("NC_007605.1", "nc_007605.1", "NC_007605"):
+            label, resolved = resolve_viral_target(query, genes, identity=table)
+            assert label == "Epstein-Barr virus"
+            assert sorted(resolved) == ["NC_007605.1_HHV4_BRLF1", "NC_007605.1_HHV4_BZLF1"]
+
+    def test_one_segment_accession_selects_the_whole_virus(self) -> None:
+        from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+
+        def gene(gene_id, accession, key="taxid:211044", name="Influenza A virus"):
+            return GeneIdentity(
+                gene_id=gene_id,
+                genome_accession=accession,
+                status="catalogued",
+                viral=True,
+                virus_key=key,
+                virus_name=name,
+            )
+
+        table = VirusIdentityTable(
+            (
+                gene("s1", "NC_002023.1"),
+                gene("s7", "NC_002016.1"),
+                gene("c", "TTV.consensus", "taxid:1", "Custom virus"),
+            )
+        )
+        genes = table.viral_gene_ids()
+        for query in ("NC_002016.1", "NC_002023"):
+            label, resolved = resolve_viral_target(query, genes, identity=table)
+            assert (label, sorted(resolved)) == ("Influenza A virus", ["s1", "s7"])
+        # Only a trailing ".N" is a version: a dotted custom seqname has no bare form.
+        with pytest.raises(ValueError, match="No exact viral target"):
+            resolve_viral_target("TTV", genes, identity=table)
+
+    def test_an_unknown_accession_is_still_refused(self) -> None:
+        table = self._table()
+        with pytest.raises(ValueError, match="No exact viral target"):
+            resolve_viral_target("NC_000000.1", table.viral_gene_ids(), identity=table)
