@@ -834,7 +834,8 @@ def run_evidence_plot(args: argparse.Namespace) -> None:
     # Explicit targets only; the default is the evidence directory itself.
     targets = [p for p in _output_folders(args.evidence_dir, args.output) if p]
     if args.cross_call:
-        targets.append(Path(args.cross_call))
+        # The files written, not the prefix: <sample>/posthoc.tsv is outside posthoc/.
+        targets += [Path(f"{Path(args.cross_call)}{ext}") for ext in (".tsv", ".png")]
     for target in targets:
         refuse_primary_tree(target)
     if getattr(args, "html", False):

@@ -294,6 +294,22 @@ def test_cli_refuses_a_target_inside_the_primary_tree(
     assert not (evidence / "competitive_alignment.png").exists()  # refused before any write
 
 
+def test_cli_refuses_cross_call_files_beside_the_posthoc_folder(
+    evidence: Path, tmp_path: Path
+) -> None:
+    sample = tmp_path / "run" / "S1"
+    (sample / "kb-python").mkdir(parents=True)
+    (sample / "posthoc").mkdir()
+    (sample / "config.yaml").touch()
+    argv = ["evidence", "plot", "--evidence-dir", str(evidence)]
+    argv += ["--cross-call", str(sample / "posthoc")]  # writes <sample>/posthoc.tsv and .png
+    with pytest.raises(RunSafetyError, match="inside the ViralScan run"):
+        cp.run_evidence_plot(build_parser().parse_args(argv))
+    assert not (sample / "posthoc.tsv").exists()
+    assert not (sample / "posthoc.png").exists()
+    assert not (evidence / "competitive_alignment.png").exists()
+
+
 def test_missing_inputs_raise(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         cp.load_lanes(tmp_path)
