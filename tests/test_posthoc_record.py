@@ -238,3 +238,42 @@ def test_no_record_when_the_source_is_not_a_run(tmp_path: Path) -> None:
     with posthoc_record.attempt("evidence", args, argv=[]):
         pass
     assert not list(tmp_path.iterdir())
+
+
+def _status(monkeypatch, run_dir: Path) -> int:
+    monkeypatch.setattr(sys, "argv", ["viralscan", "status", "--run-dir", str(run_dir)])
+    with pytest.raises(SystemExit) as stop:
+        menu.main()
+    return int(stop.value.code or 0)
+
+
+def test_status_refuses_a_missing_run_dir(tmp_path, monkeypatch):
+    """E2E-STATUS-01: a mistyped path used to print 'No post-hoc records' and exit 0."""
+    assert _status(monkeypatch, tmp_path / "does_not_exist") == 2
+
+
+def test_status_refuses_a_directory_that_is_not_a_run(tmp_path, monkeypatch):
+    assert _status(monkeypatch, tmp_path) == 2
+
+
+def test_status_of_a_run_without_records_still_succeeds(tmp_path, monkeypatch, capsys):
+    root, _ = _run(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["viralscan", "status", "--run-dir", str(root)])
+    menu.main()
+    assert "No post-hoc records" in capsys.readouterr().out
+
+
+def test_status_still_accepts_a_directory_inside_a_run(tmp_path, monkeypatch, capsys):
+    """Review of #296: out/S1/results and out/posthoc used to list the run's records."""
+    root, sample = _run(tmp_path)
+    (root / "posthoc").mkdir()
+    for inside in (sample / "results", root / "posthoc"):
+        monkeypatch.setattr(sys, "argv", ["viralscan", "status", "--run-dir", str(inside)])
+        menu.main()
+        assert "No post-hoc records" in capsys.readouterr().out
+
+
+def test_status_names_a_file_as_not_a_directory(tmp_path, monkeypatch, caplog):
+    root, _ = _run(tmp_path)
+    assert _status(monkeypatch, root / "run_manifest.json") == 2
+    assert "Not a directory" in caplog.text

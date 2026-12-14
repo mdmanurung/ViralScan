@@ -2111,9 +2111,19 @@ def _run_subcommand(args: argparse.Namespace) -> None:
         sys.exit(run_demo(Path(args.output), cores=args.cores, keep=args.keep, force=args.force))
 
     if getattr(args, "_subcommand", None) == "status":
-        from viralscan.posthoc_record import status_table
+        from viralscan.posthoc_record import find_source_root, status_table
 
         status_dir = Path(args.run_dir).resolve()
+        if not status_dir.exists():
+            _die(f"Run directory does not exist: {status_dir}", 2)
+        if not status_dir.is_dir():
+            _die(f"Not a directory: {status_dir}", 2)
+        if find_source_root(status_dir) is None and not rundir.is_sample_dir(status_dir):
+            _die(
+                f"No run_manifest.json in {status_dir} or above it. "
+                "Point --run-dir at a viralscan run directory.",
+                2,
+            )
         if rundir.is_sample_dir(status_dir):
             rundir.warn_sample_dir(status_dir)
         print(status_table(status_dir), end="")
