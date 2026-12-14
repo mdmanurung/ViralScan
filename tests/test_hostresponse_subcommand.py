@@ -214,6 +214,22 @@ def _make_args(sample_dir: Path, **overrides) -> MagicMock:
     args.enrichment_db = None
     args.verbose = False
     args.quiet = False
+    args.label = "raw"
+    # The parser leaves these None; the run's config then decides.
+    for name in (
+        "cv",
+        "groups",
+        "cv_folds",
+        "cell_type_column",
+        "cell_types",
+        "panel_in_fold",
+        "permutations",
+        "permutation_unit",
+        "permutation_block",
+        "min_negative_cells",
+        "min_groups",
+    ):
+        setattr(args, name, None)
     for k, v in overrides.items():
         setattr(args, k, v)
     return args
@@ -444,6 +460,32 @@ class TestNSeedsValidation:
             with pytest.raises(SystemExit):
                 _run_hostresponse_subcommand(_make_args(sample_dir, n_seeds=7))
         mock_run.assert_not_called()
+
+
+class TestEvaluationSettingsValidation:
+    def test_permutations_without_group_cv_exits_2_and_writes_nothing(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        sample_dir = _make_sample_dir(tmp_path)
+        fake_h5ad = sample_dir / "virus.h5ad"
+        fake_h5ad.touch()
+        mock_kb = MagicMock()
+        mock_kb.current_adata.return_value = fake_h5ad
+        args = _make_args(
+            sample_dir,
+            cv="cell",
+            permutations=3,
+            permutation_unit="cell_within_block",
+            permutation_block="donor",
+        )
+        with patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb):
+            from viralscan.menu import _run_hostresponse_subcommand
+
+            with pytest.raises(SystemExit) as exc:
+                _run_hostresponse_subcommand(args)
+        assert exc.value.code == 2
+        assert "permutations > 0 requires" in capsys.readouterr().err
+        assert not (sample_dir / "posthoc").exists()
 
 
 class TestViralFileChoice:

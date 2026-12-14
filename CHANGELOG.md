@@ -32,6 +32,7 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 
 ### Fixed since 3.0.0rc1
 
+- **`rerun hostresponse` refuses an invalid CV mode, permutation null, cell-type or panel-in-fold combination with exit 2 (PLAN `E2E-HRPERMCELL-01`).** For example, `--permutations` without group CV ended in a Python traceback (exit 1). The rule is unchanged.
 - **`Run.enrichment()` tests only detected viruses (PLAN `E2E-ENRICHFAMILY-01`). OUTPUT-CHANGING** for the Python API. It tested every indexed virus, so its adjusted p-values differed from `results/cell_type_enrichment.tsv`. Pass `viruses=` to test others.
 - **`Run.enrichment(write=True)` writes to `posthoc/enrichment/` (PLAN `E2E-ENRICHWRITE-01`). OUTPUT-CHANGING.** It added a file to `results/`, so `check run` then failed.
 - **`viralscan demo` takes `-o`, `-c`, `--verbose` and `--quiet` (PLAN `E2E-DEMOARGS-01`),** like the other commands.
