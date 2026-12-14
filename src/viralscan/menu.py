@@ -793,11 +793,19 @@ def _run_check_whitelist_subcommand(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def _require_files(*named: tuple[str, str | None]) -> None:
+    """Refuse a path that does not exist before any minute-long work starts."""
+    for flag, path in named:
+        if path and not os.path.isfile(path):
+            _die(f"{flag} file not found: {path}")
+
+
 def _run_fetch_sra_subcommand(args: argparse.Namespace) -> None:
     """Fetch an accession's reads; every refusal or failure is one ERROR line, exit 1."""
     from viralscan import sra
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
+    _require_files(("--index", args.index), ("--t2g", args.t2g))
     manifest = sra.fetch_sra(
         args.accession,
         Path(args.output),
@@ -826,6 +834,9 @@ def _run_check_chemistry_subcommand(args: argparse.Namespace) -> None:
     configure_logging(verbose=args.verbose, quiet=args.quiet)
     if not os.path.exists(args.sample1):
         _die(f"R1 FASTQ not found: {args.sample1}")
+    _require_files(
+        ("R2 FASTQ", args.sample2), ("--index", args.index), ("--transcripts", args.transcripts)
+    )
     report = chemistry_check.diagnose(
         args.sample1,
         args.sample2,
