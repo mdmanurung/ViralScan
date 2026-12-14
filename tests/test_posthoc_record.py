@@ -261,3 +261,19 @@ def test_status_of_a_run_without_records_still_succeeds(tmp_path, monkeypatch, c
     monkeypatch.setattr(sys, "argv", ["viralscan", "status", "--run-dir", str(root)])
     menu.main()
     assert "No post-hoc records" in capsys.readouterr().out
+
+
+def test_status_still_accepts_a_directory_inside_a_run(tmp_path, monkeypatch, capsys):
+    """Review of #296: out/S1/results and out/posthoc used to list the run's records."""
+    root, sample = _run(tmp_path)
+    (root / "posthoc").mkdir()
+    for inside in (sample / "results", root / "posthoc"):
+        monkeypatch.setattr(sys, "argv", ["viralscan", "status", "--run-dir", str(inside)])
+        menu.main()
+        assert "No post-hoc records" in capsys.readouterr().out
+
+
+def test_status_names_a_file_as_not_a_directory(tmp_path, monkeypatch, caplog):
+    root, _ = _run(tmp_path)
+    assert _status(monkeypatch, root / "run_manifest.json") == 2
+    assert "Not a directory" in caplog.text
