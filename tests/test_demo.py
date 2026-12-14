@@ -168,3 +168,11 @@ def test_cores_below_one_exits_2(monkeypatch) -> None:
     with pytest.raises(SystemExit) as raised:
         menu.main()
     assert raised.value.code == 2
+
+
+def test_demo_takes_the_short_options_other_commands_take() -> None:
+    """E2E-DEMOARGS-01: `demo -o X -c 2 --verbose` was an argparse error."""
+    from viralscan.cli.parsers import build_parser
+
+    args = build_parser().parse_args(["demo", "-o", "X", "-c", "4", "--verbose"])
+    assert (args.output, args.cores, args.verbose) == ("X", 4, True)
