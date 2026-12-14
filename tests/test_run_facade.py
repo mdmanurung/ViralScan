@@ -70,7 +70,25 @@ def test_run_enrichment_uses_run_adata_and_respects_write_flag(tmp_path: Path) -
 
     df_written = run.enrichment(ct_csv, group_by_virus={"EBV": ["EBV_g"]}, write=True)
     assert len(df_written) == 2
-    assert (sample_dir / "results" / "cell_type_enrichment.tsv").is_file()
+    # OUTPUT-CHANGING (E2E-ENRICHWRITE-01): results/ belongs to the run's inventory.
+    assert (sample_dir / "posthoc" / "enrichment" / "cell_type_enrichment.tsv").is_file()
+    assert not (sample_dir / "results" / "cell_type_enrichment.tsv").exists()
+
+
+def test_run_enrichment_default_family_is_the_detected_viruses(tmp_path: Path) -> None:
+    sample_dir = _make_run(tmp_path)
+    (sample_dir / "results" / "viral_summary.tsv").write_text(
+        "virus_name\tdetected\nEBV_g\tFalse\n"
+    )
+    ct_csv = tmp_path / "cell_types.csv"
+    pd.DataFrame({"barcode": ["AAAC", "AAAG", "AAAT"], "cell_type": ["B", "T", "T"]}).to_csv(
+        ct_csv, index=False
+    )
+    run = open_run(tmp_path)
+
+    assert run.enrichment(ct_csv).empty
+    # Naming a virus overrides the default family.
+    assert not run.enrichment(ct_csv, viruses="EBV_g").empty
 
 
 def test_run_extract_reads_delegates_to_extract_virus_reads(

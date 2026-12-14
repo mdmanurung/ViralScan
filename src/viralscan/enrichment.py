@@ -163,9 +163,14 @@ def cell_type_enrichment(
     )
 
 
-def write_cell_type_enrichment(cell_type_df: pd.DataFrame, outputpath: str) -> str | None:
-    """Write cell-type enrichment table when data are available."""
-    results_dir = os.path.join(outputpath, "results")
+def write_cell_type_enrichment(
+    cell_type_df: pd.DataFrame, outputpath: str, results_dir: str | None = None
+) -> str | None:
+    """Write cell-type enrichment table when data are available.
+
+    The table goes to ``<outputpath>/results`` unless ``results_dir`` names another folder.
+    """
+    results_dir = results_dir or os.path.join(outputpath, "results")
     out_path = os.path.join(results_dir, "cell_type_enrichment.tsv")
     if cell_type_df is None or cell_type_df.empty:
         # A rerun that finds nothing must not leave the previous run's table behind.
@@ -175,5 +180,5 @@ def write_cell_type_enrichment(cell_type_df: pd.DataFrame, outputpath: str) -> s
 
     os.makedirs(results_dir, exist_ok=True)
     cell_type_df.to_csv(out_path, sep="\t", index=False)
-    log.info("Wrote results/cell_type_enrichment.tsv")
+    log.info("Wrote %s", out_path)
     return out_path

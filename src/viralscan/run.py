@@ -101,15 +101,19 @@ class Run:
     ) -> pandas.DataFrame:
         """Compute per-virus cell-type enrichment (one-sided Fisher exact + BH FDR).
 
-        Uses the run's ``adata`` and ``results/virus_identity.tsv`` gene grouping by default.
-        Leaves the run directory untouched unless ``write=True`` (which writes
-        ``results/cell_type_enrichment.tsv``).
+        Uses the run's ``adata`` and ``results/virus_identity.tsv`` gene grouping by default,
+        and tests the viruses that ``results/viral_summary.tsv`` marks as detected, as
+        ``results/cell_type_enrichment.tsv`` does. Naming ``viruses`` or ``group_by_virus``
+        replaces that default. ``write=True`` writes
+        ``posthoc/enrichment/cell_type_enrichment.tsv``; ``results/`` is never changed.
         """
         from viralscan.defaults import DEFAULTS
         from viralscan.enrichment import cell_type_enrichment, write_cell_type_enrichment
+        from viralscan.outputs import posthoc_dir
         from viralscan.runconfig import RunConfig
         from viralscan.virus_catalog import merged_name_map
         from viralscan.virus_grouping import (
+            detected_summary_rows,
             group_genes_by_identity,
             group_genes_by_virus,
         )
@@ -129,6 +133,10 @@ class Run:
         if viruses is not None:
             wanted = {viruses} if isinstance(viruses, str) else set(viruses)
             groups = {v: genes for v, genes in groups.items() if v in wanted}
+        elif group_by_virus is None:
+            summary = self.summary().astype(str).to_dict("records")
+            detected = {row["virus_name"] for row in detected_summary_rows(summary)}
+            groups = {v: genes for v, genes in groups.items() if v in detected}
 
         if min_molecules is None:
             opts = (
@@ -143,7 +151,11 @@ class Run:
         cfg = RunConfig(cell_types=str(cell_types), infected_min_molecules=float(min_molecules))
         df = cell_type_enrichment(adata, groups, cfg)
         if write:
-            write_cell_type_enrichment(df, str(self.sample_dir))
+            write_cell_type_enrichment(
+                df,
+                str(self.sample_dir),
+                results_dir=str(posthoc_dir(self.sample_dir, "enrichment")),
+            )
         return df
 
     def extract_reads(

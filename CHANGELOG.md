@@ -32,6 +32,8 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 
 ### Fixed since 3.0.0rc1
 
+- **`Run.enrichment()` tests only detected viruses (PLAN `E2E-ENRICHFAMILY-01`). OUTPUT-CHANGING** for the Python API. It tested every indexed virus, so its adjusted p-values differed from `results/cell_type_enrichment.tsv`. Pass `viruses=` to test others.
+- **`Run.enrichment(write=True)` writes to `posthoc/enrichment/` (PLAN `E2E-ENRICHWRITE-01`). OUTPUT-CHANGING.** It added a file to `results/`, so `check run` then failed.
 - **`viralscan demo` takes `-o`, `-c`, `--verbose` and `--quiet` (PLAN `E2E-DEMOARGS-01`),** like the other commands.
 - **`data fetch-sra` and `check chemistry` refuse a missing index, t2g or R2 file at once (PLAN `E2E-PREFLIGHT-01`),** not after a minute of work.
 - **`open_run` accepts `"."` inside a sample folder and a sample folder with its own `sample=` (PLAN `E2E-OPENRUN-01`).** Its errors are now `RunOpenError`, a `ViralScanError` that is still a `ValueError`, and name `sample=`.
