@@ -14,6 +14,7 @@ import pytest
 
 from viralscan import discovery
 from viralscan.discovery import DiscoveryError
+from viralscan.run_safety import RunSafetyError
 
 
 def _run(tmp_path: Path, samples=("S1",), complete: bool = True) -> Path:
@@ -1207,6 +1208,19 @@ def test_collapse_rank_projects_conserves_and_flags_above_rank(tmp_path):
     genus = ad.read_h5ad(discovery.collapse_rank(tmp_path, "genus", tmp_path / "g.h5ad"))
     assert genus[:, "561"].X.toarray().ravel().tolist() == [6, 6, 0]
     assert genus.var.loc["2", "above_rank"] and genus.X.sum() == src.X.sum()
+
+
+def test_collapse_rank_refuses_the_primary_tree(tmp_path):
+    (tmp_path / "kb-python").mkdir()
+    (tmp_path / "config.yaml").touch()
+    (tmp_path / "results").mkdir()
+    published = tmp_path / "posthoc" / "discovery"
+    published.mkdir(parents=True)
+    _collapse_fixture(published)
+    with pytest.raises(RunSafetyError, match="inside the ViralScan run"):
+        discovery.collapse_rank(published, "genus", tmp_path / "results" / "x.h5ad")
+    assert not list((tmp_path / "results").iterdir())
+    assert discovery.collapse_rank(published, "genus").is_file()  # default stays under posthoc/
 
 
 def test_collapse_rank_errors_and_cli(tmp_path):

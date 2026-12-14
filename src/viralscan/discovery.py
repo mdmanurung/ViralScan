@@ -1796,9 +1796,13 @@ def collapse_rank(discovery_dir: Path, rank: str, output: Path | None = None) ->
     import pandas as pd
     from scipy import sparse
 
+    from viralscan.run_safety import refuse_primary_tree
+
     if rank not in COLLAPSE_RANKS:
         raise DiscoveryError(f"--rank must be one of {sorted(COLLAPSE_RANKS)}.")
     code = COLLAPSE_RANKS[rank]
+    output = output or discovery_dir / f"cell_taxon_{rank}.h5ad"
+    refuse_primary_tree(output)
     tax_path, h5ad = discovery_dir / TAXONOMY_TSV, discovery_dir / CELL_TAXON_H5AD
     for path in (tax_path, h5ad):
         if not path.is_file():
@@ -1842,7 +1846,6 @@ def collapse_rank(discovery_dir: Path, rank: str, output: Path | None = None) ->
     )
     out = ad.AnnData(X=matrix, obs=adata.obs.copy(), var=var)
     out.uns["discovery"] = {**adata.uns.get("discovery", {}), "collapsed_to_rank": rank}
-    output = output or discovery_dir / f"cell_taxon_{rank}.h5ad"
     out.write_h5ad(output)
     return output
 

@@ -29,6 +29,7 @@ from typing import Any
 from viralscan.evidence import reference_class
 from viralscan.fasta_reader import read_fasta
 from viralscan.molecule_verdict import VERDICTS, deduplicate_competitive_alignments, verdict_of
+from viralscan.run_safety import refuse_primary_tree
 from viralscan.sam import cigar_ops, int_tag, view_lines
 from viralscan.utils import to_int
 
@@ -830,6 +831,13 @@ def _output_folders(
 
 def run_evidence_plot(args: argparse.Namespace) -> None:
     """``viralscan evidence-plot``: one figure per evidence directory, optionally the cross-call view."""
+    # Explicit targets only; the default is the evidence directory itself.
+    targets = [p for p in _output_folders(args.evidence_dir, args.output) if p]
+    if args.cross_call:
+        # The files written, not the prefix: <sample>/posthoc.tsv is outside posthoc/.
+        targets += [Path(f"{Path(args.cross_call)}{ext}") for ext in (".tsv", ".png")]
+    for target in targets:
+        refuse_primary_tree(target)
     if getattr(args, "html", False):
         from viralscan.igv_html import write_igv_page
 
