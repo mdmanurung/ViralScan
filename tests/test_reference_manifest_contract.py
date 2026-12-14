@@ -294,3 +294,34 @@ def test_gzipped_input_fasta_prepares_like_the_plain_file(tmp_path):
         gz, gtf, tmp_path / "zipped", viral_gene_ids={"ENSG1", "V1_g"}, mask=False
     )
     assert zipped.read_bytes() == plain.read_bytes()
+
+
+def test_comma_separated_inputs_may_include_a_gzipped_file(tmp_path):
+    """Review of #295: `--fasta a.fa,b.fa.gz` wrote the gzip bytes into the joined input."""
+    import gzip
+
+    from viralscan import menu
+
+    plain = tmp_path / "a.fa"
+    plain.write_bytes(b">A first\nACGT\n")
+    zipped = tmp_path / "b.fa.gz"
+    zipped.write_bytes(gzip.compress(b">B second\nTTTT\n"))
+    renamed = tmp_path / "c.bin"
+    renamed.write_bytes(gzip.compress(b">C third\nGGGG\n"))
+    joined = menu._materialize_reference_input(
+        [str(plain), str(zipped), str(renamed)], tmp_path / "joined.fa"
+    )
+    assert Path(joined).read_bytes() == b">A first\nACGT\n>B second\nTTTT\n>C third\nGGGG\n"
+
+
+def test_gzipped_input_keeps_header_descriptions(tmp_path):
+    import gzip
+
+    fasta, gtf = _inputs(tmp_path)
+    fasta.write_text(fasta.read_text().replace(">V1", ">V1 some description"))
+    gz = tmp_path / "ref.fa.gz"
+    gz.write_bytes(gzip.compress(fasta.read_bytes()))
+    prepared, _ = builder.prepare_reference_inputs(
+        gz, gtf, tmp_path / "zipped", viral_gene_ids={"ENSG1", "V1_g"}, mask=False
+    )
+    assert ">V1 some description" in prepared.read_text()

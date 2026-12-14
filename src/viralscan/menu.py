@@ -6,6 +6,7 @@ the snakemake workflow. It handles the Argument Parser, showing the help functio
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import logging
 import os
@@ -1551,7 +1552,9 @@ def _materialize_reference_input(paths: list[str], destination: Path) -> str:
         for path in paths:
             wrote_content = False
             trailing = b""  # the trailing CR/LF run seen so far, carried across chunks
-            with open(path, "rb") as src:
+            with open(path, "rb") as probe:
+                gzipped = probe.read(2) == b"\x1f\x8b"  # gzip is read as its decompressed bytes
+            with (gzip.open if gzipped else open)(path, "rb") as src:
                 for chunk in iter(lambda: src.read(_REFERENCE_COPY_CHUNK), b""):
                     merged = trailing + chunk
                     end = len(merged)
