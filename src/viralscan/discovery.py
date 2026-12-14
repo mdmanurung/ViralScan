@@ -1713,6 +1713,20 @@ def run_discover_states(args: argparse.Namespace) -> dict[str, Any]:
                 "--minimap2 needs --run-dir (the FASTQ pair is resolved from the run)."
             )
         resolved = provenance.get("resolved_input", {})
+        for mate in ("r1", "r2"):
+            reads = Path(resolved.get(mate, ""))
+            if not reads.is_file():
+                gone = (
+                    "The discovery-only host-subtraction reads were deleted when the discovery was "
+                    "published, so route (ii) cannot re-read them. "
+                    if PARTIAL in reads.parts
+                    else ""
+                )
+                raise DiscoveryError(
+                    f"--minimap2 needs the host-subtracted read pair that discovery classified, "
+                    f"but {reads} is missing. {gone}Use a discovery made from a run with "
+                    f"host_filtered/ output (run --host-filter starsolo)."
+                )
         candidate_fastas = {
             int(t): Path(f).resolve() for t, f in (c.split("=", 1) for c in args.candidate_fasta)
         }

@@ -157,3 +157,25 @@ def test_negative_evidence_stays_in_reason():
     out = discovery.assign_state(cand, {(562, "corroboration"): row})
     assert out["state"] == "observation"
     assert out["reason"] == "corroboration: 0/10 units best for the taxon"
+
+
+@pytest.mark.parametrize("where", [".partial", "elsewhere"])
+def test_minimap2_names_the_missing_host_subtracted_reads(tmp_path, where):
+    """E2E-STATESPARTIAL-01: a published discovery points at reads it deleted when it was published."""
+    out = _discovery(tmp_path, [_candidate(10376, "EBV", 5)])
+    folder = (
+        out / discovery.PARTIAL / "host_subtraction" if where == ".partial" else tmp_path / "gone"
+    )
+    provenance = json.loads((out / discovery.PROVENANCE_JSON).read_text())
+    provenance["resolved_input"] = {
+        "r1": str(folder / "R1.fastq.gz"),
+        "r2": str(folder / "R2.fastq.gz"),
+    }
+    (out / discovery.PROVENANCE_JSON).write_text(json.dumps(provenance))
+    args = _args(
+        out, run_dir=_run(tmp_path), minimap2=True, host_fasta="h.fa",
+        candidate_fasta=["10376=e.fa"],
+    )  # fmt: skip
+    with pytest.raises(DiscoveryError, match="host-subtracted read pair") as err:
+        discovery.run_discover_states(args)
+    assert ("deleted when the discovery was published" in str(err.value)) == (where == ".partial")
