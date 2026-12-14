@@ -85,6 +85,7 @@ from __future__ import annotations
 import csv
 import importlib.resources
 import os
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -133,6 +134,10 @@ PANEL_FORM_COLUMN = {
     "merged": "gene_id_merged",
     "starsolo": "gene_id_starsolo",
 }
+
+#: ``viralscan build ref`` names a viral gene ``<accession>_<STARsolo-form ID>``, for example
+#: ``NC_007605.1_HHV4_BDLF3`` for the catalogue's ``HHV4_BDLF3`` (PLAN ``E2E-PROGIDS-01``).
+_ACCESSION_PREFIX = re.compile(r"^(?:[A-Z]{2}_\d+|[A-Z]{1,2}\d+)\.\d+_")
 
 _TSV_FILENAME = "gene_programs.tsv"
 _PACKAGE_DATA = "viralscan.data"
@@ -472,7 +477,10 @@ def resolve_markers(
 
     Notes
     -----
-    Gene IDs are matched by **exact string equality only**. Zero-padding is never
+    Gene IDs are matched by **exact string equality**, with one addition: a ``build ref`` index
+    names a gene ``<accession>_<ID>``, so the STARsolo-form ID also matches that name once the
+    accession prefix is removed, when exactly one gene in the matrix has it (an ID found on two
+    accessions is reported as unresolved). Zero-padding is never
     normalised, because HHV-6A uses two padding widths for genuinely different
     ORFs (``HHV6gp041`` is U43, ``HHV6gp41`` is U42, and six further pairs
     differ). Normalising would silently merge distinct genes.
@@ -488,6 +496,12 @@ def resolve_markers(
         )
     rows = catalogue if catalogue is not None else load_catalogue()
     available = set(var_names)
+    # Build-ref IDs without their accession prefix, for the STARsolo-form fallback below.
+    by_token: dict[str, list[str]] = {}
+    for name in available:
+        match = _ACCESSION_PREFIX.match(name)
+        if match:
+            by_token.setdefault(name[match.end() :], []).append(name)
     wanted_key = None
     key_of_name: dict[str, str] = {}
     if identity is not None:
@@ -527,6 +541,16 @@ def resolve_markers(
             if candidate and candidate in available:
                 hit = candidate
                 break
+        ambiguous: list[str] = []
+        if hit is None and row.get("available_in_starsolo") != "false":
+            # A build-ref index: accept <accession>_<ID> only when it is the one gene with that ID.
+            token = row.get("gene_id_starsolo", "")
+            # build ref writes "/" in a gene name as "_" (BBLF2/BBLF3 -> BBLF2_BBLF3)
+            found = by_token.get(token) or by_token.get(token.replace("/", "_"), [])
+            if len(found) == 1:
+                hit = found[0]
+            elif found:
+                ambiguous = sorted(found)
         if hit is None:
             unresolved.append(
                 UnresolvedMarker(
@@ -534,7 +558,10 @@ def resolve_markers(
                     programme=row.get("programme", ""),
                     gene_id=row.get(PANEL_FORM_COLUMN[panel_form], ""),
                     reason=(
-                        "no catalogue gene-ID form for this panel matches a column "
+                        f"the gene ID is on {len(ambiguous)} accessions ({', '.join(ambiguous)}); "
+                        "not guessing which one"
+                        if ambiguous
+                        else "no catalogue gene-ID form for this panel matches a column "
                         "of the count matrix"
                     ),
                 )
