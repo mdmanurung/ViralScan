@@ -3633,7 +3633,8 @@ def _build_parser() -> argparse.ArgumentParser:
     return p
 
 
-if __name__ == "__main__":
+# Snakemake runs a script: copy as __main__ too, so test for its object as well.
+if __name__ == "__main__" and "snakemake" not in globals():
     import sys  # noqa: PLC0415
 
     _parser = _build_parser()

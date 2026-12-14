@@ -43,3 +43,17 @@ def test_no_future_import_in_a_snakemake_script(path: Path) -> None:
         "Delete the import; PEP 585 generics evaluate natively on the supported "
         "Python versions."
     )
+
+
+@pytest.mark.parametrize("path", snakemake_script_modules(), ids=lambda p: p.name)
+def test_command_line_block_does_not_run_inside_the_rule(path: Path) -> None:
+    """Snakemake runs its copy as ``__main__``, so that test alone also fires in the rule.
+
+    hostresponse did: the analysis finished, then argparse exited 2 and failed the job.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.If) and "__name__" in ast.unparse(node.test):
+            guard = compile(ast.Expression(node.test), str(path), "eval")
+            assert not eval(guard, {"__name__": "__main__", "snakemake": object()})
+            assert eval(guard, {"__name__": "__main__"}), "the standalone CLI no longer runs"
