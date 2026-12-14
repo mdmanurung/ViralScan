@@ -78,6 +78,7 @@ if _READ_FILTER:
             done = f"{config['output']}log/read_filter.done",
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
+        threads: config.get("cores", 6)
         script:
             "scripts/read_filter.py"
 

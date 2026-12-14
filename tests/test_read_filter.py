@@ -214,3 +214,46 @@ def test_tso_trim_removes_the_f028_junction() -> None:
 def test_unknown_mode_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unknown read-filter mode"):
         rf.filter_pairs("a", "b", tmp_path, "10xv3", "bogus")
+
+
+CB1 = "ACGTACGTACGTACGTAAACCCGGGTTT"
+
+
+def _content(path: Path) -> bytes:
+    data = path.read_bytes()
+    return gzip.decompress(data) if path.suffix == ".gz" else data
+
+
+@pytest.mark.parametrize("mode", ["artefact", "tso-trim"])
+def test_workers_keep_content_and_order(tmp_path: Path, monkeypatch, mode: str) -> None:
+    monkeypatch.setattr(rf, "CHUNK_PAIRS", 3)
+    r2s = [BODY, "G" * 90, aa.TSO + "T" * 65, TSO30 + BODY, "ACgtACGT" * 3] * 8
+    r1, r2 = tmp_path / "r1.fastq", tmp_path / "r2.fastq"
+    write_fastq(r1, [(f"r{i}", CB1) for i in range(len(r2s))])
+    write_fastq(r2, [(f"r{i}", seq) for i, seq in enumerate(r2s)])
+    results = []
+    for workers in (1, 3):
+        out = tmp_path / str(workers)
+        out.mkdir()
+        counts = rf.filter_pairs(str(r1), str(r2), out, "10xv3", mode, workers=workers)
+        results.append((counts, {p.name: _content(p) for p in out.iterdir()}))
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_mate_mismatch_in_a_later_chunk_fails(tmp_path: Path, monkeypatch, workers: int) -> None:
+    monkeypatch.setattr(rf, "CHUNK_PAIRS", 2)
+    r1, r2 = tmp_path / "r1.fastq", tmp_path / "r2.fastq"
+    write_fastq(r1, [(f"r{i}", CB1) for i in range(5)])
+    write_fastq(r2, [(f"r{i}", BODY) for i in range(4)] + [("other", BODY)])
+    with pytest.raises(ValueError, match="FASTQ mate mismatch"):
+        rf.filter_pairs(str(r1), str(r2), tmp_path, "10xv3", workers=workers)
+    assert len(gzip.decompress((tmp_path / "R1.fastq.gz").read_bytes()).splitlines()) == 16
+
+
+def test_empty_pair_gives_readable_empty_outputs(tmp_path: Path) -> None:
+    r1, r2 = tmp_path / "r1.fastq", tmp_path / "r2.fastq"
+    r1.write_text("")
+    r2.write_text("")
+    assert rf.filter_pairs(str(r1), str(r2), tmp_path, "10xv3", workers=4)["input"] == 0
+    assert gzip.decompress((tmp_path / "R2.fastq.gz").read_bytes()) == b""
