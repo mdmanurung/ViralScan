@@ -2106,6 +2106,8 @@ def _run_subcommand(args: argparse.Namespace) -> None:
     if getattr(args, "_subcommand", None) == "demo":
         from viralscan.demo import run_demo
 
+        configure_logging(verbose=args.verbose, quiet=args.quiet)
+
         if args.cores < 1:
             _die("--cores must be at least 1.", 2)
         sys.exit(run_demo(Path(args.output), cores=args.cores, keep=args.keep, force=args.force))

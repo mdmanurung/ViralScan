@@ -1347,10 +1347,12 @@ or the output directory already holds files. See the [tester packet](tester_pack
 
 | Flag | Default | Help |
 |------|---------|------|
-| `--output OUTPUT` | `viralscan_demo` | New directory for the demo; an existing non-empty one is refused without --force. |
-| `--cores CORES` | `2` | CPU budget passed to `viralscan run`. |
+| `--output, -o OUTPUT` | `viralscan_demo` | New directory for the demo; an existing non-empty one is refused without --force. |
+| `--cores, -c CORES` | `2` | CPU budget passed to `viralscan run`. |
 | `--keep` | `False` | Keep the inputs and the run after a PASS. Without it only demo_report.json stays. |
 | `--force` | `False` | Write into an existing output; its inputs/ and run/ are replaced. |
+| `--verbose` | `False` | Enable DEBUG-level logging. |
+| `--quiet` | `False` | Suppress INFO messages. |
 
 <!-- END GENERATED -->
 

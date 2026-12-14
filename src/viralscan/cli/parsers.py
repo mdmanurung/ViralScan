@@ -1313,10 +1313,13 @@ def _build_demo_parser(subparsers: Any) -> None:
     )
     p.add_argument(
         "--output",
+        "-o",
         default="viralscan_demo",
         help="New directory for the demo; an existing non-empty one is refused without --force.",
     )
-    p.add_argument("--cores", type=int, default=2, help="CPU budget passed to `viralscan run`.")
+    p.add_argument(
+        "--cores", "-c", type=int, default=2, help="CPU budget passed to `viralscan run`."
+    )
     p.add_argument(
         "--keep",
         action="store_true",
@@ -1329,6 +1332,7 @@ def _build_demo_parser(subparsers: Any) -> None:
         default=False,
         help="Write into an existing output; its inputs/ and run/ are replaced.",
     )
+    _add_verbosity_args(p)
     p.set_defaults(_subcommand="demo")
 
 
