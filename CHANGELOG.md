@@ -32,6 +32,7 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 
 ### Fixed since 3.0.0rc1
 
+- **`run --host-h5ad` completes (PLAN `E2E-SRHR-01`).** The host-response analysis ran, then the job failed with `the following arguments are required: --virus-h5ad, ...`, and the run ended in `snakemake failed`. Results are unchanged.
 - **`rerun hostresponse --enrichment` writes its enrichment tables (PLAN `E2E-ENRICHR-01`).** Every `gget.enrichr` call passed `quiet=True`, which `gget.enrichr` does not take, so each one failed with only a warning. The `enrichment` extra now needs `gget>=0.27.9`, the first release with the `background_list` argument the call uses.
 - **`rerun hostresponse` refuses an invalid CV mode, permutation null, cell-type or panel-in-fold combination with exit 2 (PLAN `E2E-HRPERMCELL-01`).** For example, `--permutations` without group CV ended in a Python traceback (exit 1). The rule is unchanged.
 - **`run --read-filter` uses the `--cores` budget and is faster (PLAN `READFILTER-SPEED-01`).** It ran on one core and was about 76% of a full EBV run. On 1M real 10x v2 pairs the two modes together took 91 s before and 9.0 s with 16 cores (13.3 s with the default 6, 67 s with 1). Decompressed outputs and counts are unchanged. The `.gz` files are now one gzip member per 20,000 pairs, so their compressed bytes differ.
