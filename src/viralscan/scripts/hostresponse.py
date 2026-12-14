@@ -1115,7 +1115,7 @@ def _run_enrichment(
             database=database,
             background_list=background_names,
             plot=False,
-            quiet=True,
+            verbose=False,
         )
         if results is not None and len(results) > 0:
             out_path = Path(out_dir) / f"{_safe_name(virus_name)}_enrichment_{database}.csv"

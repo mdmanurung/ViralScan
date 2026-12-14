@@ -65,7 +65,7 @@ scautoqc = [
     "pybiomart",
 ]
 enrichment = [
-    "gget>=0.27",
+    "gget>=0.27.9",
 ]
 coverage = [
     "pyBigWig",
