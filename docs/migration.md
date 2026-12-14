@@ -76,8 +76,8 @@ See the [output reference](output_reference.md) for the v3 schema and the
 - **`run --help` lists 16 options.** `viralscan run --help-all` lists all of them. Every option parses
   either way.
 - **Commands are grouped (PLAN `CMDGROUP-01`).** The post-hoc, check and build verbs moved under
-  five groups. The old names still run the same handler and print a `viralscan: warning:` line that
-  names the new one. They are removed in 3.1.0. Options, outputs and exit codes are unchanged.
+  five groups. The old names are removed: each exits 2 and names the new one. Options, outputs and
+  exit codes of the new commands are unchanged.
 
   | Old | New |
   |-----|-----|

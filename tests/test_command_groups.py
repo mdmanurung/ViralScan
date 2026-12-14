@@ -122,3 +122,11 @@ def test_removed_option_is_named_under_the_group_path(capsys):
     assert "viralscan rerun hostresponse: error: -o was removed; use --run-dir" in (
         capsys.readouterr().err
     )
+
+
+@pytest.mark.parametrize("old", ["doctor", "validate-run", "detect-chemistry", "build-ref"])
+def test_a_removed_command_names_its_replacement(old, capsys):
+    """E2E-DOCS-01: the docs said old names still worked; the error named no replacement."""
+    with pytest.raises(SystemExit):
+        parse_args([old])
+    assert "was removed; use 'viralscan " in capsys.readouterr().err
