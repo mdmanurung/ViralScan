@@ -58,9 +58,8 @@ See the [output reference](output_reference.md) for the v3 schema and the
   `run_fingerprint` is unchanged for a run that used only kept flags at the same values: the two
   fixed options still enter the hash at their old values. A run that used `--f1` hashed that FASTA, so
   its manifest is no longer the same run; `--resume` already refuses manifests from another version.
-- **Renamed options keep the old spelling as a deprecated alias (PLAN `FLAGS-01`).** The old name
-  prints a `viralscan: warning:` line to stderr and is removed in 3.1.0. Defaults, values and outputs
-  are unchanged. Output columns and config keys that carry `umi` (`marker_min_umi`, `programme_min_umi`,
+- **Renamed options drop the old spelling (PLAN `FLAGS-01`).** The old name stops with exit 2 and a
+  message that names the new one. Defaults, values and outputs are unchanged. Output columns and config keys that carry `umi` (`marker_min_umi`, `programme_min_umi`,
   `hostresponse_min_umi`) keep their names.
 
   | Verb | Old | New | Why |
@@ -75,16 +74,22 @@ See the [output reference](output_reference.md) for the v3 schema and the
 - **`build ref --virus-accessions` takes commas as well as spaces** (`A,B` equals `A B`), like the other list options.
 - **`run --help` lists 16 options.** `viralscan run --help-all` lists all of them. Every option parses
   either way.
-- **Commands are grouped (PLAN `CMDGROUP-01`).** The post-hoc, check and build verbs moved under
-  five groups. The old names still run the same handler and print a `viralscan: warning:` line that
-  names the new one. They are removed in 3.1.0. Options, outputs and exit codes are unchanged.
+- **Commands are grouped (PLAN `CMDGROUP-01`).** Most post-hoc, check, data and build verbs moved
+  into groups. The removed names exit 2 and name the new one. `discover` and `evidence` are now
+  group names, so `discover --run-dir ...` and `evidence --run-dir ...` exit 2 with a usage error.
+  That error lists the group's commands. Options, outputs and exit codes of the new commands are
+  unchanged.
 
   | Old | New |
   |-----|-----|
   | `check-chemistry` | `check chemistry` |
+  | `detect-chemistry` | `check chemistry` |
   | `check-whitelist` | `check whitelist` |
   | `validate-run` | `check run` |
   | `doctor` | `check env` |
+  | `fetch-sra` | `data fetch-sra` |
+  | `evidence` | `evidence run` |
+  | `evidence-plot` | `evidence plot` |
   | `discover` | `discover run` |
   | `discover-collapse` | `discover collapse` |
   | `discover-states` | `discover states` |
@@ -96,7 +101,7 @@ See the [output reference](output_reference.md) for the v3 schema and the
   | `translated-index` | `build translated-index` |
   | `host-loss` | `dev host-loss` (hidden group, not a supported interface) |
 
-  `run`, `evidence`, `evidence-plot`, `translated`, `status` and `data fetch` stay as they are.
+  `run`, `translated`, `status` and `data fetch` stay as they are.
   The post-hoc record (`posthoc/records/`) keeps the old verb name in its `verb` field, whichever
   spelling you typed, so existing records and `viralscan status` read the same.
 - **Six `viral_summary.tsv` columns have new names (PLAN `COLNAMES-01`), and `combined_summary.tsv`

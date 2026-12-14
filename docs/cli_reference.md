@@ -2,7 +2,7 @@
 
 Run `viralscan --help` or `viralscan <subcommand> --help` to see options for
 the installed version. This page documents the public CLI as of ViralScan
-**3.0.0b1**. Verbs sit in groups (`check`, `discover`, `rerun`, `build`, and a hidden `dev`); `viralscan check --help` lists a group's commands. The old top-level names (`build-ref`, `doctor`, `validate-run`, `hostresponse`, ...) still work and print a deprecation warning; they are removed in 3.1.0 (PLAN `CMDGROUP-01`, table in [migration](migration.md)). Available subcommands:
+**3.0.0b1**. Verbs sit in groups (`check`, `discover`, `rerun`, `build`, and a hidden `dev`); `viralscan check --help` lists a group's commands. The old top-level names (`build-ref`, `doctor`, `validate-run`, `hostresponse`, ...) are removed; each now exits 2 and names its replacement (table in [migration](migration.md)). `discover` and `evidence` are group names, so their old flat form gives a usage error. Available subcommands:
 
 <!-- BEGIN GENERATED: subcommands -->
 
@@ -734,7 +734,7 @@ viralscan check env --profile full --json doctor_report.json
 viralscan status --run-dir RUN_DIR
 ```
 
-Every post-hoc command (`evidence`, `evidence-plot`, `rerun multimap`, `rerun programs`, `dev host-loss`,
+Every post-hoc command (`evidence run`, `evidence plot`, `rerun multimap`, `rerun programs`, `dev host-loss`,
 `discover run`, `discover collapse`, `discover states`, `rerun hostresponse`, `translated`) writes one record per
 invocation (PLAN `EVID-01`). `status` rebuilds `posthoc/records/index.json` from those records and prints
 one line per attempt: verb, state, sample, target and output. The `verb` is the canonical name from before the command groups (`rerun-multimap`, `hostresponse`, `host-loss`, `discover-states`, ...), whichever spelling was typed. Records made with `--output` outside the run
@@ -803,11 +803,11 @@ directory; without it the command refuses rather than emitting empty tables.
 ## Where a post-hoc command finds its run
 
 Every post-hoc command takes `--run-dir RUN`, the run root (the `-o` directory of `run`, which holds
-`run_manifest.json` and `run_complete.json`). A command that reads one sample (`evidence`,
+`run_manifest.json` and `run_complete.json`). A command that reads one sample (`evidence run`,
 `rerun programs`, `rerun hostresponse`, `dev host-loss`, `discover run`, `discover states`, `translated`) also takes
 `--sample NAME`; it is optional when the run has one sample and required when it has several. The run
 must be finished. `rerun multimap`, `check run` and `status` act on the whole run and take no
-`--sample`. `evidence-plot` and `discover collapse` read published post-hoc directories, not a run.
+`--sample`. `evidence plot` and `discover collapse` read published post-hoc directories, not a run.
 
 Before 3.0.0b1, `evidence`, `rerun programs`, `rerun hostresponse`, `dev host-loss` and `status` accepted a sample
 directory as `--run-dir`. That form still works, prints `viralscan: warning: ... is deprecated; use
@@ -955,7 +955,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 
 <!-- END GENERATED -->
 
-### viralscan fetch-sra
+### viralscan data fetch-sra
 
 <!-- BEGIN GENERATED: data fetch-sra -->
 
@@ -1021,7 +1021,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 
 <!-- END GENERATED -->
 
-### viralscan evidence
+### viralscan evidence run
 
 <!-- BEGIN GENERATED: evidence run -->
 
@@ -1052,7 +1052,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 
 <!-- END GENERATED -->
 
-### viralscan evidence-plot
+### viralscan evidence plot
 
 <!-- BEGIN GENERATED: evidence plot -->
 

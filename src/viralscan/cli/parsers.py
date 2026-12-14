@@ -33,6 +33,26 @@ except ImportError:  # pyfiglet is optional
 figlet_format = _figlet_format
 
 
+# Flat verbs removed in 3.0 (PLAN CMDGROUP-01): old word -> the command that replaced it.
+REMOVED_COMMANDS = {
+    "check-chemistry": "check chemistry",
+    "detect-chemistry": "check chemistry",
+    "check-whitelist": "check whitelist",
+    "validate-run": "check run",
+    "doctor": "check env",
+    "fetch-sra": "data fetch-sra",
+    "evidence-plot": "evidence plot",
+    "discover-collapse": "discover collapse",
+    "discover-states": "discover states",
+    "rerun-multimap": "rerun multimap",
+    "rerun-programs": "rerun programs",
+    "hostresponse": "rerun hostresponse",
+    "build-ref": "build ref",
+    "star-index": "build star-index",
+    "translated-index": "build translated-index",
+    "host-loss": "dev host-loss",
+}
+
 # Spellings removed by PLAN CLI-UNIFY-01 (hard break, no aliases): subcommand -> {old: new}.
 _READS = {"-s1": "--r1", "--sample1": "--r1", "-s2": "--r2", "--sample2": "--r2"}
 REMOVED_OPTIONS = {
@@ -2796,4 +2816,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
                 f"viralscan run: error: {option} takes no value; use {option} or "
                 f"--no-{option[2:]}\n",
             )
+    # After the option loop, so a removed option of a removed command is named first.
+    if argv and argv[0] in REMOVED_COMMANDS:
+        old = argv[0]
+        parser.exit(
+            2, f"viralscan: error: '{old}' was removed; use 'viralscan {REMOVED_COMMANDS[old]}'\n"
+        )
     return parser.parse_args(argv)

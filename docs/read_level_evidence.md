@@ -150,8 +150,8 @@ every drawn gene.
 
 ## Read the browser page
 
-`evidence --html` writes `igv_browser.html`. For an existing evidence directory,
-run `viralscan evidence-plot --evidence-dir DIR --html --viral-fasta FA
+`evidence run --html` writes `igv_browser.html`. For an existing evidence directory,
+run `viralscan evidence plot --evidence-dir DIR --html --viral-fasta FA
 [--annotation GTF]`. That call writes the page instead of the figures, and it
 does not rewrite `evidence_manifest.json`.
 
