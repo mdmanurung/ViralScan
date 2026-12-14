@@ -2,15 +2,28 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import gzip
+import multiprocessing
+import os
 import random
+import runpy
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from tests._fastq import write_fastq
 from viralscan import anello_align as aa
+from viralscan.run_context import RunContext
 from viralscan.runconfig import RunConfig
 from viralscan.scripts import read_filter as rf
 from viralscan.scripts.host_filter import lost_truth_counts
@@ -257,3 +270,96 @@ def test_empty_pair_gives_readable_empty_outputs(tmp_path: Path) -> None:
     r2.write_text("")
     assert rf.filter_pairs(str(r1), str(r2), tmp_path, "10xv3", workers=4)["input"] == 0
     assert gzip.decompress((tmp_path / "R2.fastq.gz").read_bytes()) == b""
+
+
+# Starts the real pool, then blocks reading the next chunk, as a parent in mid-run would.
+_BLOCKED_PARENT = """
+import sys, time
+from viralscan.scripts import read_filter as rf
+
+def chunks(r1_in, r2_in):
+    yield "@a\\nACGT\\n+\\nIIII\\n", "@a\\nACGT\\n+\\nIIII\\n"
+    time.sleep(600)
+
+rf._chunks = chunks
+rf.filter_pairs("r1", "r2", __import__("pathlib").Path(sys.argv[1]), "10xv3", workers=2)
+"""
+
+
+def _children(pid: int) -> list[int]:
+    found = []
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            fields = stat.read_text().rpartition(")")[2].split()
+        except OSError:
+            continue
+        if int(fields[1]) == pid:
+            found.append(int(stat.parent.name))
+    return found
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux" or "fork" not in multiprocessing.get_all_start_methods(),
+    reason="needs /proc and fork",
+)
+@pytest.mark.parametrize("sig", [signal.SIGKILL, signal.SIGTERM], ids=["kill", "term"])
+def test_workers_exit_when_the_parent_is_killed(tmp_path: Path, sig: signal.Signals) -> None:
+    env = {**os.environ, "PYTHONPATH": str(Path(rf.__file__).parents[2])}
+    parent = subprocess.Popen(
+        [sys.executable, "-c", _BLOCKED_PARENT, str(tmp_path)],
+        env=env,
+        stdout=subprocess.PIPE,
+    )
+    workers: list[int] = []
+    try:
+        deadline = time.monotonic() + 60
+        while len(workers) < 2 and time.monotonic() < deadline and parent.poll() is None:
+            time.sleep(0.1)
+            workers = _children(parent.pid)
+        assert len(workers) == 2
+        parent.send_signal(sig)
+        # End of file needs every holder of stdout, so every worker, to be gone.
+        parent.communicate(timeout=20)
+        workers = []
+    finally:
+        parent.kill()
+        for pid in workers:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+
+
+def test_snakemake_entry_gives_the_pool_the_rule_threads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sizes: list[int] = []
+
+    class Pool:
+        def __init__(self, max_workers: int, **kwargs: object) -> None:
+            sizes.append(max_workers)
+
+        def __enter__(self) -> Pool:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            pass
+
+        def submit(self, func: Callable[..., Any], *args: object) -> Future[Any]:
+            future: Future[Any] = Future()
+            future.set_result(func(*args))
+            return future
+
+    config = SimpleNamespace(output=f"{tmp_path}/", technology="10xv3", read_filter="artefact")
+    monkeypatch.setattr("concurrent.futures.ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(multiprocessing, "get_all_start_methods", lambda: ["fork"])
+    monkeypatch.setattr(multiprocessing, "get_context", lambda method: None)
+    monkeypatch.setattr(RunContext, "from_yaml", lambda path: SimpleNamespace(config=config))
+    write_fastq(tmp_path / "in_R1.fastq.gz", [("a/1", CB_UMI)])
+    write_fastq(tmp_path / "in_R2.fastq.gz", [("a/2", BODY)])
+    snakemake = SimpleNamespace(
+        params=SimpleNamespace(configfile="config.yaml"),
+        input=SimpleNamespace(r1=tmp_path / "in_R1.fastq.gz", r2=tmp_path / "in_R2.fastq.gz"),
+        output=SimpleNamespace(done=tmp_path / "read_filter.done"),
+        threads=5,
+    )
+    runpy.run_path(rf.__file__, init_globals={"snakemake": snakemake})
+    assert sizes == [5]

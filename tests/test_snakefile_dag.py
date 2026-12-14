@@ -567,6 +567,12 @@ def test_snakefile_kb_count_uses_rule_threads_not_a_literal() -> None:
     assert "threads: bounded_workers(KB_WORKERS" in text
 
 
+def test_snakefile_read_filter_reserves_the_core_budget() -> None:
+    """Without ``threads:`` the script gets one worker and runs on one core."""
+    rule = re.search(r"rule read_filter:\n(.*?)script:", SNAKEFILE.read_text(), re.S)
+    assert rule and 'threads: config.get("cores", 6)' in rule[1]
+
+
 @pytest.mark.integration
 class TestScAutoQcDag(TestAutoEvidenceDag):
     """SCAUTOQC-01: the opt-in scautoqc rule is in the DAG only when enabled."""
