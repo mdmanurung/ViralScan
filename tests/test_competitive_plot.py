@@ -12,6 +12,7 @@ import pytest
 
 from viralscan import competitive_plot as cp
 from viralscan.menu import build_parser
+from viralscan.run_safety import RunSafetyError
 
 pytestmark = pytest.mark.skipif(shutil.which("samtools") is None, reason="samtools not on PATH")
 
@@ -276,6 +277,21 @@ def test_cli_subcommand_writes_figures_and_cross_call(evidence: Path, tmp_path: 
     assert (tmp_path / "p" / "ev_a" / "competitive_alignment.png").is_file() and (
         tmp_path / "p" / "x.tsv"
     ).is_file()
+
+
+@pytest.mark.parametrize("flag", ["-o", "--cross-call"])
+def test_cli_refuses_a_target_inside_the_primary_tree(
+    evidence: Path, tmp_path: Path, flag: str
+) -> None:
+    sample = tmp_path / "run" / "S1"
+    (sample / "kb-python").mkdir(parents=True)
+    (sample / "config.yaml").touch()
+    argv = ["evidence", "plot", "--evidence-dir", str(evidence)]
+    argv += [flag, str(sample / "results" / "x")]
+    with pytest.raises(RunSafetyError, match="inside the ViralScan run"):
+        cp.run_evidence_plot(build_parser().parse_args(argv))
+    assert not (sample / "results").exists()
+    assert not (evidence / "competitive_alignment.png").exists()  # refused before any write
 
 
 def test_missing_inputs_raise(tmp_path: Path) -> None:

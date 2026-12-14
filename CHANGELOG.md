@@ -33,6 +33,7 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 ### Fixed since 3.0.0rc1
 
 - **`run --host-h5ad` completes (PLAN `E2E-SRHR-01`).** The host-response analysis ran, then the job failed with `the following arguments are required: --virus-h5ad, ...`, and the run ended in `snakemake failed`. Results are unchanged.
+- **`discover collapse -o` and `evidence plot -o` / `--cross-call` refuse a path inside a run, outside `posthoc/` (PLAN `E2E-OUTINSIDE-01`).** Both wrote into `results/`. They now exit 1, as the other post-hoc verbs do. Other outputs are unchanged.
 - **`rerun hostresponse --enrichment` writes its enrichment tables (PLAN `E2E-ENRICHR-01`).** Every `gget.enrichr` call passed `quiet=True`, which `gget.enrichr` does not take, so each one failed with only a warning. The `enrichment` extra now needs `gget>=0.27.9`, the first release with the `background_list` argument the call uses.
 - **Read-filter worker processes exit when the filter is killed (PLAN `E2E-WORKERS-01`).** After `kill -9` or `SIGTERM` of the script alone, the workers stayed alive and held stdout open. Outputs do not change.
 - **`rerun hostresponse` refuses an invalid CV mode, permutation null, cell-type or panel-in-fold combination with exit 2 (PLAN `E2E-HRPERMCELL-01`).** For example, `--permutations` without group CV ended in a Python traceback (exit 1). The rule is unchanged.
