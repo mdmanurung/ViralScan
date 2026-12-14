@@ -283,3 +283,65 @@ def test_translated_index_checks_inputs_before_download(monkeypatch, tmp_path):
     )
     with pytest.raises(translated.TranslatedError):
         translated.run_translated_index(ns)
+
+
+def _mask(tmp_path, name: str, content: bytes):
+    path = tmp_path / name
+    path.write_bytes(content)
+    return path
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("receipt.json", b'{"sha256": "abc"}\n'),
+        ("not_fasta.fa.gz", gzip.compress(b'{"sha256": "abc"}\n')),
+        ("empty.fa", b""),
+    ],
+)
+def test_translated_index_refuses_a_host_mask_that_is_not_fasta(tmp_path, name, content):
+    """E2E-HOSTMASK-01: a retrieval receipt (JSON) used to be passed to `kb ref --d-list` unchecked."""
+    from viralscan import translated
+
+    with pytest.raises(translated.TranslatedError, match="not a FASTA"):
+        translated.require_fasta(_mask(tmp_path, name, content), "--host-mask")
+
+
+def test_translated_index_refuses_a_damaged_gzip_host_mask(tmp_path):
+    from viralscan import translated
+
+    whole = gzip.compress(b">ENST1\nACGT\n" * 5000)
+    with pytest.raises(translated.TranslatedError, match="damaged gzip"):
+        translated.require_fasta(_mask(tmp_path, "cut.fa.gz", whole[:14]), "--host-mask")
+
+
+@pytest.mark.parametrize("name", ["mask.fa", "mask.fa.gz", "mask_no_suffix.bin", "bom.fa"])
+def test_translated_index_accepts_a_fasta_host_mask(tmp_path, name):
+    """Plain, gzip (also under another name) and a UTF-8 BOM all pass the check."""
+    from viralscan import translated
+
+    body = b">ENST1 cdna\nACGT\n"
+    content = {
+        "mask.fa": body,
+        "mask.fa.gz": gzip.compress(body),
+        "mask_no_suffix.bin": gzip.compress(body),
+        "bom.fa": b"\xef\xbb\xbf" + body,
+    }[name]
+    translated.require_fasta(_mask(tmp_path, name, content), "--host-mask")
+
+
+def test_translated_index_checks_the_host_mask_before_any_download(monkeypatch, tmp_path):
+    from viralscan import translated
+
+    monkeypatch.setattr(translated, "fetch_palmdb", lambda *a: pytest.fail("downloaded"))
+    proteins = tmp_path / "proteins"
+    proteins.mkdir()
+    ns = argparse.Namespace(
+        out_dir=str(tmp_path / "x"),
+        proteins_dir=str(proteins),
+        host_mask=str(_mask(tmp_path, "m.json", b"{}")),
+        palmdb=True,
+        threads=1,
+    )
+    with pytest.raises(translated.TranslatedError, match="not a FASTA"):
+        translated.run_translated_index(ns)

@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import json
 import logging
 import re
 import shutil
 import subprocess
 import tempfile
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timezone
@@ -480,6 +482,19 @@ def count_translated(
 # ── verbs ────────────────────────────────────────────────────────────────────
 
 
+def require_fasta(path: str | Path, flag: str) -> None:
+    """Refuse a file that is not a FASTA. Gzip is detected by content, as kallisto does."""
+    with open(path, "rb") as probe:
+        gzipped = probe.read(2) == b"\x1f\x8b"
+    try:
+        with (gzip.open if gzipped else open)(path, "rb") as stream:
+            first = next((ln for ln in stream if ln.strip()), b"")
+    except (EOFError, zlib.error, gzip.BadGzipFile) as exc:
+        raise TranslatedError(f"{flag} {path} is a damaged gzip file: {exc}") from exc
+    if not first.lstrip(b"\xef\xbb\xbf").startswith(b">"):
+        raise TranslatedError(f"{flag} {path} is not a FASTA file (no '>' header line).")
+
+
 def run_translated_index(args: argparse.Namespace) -> Path:
     """``translated-index``: annotated proteins (+ PalmDB) -> ``kb ref --aa`` index with a manifest."""
     out = Path(args.out_dir).resolve()
@@ -491,6 +506,7 @@ def run_translated_index(args: argparse.Namespace) -> Path:
         raise TranslatedError(f"--proteins-dir {proteins_dir} is not a directory.")
     if not Path(args.host_mask).is_file():
         raise TranslatedError(f"--host-mask {args.host_mask} is not a file.")
+    require_fasta(args.host_mask, "--host-mask")
     reference = proteins_dir
     if args.palmdb:
         palm = fetch_palmdb(out / "palmdb")
