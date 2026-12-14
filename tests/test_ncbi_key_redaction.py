@@ -53,6 +53,32 @@ def test_sra_error_redacts_echoed_env_key(monkeypatch):
     assert KEY not in str(info.value)
 
 
+@pytest.mark.parametrize("via_env", [False, True])
+def test_padded_key_is_stripped_and_redacted(monkeypatch, tmp_path, via_env):
+    padded = f"  {KEY}\r\n"
+    sent = []
+
+    def get(url, params, timeout):
+        sent.append(params["api_key"])
+        return SimpleNamespace(status_code=400, text=f'{{"api-key":"{KEY}"}}')
+
+    monkeypatch.setattr(ncbi_fetch.requests, "get", get)  # sra shares this requests module
+    monkeypatch.setenv("NCBI_API_KEY", padded)
+    with pytest.raises(ncbi_fetch.NCBIFetchError, match="HTTP 400") as info:
+        ncbi_fetch.fetch_reference(
+            ["NC_001669.1"],
+            tmp_path / "out",
+            email="a@example.org",
+            api_key=None if via_env else padded,
+            cache_dir=tmp_path / "cache",
+        )
+    with pytest.raises(sra.SraError, match="HTTP 400") as sra_info:
+        sra._get_text(sra.EUTILS + "esearch.fcgi", {"db": "gds"})
+    assert sent == [KEY, KEY]
+    assert KEY not in str(info.value) + str(sra_info.value)
+    assert ncbi_fetch.redact_key(f"bad key {KEY}.", padded) == "bad key <redacted>."
+
+
 def test_urllib3_debug_url_redacts_key(caplog):
     with caplog.at_level(logging.DEBUG, logger="urllib3.connectionpool"):
         logging.getLogger("urllib3.connectionpool").debug(

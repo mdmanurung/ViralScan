@@ -103,9 +103,13 @@ _last_request_at = 0.0
 def redact_key(text: str, api_key: str | None) -> str:
     """*text* without the API key: NCBI echoes a rejected key in its error body.
 
-    Redact before truncating, or a cut can leave part of the key.
+    Redact before truncating, or a cut can leave part of the key. The stripped form
+    goes too: a padded key (a CR from a CRLF env file) is not echoed with its padding.
     """
-    return text.replace(api_key, "<redacted>") if api_key else text
+    stripped = (api_key or "").strip()
+    if not stripped:
+        return text
+    return text.replace(str(api_key), "<redacted>").replace(stripped, "<redacted>")
 
 
 class _RedactApiKey(logging.Filter):
@@ -766,7 +770,7 @@ def fetch_genbank(
     resolved_email = email or os.environ.get("NCBI_EMAIL")
     if not resolved_email:
         raise NCBIFetchError("NCBI requires an email address. Pass --ncbi-email or set NCBI_EMAIL.")
-    resolved_key = api_key or os.environ.get("NCBI_API_KEY")
+    resolved_key = (api_key or os.environ.get("NCBI_API_KEY") or "").strip() or None
 
     genbank_text = _efetch(acc, "gb", resolved_email, resolved_key)
     if "FEATURES" not in genbank_text:
@@ -1009,7 +1013,7 @@ def fetch_reference(
     # The email is only required when a request has to be made (cache miss), so a
     # fully cached panel still builds on an offline compute node.
     email = email or os.environ.get("NCBI_EMAIL")
-    api_key = api_key or os.environ.get("NCBI_API_KEY")
+    api_key = (api_key or os.environ.get("NCBI_API_KEY") or "").strip() or None
 
     cache = Path(cache_dir) if cache_dir else DEFAULT_CACHE_DIR
     out = Path(out_dir)

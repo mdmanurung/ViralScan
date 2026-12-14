@@ -214,7 +214,7 @@ def _get_text(url: str, params: dict[str, str], sleep: Callable[[float], None] =
     if url.startswith(EUTILS):
         from viralscan.scripts.ncbi_fetch import _throttle, redact_key
 
-        key = os.environ.get("NCBI_API_KEY")
+        key = os.environ.get("NCBI_API_KEY", "").strip()
         if key:
             params = {**params, "api_key": key}
         params = {**params, "tool": "ViralScan"}
