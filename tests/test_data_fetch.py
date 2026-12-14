@@ -482,3 +482,18 @@ class TestBundledAnellovirusFasta:
         # bundled_anellovirus_fasta should now work
         result = data_fetch.bundled_anellovirus_fasta(tmp_path / "cache")
         assert result == data_dir / "anellovirus.fa"
+
+
+def test_the_returned_data_directory_is_a_valid_cache_dir(tmp_path: Path) -> None:
+    """E2E-DATAFETCH-01: cache_valid(fetch_viral_data(root)) was False."""
+    from viralscan import data_fetch
+
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "v.gtf").write_text("x\n")
+    (data / data_fetch.MANIFEST_NAME).write_text(
+        json.dumps({"doi": data_fetch.VIRAL_DATA_DOI, "gtf_count": 1})
+    )
+    assert data_fetch.cache_valid(tmp_path)
+    assert data_fetch.cache_valid(data)
+    assert data_fetch.ensure_viral_data(data) == data
