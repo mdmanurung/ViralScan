@@ -54,7 +54,7 @@ from viralscan.utils import to_float, to_int  # noqa: F401  (re-exported)
 from viralscan.validation import tool_path
 from viralscan.virus_catalog import merged_name_map
 from viralscan.virus_grouping import group_genes_by_virus
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan.virus_identity import GeneIdentity, VirusIdentityTable, deversion
 
 log = logging.getLogger("viralscan")
 
@@ -118,7 +118,8 @@ def _resolve_by_identity(
     ``genus:Betatorquevirus``), bare taxid, short handle, display name
     (``virus_name``, which is the curated common name when there is one), NCBI
     organism or species name, then family. A tier that names more than one virus
-    raises rather than guessing, except a family, which is a deliberate union.
+    raises rather than guessing, except a family, which is a deliberate union. A genome accession
+    (the GTF seqname, versioned or bare) names that genome's whole virus, every segment included.
     Only genes in ``genes`` (the Run's viral genes) are returned.
     """
     wanted = set(genes)
@@ -134,6 +135,16 @@ def _resolve_by_identity(
             "organism",
             lambda g: folded in (g.organism.casefold(), g.species.casefold()) and bool(folded),
         ),
+        # A genome accession, versioned or bare (PLAN E2E-VIRUSACC-01): NC_007605.1 or NC_007605.
+        # Last, so a custom seqname never shadows a handle, name or organism.
+        (
+            "genome accession",
+            lambda g: (
+                bool(g.genome_accession)
+                and folded
+                in (g.genome_accession.casefold(), deversion(g.genome_accession).casefold())
+            ),
+        ),
     ]
     family = FAMILY_HANDLES.get(folded, query)
     for tier, match in tiers:
@@ -146,6 +157,8 @@ def _resolve_by_identity(
                 f"Selector {query!r} is ambiguous ({tier}): it names {len(names)} viruses, "
                 f"{names[:6]}. Use a virus key such as 'taxid:<n>'."
             )
+        if tier == "genome accession":  # the whole virus, not only the segment named
+            hits = [g for g in viral if g.virus_key == hits[0].virus_key]
         return hits[0].virus_name, [g.gene_id for g in hits]
     hits = [g for g in viral if g.family.casefold() == family.casefold()]
     if hits:
