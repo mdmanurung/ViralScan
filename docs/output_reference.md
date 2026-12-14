@@ -1184,8 +1184,8 @@ The one exception is `rerun multimap`, which copies the whole run and so writes
 
 | Verb | Default output |
 |---|---|
-| `evidence` | `<sample>/posthoc/evidence/<virus>/` (`.../evidence/review_candidates/` with `--review-candidates`) |
-| `evidence-plot` | inside each `--evidence-dir` (unchanged) |
+| `evidence run` | `<sample>/posthoc/evidence/<virus>/` (`.../evidence/review_candidates/` with `--review-candidates`) |
+| `evidence plot` | inside each `--evidence-dir` (unchanged) |
 | `rerun multimap` | `<run>/posthoc/multimap_<method>/` (a complete copy of the run; `posthoc/` itself is not copied) |
 | `rerun programs` | `<sample>/posthoc/programs/results/gene_program_{summary,cells}.tsv` |
 | `rerun hostresponse` | `<sample>/posthoc/hostresponse/` |
@@ -1309,10 +1309,10 @@ captured are outside the check.
 
 ### `--html`: a read browser for a call
 
-Off by default; needs `--viral-fasta` and is refused in competitor mode. `viralscan evidence-plot --evidence-dir DIR
+Off by default; needs `--viral-fasta` and is refused in competitor mode. `viralscan evidence plot --evidence-dir DIR
 --html` writes the same page for an existing evidence directory (it replaces the figures in that call). It needs the
 viral genome from `--viral-fasta`, or from `splice/target_genome.fa` of an earlier `--splice` run; `--annotation GTF`
-adds the gene track (`evidence --html` takes the run's viral GTFs). The post-hoc call does not rewrite
+adds the gene track (`evidence run --html` takes the run's viral GTFs). The post-hoc call does not rewrite
 `evidence_manifest.json`; the page's receipt records the manifest hash it was built from.
 
 The page is one file. igv.js 2.15.11 (MIT; `src/viralscan/vendor/igv/`, licence shown in the page and shipped in the
@@ -1327,7 +1327,7 @@ them. Per viral contig, at most `MAX_READS` = 4000 reads are drawn uniformly wit
 `splice/splice.bam` that carry a junction accepted by the `--splice` rules. igv.js shows at most 10000 reads per
 window. If the page would exceed `MAX_HTML_BYTES` = 25,000,000 bytes, the draw is halved until it fits (never below
 `MIN_READS` = 100, then the page is refused) and the page states the new cap.
-With no counted virus-best molecule (or no `molecule_verdicts.tsv.gz`) no page is written: `evidence --html` logs a warning and the manifest lists no page; `evidence-plot --html` stops with an error.
+With no counted virus-best molecule (or no `molecule_verdicts.tsv.gz`) no page is written: `evidence run --html` logs a warning and the manifest lists no page; `evidence plot --html` stops with an error.
 
 Gene track: one BED12 row per transcript (per gene when there are no transcript rows); exons give the blocks,
 else CDS rows, else the span. A CDS-only gene reaches out to the UTR ends of its gene row and is split into

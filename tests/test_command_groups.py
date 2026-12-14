@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from viralscan import menu, posthoc_record, rundir
-from viralscan.cli.parsers import COMMAND_GROUPS, parse_args
+from viralscan.cli.parsers import COMMAND_GROUPS, REMOVED_COMMANDS, parse_args
 
 # group path -> (canonical internal verb, minimal argv after the path that parses)
 CASES = {
@@ -35,24 +35,6 @@ CASES = {
     "dev host-loss": ("host-loss", ["--run-dir", "r", "--truth", "t"]),
 }
 
-REMOVED_FLAT_ALIASES = [
-    "fetch-sra",
-    "evidence-plot",
-    "check-chemistry",
-    "check-whitelist",
-    "validate-run",
-    "doctor",
-    "discover-collapse",
-    "discover-states",
-    "rerun-multimap",
-    "rerun-programs",
-    "hostresponse",
-    "build-ref",
-    "translated-index",
-    "star-index",
-    "host-loss",
-]
-
 
 def test_every_group_word_is_covered():
     listed = {f"{g} {w}" for g, words in COMMAND_GROUPS.items() for w in words}
@@ -65,13 +47,6 @@ def test_group_path_dispatches_to_the_canonical_verb(path):
     args = parse_args([*path.split(), *rest])
     assert args._subcommand == verb
     assert getattr(args, "_alias_for", None) is None
-
-
-@pytest.mark.parametrize("alias", REMOVED_FLAT_ALIASES)
-def test_removed_flat_aliases_are_rejected(alias):
-    with pytest.raises(SystemExit) as exc:
-        parse_args([alias])
-    assert exc.value.code == 2
 
 
 def test_bare_discover_without_subcommand_is_usage_error():
@@ -124,9 +99,12 @@ def test_removed_option_is_named_under_the_group_path(capsys):
     )
 
 
-@pytest.mark.parametrize("old", ["doctor", "validate-run", "detect-chemistry", "build-ref"])
-def test_a_removed_command_names_its_replacement(old, capsys):
+@pytest.mark.parametrize("old,new", sorted(REMOVED_COMMANDS.items()))
+def test_a_removed_command_names_its_replacement(old, new, capsys):
     """E2E-DOCS-01: the docs said old names still worked; the error named no replacement."""
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         parse_args([old])
-    assert "was removed; use 'viralscan " in capsys.readouterr().err
+    assert exc.value.code == 2
+    assert (
+        f"viralscan: error: '{old}' was removed; use 'viralscan {new}'" in capsys.readouterr().err
+    )
