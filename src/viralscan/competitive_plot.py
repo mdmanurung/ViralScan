@@ -18,6 +18,7 @@ import argparse
 import csv
 import gzip
 import logging
+import os
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -643,9 +644,9 @@ def cross_call_loci(
     reads: dict[tuple[str, str, int], set[str | tuple[str, ...]]] = defaultdict(set)
     calls: dict[tuple[str, str, int], set[str]] = defaultdict(set)
     per_lib: dict[tuple[str, str, int], Counter[str]] = defaultdict(Counter)
-    for d in dirs:
+    for d, label in zip(dirs, _labels(dirs), strict=True):
         lanes = load_lanes(d, layer)
-        library_of = {lane.name: lane.library or d.name for lane in lanes}
+        library_of = {lane.name: lane.library or label for lane in lanes}
         identities = {
             lane.name: (library_of[lane.name], *lane.name.split("_")[:2])
             if layer == "umi"
@@ -653,7 +654,7 @@ def cross_call_loci(
             for lane in lanes
         }
         for key, names in locus_reads(lanes).items():
-            calls[key].add(d.name)
+            calls[key].add(label)
             for name in names:
                 identity = identities[name]
                 if identity not in reads[key]:
@@ -781,6 +782,52 @@ def cross_call_loci(
     return rows
 
 
+def _labels(evidence_dirs: Iterable[str | Path]) -> list[str]:
+    """One label per evidence directory: its name, with parent folders in front while names repeat.
+
+    Names come from the paths as given, so a symlink keeps its own name. The same directory given
+    twice keeps one label; directories that nothing tells apart raise ``ValueError``
+    (PLAN ``E2E-PLOTCOLLIDE-01``).
+    """
+    given = [Path(d) for d in evidence_dirs]
+    keys = [d.resolve() for d in given]
+    chains: dict[Path, list[str]] = {}
+    for key, path in zip(keys, given, strict=True):
+        chains.setdefault(key, _name_chain(path))
+    depth = dict.fromkeys(chains, 1)
+    while True:
+        labels = {k: "_".join(reversed(c[: depth[k]])) for k, c in chains.items()}
+        count = Counter(labels.values())
+        clashing = [k for k in chains if count[labels[k]] > 1]
+        if not clashing:
+            return [labels[k] for k in keys]
+        longer = [k for k in clashing if depth[k] < len(chains[k])]
+        if not longer:
+            raise ValueError(
+                "Two --evidence-dir directories cannot be told apart by name: "
+                + ", ".join(sorted({labels[k] for k in clashing}))
+            )
+        for k in longer:
+            depth[k] += 1
+
+
+def _name_chain(path: Path) -> list[str]:
+    """``[name, sample, ...]``: the folder name, then its parents, without the layout folders."""
+    absolute = Path(os.path.abspath(path))  # names "." without following symlinks
+    skip = ("evidence", "posthoc", "results")
+    return [absolute.name] + [p.name for p in absolute.parents if p.name and p.name not in skip]
+
+
+def _output_folders(
+    evidence_dirs: Iterable[str | Path], output: str | Path | None
+) -> list[Path | None]:
+    """Where each evidence directory's figures go under ``--output``."""
+    dirs = list(evidence_dirs)
+    if not output:
+        return [None] * len(dirs)
+    return [Path(output) / label for label in _labels(dirs)]
+
+
 def run_evidence_plot(args: argparse.Namespace) -> None:
     """``viralscan evidence-plot``: one figure per evidence directory, optionally the cross-call view."""
     if getattr(args, "html", False):
@@ -791,8 +838,11 @@ def run_evidence_plot(args: argparse.Namespace) -> None:
                 "--html cannot be combined with --cross-call, --coverage-map or --target"
             )
         gtfs = [Path(args.annotation)] if getattr(args, "annotation", None) else []
-        for directory in map(Path, args.evidence_dir):
-            out = Path(args.output) / directory.name if args.output else None
+        for directory, out in zip(
+            map(Path, args.evidence_dir),
+            _output_folders(args.evidence_dir, args.output),
+            strict=True,
+        ):
             page = write_igv_page(
                 directory,
                 viral_fasta=getattr(args, "viral_fasta", None),
@@ -808,14 +858,18 @@ def run_evidence_plot(args: argparse.Namespace) -> None:
 
         if args.cross_call:
             raise ValueError("--cross-call cannot be combined with --coverage-map")
-        for directory in map(Path, args.evidence_dir):
-            out = Path(args.output) / directory.name if args.output else None
+        for directory, out in zip(
+            map(Path, args.evidence_dir),
+            _output_folders(args.evidence_dir, args.output),
+            strict=True,
+        ):
             coverage_map_figure(directory, args.target, args.annotation, out)
         return
     if getattr(args, "target", None) or getattr(args, "annotation", None):
         raise ValueError("--target and --annotation require --coverage-map")
-    for d in map(Path, args.evidence_dir):
-        out = Path(args.output) / d.name if args.output else None
+    for d, out in zip(
+        map(Path, args.evidence_dir), _output_folders(args.evidence_dir, args.output), strict=True
+    ):
         for path in plot_competitive_alignment(d, out, args.max_lanes, args.layer):
             log.info("Wrote %s", path)
     if args.cross_call:

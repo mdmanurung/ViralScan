@@ -769,7 +769,8 @@ def _build_evidence_plot_parser(subparsers: Any) -> None:
         "--output",
         "-o",
         default=None,
-        help="Write <output>/<evidence dir name>/competitive_alignment.{png,pdf}. "
+        help="Write <output>/<evidence dir name>/competitive_alignment.{png,pdf}; a name "
+        "given by two samples becomes <sample>_<name>. "
         "Default: inside each evidence directory.",
     )
     p.add_argument(

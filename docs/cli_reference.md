@@ -1059,7 +1059,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | Flag | Default | Help |
 |------|---------|------|
 | `--evidence-dir EVIDENCE_DIR` | *required* | One or more 'viralscan evidence' output directories. |
-| `--output, -o OUTPUT` | *(none)* | Write <output>/<evidence dir name>/competitive_alignment.{png,pdf}. Default: inside each evidence directory. |
+| `--output, -o OUTPUT` | *(none)* | Write <output>/<evidence dir name>/competitive_alignment.{png,pdf}; a name given by two samples becomes <sample>_<name>. Default: inside each evidence directory. |
 | `--cross-call PREFIX` | *(none)* | Also write PREFIX.tsv and PREFIX.png pooling all --evidence-dir directories. |
 | `--layer LAYER` | `umi` | Count post-alignment UMI representatives (default) or diagnostic raw reads. |
 | `--max-lanes MAX_LANES` | `60` | Draw the lane block (panel A) only up to this many molecules; the aligned-length histogram (panel D) is always drawn. Default: 60. |
