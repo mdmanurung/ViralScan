@@ -212,7 +212,7 @@ def parse_esearch_ids(payload: dict[str, Any]) -> list[str]:
 def _get_text(url: str, params: dict[str, str], sleep: Callable[[float], None] = time.sleep) -> str:
     """GET with 3 retries and backoff on network errors, 429 and 5xx."""
     if url.startswith(EUTILS):
-        from viralscan.scripts.ncbi_fetch import _throttle
+        from viralscan.scripts.ncbi_fetch import _throttle, redact_key
 
         key = os.environ.get("NCBI_API_KEY")
         if key:
@@ -230,7 +230,10 @@ def _get_text(url: str, params: dict[str, str], sleep: Callable[[float], None] =
             if resp.status_code == 200:
                 return resp.text
             if resp.status_code not in (429, 500, 502, 503, 504):
-                raise SraError(f"{url} answered HTTP {resp.status_code}: {resp.text[:200]}")
+                body = resp.text
+                if url.startswith(EUTILS):
+                    body = redact_key(body, params.get("api_key"))
+                raise SraError(f"{url} answered HTTP {resp.status_code}: {body[:200]}")
             last = f"HTTP {resp.status_code}"
         if attempt < RETRIES:
             sleep(2**attempt)
