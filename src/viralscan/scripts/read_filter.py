@@ -45,6 +45,9 @@ import gzip
 import io
 import locale
 import multiprocessing
+import multiprocessing.connection
+import os
+import threading
 from collections import deque
 from collections.abc import Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
@@ -55,10 +58,9 @@ from typing import TYPE_CHECKING, Any
 
 from viralscan import anello_align as aa
 from viralscan.chemistry import cb_umi_geometry
-from viralscan.utils import open_maybe_gzip
 from viralscan.run_context import RunContext
 from viralscan.scripts.host_filter import canonical_read_id
-from viralscan.utils import setup_script_logging
+from viralscan.utils import open_maybe_gzip, setup_script_logging
 
 log = setup_script_logging()
 
@@ -193,6 +195,22 @@ def _chunks(r1_in: str, r2_in: str) -> Iterator[tuple[str, str]]:
             yield text1, text2
 
 
+def _exit_with_parent() -> None:
+    """Pool initializer: end this worker when the parent dies, even by ``kill -9``.
+
+    A worker left behind would wait for work forever and hold the parent's stdout open.
+    """
+    parent = multiprocessing.parent_process()
+    if parent is None:
+        return
+
+    def watch(sentinel: int) -> None:
+        multiprocessing.connection.wait([sentinel])
+        os._exit(1)
+
+    threading.Thread(target=watch, args=(parent.sentinel,), daemon=True).start()
+
+
 def _filtered_chunks(
     r1_in: str, r2_in: str, cb_umi_len: int, mode: str, workers: int
 ) -> Iterator[Chunk]:
@@ -204,7 +222,7 @@ def _filtered_chunks(
             yield _filter_chunk(*texts, cb_umi_len, mode, r1_in, r2_in)
         return
     context = multiprocessing.get_context("fork")
-    with ProcessPoolExecutor(workers, mp_context=context) as pool:
+    with ProcessPoolExecutor(workers, mp_context=context, initializer=_exit_with_parent) as pool:
         # Not pool.map: it reads the whole input ahead of the workers.
         pending: deque[Future[Chunk]] = deque()
         for texts in _chunks(r1_in, r2_in):
