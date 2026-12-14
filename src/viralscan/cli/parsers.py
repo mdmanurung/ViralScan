@@ -674,9 +674,10 @@ def _build_evidence_parser(subparsers: Any) -> None:
     )
     p.add_argument(
         "--virus",
-        required=True,
-        help="Required exact target: accession/gene ID, canonical detected virus label, or "
-        "registered alias (for example EBV or HHV6B). Substring matching is not used.",
+        default=None,
+        help="Exact target (required unless --review-candidates): accession/gene ID, canonical "
+        "detected virus label, or registered alias (for example EBV or HHV6B). Substring matching "
+        "is not used.",
     )
     p.add_argument(
         "--blast",

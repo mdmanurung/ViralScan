@@ -397,6 +397,9 @@ def run_evidence(args: argparse.Namespace) -> None:
             host_fasta=getattr(args, "host_fasta", None),
         )
         return
+    if not getattr(args, "virus", None):
+        log.error("--virus is required unless --review-candidates is given.")
+        sys.exit(2)
     competitor_fasta = getattr(args, "competitor_fasta", None)
     competitor_manifest = getattr(args, "competitor_manifest", None)
     tie_delta = float(getattr(args, "blast_tie_delta", 0.0))

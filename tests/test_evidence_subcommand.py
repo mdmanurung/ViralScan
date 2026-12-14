@@ -89,12 +89,17 @@ class TestEvidenceParser:
             args = create_help()
         assert args.blast is True
 
-    def test_virus_is_required(self) -> None:
-        with patch("sys.argv", ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/"]):
-            from viralscan.menu import create_help
+    def test_virus_is_optional_at_parse_time_and_required_for_a_target_run(self) -> None:
+        """E2E-REVIEWCAND-01: --review-candidates needs no target, so the check moved to run time."""
+        from viralscan.menu import create_help
+        from viralscan.scripts.evidence_run import run_evidence
 
-            with pytest.raises(SystemExit):
-                create_help()
+        with patch("sys.argv", ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/"]):
+            args = create_help()
+        assert args.virus is None
+        with pytest.raises(SystemExit) as stop:
+            run_evidence(args)
+        assert stop.value.code == 2
 
     def test_virus_flag(self) -> None:
         with patch(
