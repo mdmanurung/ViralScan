@@ -588,9 +588,17 @@ def run_translated(args: argparse.Namespace) -> Path:
     check = compare(observed, frozen)
     (output / "barcode_check.json").write_text(json.dumps(check, indent=1) + "\n")
     if check["frozen_found_fraction"] < BARCODE_ABORT_BELOW:
+        # The matrix holds only barcodes with a viral-protein hit, so a low share is not
+        # always a format problem; say which it is (barcode_check.json has the counts).
+        reason = (
+            "barcode formats differ"
+            if check["format_differs"]
+            else f"the translated matrix holds {len(observed)} barcodes with a viral-protein hit "
+            f"against {len(frozen)} called cells, and the barcode formats match"
+        )
         raise TranslatedError(
             f"only {check['frozen_found_fraction']:.1%} of the called cells appear in the translated "
-            f"matrix (threshold {BARCODE_ABORT_BELOW:.0%}); barcode formats differ (see barcode_check.json)."
+            f"matrix (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} (see barcode_check.json)."
         )
     expected = taxon_ids(args.expected_taxa) if getattr(args, "expected_taxa", None) else []
     proteins_tsv = index_dir / "proteins.tsv"

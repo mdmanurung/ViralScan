@@ -32,6 +32,7 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 
 ### Fixed since 3.0.0rc1
 
+- **The `translated` barcode gate names its real cause (PLAN `E2E-TRMSG-01`).** It said 'barcode formats differ' even when they matched; it now gives the matrix and called-cell counts. The 90 % threshold is unchanged.
 - **`run --host-h5ad` completes (PLAN `E2E-SRHR-01`).** The host-response analysis ran, then the job failed with `the following arguments are required: --virus-h5ad, ...`, and the run ended in `snakemake failed`. Results are unchanged.
 - **`discover collapse` and `evidence plot -o` / `--cross-call` refuse a path inside a run, outside `posthoc/` (PLAN `E2E-OUTINSIDE-01`).** `discover collapse -o` and `evidence plot -o` wrote into `results/`. All now exit 1, as the other post-hoc verbs do. For `discover collapse`, the default output (inside the discovery directory) is guarded too. For `--cross-call`, the check covers the written `PREFIX.tsv` and `PREFIX.png`. Other outputs are unchanged.
 - **`rerun hostresponse --enrichment` writes its enrichment tables (PLAN `E2E-ENRICHR-01`).** Every `gget.enrichr` call passed `quiet=True`, which `gget.enrichr` does not take, so each one failed with only a warning. The `enrichment` extra now needs `gget>=0.27.9`, the first release with the `background_list` argument the call uses.
