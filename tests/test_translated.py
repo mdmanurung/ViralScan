@@ -265,6 +265,8 @@ def test_translated_verb_aborts_on_barcode_format_mismatch(tmp_path, monkeypatch
         run_dir=run, sample=None, index_dir=_index_dir(tmp_path), counts_dir=_counts_dir(tmp_path),
         cells=None, expected_taxa=None, output=None, threads=1,
     )  # fmt: skip
-    with pytest.raises(TranslatedError, match="barcode formats differ"):
+    # None observed means no overlap but no format difference either: say what was measured.
+    with pytest.raises(TranslatedError, match="formats match") as err:
         translated.run_translated(args)
+    assert "barcode formats differ" not in str(err.value)
     assert (run / "S1" / "posthoc" / "translated" / "barcode_check.json").is_file()
