@@ -270,3 +270,13 @@ def test_translated_verb_aborts_on_barcode_format_mismatch(tmp_path, monkeypatch
         translated.run_translated(args)
     assert "barcode formats differ" not in str(err.value)
     assert (run / "S1" / "posthoc" / "translated" / "barcode_check.json").is_file()
+
+
+def test_resolve_index_dir_accepts_parent_output_dir(tmp_path):
+    """E2E-HANDOFF-01: `build translated-index -o DIR` puts translated_index.json in DIR/index/."""
+    parent = tmp_path / "tr_out"
+    nested = parent / "index"
+    nested.mkdir(parents=True)
+    (nested / translated.INDEX_MANIFEST).write_text("{}\n")
+    assert translated.resolve_index_dir(parent) == nested.resolve()
+    assert translated.resolve_index_dir(nested) == nested.resolve()

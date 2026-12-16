@@ -99,6 +99,10 @@ def _ensembl_release() -> int:
         ) from exc
 
 
+class UnknownHostSpeciesError(ViralScanError, ValueError):
+    """Raised when an unrecognised host species is passed to ``fetch_host_cdna`` / ``build ref``."""
+
+
 def _ensembl_species_key(species: str) -> str:
     """Normalise user-supplied species name to ENSEMBL_SPECIES key."""
     key = species.strip().lower().replace(" ", "_")
@@ -109,7 +113,9 @@ def _ensembl_species_key(species: str) -> str:
         if key == ens:
             return short
     supported = ", ".join(sorted(ENSEMBL_SPECIES))
-    raise ValueError(f"Unknown host species {species!r}. Supported values: {supported}")
+    raise UnknownHostSpeciesError(
+        f"Unknown host species {species!r}. Supported values: {supported}"
+    )
 
 
 def _download(url: str, dest: Path, timeout: int = 120, retries: int = 3) -> Path:

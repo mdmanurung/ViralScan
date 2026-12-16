@@ -119,6 +119,10 @@ class Run:
         )
         from viralscan.virus_identity import TABLE_FILENAME, VirusIdentityTable
 
+        cell_types_path = Path(cell_types)
+        if not cell_types_path.is_file():
+            raise FileNotFoundError(f"Cell-types file not found: {cell_types_path}")
+
         adata = self.adata()
         if group_by_virus is None:
             identity_path = self.sample_dir / "results" / TABLE_FILENAME

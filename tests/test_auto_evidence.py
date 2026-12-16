@@ -257,3 +257,23 @@ def test_review_config_roundtrip(tmp_path):
     assert cfg.review_candidates is True
     cfg.to_yaml(tmp_path / "config.yaml")
     assert RunConfig.from_yaml(tmp_path / "config.yaml").review_candidates is True
+
+
+def test_default_viral_fasta_finds_build_ref_masked_fasta(tmp_path):
+    """E2E-HANDOFF-01: `--auto-evidence` discovers `viral/viral.masked.fa` written by `build ref`."""
+    from viralscan.runconfig import default_viral_fasta_for_index
+
+    ref = tmp_path / "kb_ref"
+    (ref / "viral").mkdir(parents=True)
+    idx = ref / "index.idx"
+    idx.write_text("idx\n")
+    masked = ref / "viral" / "viral.masked.fa"
+    masked.write_text(">V1\nACGT\n")
+    host = tmp_path / "host.fa"
+    host.write_text(">H1\nACGT\n")
+
+    assert default_viral_fasta_for_index(idx) == masked.resolve()
+    cfg = RunConfig.from_snakemake_config(
+        _cfg(tmp_path, index=str(idx), auto_evidence="true", host_fasta=str(host), viral_fasta="")
+    )
+    assert cfg.viral_fasta == str(masked.resolve())

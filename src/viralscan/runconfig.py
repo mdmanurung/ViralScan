@@ -43,6 +43,28 @@ CAPTURE_SCOPES: tuple[str, ...] = tuple(scope.value for scope in CaptureScope)
 _UNSET_STRINGS = {"", "none", "null"}
 
 _TRUE_STRINGS = {"true", "1", "yes", "y"}
+
+#: Candidate viral-only FASTAs beside a kallisto index, in precedence order.
+#: Covers bundled panel builds (``viral.fa``) and ``viralscan build ref`` outputs
+#: (``viral/viral.masked.fa``, ``viral/viral.fa``, ``viral/reference.fasta``).
+_INDEX_VIRAL_FASTA_CANDIDATES: tuple[tuple[str, ...], ...] = (
+    ("viral.fa",),
+    ("viral", "viral.masked.fa"),
+    ("viral", "viral.fa"),
+    ("viral", "reference.fasta"),
+)
+
+
+def default_viral_fasta_for_index(index_path: str | os.PathLike[str]) -> Path | None:
+    """Locate a viral-only FASTA written beside *index_path*, or ``None`` if none exists."""
+    index_dir = Path(index_path).resolve().parent
+    for parts in _INDEX_VIRAL_FASTA_CANDIDATES:
+        candidate = index_dir.joinpath(*parts)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 _FALSE_STRINGS = {"false", "0", "no", "n", "", "none", "null"}
 
 
@@ -655,17 +677,24 @@ class RunConfig:
         viral_fasta = _opt(cfg_in.get("viral_fasta"))
         if auto_evidence:
             # Fail closed (ANDET-04): without both FASTAs `viralscan evidence` cannot
-            # confirm reads against the host. Only <index dir>/viral.fa is viral-only;
+            # confirm reads against the host. Only a viral-only FASTA beside the index
+            # (bundled panel `viral.fa` or `build ref`'s `viral/viral.masked.fa`) is used;
             # never fall back to combined.fa / reference.prepared.fa, which hold host
             # sequence that evidence would label VIRUS.
-            viral_fasta = viral_fasta or str(Path(cfg_in["index"]).resolve().parent / "viral.fa")
+            if not viral_fasta:
+                resolved_vf = default_viral_fasta_for_index(cfg_in["index"])
+                viral_fasta = (
+                    str(resolved_vf)
+                    if resolved_vf is not None
+                    else str(Path(cfg_in["index"]).resolve().parent / "viral.fa")
+                )
             if not host_fasta:
                 raise ValueError("auto_evidence requires host_fasta (--host-fasta).")
             if not Path(viral_fasta).is_file():
                 raise ValueError(
                     f"auto_evidence needs a viral-only FASTA: {viral_fasta} does not exist. "
-                    "Pass --viral-fasta, or use a reference built by "
-                    "scripts/build_bundled_panel_ref.py, which writes viral.fa next to the index."
+                    "Pass --viral-fasta, or use a reference built by `viralscan build ref` or "
+                    "scripts/build_bundled_panel_ref.py."
                 )
             if not _coerce_bool(cfg_in["multimapping"]):
                 raise ValueError(

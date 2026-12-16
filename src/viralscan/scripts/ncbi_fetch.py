@@ -972,7 +972,7 @@ def _fetch_one(
 
 
 def fetch_reference(
-    accessions: Iterable[str],
+    accessions: str | Iterable[str],
     out_dir: str | os.PathLike[str],
     *,
     email: str | None = None,
@@ -988,7 +988,8 @@ def fetch_reference(
     Parameters
     ----------
     accessions:
-        Iterable of nucleotide accession strings (RefSeq or GenBank).
+        A single nucleotide accession string or an iterable of accession
+        strings (RefSeq or GenBank).
     out_dir:
         Directory where merged ``reference.fasta`` and ``reference.gtf``
         will be written.
@@ -1006,6 +1007,8 @@ def fetch_reference(
     (fasta_path, gtf_path) as :class:`pathlib.Path` objects, ready for
     ``kb ref``.
     """
+    if isinstance(accessions, str):
+        accessions = [accessions]
     accessions = _dedupe_accessions([a for a in accessions if a])
     if not accessions:
         raise NCBIFetchError("At least one NCBI accession must be provided.")

@@ -196,3 +196,11 @@ def test_open_run_accepts_dot_and_a_repeated_sample_name(tmp_path, monkeypatch):
         open_run(root)
     assert isinstance(caught.value, ValueError)
     assert "--sample" not in str(caught.value)
+
+
+def test_enrichment_missing_cell_types_raises_file_not_found(tmp_path: Path) -> None:
+    """E2E-HRDIFF-UX-01 (P7-04b-missing): Run.enrichment raises on a missing CSV."""
+    _make_run(tmp_path)
+    run = open_run(tmp_path)
+    with pytest.raises(FileNotFoundError, match="Cell-types file not found"):
+        run.enrichment(tmp_path / "does_not_exist.csv")

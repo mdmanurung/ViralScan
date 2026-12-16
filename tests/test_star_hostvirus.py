@@ -711,3 +711,16 @@ def test_prepare_only_writes_reference_and_stops(monkeypatch, tmp_path):
     out = tmp_path / "out"
     assert (out / "reference" / "hostvirus.gtf").exists()
     assert not (out / "index").exists()
+
+
+def test_resolve_and_validate_accept_parent_output_dir(monkeypatch, tmp_path):
+    """E2E-HANDOFF-01: `build star-index -o DIR` puts the manifest in DIR/index/."""
+    _fake_build(monkeypatch)
+    _run_verb(monkeypatch, tmp_path)
+    parent = tmp_path / "out"
+    assert star_hostvirus.resolve_index_dir(parent) == parent / "index"
+    assert star_hostvirus.resolve_index_dir(parent / "index") == parent / "index"
+    assert star_hostvirus.validate_index_manifest(parent) == []
+    assert star_hostvirus.read_index_manifest(parent)["schema"] == (
+        star_hostvirus.INDEX_MANIFEST_SCHEMA
+    )

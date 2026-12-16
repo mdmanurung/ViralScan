@@ -1076,12 +1076,14 @@ def errorhandler(args: argparse.Namespace) -> None:
             _die("--star-confirm requires --host-filter (it aligns the host-filtered reads).", 2)
         from viralscan import star_hostvirus
 
-        problems = star_hostvirus.validate_index_manifest(star_index_path)
+        resolved_star_index = star_hostvirus.resolve_index_dir(star_index_path)
+        problems = star_hostvirus.validate_index_manifest(resolved_star_index)
         if problems:
             _die(
                 f"--star-hostvirus-index {star_index_path} is not a finished viralscan "
                 f"star-index: {'; '.join(problems)}."
             )
+        args.star_hostvirus_index = str(resolved_star_index)
     elif star_index_path:
         _die("--star-hostvirus-index requires --star-confirm.", 2)
 
@@ -1124,13 +1126,20 @@ def errorhandler(args: argparse.Namespace) -> None:
             _die(f"Host FASTA does not exist: {host_fasta}.")
         if viral_fasta and not os.path.isfile(viral_fasta):
             _die(f"Viral FASTA does not exist: {viral_fasta}.")
-        # Only <index dir>/viral.fa is viral-only; a freshly built reference has none.
+        # Only a viral-only FASTA beside the index (bundled panel `viral.fa` or
+        # `build ref`'s `viral/viral.masked.fa`) is usable; a freshly built reference has none.
+        from viralscan.runconfig import default_viral_fasta_for_index
+
         built_here = args.reference or args.ncbi_accession
-        beside_index = not built_here and os.path.isfile(
-            os.path.join(os.path.dirname(os.path.abspath(args.index)), "viral.fa")
+        beside_index = (
+            None if built_here or not args.index else default_viral_fasta_for_index(args.index)
         )
-        if not viral_fasta and not beside_index:
-            _die("--auto-evidence requires --viral-fasta (no viral.fa next to the index).", 2)
+        if not viral_fasta and beside_index is None:
+            _die(
+                "--auto-evidence requires --viral-fasta "
+                "(no viral.fa or viral/viral.masked.fa next to the index).",
+                2,
+            )
         if not args.multimapping:
             _die("--auto-evidence needs multimapping; drop --no-multimapping.", 2)
         from viralscan.validation import missing_tools
