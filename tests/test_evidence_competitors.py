@@ -438,8 +438,9 @@ def test_cli_rejects_bad_competitor_flags_before_touching_run(extra, tmp_path):
 
     args = _parse_evidence(*extra)
     args.run_dir, args.output = str(tmp_path / "missing_run"), str(tmp_path / "out")
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         run_evidence(args)
+    assert exc.value.code == 2  # a usage error, not a runtime failure (docs/cli_reference.md)
     assert not (tmp_path / "out").exists()
 
 

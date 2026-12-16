@@ -376,8 +376,9 @@ def test_splice_without_viral_fasta_is_refused(
     args = argparse.Namespace(
         run_dir=str(tmp_path), virus="EBV", splice=True, viral_fasta=None, review_candidates=False
     )
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         run_evidence(args)
+    assert exc.value.code == 2
     assert "--splice requires --viral-fasta" in caplog.text
 
 

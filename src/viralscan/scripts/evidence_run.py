@@ -82,6 +82,12 @@ def _die(msg: str) -> NoReturn:
     sys.exit(1)
 
 
+def _usage_die(msg: str) -> NoReturn:
+    """A conflicting or missing flag is a usage error: exit 2 (docs/cli_reference.md, exit codes)."""
+    log.error(msg)
+    sys.exit(2)
+
+
 def _replay_ec_map(
     out: Path,
     kb: KbCountOutputs,
@@ -404,13 +410,13 @@ def run_evidence(args: argparse.Namespace) -> None:
     competitor_manifest = getattr(args, "competitor_manifest", None)
     tie_delta = float(getattr(args, "blast_tie_delta", 0.0))
     if bool(competitor_fasta) != bool(competitor_manifest):
-        _die("--competitor-fasta and --competitor-manifest must be supplied together")
+        _usage_die("--competitor-fasta and --competitor-manifest must be supplied together")
     if not math.isfinite(tie_delta) or tie_delta < 0:
-        _die("--blast-tie-delta must be finite and >= 0 bitscore units")
+        _usage_die("--blast-tie-delta must be finite and >= 0 bitscore units")
     if competitor_fasta and not (
         getattr(args, "viral_fasta", None) and getattr(args, "host_fasta", None)
     ):
-        _die("competitor mode requires --viral-fasta and --host-fasta")
+        _usage_die("competitor mode requires --viral-fasta and --host-fasta")
     # Validate flag combinations before any work: the replay is expensive, and with 0 reads
     # the trailing checks used to be skipped, silently ignoring the invalid flag (AUD-20 / D-04).
     if not getattr(args, "viral_fasta", None):
@@ -420,14 +426,14 @@ def run_evidence(args: argparse.Namespace) -> None:
             ("--cell-tags", "cell_tags"),
         ):
             if getattr(args, attr, False):
-                _die(f"{flag} requires --viral-fasta.")
+                _usage_die(f"{flag} requires --viral-fasta.")
         if getattr(args, "splice", False):
-            _die("--splice requires --viral-fasta.")
+            _usage_die("--splice requires --viral-fasta.")
         if getattr(args, "html", False):
-            _die("--html requires --viral-fasta.")
+            _usage_die("--html requires --viral-fasta.")
     else:
         if not getattr(args, "host_fasta", None):
-            _die(
+            _usage_die(
                 "--viral-fasta requires --host-fasta in v3 so evidence is aligned and "
                 "BLASTed competitively against the full host genome."
             )
@@ -435,7 +441,7 @@ def run_evidence(args: argparse.Namespace) -> None:
         if missing_tools:
             _die(f"--viral-fasta given but missing tools: {', '.join(missing_tools)}")
         if getattr(args, "html", False) and competitor_fasta:
-            _die(
+            _usage_die(
                 "--html draws the molecules of counted virus-best verdicts, which competitor mode does not produce."
             )
         if getattr(args, "splice", False) and not competitor_fasta:

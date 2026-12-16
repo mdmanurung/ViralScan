@@ -503,12 +503,13 @@ class TestReplayFastqs:
         replay found 0 reads, silently ignoring the flag."""
         with pytest.raises(SystemExit) as exc:
             self._run_stubbed_evidence(tmp_path, viral_reads=viral_reads, **{flag: True})
-        assert exc.value.code == 1
+        assert exc.value.code == 2
         assert self.mock_replay.call_count == 0
 
     def test_viral_fasta_without_host_fasta_is_rejected_before_the_replay(self, tmp_path) -> None:
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit) as exc:
             self._run_stubbed_evidence(tmp_path, viral_fasta="v.fa", host_fasta=None)
+        assert exc.value.code == 2
         assert self.mock_replay.call_count == 0
 
     def test_manifest_hashes_references_without_loading_them(self, tmp_path) -> None:
