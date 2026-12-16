@@ -32,6 +32,7 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 
 ### Fixed since 3.0.0rc1
 
+- **`translated` checks that >=90% of translated barcodes match the primary barcode space rather than requiring >=90% of all called cells to have viral-protein hits (PLAN `E2E-TRGATE-01`).** Valid viral-hit-only matrices and zero-hit negatives now pass while genuine barcode format or chemistry mismatches still abort.
 - **`references.fetch_reference` accepts a single accession string and `fetch_host_cdna` raises a `ViralScanError` for unknown species (PLAN `E2E-FETCHREF-01`).** Passing a bare string previously iterated it character by character.
 - **Directory handoffs work directly between `build` and downstream commands (PLAN `E2E-HANDOFF-01`).** `run --star-hostvirus-index` and `translated --index` accept either the parent `-o DIR` or `DIR/index`, and `run --auto-evidence` discovers `viral/viral.masked.fa` written by `viralscan build ref`.
 - **`discover states --minimap2` works on published discovery directories (PLAN `E2E-DISCOVER-KEEPREADS-01`).** `discover run` now records the published `<discovery_dir>/host_subtraction/` paths instead of pre-publish `.partial/` paths, and `discover states` also resolves legacy `.partial/` paths and moved runs.

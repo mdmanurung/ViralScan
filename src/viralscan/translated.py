@@ -622,19 +622,61 @@ def run_translated(args: argparse.Namespace) -> Path:
     observed = read_barcodes(counts / "counts_unfiltered" / "adata.h5ad")
     frozen = [b for b in read_barcodes(cells_file) if b.lower() != "barcode"]  # header row
     check = compare(observed, frozen)
+
+    from viralscan.kb_outputs import KbCountOutputs
+
+    kb_out = KbCountOutputs(sample_dir)
+    primary_h5ad = kb_out.adata_multimap if kb_out.adata_multimap.is_file() else kb_out.adata
+    primary_barcodes = read_barcodes(primary_h5ad) if primary_h5ad.is_file() else None
+    if primary_barcodes is not None:
+        primary_check = compare(observed, primary_barcodes)
+        cells_check = compare(frozen, primary_barcodes)
+        check["primary_space"] = primary_check
+        check["cells_in_primary"] = cells_check
     (output / "barcode_check.json").write_text(json.dumps(check, indent=1) + "\n")
-    if check["frozen_found_fraction"] < BARCODE_ABORT_BELOW:
-        # The matrix holds only barcodes with a viral-protein hit, so a low share is not
-        # always a format problem; say which it is (barcode_check.json has the counts).
+
+    if primary_barcodes is not None:
+        if observed and primary_check["observed_in_frozen_fraction"] < BARCODE_ABORT_BELOW:
+            reason = (
+                "barcode formats differ"
+                if primary_check["format_differs"]
+                else f"only {primary_check['normalized_overlap']}/{len(observed)} translated "
+                f"barcodes appear in the primary run ({len(primary_barcodes)} barcodes), "
+                "and the barcode formats match"
+            )
+            raise TranslatedError(
+                f"only {primary_check['observed_in_frozen_fraction']:.1%} of translated barcodes "
+                f"appear in the primary run (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
+                "(see barcode_check.json)."
+            )
+        if frozen and cells_check["observed_in_frozen_fraction"] < BARCODE_ABORT_BELOW:
+            reason = (
+                "barcode formats differ"
+                if cells_check["format_differs"]
+                else f"only {cells_check['normalized_overlap']}/{len(frozen)} called cells "
+                f"appear in the primary run ({len(primary_barcodes)} barcodes), "
+                "and the barcode formats match"
+            )
+            raise TranslatedError(
+                f"only {cells_check['observed_in_frozen_fraction']:.1%} of called cells appear "
+                f"in the primary run (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
+                "(see barcode_check.json)."
+            )
+    elif (
+        observed
+        and max(check["frozen_found_fraction"], check["observed_in_frozen_fraction"])
+        < BARCODE_ABORT_BELOW
+    ):
         reason = (
             "barcode formats differ"
             if check["format_differs"]
-            else f"the translated matrix holds {len(observed)} barcodes with a viral-protein hit "
-            f"against {len(frozen)} called cells, and the barcode formats match"
+            else f"only {check['normalized_overlap']}/{len(observed)} translated barcodes "
+            f"appear in the {len(frozen)} called cells, and the barcode formats match"
         )
         raise TranslatedError(
-            f"only {check['frozen_found_fraction']:.1%} of the called cells appear in the translated "
-            f"matrix (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} (see barcode_check.json)."
+            f"only {check['observed_in_frozen_fraction']:.1%} of translated barcodes appear in "
+            f"called cells (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
+            "(see barcode_check.json)."
         )
     expected = taxon_ids(args.expected_taxa) if getattr(args, "expected_taxa", None) else []
     proteins_tsv = index_dir / "proteins.tsv"

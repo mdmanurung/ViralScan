@@ -336,3 +336,69 @@ def test_resolve_index_dir_accepts_parent_output_dir(tmp_path):
     (nested / translated.INDEX_MANIFEST).write_text("{}\n")
     assert translated.resolve_index_dir(parent) == nested.resolve()
     assert translated.resolve_index_dir(nested) == nested.resolve()
+
+
+def test_translated_verb_passes_when_viral_hit_barcodes_are_subset_of_called_cells(
+    tmp_path, monkeypatch
+):
+    """E2E-TRGATE-01: valid viral-hit-only matrices hold only a subset of called cells."""
+    run = tmp_path / "run"
+    (run / "S1" / "results").mkdir(parents=True)
+    # 10 called cells, only 2 have viral-protein hits (20% of called cells, 100% of translated).
+    called = ["AAAA", "CCCC", "GGGG"] + [f"TTTT{i:04d}" for i in range(7)]
+    (run / "S1" / "results" / "called_cells.tsv").write_text("barcode\n" + "\n".join(called) + "\n")
+    monkeypatch.setattr(
+        translated,
+        "_sample_config",
+        lambda r, s: (
+            run / "S1",
+            SimpleNamespace(sample1="", sample2="", technology="10xv3", whitelist=None),
+        ),
+    )
+    monkeypatch.setattr(translated, "bus_text_rows", lambda bus: iter(BUS))
+    monkeypatch.setattr(translated, "kallisto_translated_ok", lambda: (True, "0.52.0"))
+    args = argparse.Namespace(
+        run_dir=run, sample=None, index_dir=_index_dir(tmp_path), counts_dir=_counts_dir(tmp_path),
+        cells=None, expected_taxa="1", output=None, threads=1,
+    )  # fmt: skip
+    out = translated.run_translated(args)
+    assert (out / translated.COMPLETE_JSON).is_file()
+    check = json.loads((out / "barcode_check.json").read_text())
+    assert check["frozen_found_fraction"] == pytest.approx(0.3)
+    assert check["observed_in_frozen_fraction"] == pytest.approx(1.0)
+
+
+def test_translated_verb_checks_primary_barcode_space_with_ambient_droplets(tmp_path, monkeypatch):
+    """E2E-TRGATE-01: ambient-droplet viral hits pass when >=90% are in the primary run."""
+    run = tmp_path / "run"
+    sample = run / "S1"
+    (sample / "results").mkdir(parents=True)
+    (sample / "kb-python" / "counts_unfiltered").mkdir(parents=True)
+    # Primary matrix contains called cells + ambient droplets (AAAA, CCCC, GGGG all present).
+    primary = ad.AnnData(
+        X=sp.csr_matrix(np.ones((6, 1), dtype=np.float32)),
+        obs=pd.DataFrame(index=["AAAA", "CCCC", "GGGG", "TTTT", "ACAC", "GTGT"]),
+        var=pd.DataFrame(index=["H1"]),
+    )
+    primary.write_h5ad(sample / "kb-python" / "counts_unfiltered" / "adata.h5ad")
+    # Only 1 of 3 translated barcodes is in called cells (33%), but 100% are in primary run.
+    (sample / "results" / "called_cells.tsv").write_text("barcode\nAAAA\nTTTT\nACAC\nGTGT\n")
+    monkeypatch.setattr(
+        translated,
+        "_sample_config",
+        lambda r, s: (
+            sample,
+            SimpleNamespace(sample1="", sample2="", technology="10xv3", whitelist=None),
+        ),
+    )
+    monkeypatch.setattr(translated, "bus_text_rows", lambda bus: iter(BUS))
+    monkeypatch.setattr(translated, "kallisto_translated_ok", lambda: (True, "0.52.0"))
+    args = argparse.Namespace(
+        run_dir=run, sample=None, index_dir=_index_dir(tmp_path), counts_dir=_counts_dir(tmp_path),
+        cells=None, expected_taxa="1", output=None, threads=1,
+    )  # fmt: skip
+    out = translated.run_translated(args)
+    assert (out / translated.COMPLETE_JSON).is_file()
+    check = json.loads((out / "barcode_check.json").read_text())
+    assert check["primary_space"]["observed_in_frozen_fraction"] == pytest.approx(1.0)
+    assert check["cells_in_primary"]["observed_in_frozen_fraction"] == pytest.approx(1.0)
