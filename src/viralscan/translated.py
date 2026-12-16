@@ -19,6 +19,7 @@ import logging
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zlib
 from collections import Counter, defaultdict
@@ -209,7 +210,10 @@ def bus_text_rows(bus: Path) -> Iterable[list[str]]:
     if bustools is None:
         raise TranslatedError("bustools (via kb) is not available.")
     with subprocess.Popen(
-        [bustools, "text", "-p", str(bus)], stdout=subprocess.PIPE, text=True
+        [bustools, "text", "-p", str(bus)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL if _quiet() else None,  # "Read in N BUS records"
+        text=True,
     ) as proc:
         assert proc.stdout is not None
         for line in proc.stdout:
@@ -437,6 +441,23 @@ def _kb() -> str:
     return kb
 
 
+def _quiet() -> bool:
+    """True after ``configure_logging(quiet=True)`` (it sets the "viralscan" logger to WARNING)."""
+    return logging.getLogger("viralscan").level >= logging.WARNING
+
+
+def _run_kb(cmd: list[str]) -> None:
+    """Run kb; under ``--quiet`` hold its INFO chatter back and show it only if kb fails."""
+    if not _quiet():
+        subprocess.run(cmd, check=True)
+        return
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as exc:
+        sys.stderr.write((exc.stdout or "") + (exc.stderr or ""))
+        raise
+
+
 def build_translated_index(
     proteins_faa: Path, host_mask_fa: Path, index: Path, threads: int = 4
 ) -> list[str]:
@@ -452,7 +473,7 @@ def build_translated_index(
         _kb(), "ref", "--kallisto", kallisto, "--aa", "-k", "31", "--workflow", "custom",
         "--d-list", str(host_mask_fa), "-t", str(threads), "-i", str(index), str(proteins_faa),
     ]  # fmt: skip
-    subprocess.run(cmd, check=True)
+    _run_kb(cmd)
     return cmd
 
 
@@ -475,7 +496,7 @@ def count_translated(
         *(["-w", wl] if wl else []), "--num", "--tmp", str(out.with_name(out.name + "_tmp")),
         "-i", str(index), "-g", str(t2g), "--h5ad", "-o", str(out), r1, r2,
     ]  # fmt: skip
-    subprocess.run(cmd, check=True)
+    _run_kb(cmd)
     return cmd
 
 

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -184,6 +185,61 @@ def test_count_translated_command_shape(tmp_path, monkeypatch):
         "a_1.fq", "a_2.fq", "dropseq", None, tmp_path / "i", tmp_path / "t", tmp_path / "o", 2
     )
     assert cmd[cmd.index("-w") + 1] == "None"  # no on-list: kb must not knee-call (SW-21)
+
+
+def test_quiet_holds_back_kb_output_until_kb_fails(tmp_path, monkeypatch, capsys):
+    """--quiet must not pass kb's INFO lines through; a failing kb still shows its output."""
+    monkeypatch.setattr(
+        translated.shutil, "which", lambda name: "/bin/kb" if name == "kb" else None
+    )
+    calls = []
+
+    def fake_run(cmd, check, **kw):
+        calls.append(kw)
+        if getattr(fake_run, "fail", False):
+            raise subprocess.CalledProcessError(1, cmd, output="out\n", stderr="kb broke\n")
+
+    args = ("a_1.fq", "a_2.fq", "10xv3", None, tmp_path / "i", tmp_path / "t", tmp_path / "o", 2)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    root = logging.getLogger("viralscan")
+    monkeypatch.setattr(root, "level", logging.INFO)
+    translated.count_translated(*args)
+    assert calls[-1] == {}  # default: kb talks to the terminal
+    monkeypatch.setattr(root, "level", logging.WARNING)
+    translated.count_translated(*args)
+    assert calls[-1].get("capture_output") is True  # quiet: captured
+    fake_run.fail = True
+    with pytest.raises(subprocess.CalledProcessError):
+        translated.count_translated(*args)
+    assert "kb broke" in capsys.readouterr().err
+
+
+def test_quiet_silences_bustools_text_stderr(tmp_path, monkeypatch):
+    seen = {}
+
+    class FakeProc:
+        stdout = iter(["a\tb\n"])
+        returncode = 0
+
+        def __init__(self, cmd, **kw):
+            seen.update(kw)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(translated.validation, "tool_path", lambda name: "/bin/bustools")
+    monkeypatch.setattr(subprocess, "Popen", FakeProc)
+    root = logging.getLogger("viralscan")
+    monkeypatch.setattr(root, "level", logging.INFO)
+    assert list(translated.bus_text_rows(tmp_path / "x.bus")) == [["a", "b"]]
+    assert seen["stderr"] is None
+    monkeypatch.setattr(root, "level", logging.WARNING)
+    FakeProc.stdout = iter(["a\tb\n"])
+    list(translated.bus_text_rows(tmp_path / "x.bus"))
+    assert seen["stderr"] == subprocess.DEVNULL
 
 
 # ── the verb on an existing counts dir ────────────────────────────────────────
