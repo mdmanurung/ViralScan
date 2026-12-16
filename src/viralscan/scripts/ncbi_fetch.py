@@ -100,6 +100,32 @@ _RATE_INTERVAL_WITH_KEY_S = 1.0 / 10.0
 _last_request_at = 0.0
 
 
+def redact_key(text: str, api_key: str | None) -> str:
+    """*text* without the API key: NCBI echoes a rejected key in its error body.
+
+    Redact before truncating, or a cut can leave part of the key. The stripped form
+    goes too: a padded key (a CR from a CRLF env file) is not echoed with its padding.
+    """
+    stripped = (api_key or "").strip()
+    if not stripped:
+        return text
+    return text.replace(str(api_key), "<redacted>").replace(stripped, "<redacted>")
+
+
+class _RedactApiKey(logging.Filter):
+    """urllib3 logs the request URL, ``api_key`` included, at DEBUG."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if "api_key=" in message:
+            record.msg = re.sub(r"api_key=[^&\s\"]+", "api_key=<redacted>", message)
+            record.args = ()
+        return True
+
+
+logging.getLogger("urllib3.connectionpool").addFilter(_RedactApiKey())
+
+
 def _throttle(api_key: str | None) -> None:
     global _last_request_at
     interval = _RATE_INTERVAL_WITH_KEY_S if api_key else _RATE_INTERVAL_S
@@ -145,7 +171,7 @@ def _efetch(
             else:
                 raise NCBIFetchError(
                     f"NCBI efetch failed for {accession} ({rettype}): "
-                    f"HTTP {resp.status_code} — {resp.text[:200]}"
+                    f"HTTP {resp.status_code} — {redact_key(resp.text, api_key)[:200]}"
                 )
         time.sleep(2**attempt)
     raise NCBIFetchError(f"NCBI efetch gave up on {accession} ({rettype}): {last_err}")
@@ -744,11 +770,12 @@ def fetch_genbank(
     resolved_email = email or os.environ.get("NCBI_EMAIL")
     if not resolved_email:
         raise NCBIFetchError("NCBI requires an email address. Pass --ncbi-email or set NCBI_EMAIL.")
-    resolved_key = api_key or os.environ.get("NCBI_API_KEY")
+    resolved_key = (api_key or os.environ.get("NCBI_API_KEY") or "").strip() or None
 
     genbank_text = _efetch(acc, "gb", resolved_email, resolved_key)
     if "FEATURES" not in genbank_text:
-        raise NCBIFetchError(f"Unexpected GenBank payload for {acc}: {genbank_text[:120]!r}")
+        head = redact_key(genbank_text, resolved_key)[:120]
+        raise NCBIFetchError(f"Unexpected GenBank payload for {acc}: {head!r}")
     path.parent.mkdir(parents=True, exist_ok=True)
     _write_cached(path, genbank_text)
     return path, genbank_text
@@ -916,7 +943,8 @@ def _fetch_one(
         email = _require_email(email)
         fasta_text = _efetch(acc, "fasta", email, api_key)
         if not fasta_text.startswith(">"):
-            raise NCBIFetchError(f"Unexpected FASTA payload for {acc}: {fasta_text[:120]!r}")
+            head = redact_key(fasta_text, api_key)[:120]
+            raise NCBIFetchError(f"Unexpected FASTA payload for {acc}: {head!r}")
 
     gtf_stale = not _gtf_cache_valid(gtf_path)
     genbank_text = ""
@@ -985,7 +1013,7 @@ def fetch_reference(
     # The email is only required when a request has to be made (cache miss), so a
     # fully cached panel still builds on an offline compute node.
     email = email or os.environ.get("NCBI_EMAIL")
-    api_key = api_key or os.environ.get("NCBI_API_KEY")
+    api_key = (api_key or os.environ.get("NCBI_API_KEY") or "").strip() or None
 
     cache = Path(cache_dir) if cache_dir else DEFAULT_CACHE_DIR
     out = Path(out_dir)
