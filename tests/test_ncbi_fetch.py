@@ -1011,3 +1011,13 @@ class TestFetchReferenceHardening:
         _mock_http(monkeypatch, "unused")
         with pytest.raises(NCBIFetchError, match="cache"):
             fetch_reference(["NC_000001"], tmp_path / "o", email="a@b.c", cache_dir=blocker / "sub")
+
+    def test_single_string_accession_not_iterated_as_characters(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        """E2E-FETCHREF-01: a bare string accession must be treated as one accession."""
+        cache = self._seed(tmp_path, monkeypatch)
+        _mock_http(monkeypatch, "unused")
+        fa, gtf = fetch_reference("NC_000001", tmp_path / "o", email="a@b.c", cache_dir=cache)
+        assert fa.is_file() and gtf.is_file()
+        assert ">NC_000001" in fa.read_text()

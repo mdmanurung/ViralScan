@@ -179,3 +179,36 @@ def test_minimap2_names_the_missing_host_subtracted_reads(tmp_path, where):
     with pytest.raises(DiscoveryError, match="host-subtracted read pair") as err:
         discovery.run_discover_states(args)
     assert ("deleted when the discovery was published" in str(err.value)) == (where == ".partial")
+
+
+def test_minimap2_resolves_published_host_subtraction_reads(tmp_path, monkeypatch):
+    """E2E-DISCOVER-KEEPREADS-01: route (ii) finds reads retained under host_subtraction/."""
+    out = _discovery(tmp_path, [_candidate(10376, "EBV", 5)])
+    pub_hs = out / "host_subtraction"
+    pub_hs.mkdir()
+    (pub_hs / "R1.fastq.gz").write_bytes(b"r1")
+    (pub_hs / "R2.fastq.gz").write_bytes(b"r2")
+    # Even a legacy provenance pointing at .partial/host_subtraction/ resolves to host_subtraction/.
+    provenance = json.loads((out / discovery.PROVENANCE_JSON).read_text())
+    provenance["resolved_input"] = {
+        "r1": str(out / discovery.PARTIAL / "host_subtraction" / "R1.fastq.gz"),
+        "r2": str(out / discovery.PARTIAL / "host_subtraction" / "R2.fastq.gz"),
+    }
+    (out / discovery.PROVENANCE_JSON).write_text(json.dumps(provenance))
+
+    seen: list[tuple[Path, Path]] = []
+
+    def fake_read_support(disc_dir, sample_dir, r1, r2, host_fasta, cand_fastas, **kwargs):
+        seen.append((r1, r2))
+        ev = disc_dir / discovery.READ_SUPPORT_EVIDENCE_TSV
+        ev.write_text("\t".join(discovery.EVIDENCE_COLUMNS) + "\n")
+        return ev
+
+    monkeypatch.setattr(discovery, "build_read_support_evidence", fake_read_support)
+    args = _args(
+        out, run_dir=_run(tmp_path), minimap2=True, host_fasta="h.fa",
+        candidate_fasta=["10376=e.fa"],
+    )  # fmt: skip
+    rec = discovery.run_discover_states(args)
+    assert rec["route_ii"] is True
+    assert seen == [(pub_hs / "R1.fastq.gz", pub_hs / "R2.fastq.gz")]

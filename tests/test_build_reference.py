@@ -1255,3 +1255,13 @@ def test_build_ref_main_preflights_dustmasker_before_any_download(tmp_path):
 
     assert exc.value.code == 2
     fetch.assert_not_called()
+
+
+def test_fetch_host_cdna_unknown_species_is_viralscan_and_value_error(tmp_path):
+    """E2E-FETCHREF-01: unknown host species raises a ViralScanError subclassing ValueError."""
+    from viralscan.errors import ViralScanError
+    from viralscan.scripts.build_reference import fetch_host_cdna
+
+    with pytest.raises(ViralScanError, match="Unknown host species") as exc:
+        fetch_host_cdna("martian_species", tmp_path)
+    assert isinstance(exc.value, ValueError)

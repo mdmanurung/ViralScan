@@ -886,10 +886,13 @@ when `--cell-type-labels cell_types.csv` is supplied.
 | `pct` | `n_infected / n_total × 100` | model estimate |
 | `OR` | One-sided Fisher exact odds ratio | model estimate |
 | `pvalue` | Raw Fisher exact p-value | model estimate |
-| `padj` | Benjamini-Hochberg adjusted p-value | model estimate |
+| `padj` | Benjamini-Hochberg adjusted p-value across all tested `(virus, cell_type)` rows in the table together | model estimate |
 
 Input CSV requirements: identical duplicate barcode labels are accepted.
 Conflicting labels for one barcode stop processing.
+A cell is counted as infected when its total molecules for the virus are at
+least `infected_min_molecules * (1 - 1e-6)` (the `1e-6` relative tolerance
+accounts for floating-point EM totals such as `1.999999` vs `2.0`).
 
 ```text
 barcode,cell_type

@@ -1088,11 +1088,17 @@ def _run_enrichment(
     virus_name: str,
     out_dir: str,
     database: str,
+    *,
+    kind: str = "",
 ) -> None:
     """Run gget.enrichr pathway enrichment on a gene list.
 
     Requires gene symbols (not Ensembl IDs). If the host h5ad uses Ensembl IDs,
     enrichment will silently return empty results from the API.
+
+    When *kind* is non-empty (e.g. ``"differential"``), writes
+    ``<virus>_<kind>_enrichment_<db>.csv`` so differential and stability
+    enrichment tables do not overwrite each other.
 
     Install gget with: pip install 'ViralScan[enrichment]'
     """
@@ -1103,8 +1109,9 @@ def _run_enrichment(
         return
 
     log.info(
-        "[%s] Enrichment: %d genes vs %d background, db=%s.",
+        "[%s] Enrichment (%s): %d genes vs %d background, db=%s.",
         virus_name,
+        kind or "stability",
         len(gene_names),
         len(background_names),
         database,
@@ -1118,11 +1125,14 @@ def _run_enrichment(
             verbose=False,
         )
         if results is not None and len(results) > 0:
-            out_path = Path(out_dir) / f"{_safe_name(virus_name)}_enrichment_{database}.csv"
+            tag = f"_{kind}" if kind else ""
+            out_path = Path(out_dir) / f"{_safe_name(virus_name)}{tag}_enrichment_{database}.csv"
             results.to_csv(out_path, index=False)
             log.info("[%s] Enrichment results written to %s", virus_name, out_path)
         else:
             log.info("[%s] Enrichment returned no results.", virus_name)
+    except TypeError:
+        raise
     except Exception as exc:
         log.warning("[%s] Enrichment failed: %s", virus_name, exc)
 
@@ -2790,7 +2800,14 @@ def _run_cohort(
                 else:
                     bg = background_names
                 if sig_genes:
-                    _run_enrichment(sig_genes[:top_n_genes], bg, virus, out_dir, enrichment_db)
+                    _run_enrichment(
+                        sig_genes[:top_n_genes],
+                        bg,
+                        virus,
+                        out_dir,
+                        enrichment_db,
+                        kind="differential",
+                    )
 
         # Collect summary metrics.
         row: dict = {

@@ -50,6 +50,9 @@ def run(ctx: RunContext, identity_tsv: str, done_path: str) -> None:
     work = out / "star_hostvirus"
     index = config.star_hostvirus_index
     assert index, "star_confirm runs only with a star_hostvirus_index"
+    from viralscan.star_hostvirus import resolve_index_dir
+
+    index = str(resolve_index_dir(index))
     virus_of = _acc_to_virus(Path(identity_tsv))
     pruned = align_host_unmapped(
         config.kb_r1,

@@ -359,11 +359,27 @@ def write_index_manifest(
     return path
 
 
+def resolve_index_dir(index_dir: str | Path) -> Path:
+    """Resolve a STAR host+virus index directory, accepting either ``DIR`` or ``DIR/index``.
+
+    ``viralscan build star-index -o DIR`` writes ``star_hostvirus_index.json`` into
+    ``DIR/index/``; callers may pass either ``DIR`` or ``DIR/index``.
+    """
+    path = Path(index_dir)
+    if (path / INDEX_MANIFEST).is_file():
+        return path
+    nested = path / "index"
+    if (nested / INDEX_MANIFEST).is_file():
+        return nested
+    return path
+
+
 def read_index_manifest(index_dir: str | Path) -> dict[str, Any]:
     """The manifest dict of *index_dir*; ``FileNotFoundError`` if the build never finished."""
+    resolved = resolve_index_dir(index_dir)
     return cast(
         dict[str, Any],
-        json.loads((Path(index_dir) / INDEX_MANIFEST).read_text(encoding="utf-8")),
+        json.loads((resolved / INDEX_MANIFEST).read_text(encoding="utf-8")),
     )
 
 
@@ -374,7 +390,7 @@ def validate_index_manifest(index_dir: str | Path, verify_inputs: bool = False) 
     the STAR index files exist. ``verify_inputs`` also re-hashes the recorded input files
     (slow: the host FASTA is ~3 GB) and reports any that moved or changed.
     """
-    index = Path(index_dir)
+    index = resolve_index_dir(index_dir)
     try:
         m = read_index_manifest(index)
     except FileNotFoundError:

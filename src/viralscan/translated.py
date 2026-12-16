@@ -548,12 +548,27 @@ def _sample_config(run_dir: Path, sample: str | None) -> tuple[Path, Any]:
     return sample_dir, RunConfig.load_here(sample_dir / "config.yaml")
 
 
+def resolve_index_dir(index_dir: str | Path) -> Path:
+    """Resolve a translated index directory, accepting either ``DIR`` or ``DIR/index``.
+
+    ``viralscan build translated-index -o DIR`` writes ``translated_index.json`` into
+    ``DIR/index/``; callers may pass either ``DIR`` or ``DIR/index``.
+    """
+    path = Path(index_dir).resolve()
+    if (path / INDEX_MANIFEST).is_file():
+        return path
+    nested = path / "index"
+    if (nested / INDEX_MANIFEST).is_file():
+        return nested
+    return path
+
+
 def run_translated(args: argparse.Namespace) -> Path:
     """``translated``: count (or reuse ``--counts-dir``) and summarise into ``posthoc/translated``."""
     from viralscan.outputs import posthoc_dir
 
     run_dir = Path(args.run_dir).resolve()
-    index_dir = Path(args.index_dir).resolve()
+    index_dir = resolve_index_dir(args.index_dir)
     if not (index_dir / INDEX_MANIFEST).is_file():
         raise TranslatedError(
             f"{index_dir} is not a finished translated-index ({INDEX_MANIFEST} missing)."

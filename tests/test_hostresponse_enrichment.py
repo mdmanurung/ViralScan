@@ -55,3 +55,34 @@ def test_enrichment_writes_results(gget_fake: mock.MagicMock, tmp_path: Path) ->
         *gget_fake.call_args.args, **gget_fake.call_args.kwargs
     )
     assert call.arguments["background_list"] == ["STAT1", "ACTB"]
+
+
+def test_differential_enrichment_uses_distinct_filename(
+    gget_fake: mock.MagicMock, tmp_path: Path
+) -> None:
+    """E2E-HRDIFF-UX-01: stability and differential enrichment tables must not overwrite."""
+    gget_fake.return_value = pd.DataFrame({"path_name": ["diff_term"], "adj_p_val": [0.02]})
+    hr._run_enrichment(
+        ["STAT1"], ["STAT1", "ACTB"], "EBV", str(tmp_path), "db", kind="differential"
+    )
+    gget_fake.return_value = pd.DataFrame({"path_name": ["stab_term"], "adj_p_val": [0.01]})
+    hr._run_enrichment(["STAT1"], ["STAT1", "ACTB"], "EBV", str(tmp_path), "db")
+
+    diff_out = tmp_path / "EBV_differential_enrichment_db.csv"
+    stab_out = tmp_path / "EBV_enrichment_db.csv"
+    assert pd.read_csv(diff_out)["path_name"].tolist() == ["diff_term"]
+    assert pd.read_csv(stab_out)["path_name"].tolist() == ["stab_term"]
+
+
+def test_enrichment_type_error_is_not_swallowed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    gget = types.ModuleType("gget")
+
+    def bad_enrichr(*args: object, **kwargs: object) -> None:
+        raise TypeError("unexpected keyword argument")
+
+    monkeypatch.setitem(sys.modules, "gget", gget)
+    monkeypatch.setattr(gget, "enrichr", bad_enrichr, raising=False)
+    with pytest.raises(TypeError, match="unexpected keyword"):
+        hr._run_enrichment(["STAT1"], ["STAT1", "ACTB"], "EBV", str(tmp_path), "db")

@@ -1713,8 +1713,20 @@ def run_discover_states(args: argparse.Namespace) -> dict[str, Any]:
                 "--minimap2 needs --run-dir (the FASTQ pair is resolved from the run)."
             )
         resolved = provenance.get("resolved_input", {})
+        resolved_mates: dict[str, Path] = {}
         for mate in ("r1", "r2"):
             reads = Path(resolved.get(mate, ""))
+            if not reads.is_file():
+                # Published discoveries keep their discovery-only STAR pass under
+                # ``<discovery_dir>/host_subtraction/``; earlier builds recorded the
+                # pre-publish ``.partial/host_subtraction/`` path, and moved runs may
+                # have relocated primary ``host_filtered/``. Check the live locations.
+                fallbacks = [out / "host_subtraction" / reads.name]
+                if sample_dir is not None:
+                    fallbacks.append(sample_dir / "host_filtered" / reads.name)
+                found = next((cand for cand in fallbacks if cand.is_file()), None)
+                if found is not None:
+                    reads = found
             if not reads.is_file():
                 gone = (
                     "The discovery-only host-subtraction reads were deleted when the discovery was "
@@ -1727,6 +1739,7 @@ def run_discover_states(args: argparse.Namespace) -> dict[str, Any]:
                     f"but {reads} is missing. {gone}Use a discovery made from a run with "
                     f"host_filtered/ output (run --host-filter starsolo)."
                 )
+            resolved_mates[mate] = reads
         candidate_fastas = {
             int(t): Path(f).resolve() for t, f in (c.split("=", 1) for c in args.candidate_fasta)
         }
@@ -1734,8 +1747,8 @@ def run_discover_states(args: argparse.Namespace) -> dict[str, Any]:
             build_read_support_evidence(
                 out,
                 sample_dir,
-                Path(resolved["r1"]),
-                Path(resolved["r2"]),
+                resolved_mates["r1"],
+                resolved_mates["r2"],
                 Path(args.host_fasta).resolve(),
                 candidate_fastas,
                 panel_fasta=Path(args.panel_fasta).resolve() if args.panel_fasta else None,
@@ -2125,8 +2138,19 @@ def run_discover(args: argparse.Namespace) -> None:
     log.info("Cells: %s.", resolved["cells"])
     resolved["cells"]["n_candidates"] = build_candidates(partial, tree, called)
     provenance["taxonomy_sha256"] = sha256_file(partial / TAXONOMY_TSV)
+
+    def _published_path(value: Any) -> Any:
+        if not isinstance(value, (str, Path)):
+            return value
+        p = Path(value)
+        try:
+            rel = p.relative_to(partial)
+        except ValueError:
+            return str(p)
+        return str(output / rel)
+
     provenance["resolved_input"] = {
-        k: v
+        k: (_published_path(v) if k in ("r1", "r2") else v)
         for k, v in resolved.items()
         if k in ("r1", "r2", "n_fragments", "primary_verified", "kb_input_check")
     }
