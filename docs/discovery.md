@@ -59,7 +59,7 @@ does not say the organism is present, replicating, or in that cell.
 
 ```bash
 viralscan discover run --run-dir run/ --sample SAMPLE \
-    --kraken2-db k2_pluspf_16/ --threads 8
+    --kraken2-db k2_pluspf_16/ --cores 8
 ```
 
 ### From `viralscan run`
@@ -88,7 +88,7 @@ cleared and the run restarts.
 
 What the fingerprint does and does not cover:
 
-- `--threads`, `--memory-mapping` and file paths are not in it, so changing them is still
+- `--cores`, `--memory-mapping` and file paths are not in it, so changing them is still
   a no-op.
 - The ViralScan version is in it, so after an upgrade a rerun needs `--force` or a new
   `-o`.
@@ -115,7 +115,7 @@ user at 4 CPUs and 8 GB).
 #SBATCH --time=02:00:00
 
 viralscan discover run --run-dir run/ --sample SAMPLE -o discovery/ \
-    --kraken2-db k2_pluspf_16/ --threads "$SLURM_CPUS_PER_TASK"
+    --kraken2-db k2_pluspf_16/ --cores "$SLURM_CPUS_PER_TASK"
 ```
 
 For scale, one EBV library (17.76 M host-unmapped reads, PlusPF-16, 8 CPUs) took 35 to 37
@@ -181,7 +181,7 @@ documented constants, not calibrated.
 ### Candidate states
 
 ```bash
-viralscan discover states run/S1/posthoc/discovery --run-dir run/
+viralscan discover states --discovery-dir run/S1/posthoc/discovery --run-dir run/
 ```
 
 writes `candidate_states.tsv` beside `candidates.tsv` (`taxid`, `name`, `rank`, `state`,
@@ -252,7 +252,7 @@ whose best alignment score on the candidate is strictly above any host or panel 
 or panel wins are not). A taxon with no resolved called-cell read gets no row (`not_assessed`).
 
 To count at species, genus or family level, run
-`viralscan discover collapse OUT --rank {species,genus,family}`. It sums columns into the
+`viralscan discover collapse --discovery-dir OUT --rank {species,genus,family}`. It sums columns into the
 rank ancestor without reclassifying; taxa above the rank stay as themselves with
 `above_rank = True`.
 

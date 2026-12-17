@@ -372,7 +372,7 @@ def test_star_index_parser_options():
 
 def test_star_index_verb_writes_manifest(monkeypatch, tmp_path):
     _fake_build(monkeypatch)
-    ins = _run_verb(monkeypatch, tmp_path, "--threads", "3")
+    ins = _run_verb(monkeypatch, tmp_path, "--cores", "3")
     index = tmp_path / "out" / "index"
     m = star_hostvirus.read_index_manifest(index)
     assert star_hostvirus.validate_index_manifest(index, verify_inputs=True) == []

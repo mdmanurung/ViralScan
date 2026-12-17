@@ -70,23 +70,39 @@ REMOVED_OPTIONS = {
         "--cell-types": "--cell-type-labels",
         "--hostresponse-control-mito": "--hostresponse-mito-control",
         "--no-hostresponse-control-mito": "--no-hostresponse-mito-control",
-        "--programme-min-umi": "--programme-min-molecules",
+        "--programme-min-umi": "--program-min-molecules",
+        "--programme-min-breadth": "--program-min-breadth",
+        "--programme-latent-min-breadth": "--program-latent-min-breadth",
+        "--programme-min-molecules": "--program-min-molecules",
+        "--programme-productive-min-molecules": "--program-productive-min-molecules",
+        "--programme-mixed-veto": "--program-mixed-veto",
+        "--programme-mixed-veto-alpha": "--program-mixed-veto-alpha",
         "--hostresponse-min-umi": "--hostresponse-min-molecules",
+        "--overwrite": "--force",
     },
-    "rerun-programs": {"--programme-min-umi": "--programme-min-molecules"},
+    "rerun-programs": {
+        "--programme-min-umi": "--program-min-molecules",
+        "--programme-min-breadth": "--program-min-breadth",
+        "--programme-latent-min-breadth": "--program-latent-min-breadth",
+        "--programme-min-molecules": "--program-min-molecules",
+        "--programme-productive-min-molecules": "--program-productive-min-molecules",
+        "--programme-mixed-veto": "--program-mixed-veto",
+        "--programme-mixed-veto-alpha": "--program-mixed-veto-alpha",
+    },
     "hostresponse": {
         "--hostresponse-min-umi": "--min-molecules",
         "--min-umi": "--min-molecules",
         "--detection-threshold": "--min-molecules",
-        "-o": "--run-dir (the input run directory; --output now names where hostresponse writes)",
     },
     "discover": {
         "--host-subtract": "--host-filter",
         "--called-cells": "--called-cells-file",
+        "--threads": "--cores / -c",
     },
-    "translated": {"--cells": "--called-cells-file"},
-    "star-index": {"--out-dir": "--output / -o"},
-    "translated-index": {"--out-dir": "--output / -o"},
+    "translated": {"--cells": "--called-cells-file", "--index-dir": "--index / -i", "--threads": "--cores / -c"},
+    "fetch-sra": {"--t2g": "--transcripts / -t"},
+    "star-index": {"--out-dir": "--output / -o", "--kb-t2g": "--transcripts / -t", "--threads": "--cores / -c"},
+    "translated-index": {"--out-dir": "--output / -o", "--threads": "--cores / -c"},
     "validate-run": {"--json-output": "--json"},
     "check-whitelist": _READS,
     "check-chemistry": _READS,
@@ -269,7 +285,7 @@ def _build_fetch_sra_parser(subparsers: Any) -> None:
     )
     p.add_argument("--output", "-o", required=True, metavar="DIR", help="Output directory.")
     p.add_argument("--index", "-i", default=None, help="kallisto index (enables the strand pilot).")
-    p.add_argument("--t2g", "-t", default=None, help="t2g file (enables the strand pilot).")
+    p.add_argument("--transcripts", "-t", dest="t2g", default=None, help="t2g file (enables the strand pilot).")
     p.add_argument("--cores", "-c", type=int, default=4, help="Threads for the strand pilot.")
     p.add_argument(
         "--max-sra-gb",
@@ -321,12 +337,11 @@ def _build_star_index_parser(subparsers: Any) -> None:
     p.add_argument(
         "--cores",
         "-c",
-        "--threads",
         dest="threads",
         metavar="N",
         type=int,
         default=4,
-        help="STAR threads. Default: 4. (--threads is an alias.)",
+        help="STAR threads. Default: 4.",
     )
     p.add_argument(
         "--ram-bytes",
@@ -344,7 +359,9 @@ def _build_star_index_parser(subparsers: Any) -> None:
         help="Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest).",
     )
     p.add_argument(
-        "--kb-t2g",
+        "--transcripts",
+        "-t",
+        dest="kb_t2g",
         metavar="PATH",
         default=None,
         help=(
@@ -395,12 +412,11 @@ def _build_translated_index_parser(subparsers: Any) -> None:
     p.add_argument(
         "--cores",
         "-c",
-        "--threads",
         dest="threads",
         metavar="N",
         type=int,
         default=4,
-        help="kb ref threads. Default: 4. (--threads is an alias.)",
+        help="kb ref threads. Default: 4.",
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="translated-index")
@@ -425,7 +441,7 @@ def _build_translated_parser(subparsers: Any) -> None:
     )
     p.add_argument("--sample", default=None, help="Sample subdirectory when the run has several.")
     p.add_argument(
-        "--index-dir", required=True, metavar="DIR", help="<out-dir>/index of translated-index"
+        "--index", "-i", dest="index_dir", required=True, metavar="DIR", help="<out-dir>/index of translated-index"
     )
     p.add_argument(
         "--counts-dir",
@@ -451,12 +467,11 @@ def _build_translated_parser(subparsers: Any) -> None:
     p.add_argument(
         "--cores",
         "-c",
-        "--threads",
         dest="threads",
         metavar="N",
         type=int,
         default=4,
-        help="kb count threads. Default: 4. (--threads is an alias.)",
+        help="kb count threads. Default: 4.",
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="translated")
@@ -912,7 +927,7 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         default=None,
         metavar="N",
         help=(
-            "(em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous "
+            "(conservative-em) Cells with fewer than N molecules are not fitted: their ambiguous "
             "molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). "
             "0 disables. Default: preserves existing config value (off)."
         ),
@@ -923,7 +938,7 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         default=None,
         metavar="{cb-umi,parsimony}",
         help=(
-            "(em-cell-af and its hybrid) Molecule resolution: cb-umi or parsimony. Default: preserves the "
+            "(conservative-em) Molecule resolution: cb-umi or parsimony. Default: preserves the "
             "existing config value. A change re-reads the BUS file (no layer swap)."
         ),
     )
@@ -1071,12 +1086,11 @@ def _build_discover_parser(subparsers: Any) -> None:
     p.add_argument(
         "--cores",
         "-c",
-        "--threads",
         dest="threads",
         metavar="N",
         type=int,
         default=4,
-        help="Kraken2 and STAR threads. Default: 4. (--threads is an alias.)",
+        help="Kraken2 and STAR threads. Default: 4.",
     )
     _add_verbosity_args(p)
     p.set_defaults(_subcommand="discover")
@@ -1092,11 +1106,11 @@ def _build_discover_collapse_parser(subparsers: Any) -> None:
             "published taxonomy.tsv. Taxa above the rank stay as themselves (above_rank = True);\n"
             "nothing is reclassified and every cell's total is conserved.\n\n"
             "Example:\n"
-            "  viralscan discover collapse out_discovery/S1/ --rank genus"
+            "  viralscan discover collapse --discovery-dir out_discovery/S1/ --rank genus"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("discovery_dir", metavar="OUT", help="A published discovery output directory.")
+    p.add_argument("--discovery-dir", dest="discovery_dir", required=True, metavar="DIR", help="A published discovery output directory.")
     p.add_argument("--rank", required=True, choices=("species", "genus", "family"))
     p.add_argument(
         "-o",
@@ -1173,11 +1187,11 @@ def _build_discover_states_parser(subparsers: Any) -> None:
             "runs only with --minimap2. States never change the primary run, detected or tiers.\n"
             "Cut-offs are documented constants, not calibrated.\n\n"
             "Example:\n"
-            "  viralscan discover states run/S1/posthoc/discovery --run-dir run/"
+            "  viralscan discover states --discovery-dir run/S1/posthoc/discovery --run-dir run/"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("discovery_dir", metavar="OUT", help="A published discovery output directory.")
+    p.add_argument("--discovery-dir", dest="discovery_dir", required=True, metavar="DIR", help="A published discovery output directory.")
     p.add_argument("--run-dir", default=None, help="The primary run OUT was built from.")
     p.add_argument("--sample", default=None, help="Sample subdirectory when the run has several.")
     p.add_argument(
@@ -1236,18 +1250,20 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         help="Directory to write results/gene_program_*.tsv under (default: <run-dir>/<sample>/posthoc/programs).",
     )
     p.add_argument(
-        "--programme-min-breadth",
+        "--program-min-breadth",
+        dest="programme_min_breadth",
         type=int,
         default=None,
         metavar="N",
         help=(
-            "Distinct non-overlapping overlap groups required before a programme is "
+            "Distinct non-overlapping overlap groups required before a program is "
             "called. Must be >= 1. Default: the run's own config "
             f"({DEFAULTS['programme_min_breadth']} if it set none)."
         ),
     )
     p.add_argument(
-        "--programme-latent-min-breadth",
+        "--program-latent-min-breadth",
+        dest="programme_latent_min_breadth",
         type=int,
         default=None,
         metavar="N",
@@ -1258,7 +1274,7 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--programme-min-molecules",
+        "--program-min-molecules",
         dest="programme_min_umi",
         type=float,
         default=None,
@@ -1270,7 +1286,8 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--programme-productive-min-molecules",
+        "--program-productive-min-molecules",
+        dest="programme_productive_min_molecules",
         type=int,
         default=None,
         metavar="N",
@@ -1282,7 +1299,8 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--programme-mixed-veto",
+        "--program-mixed-veto",
+        dest="programme_mixed_veto",
         choices=["catalogue", "any", "betabinomial"],
         default=None,
         help=(
@@ -1295,7 +1313,8 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--programme-mixed-veto-alpha",
+        "--program-mixed-veto-alpha",
+        dest="programme_mixed_veto_alpha",
         type=float,
         default=None,
         metavar="A",
@@ -1476,6 +1495,7 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
     )
     p.add_argument(
         "--output",
+        "-o",
         default=None,
         metavar="DIR",
         help="Directory hostresponse writes to (default: <run-dir>/<sample>/posthoc/hostresponse).",
@@ -2260,12 +2280,13 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         help="Viral-only FASTA for --auto-evidence. Default: viral.fa next to the kb index.",
     )
     parser.add_argument(
-        "--programme-min-breadth",
+        "--program-min-breadth",
+        dest="programme_min_breadth",
         type=int,
         default=DEFAULTS["programme_min_breadth"],
         metavar="N",
         help=(
-            "Distinct non-overlapping overlap groups required before a programme is "
+            "Distinct non-overlapping overlap groups required before a program is "
             "called. Counted in overlap groups rather than genes because EBV's latent "
             "and lytic ORFs share exonic sequence: on the EBV LCL run a naive per-gene "
             "comparison gives a latent:lytic ratio of 1.15 in a cell line defined by "
@@ -2274,7 +2295,8 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--programme-latent-min-breadth",
+        "--program-latent-min-breadth",
+        dest="programme_latent_min_breadth",
         type=int,
         default=DEFAULTS["programme_latent_min_breadth"],
         metavar="N",
@@ -2284,7 +2306,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--programme-min-molecules",
+        "--program-min-molecules",
         dest="programme_min_umi",
         type=float,
         default=DEFAULTS["programme_min_umi"],
@@ -2295,7 +2317,8 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--programme-productive-min-molecules",
+        "--program-productive-min-molecules",
+        dest="programme_productive_min_molecules",
         type=int,
         default=DEFAULTS["programme_productive_min_molecules"],
         metavar="N",
@@ -2306,7 +2329,8 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--programme-mixed-veto",
+        "--program-mixed-veto",
+        dest="programme_mixed_veto",
         choices=["catalogue", "any", "betabinomial"],
         # None (not the default string) when unset, so default runs keep their --resume fingerprint.
         default=None,
@@ -2319,7 +2343,8 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--programme-mixed-veto-alpha",
+        "--program-mixed-veto-alpha",
+        dest="programme_mixed_veto_alpha",
         type=float,
         default=None,
         metavar="A",
@@ -2485,7 +2510,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         type=float,
         default=DEFAULTS["multimap_pseudocount"],
         help=(
-            "Positive pseudocount used by --multimap-method unique-weighted. "
+            "Positive pseudocount for weighted multimap allocation. "
             f"Default: {DEFAULTS['multimap_pseudocount']}."
         ),
     )
@@ -2494,7 +2519,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         type=int,
         default=DEFAULTS["multimap_em_max_iter"],
         help=(
-            "Maximum EM iterations for the EM methods (conservative-em, em, em-global, em-cell-af). "
+            "Maximum EM iterations for the EM methods (conservative-em, em). "
             f"Default: {DEFAULTS['multimap_em_max_iter']}."
         ),
     )
@@ -2503,7 +2528,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         type=float,
         default=DEFAULTS["multimap_em_tol"],
         help=(
-            "EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). "
+            "EM convergence tolerance for the EM methods (conservative-em, em). "
             f"Default: {DEFAULTS['multimap_em_tol']}."
         ),
     )
@@ -2513,7 +2538,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=None,
         metavar="N",
         help=(
-            "(em-cell-af) Cells with fewer than N molecules are not fitted: their "
+            "(conservative-em) Cells with fewer than N molecules are not fitted: their "
             "ambiguous molecules are split equally, as alevin-fry resolves cells below its "
             "--small-thresh (default 100) without EM. Default: off (every cell is fitted)."
         ),
@@ -2524,11 +2549,11 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=None,
         metavar="{cb-umi,parsimony}",
         help=(
-            "How --multimap-method em-cell-af (and the host-conservative-em-cell-af default) resolves molecules. 'cb-umi' (the default when "
+            "How --multimap-method conservative-em resolves molecules. 'cb-umi' (the default when "
             "unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports "
             "alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged "
             "and each component is covered by the fewest genes (see "
-            "docs/v3_counting_contract.md). Explore option; the EM methods em-cell-af and host-conservative-em-cell-af only."
+            "docs/v3_counting_contract.md). Explore option; conservative-em only."
         ),
     )
     parser.add_argument(
@@ -2720,7 +2745,8 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         help="Resume only when run_manifest.json exactly matches this invocation and the run was made by the same ViralScan version.",
     )
     output_mode.add_argument(
-        "--overwrite",
+        "--force",
+        dest="overwrite",
         action="store_true",
         default=False,
         help="Explicitly replace a non-empty output directory after confirmation.",
@@ -2730,7 +2756,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         "-y",
         action="store_true",
         default=False,
-        help="Answer the --overwrite confirmation; does not imply overwrite or resume.",
+        help="Answer the --force confirmation; does not imply force or resume.",
     )
 
     _add_verbosity_args(parser)

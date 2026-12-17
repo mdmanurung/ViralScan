@@ -251,8 +251,8 @@ def _extract_members(archive: Path, destination: Path) -> dict[str, int]:
 def fetch_viral_data(
     cache_dir: str | Path | None = None,
     *,
-    archive_url: str | None = None,
-    expected_sha256: str | None = None,
+    url: str | None = None,
+    sha256: str | None = None,
     force: bool = False,
 ) -> Path:
     """Download, verify, and unpack the Zenodo viral GTF archive.
@@ -261,7 +261,7 @@ def fetch_viral_data(
     reported as :class:`ViralScanDataError`, not a raw ``OSError`` traceback.
     """
     try:
-        return _fetch_viral_data(cache_dir, archive_url, expected_sha256, force)
+        return _fetch_viral_data(cache_dir, url, sha256, force)
     except OSError as exc:
         raise ViralScanDataError(
             f"Cannot use the viral data cache {cache_root(cache_dir)}: {exc}"
@@ -270,8 +270,8 @@ def fetch_viral_data(
 
 def _fetch_viral_data(
     cache_dir: str | Path | None,
-    archive_url: str | None,
-    expected_sha256: str | None,
+    url: str | None,
+    sha256: str | None,
     force: bool,
 ) -> Path:
     data_dir = viral_data_dir(cache_dir)
@@ -283,15 +283,15 @@ def _fetch_viral_data(
 
     zenodo_checksum: str | None = None
     archive_name = "viralscan-data.zip"
-    if archive_url is None:
-        archive_url, zenodo_checksum, archive_name = _zenodo_archive()
+    if url is None:
+        url, zenodo_checksum, archive_name = _zenodo_archive()
     archive_path = root / archive_name
-    _download(archive_url, archive_path)
+    _download(url, archive_path)
 
     if zenodo_checksum:
         _verify_checksum(archive_path, zenodo_checksum)
-    if expected_sha256:
-        _verify_checksum(archive_path, f"sha256:{expected_sha256}")
+    if sha256:
+        _verify_checksum(archive_path, f"sha256:{sha256}")
 
     with tempfile.TemporaryDirectory(prefix="viralscan-data-", dir=str(root)) as tmp:
         extracted_dir = Path(tmp) / "data"
@@ -324,7 +324,7 @@ def _fetch_viral_data(
     manifest: dict[str, Any] = {
         "doi": VIRAL_DATA_DOI,
         "record_id": VIRAL_DATA_RECORD_ID,
-        "archive_url": archive_url,
+        "archive_url": url,
         "archive_checksum": zenodo_checksum,
         "sha256": _checksum(archive_path, "sha256"),
         "gtf_count": len(gtfs),

@@ -64,7 +64,15 @@ See the [output reference](output_reference.md) for the v3 schema and the
 
   | Verb | Old | New | Why |
   |---|---|---|---|
-  | `run`, `rerun programs` | `--programme-min-umi` | `--programme-min-molecules` | It sets a molecule count, as `--programme-productive-min-molecules` does. |
+  | `run`, `rerun programs` | `--programme-min-umi`, `--programme-min-molecules` | `--program-min-molecules` | Unified US `--program-*` spelling across `run` and `rerun programs`. |
+  | `run`, `rerun programs` | `--programme-*` | `--program-*` | Matches `--gene-programs` and `rerun programs` (PLAN `API-CONSISTENCY-01`). |
+  | `run` | `--overwrite` | `--force` | Same flag as all other overwriting commands. |
+  | `translated` | `--index-dir` | `--index`, `-i` | Matches `run`, `check chemistry`, and `data fetch-sra`. |
+  | `data fetch-sra` | `--t2g` | `--transcripts`, `-t` | Matches `run` and `check chemistry`. |
+  | `build star-index` | `--kb-t2g` | `--transcripts`, `-t` | Matches `run`, `check chemistry`, and `data fetch-sra`. |
+  | `build star-index`, `build translated-index`, `translated`, `discover run` | `--threads` | `--cores`, `-c` | One CPU-count flag (`--cores` / `-c`) across all commands. |
+  | `discover collapse`, `discover states` | positional `OUT` | `--discovery-dir DIR` | Matches `--run-dir` / `--evidence-dir` named directory flags. |
+  | `rerun hostresponse` | *(long only)* | `-o` / `--output` | `-o` now works alongside `--output` on every output command. |
   | `run` | `--hostresponse-min-umi` | `--hostresponse-min-molecules` | It is a threshold on the viral molecule estimate. |
   | `rerun hostresponse` | `--min-umi` | `--min-molecules` | Same threshold, same name as the `run` option. |
   | `discover run` | `--host-subtract` | `--host-filter` | `run` calls the same STAR step `--host-filter`; `--host-filter-star-params` already did. |

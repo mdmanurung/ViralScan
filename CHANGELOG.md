@@ -32,6 +32,8 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 
 ### Fixed since 3.0.0rc1
 
+- **Consistent API and CLI spellings across all commands (`API-CONSISTENCY-01`).** Unified `references.fetch_viral_data(..., url=, sha256=)` to match `data fetch`; unified `--program-*` (`run`, `rerun programs`), `--transcripts`/`-t` (`data fetch-sra`, `build star-index`), `--index`/`-i` (`translated`), `--discovery-dir` (`discover collapse`, `discover states`), `--force` (`run`), `-o`/`--output` (`rerun hostresponse`), and `--cores`/`-c` (removed `--threads` alias on 4 commands). Old CLI spellings exit 2 naming their replacement.
+
 - **`translated` checks that >=90% of translated barcodes match the primary barcode space rather than requiring >=90% of all called cells to have viral-protein hits (PLAN `E2E-TRGATE-01`).** Valid viral-hit-only matrices and zero-hit negatives now pass while genuine barcode format or chemistry mismatches still abort.
 - **`references.fetch_reference` accepts a single accession string and `fetch_host_cdna` raises a `ViralScanError` for unknown species (PLAN `E2E-FETCHREF-01`).** Passing a bare string previously iterated it character by character.
 - **Directory handoffs work directly between `build` and downstream commands (PLAN `E2E-HANDOFF-01`).** `run --star-hostvirus-index` and `translated --index` accept either the parent `-o DIR` or `DIR/index`, and `run --auto-evidence` discovers `viral/viral.masked.fa` written by `viralscan build ref`.

@@ -209,17 +209,17 @@ def _run_rerun_programs(args: argparse.Namespace) -> None:
             "enable --gene-programs on the original run."
         )
     if args.programme_min_breadth is not None and args.programme_min_breadth < 1:
-        _die("--programme-min-breadth must be >= 1.", 2)
+        _die("--program-min-breadth must be >= 1.", 2)
     if args.programme_latent_min_breadth is not None and args.programme_latent_min_breadth < 1:
-        _die("--programme-latent-min-breadth must be >= 1.", 2)
+        _die("--program-latent-min-breadth must be >= 1.", 2)
     if args.programme_min_umi is not None and args.programme_min_umi < 0:
-        _die("--programme-min-molecules must be >= 0.", 2)
+        _die("--program-min-molecules must be >= 0.", 2)
     pmm = args.programme_productive_min_molecules
     if pmm is not None and pmm < 1:
-        _die("--programme-productive-min-molecules must be >= 1.", 2)
+        _die("--program-productive-min-molecules must be >= 1.", 2)
     alpha = args.programme_mixed_veto_alpha
     if alpha is not None and not 0 < alpha < 1:
-        _die("--programme-mixed-veto-alpha must be in (0, 1).", 2)
+        _die("--program-mixed-veto-alpha must be in (0, 1).", 2)
 
     config = RunConfig.load_here(config_path)
     # Layer 2 reads the H5AD and layer 1's summary. It never re-derives counts
@@ -820,7 +820,7 @@ def _run_fetch_sra_subcommand(args: argparse.Namespace) -> None:
     from viralscan import sra
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
-    _require_files(("--index", args.index), ("--t2g", args.t2g))
+    _require_files(("--index", args.index), ("--transcripts", args.t2g))
     manifest = sra.fetch_sra(
         args.accession,
         Path(args.output),
@@ -1034,14 +1034,14 @@ def errorhandler(args: argparse.Namespace) -> None:
         _die("--gene-programs needs multimapping; drop --no-multimapping.", 2)
     alpha = getattr(args, "programme_mixed_veto_alpha", None)
     if alpha is not None and not 0 < alpha < 1:
-        _die("--programme-mixed-veto-alpha must be in (0, 1).", 2)
+        _die("--program-mixed-veto-alpha must be in (0, 1).", 2)
     if getattr(args, "programme_mixed_veto", None) == "betabinomial":
         from viralscan.gene_programs import load_veto_settings
 
         # Fail before hours of quantification, not at layer 2 (PROG-MIXED-VETO-01).
         if not any(v.fitted for v in load_veto_settings().values()):
             _die(
-                "--programme-mixed-veto betabinomial needs a fitted veto, and "
+                "--program-mixed-veto betabinomial needs a fitted veto, and "
                 "gene_program_vetoes.tsv has none for any virus.",
                 2,
             )
@@ -2041,8 +2041,8 @@ def _run_subcommand(args: argparse.Namespace) -> None:
 
         data_dir = fetch_viral_data(
             cache_dir=args.cache_dir,
-            archive_url=args.url,
-            expected_sha256=args.sha256,
+            url=args.url,
+            sha256=args.sha256,
             force=args.force,
         )
         log.info("Viral annotation data is available at %s", data_dir)

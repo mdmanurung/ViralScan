@@ -46,15 +46,25 @@ def test_virus_key_error_names_the_replacements(capsys):
 @pytest.mark.parametrize(
     ("argv", "needle"),
     [
-        (["run", "--programme-min-umi", "2"], "--programme-min-molecules"),
+        (["run", "--programme-min-umi", "2"], "--program-min-molecules"),
+        (["run", "--programme-min-breadth", "2"], "--program-min-breadth"),
+        (["run", "--overwrite"], "--force"),
         (["run", "--hostresponse-min-umi", "7"], "--hostresponse-min-molecules"),
-        (["rerun", "programs", "--run-dir", "r", "--programme-min-umi", "2"], "--programme-min-molecules"),
+        (["rerun", "programs", "--run-dir", "r", "--programme-min-umi", "2"], "--program-min-molecules"),
+        (["rerun", "programs", "--run-dir", "r", "--programme-min-breadth", "2"], "--program-min-breadth"),
         (["rerun", "hostresponse", "--run-dir", "r", "--host-h5ad", "h", "--min-umi", "5"], "--min-molecules"),
         (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--host-subtract", "starsolo"], "--host-filter"),
         (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--called-cells=c.tsv"], "--called-cells-file"),
-        (["translated", "--run-dir", "r", "--index-dir", "d", "--cells", "c.tsv"], "--called-cells-file"),
+        (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--threads", "2"], "--cores"),
+        (["translated", "--run-dir", "r", "--index", "d", "--cells", "c.tsv"], "--called-cells-file"),
+        (["translated", "--run-dir", "r", "--index-dir", "d"], "--index"),
+        (["translated", "--run-dir", "r", "--index", "d", "--threads", "2"], "--cores"),
+        (["data", "fetch-sra", "SRR1", "-o", "o", "--t2g", "t"], "--transcripts"),
         (["build", "star-index", "--host-fasta", "a", "--host-gtf", "b", "--viral-fasta", "c", "--viral-gtf", "d", "--out-dir", "o"], "--output"),
+        (["build", "star-index", "--host-fasta", "a", "--host-gtf", "b", "--viral-fasta", "c", "--viral-gtf", "d", "-o", "o", "--kb-t2g", "t"], "--transcripts"),
+        (["build", "star-index", "--host-fasta", "a", "--host-gtf", "b", "--viral-fasta", "c", "--viral-gtf", "d", "-o", "o", "--threads", "2"], "--cores"),
         (["build", "translated-index", "--proteins-dir", "p", "--host-mask", "m", "--out-dir", "o"], "--output"),
+        (["build", "translated-index", "--proteins-dir", "p", "--host-mask", "m", "-o", "o", "--threads", "2"], "--cores"),
     ],
 )  # fmt: skip
 def test_removed_old_spellings_exit_2_and_name_replacement(argv, needle, capsys):
@@ -72,7 +82,7 @@ def test_deprecated_options_is_empty_in_3_0():
 
 
 def test_every_new_spelling_parses_without_a_warning(capsys):
-    args = parse_args(RUN + ["--programme-min-molecules", "2", "--hostresponse-min-molecules", "7"])
+    args = parse_args(RUN + ["--program-min-molecules", "2", "--hostresponse-min-molecules", "7"])
     assert (args.programme_min_umi, args.hostresponse_min_umi) == (2.0, 7)
     assert capsys.readouterr().err == ""
 
@@ -130,7 +140,7 @@ def test_help_all_prints_every_option(capsys):
         parse_args(["run", "--help-all"])
     assert exc.value.code == 0
     out = capsys.readouterr().out
-    for flag in ("--gene-programs", "--programme-min-molecules", "--emptydrops-seed"):
+    for flag in ("--gene-programs", "--program-min-molecules", "--emptydrops-seed"):
         assert flag in out
     for gone in ("--f1", "--se-threshold", "--multimap-primary-call"):
         assert gone not in out
@@ -146,7 +156,7 @@ def test_fingerprint_of_kept_flags_is_unchanged(tmp_path, monkeypatch):
     argv = [
         "run", "-t", "t2g.txt", "-i", "idx.idx", "-o", "o", "--r1", "R1.fastq",
         "--r2", "R2.fastq", "--technology", "10xv3", "--strand", "forward",
-        "--detection-threshold", "3", "--programme-min-breadth", "3",
+        "--detection-threshold", "3", "--program-min-breadth", "3",
         "--multimap-method", "equal", "--cell-calling", "none", "--umap",
     ]  # fmt: skip
     manifest = rs.build_run_manifest(parse_args(argv))

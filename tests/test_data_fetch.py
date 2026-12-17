@@ -138,8 +138,8 @@ class TestFetchViralData:
 
         data_dir = data_fetch.fetch_viral_data(
             cache_dir=tmp_path / "cache",
-            archive_url="https://example.org/panel.zip",
-            expected_sha256=digest,
+            url="https://example.org/panel.zip",
+            sha256=digest,
         )
 
         assert sorted(p.name for p in data_dir.glob("*.gtf")) == ["a.gtf", "b.gtf"]
@@ -173,8 +173,8 @@ class TestFetchViralData:
 
         result = data_fetch.fetch_viral_data(
             cache_dir=tmp_path,
-            archive_url="https://example.org/panel.zip",
-            expected_sha256=_sha256(archive),
+            url="https://example.org/panel.zip",
+            sha256=_sha256(archive),
         )
 
         assert result == data_dir
@@ -208,8 +208,8 @@ class TestFetchViralData:
         with pytest.raises(data_fetch.ViralScanDataError, match="Checksum mismatch"):
             data_fetch.fetch_viral_data(
                 cache_dir=tmp_path / "cache",
-                archive_url="https://example.org/panel.zip",
-                expected_sha256="0" * 64,
+                url="https://example.org/panel.zip",
+                sha256="0" * 64,
             )
 
     def test_unwritable_cache_dir_raises_data_error(self, tmp_path: Path) -> None:
@@ -217,7 +217,7 @@ class TestFetchViralData:
         blocker.write_text("not a directory")
         with pytest.raises(data_fetch.ViralScanDataError, match="cache"):
             data_fetch.fetch_viral_data(
-                cache_dir=blocker / "sub", archive_url="https://example.org/panel.zip"
+                cache_dir=blocker / "sub", url="https://example.org/panel.zip"
             )
 
     def test_archive_without_gtfs_raises(self, tmp_path: Path, monkeypatch) -> None:
@@ -232,8 +232,8 @@ class TestFetchViralData:
         with pytest.raises(data_fetch.ViralScanDataError, match="No .gtf files"):
             data_fetch.fetch_viral_data(
                 cache_dir=tmp_path / "cache",
-                archive_url="https://example.org/panel.zip",
-                expected_sha256=_sha256(archive),
+                url="https://example.org/panel.zip",
+                sha256=_sha256(archive),
             )
 
     def test_download_request_error_raises_data_error(self, tmp_path: Path, monkeypatch) -> None:
@@ -245,7 +245,7 @@ class TestFetchViralData:
         with pytest.raises(data_fetch.ViralScanDataError, match="Failed to download"):
             data_fetch.fetch_viral_data(
                 cache_dir=tmp_path / "cache",
-                archive_url="https://example.org/panel.zip",
+                url="https://example.org/panel.zip",
             )
 
 
@@ -467,8 +467,8 @@ class TestBundledAnellovirusFasta:
 
         data_dir = data_fetch.fetch_viral_data(
             cache_dir=tmp_path / "cache",
-            archive_url="https://example.org/panel.zip",
-            expected_sha256=digest,
+            url="https://example.org/panel.zip",
+            sha256=digest,
         )
 
         manifest = json.loads((data_dir / data_fetch.MANIFEST_NAME).read_text())
