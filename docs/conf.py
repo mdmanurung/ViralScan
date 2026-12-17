@@ -86,12 +86,14 @@ intersphinx_mapping = {
 # changelog 404 until the matching tags are pushed (REL-15 / release step), and
 # the ACP journal DOI answers bots with 403 although it resolves in a browser.
 # Ensembl answers bots with 403 (via its archive redirect) and 10x Genomics
-# rate-limits CI with 429; both open in a browser.
+# rate-limits CI with 429; both open in a browser. www.kallistobus.tools serves
+# GitHub Pages' *.github.io wildcard certificate (SSLCertVerificationError in linkcheck).
 linkcheck_ignore = [
     r"https://github\.com/mdmanurung/ViralScan/(compare|releases/tag)/.*",
     r"https://doi\.org/10\.7326/.*",
     r"https://www\.ensembl\.org/info/.*",
     r"https://www\.10xgenomics\.com/.*",
+    r"https://(www\.)?kallistobus\.tools/.*",
     # Badge images: shields.io times out on the PyPI badge while the package is unpublished.
     r"https://img\.shields\.io/.*",
 ]

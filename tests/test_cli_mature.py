@@ -49,12 +49,13 @@ def test_flag_combination_error_exits_2():
     "path",
     [("build", "star-index"), ("build", "translated-index"), ("translated",), ("discover", "run")],
 )
-def test_threads_is_alias_of_cores(path):
+def test_cores_flag_present(path):
     sub = build_parser()
     for word in path:
         sub = sub._subparsers._group_actions[0].choices[word]
     flags = {f for a in sub._actions for f in a.option_strings}
-    assert {"--cores", "-c", "--threads"} <= flags
+    assert {"--cores", "-c"} <= flags
+    assert "--threads" not in flags
 
 
 def test_translated_index_output_and_cores_aliases():
@@ -64,7 +65,7 @@ def test_translated_index_output_and_cores_aliases():
         ["--proteins-dir", "p", "--host-mask", "h", "--output", "d", "--cores", "3"]
     )
     assert (ns.out_dir, ns.threads) == ("d", 3)
-    ns = sub.parse_args(["--proteins-dir", "p", "--host-mask", "h", "-o", "d", "--threads", "3"])
+    ns = sub.parse_args(["--proteins-dir", "p", "--host-mask", "h", "-o", "d", "-c", "3"])
     assert (ns.out_dir, ns.threads) == ("d", 3)
 
 

@@ -352,8 +352,8 @@ def test_rerun_is_noop_and_changed_setting_needs_force(published):
     assert _discover(root, out, db) == 0
     assert _discover.kraken_calls == 0  # no-op: Kraken2 never ran again
     assert marker.read_text() == first
-    # --threads and --memory-mapping change speed, not output, so they stay a no-op.
-    assert _discover(root, out, db, "--threads", "2", "--memory-mapping") == 0
+    # --cores and --memory-mapping change speed, not output, so they stay a no-op.
+    assert _discover(root, out, db, "--cores", "2", "--memory-mapping") == 0
     assert _discover.kraken_calls == 0
     assert _discover(root, out, db, "--confidence", "0.5") == 1
     assert _discover(root, out, db, "--no-polya-trim") == 1  # trimming changes the output
@@ -1228,10 +1228,14 @@ def test_collapse_rank_errors_and_cli(tmp_path):
 
     with pytest.raises(DiscoveryError, match="not found"):
         discovery.collapse_rank(tmp_path, "genus")
-    ns = build_parser().parse_args(["discover", "collapse", "o", "--rank", "family"])
+    ns = build_parser().parse_args(
+        ["discover", "collapse", "--discovery-dir", "o", "--rank", "family"]
+    )
     assert (ns._subcommand, ns.rank, ns.output_file) == ("discover-collapse", "family", None)
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["discover", "collapse", "o", "--rank", "order"])
+        build_parser().parse_args(
+            ["discover", "collapse", "--discovery-dir", "o", "--rank", "order"]
+        )
 
 
 def _cand(taxid, host=0, viral_only=0):

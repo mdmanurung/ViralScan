@@ -105,7 +105,7 @@ removed in 3.0 and now fail with the replacement named; see [migration.md](migra
 | `--infected-min-molecules X` | `2.0` | A cell is infected for a virus when its summed allocated molecules reach X (one rule for detection, enrichment and the UMAP). Cells with 0 < weight < X are counted in `infected_subthreshold_cells`, not dropped |
 | `--hostresponse-min-molecules N` | `10` | Per-cell positive label for host-response (the sample gate stays `--detection-threshold`) |
 | `--gene-programs` / `--no-gene-programs` | off | Second layer: for viruses already detected, infer the viral gene programme (latent vs productive) per cell and write `results/gene_program_summary.tsv` + `results/gene_program_cells.tsv` |
-| `--programme-min-breadth N` | `2` | Distinct non-overlapping overlap groups required before a programme is called. Counted in overlap groups rather than genes because herpesvirus latent and lytic ORFs share exonic sequence; a per-gene comparison gives a latent:lytic ratio of 1.15 in a latently-infected cell line. Must be >= 1 |
+| `--program-min-breadth N` | `2` | Distinct non-overlapping overlap groups required before a program is called. Counted in overlap groups rather than genes because herpesvirus latent and lytic ORFs share exonic sequence; a per-gene comparison gives a latent:lytic ratio of 1.15 in a latently-infected cell line. Must be >= 1 |
 | `--cell-type-labels PATH` | *(none)* | CSV with `barcode,cell_type` columns for per-virus cell-type enrichment |
 
 ### Host-response analysis (optional)
@@ -154,10 +154,10 @@ The default mode refuses a non-empty output directory. Reuse must be explicit:
 | Flag | Behavior |
 |------|----------|
 | `--resume` | Resume only when the existing `run_manifest.json` fingerprint exactly matches the current invocation and input bytes, and the run was made by the same ViralScan version |
-| `--overwrite` | Replace only the resolved output target after an explicit confirmation |
-| `--yes`, `-y` | Answer the `--overwrite` confirmation, and the `--reference` prompt that asks whether to continue when `-i`/`-t` are also given (they are ignored; the reference is built into the output directory). It does not imply `--overwrite` or `--resume`. Without a terminal and without `--yes`, that prompt is an error, not a hang |
+| `--force` | Replace only the resolved output target after an explicit confirmation |
+| `--yes`, `-y` | Answer the `--force` confirmation, and the `--reference` prompt that asks whether to continue when `-i`/`-t` are also given (they are ignored; the reference is built into the output directory). It does not imply `--force` or `--resume`. Without a terminal and without `--yes`, that prompt is an error, not a hang |
 
-`--resume` and `--overwrite` are mutually exclusive. A missing manifest or
+`--resume` and `--force` are mutually exclusive. A missing manifest or
 fingerprint mismatch makes resume fail without changing the output directory, and
 the error lists the options and input files that differ (for example
 `Options that differ: --strand.`).
@@ -169,7 +169,7 @@ STAR host index directory (`--host-index`, hashed as a directory), `--host-h5ad`
 fetched NCBI FASTA and GTF is recorded in the manifest after the fetch, and `--resume`
 refuses a run whose accession now returns different bytes. A run that used any of these
 newer inputs and was started on an earlier version has no matching fingerprint: finish it
-with `--overwrite` rather than `--resume`. Plain runs that use none of them keep their
+with `--force` rather than `--resume`. Plain runs that use none of them keep their
 fingerprint. `--ncbi-email` and `--ncbi-api-key` are not recorded in the manifest.
 
 ---
@@ -325,7 +325,7 @@ refuses a kallisto below 0.51.1, which does not translate the D-list.
 | `--host-mask FASTA` | *required* | Host cDNA/DNA FASTA for the D-list |
 | `--output, -o DIR` | *required* |  |
 | `--palmdb, --no-palmdb` | `True` | Add the PalmDB RdRP proteins (downloaded, sha256-pinned). Default: on. |
-| `--cores, -c, --threads N` | `4` | kb ref threads. Default: 4. (--threads is an alias.) |
+| `--cores, -c N` | `4` | kb ref threads. Default: 4. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -344,12 +344,12 @@ the translated matrix), a receipt and a completion marker. `--counts-dir` summar
 |------|---------|------|
 | `--run-dir RUN_DIR` | *required* | A completed ViralScan run (holds run_manifest.json). |
 | `--sample SAMPLE` | *(none)* | Sample subdirectory when the run has several. |
-| `--index-dir DIR` | *required* | <out-dir>/index of translated-index |
+| `--index, -i DIR` | *required* | <out-dir>/index of translated-index |
 | `--counts-dir DIR` | *(none)* | Existing kb count --aa output to summarise. |
 | `--called-cells-file FILE` | *(none)* | Called-cell list; default results/called_cells.tsv. |
 | `--expected-taxa EXPECTED_TAXA` | *(none)* | Taxon ids to report first, comma-separated, e.g. 10376,37296 (';' also works). |
 | `--output, -o OUTPUT` | *(none)* | Default <run-dir>/<sample>/posthoc/translated. |
-| `--cores, -c, --threads N` | `4` | kb count threads. Default: 4. (--threads is an alias.) |
+| `--cores, -c N` | `4` | kb count threads. Default: 4. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -679,7 +679,7 @@ exceeds N GB (default: no cap). Free space must be at least 3 x the expected siz
 Builds the single STAR index used by `viralscan run --star-confirm`. It prefixes the host and viral FASTA/GTF
 with `HOST|` / `VIRUS|`, runs `STAR --runMode genomeGenerate`, and writes `star_hostvirus_index.json` (input
 sha256 values, STAR version, exact arguments, contig counts, viral exons synthesized). `run` refuses an index without that manifest.
-STAR builds genes from `exon` lines only, and most viral GTFs are CDS-only, so the viral GTF first gets one `exon` over the `gene` row of every gene that has none (the span `kb ref` indexes), so STAR and kb count the same viral genes. The host GTF is copied as given. Indexes built before this (manifest schema `/1`) are refused by `run`; rebuild them with `--force`. `--kb-t2g <ref>/panel.t2g` stops the build when the STAR viral gene set differs from kb's. `--prepare-only` writes `<out-dir>/reference/` and stops, with no STAR run.
+STAR builds genes from `exon` lines only, and most viral GTFs are CDS-only, so the viral GTF first gets one `exon` over the `gene` row of every gene that has none (the span `kb ref` indexes), so STAR and kb count the same viral genes. The host GTF is copied as given. Indexes built before this (manifest schema `/1`) are refused by `run`; rebuild them with `--force`. `--transcripts <ref>/panel.t2g` stops the build when the STAR viral gene set differs from kb's. `--prepare-only` writes `<out-dir>/reference/` and stops, with no STAR run.
 Output: `<out-dir>/reference/` and `<out-dir>/index/`. A human genome plus the full panel took about 77 GB RAM
 and ~50 min; this is a one-off build, so do not run it on a login node.
 
@@ -693,10 +693,10 @@ viralscan build star-index --host-fasta GRCh38.fa --host-gtf GRCh38.gtf \
 | `--host-fasta PATH`, `--host-gtf PATH` | | *required* | Host genome FASTA and annotation |
 | `--viral-fasta PATH`, `--viral-gtf PATH` | | *required* | Viral panel FASTA and annotation |
 | `--output PATH` | `-o` | *required* | Output directory |
-| `--cores N` | `-c` | `4` | STAR threads (`--threads` is an alias) |
+| `--cores N` | `-c` | `4` | STAR threads |
 | `--ram-bytes N` | | `85000000000` | STAR `--limitGenomeGenerateRAM` |
 | `--force` | | off | Rebuild over an existing `<out-dir>/index` (only if it holds a star-index manifest) |
-| `--kb-t2g PATH` | | *(none)* | kb `t2g` of the same viral GTF; the build stops if the viral gene sets differ |
+| `--transcripts PATH` | `-t` | *(none)* | kb `t2g` of the same viral GTF; the build stops if the viral gene sets differ |
 | `--prepare-only` | | off | Write `<out-dir>/reference/` and stop (no index) |
 
 See the Output reference for what `--star-confirm` adds and does not do. In particular, HHV-6A/6B/7 telomeric repeat reads exceed STAR's 100-locus cap and are absent from every `star_*` column (`star_host_competing` is a lower bound), and `star_molecules` is a Unique-mode, repeat-depleted lower bound.
@@ -777,18 +777,18 @@ or broken count invariants make validation fail rather than silently downgrade.
 Run layer 2 over a completed run; results go to `<run-dir>/<sample>/posthoc/programs/` by default:
 
 ```bash
-viralscan rerun programs --run-dir output/ --programme-min-breadth 2
+viralscan rerun programs --run-dir output/ --program-min-breadth 2
 ```
 
-`--programme-productive-min-molecules N` makes a productive marker count toward productive
+`--program-productive-min-molecules N` makes a productive marker count toward productive
 breadth only at N or more molecules in the cell (default 1, any nonzero value); latent
 markers keep their own bar. A value of 2 cuts single-molecule `mixed` calls on KSHV but also
 moves lytic cells to `latent`, so check it on your own lytic control first.
 
-`--programme-mixed-veto betabinomial` replaces the one-molecule veto with a load-aware test:
+`--program-mixed-veto betabinomial` replaces the one-molecule veto with a load-aware test:
 a cell is `mixed` only when its latent-veto molecules are improbably many for a lytic cell at
 its depth (one-sided beta-binomial test against the virus's fit in `gene_program_vetoes.tsv`,
-per-cell level `--programme-mixed-veto-alpha`, default 0.01). A virus without a fit keeps
+per-cell level `--program-mixed-veto-alpha`, default 0.01). A virus without a fit keeps
 `any` and the run logs it. The default, `catalogue`, uses each virus's shipped rule, which is
 `any` for every virus today (PLAN `PROG-MIXED-VETO-01`).
 
@@ -891,12 +891,12 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--auto-evidence, --no-auto-evidence` | *(none)* | After detection, run `viralscan evidence` with host confirmation (minimap2 against host + viral) for every detected Anelloviridae genus, writing results/evidence/<genus>/. Needs --host-fasta, a viral-only FASTA (--viral-fasta, or viral.fa next to the index, as written by scripts/build_bundled_panel_ref.py), minimap2 and samtools, and multimapping. Re-reads the FASTQs once per genus. Opt-in, and stays so until ANELLO-PRIOR.3 closes. Default: off. |
 | `--host-fasta FASTA` | *(none)* | Full host-genome FASTA for --auto-evidence's competitive alignment. |
 | `--viral-fasta FASTA` | *(none)* | Viral-only FASTA for --auto-evidence. Default: viral.fa next to the kb index. |
-| `--programme-min-breadth N` | `2` | Distinct non-overlapping overlap groups required before a programme is called. Counted in overlap groups rather than genes because EBV's latent and lytic ORFs share exonic sequence: on the EBV LCL run a naive per-gene comparison gives a latent:lytic ratio of 1.15 in a cell line defined by latency. Must be >= 1. Default: 2. |
-| `--programme-latent-min-breadth N` | `1` | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: 1. |
-| `--programme-min-molecules X` | `0.0` | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: 0.0. |
-| `--programme-productive-min-molecules N` | `1` | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: 1. |
-| `--programme-mixed-veto PROGRAMME_MIXED_VETO` | *(none)* | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule, today any for every virus), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: catalogue. |
-| `--programme-mixed-veto-alpha A` | *(none)* | Per-cell significance level of the beta-binomial mixed veto, in (0, 1). Default: 0.01. |
+| `--program-min-breadth N` | `2` | Distinct non-overlapping overlap groups required before a program is called. Counted in overlap groups rather than genes because EBV's latent and lytic ORFs share exonic sequence: on the EBV LCL run a naive per-gene comparison gives a latent:lytic ratio of 1.15 in a cell line defined by latency. Must be >= 1. Default: 2. |
+| `--program-latent-min-breadth N` | `1` | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: 1. |
+| `--program-min-molecules X` | `0.0` | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: 0.0. |
+| `--program-productive-min-molecules N` | `1` | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: 1. |
+| `--program-mixed-veto PROGRAMME_MIXED_VETO` | *(none)* | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule, today any for every virus), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: catalogue. |
+| `--program-mixed-veto-alpha A` | *(none)* | Per-cell significance level of the beta-binomial mixed veto, in (0, 1). Default: 0.01. |
 | `--min-counts MIN_COUNTS` | `1000` | Minimum total molecule count per cell (for UMAP QC). Default: 1000. |
 | `--min-genes MIN_GENES` | `200` | Minimum detected genes per cell (for UMAP QC filter). Default: 200. |
 | `--hvg-min-mean HVG_MIN_MEAN` | `0.0125` | Scanpy highly-variable-gene min_mean parameter. Default: 0.0125. |
@@ -912,11 +912,11 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--knee-min-umi KNEE_MIN_UMI` | `10.0` | Lowest total UMI count a barcode needs to enter the barcode-rank knee estimate. Must be > 0. Only used with --cell-calling knee, which is sensitivity-only. Default: 10.0. |
 | `--cell-caller-rscript CELL_CALLER_RSCRIPT` | `Rscript` | Rscript executable that runs emptyDrops (needs R and DropletUtils). Only used with emptyDrops cell calling. Default: Rscript. |
 | `--multimap-method {conservative-em,conservative,em,equal}` | `host-conservative-em-cell-af` | How to allocate multi-gene EC counts. 'conservative-em' excludes host-virus ambiguous EC mass from viral genes and shares virus-virus and host-host ambiguous mass by a per-cell EM that follows each gene's unique support (recommended for combined host+virus references); 'conservative' excludes host-virus ambiguous EC mass from viral genes and splits the rest equally (the default before 2026-12-01); 'em' iterates the allocation using cell-local evidence; 'equal' splits reads equally (fast, unbiased first pass). Use 'viralscan rerun multimap' to switch methods after the run without redoing the pseudoalignment. Default: conservative-em. |
-| `--multimap-pseudocount MULTIMAP_PSEUDOCOUNT` | `1.0` | Positive pseudocount used by --multimap-method unique-weighted. Default: 1.0. |
-| `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for the EM methods (conservative-em, em, em-global, em-cell-af). Default: 100. |
-| `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for the EM methods (conservative-em, em, em-global, em-cell-af). Default: 1e-06. |
-| `--multimap-af-small-thresh N` | *(none)* | (em-cell-af) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally, as alevin-fry resolves cells below its --small-thresh (default 100) without EM. Default: off (every cell is fitted). |
-| `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | How --multimap-method em-cell-af (and the host-conservative-em-cell-af default) resolves molecules. 'cb-umi' (the default when unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged and each component is covered by the fewest genes (see docs/v3_counting_contract.md). Explore option; the EM methods em-cell-af and host-conservative-em-cell-af only. |
+| `--multimap-pseudocount MULTIMAP_PSEUDOCOUNT` | `1.0` | Positive pseudocount for weighted multimap allocation. Default: 1.0. |
+| `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for the EM methods (conservative-em, em). Default: 100. |
+| `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for the EM methods (conservative-em, em). Default: 1e-06. |
+| `--multimap-af-small-thresh N` | *(none)* | (conservative-em) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally, as alevin-fry resolves cells below its --small-thresh (default 100) without EM. Default: off (every cell is fitted). |
+| `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | How --multimap-method conservative-em resolves molecules. 'cb-umi' (the default when unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged and each component is covered by the fewest genes (see docs/v3_counting_contract.md). Explore option; conservative-em only. |
 | `--multimap-molecule-assignments, --no-multimap-molecule-assignments` | `False` | Write results/molecule_assignments.tsv.gz: one row per corrected CB-UMI molecule with its EC ids, status (unique/ambiguous/unresolved), compatible genes and the selected --multimap-method's per-gene weights. Optional, off by default, and it changes no count. Needs one extra pass over the BUS text; the file is large on deep samples. Default: False. |
 | `--cell-type-labels CELL_TYPES` | *(none)* | Path to a CSV (barcode,cell_type) providing cell-type labels for per-type viral enrichment in the HTML report. Optional. |
 | `--host-filter ALIGNER` | *(none)* | Optional advanced host-subtraction pre-step before viral quantification. Removes reads that align to the host genome, reducing false positives. V3 supports 'starsolo' (full-genome STAR alignment) because it preserves exact fragment identity. Requires --host-index. Usually not needed when using a combined host+virus reference. |
@@ -948,8 +948,8 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--enrichment` | `False` | Run pathway enrichment on above-threshold host genes via gget.enrichr (requires gget; install with pip install 'ViralScan[enrichment]'). |
 | `--enrichment-db DB` | *(none)* | Enrichment database for gget.enrichr. Default when unset: GO_Biological_Process_2023. |
 | `--resume` | `False` | Resume only when run_manifest.json exactly matches this invocation and the run was made by the same ViralScan version. |
-| `--overwrite` | `False` | Explicitly replace a non-empty output directory after confirmation. |
-| `--yes, -y` | `False` | Answer the --overwrite confirmation; does not imply overwrite or resume. |
+| `--force` | `False` | Explicitly replace a non-empty output directory after confirmation. |
+| `--yes, -y` | `False` | Answer the --force confirmation; does not imply force or resume. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -964,7 +964,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `accession` | *required* | SRR/ERR/DRR, SRX, SRP, SRS, PRJ, SAMN, GSM or GSE. |
 | `--output, -o DIR` | *required* | Output directory. |
 | `--index, -i INDEX` | *(none)* | kallisto index (enables the strand pilot). |
-| `--t2g, -t T2G` | *(none)* | t2g file (enables the strand pilot). |
+| `--transcripts, -t T2G` | *(none)* | t2g file (enables the strand pilot). |
 | `--cores, -c CORES` | `4` | Threads for the strand pilot. |
 | `--max-sra-gb N` | *(none)* | Refuse when the expected download exceeds N GB (default: no cap). |
 | `--tmp-dir DIR` | *(none)* | Scratch space for subsets and SRA Toolkit temp files (default: $TMPDIR). |
@@ -1085,8 +1085,8 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--cores, -c CORES` | `6` | Number of cores for snakemake workers. Default: 6. |
 | `--multimap-em-max-iter N` | *(none)* | (EM methods) Maximum EM iterations. Default: preserves existing config value. |
 | `--multimap-em-tol TOL` | *(none)* | (EM methods) EM convergence tolerance. Default: preserves existing config value. |
-| `--multimap-af-small-thresh N` | *(none)* | (em-cell-af and its hybrids) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). 0 disables. Default: preserves existing config value (off). |
-| `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | (em-cell-af and its hybrid) Molecule resolution: cb-umi or parsimony. Default: preserves the existing config value. A change re-reads the BUS file (no layer swap). |
+| `--multimap-af-small-thresh N` | *(none)* | (conservative-em) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). 0 disables. Default: preserves existing config value (off). |
+| `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | (conservative-em) Molecule resolution: cb-umi or parsimony. Default: preserves the existing config value. A change re-reads the BUS file (no layer swap). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -1115,7 +1115,7 @@ infection calls. Design: `docs/plans/2026-10-21-kraken2-discovery-plan.md`.
 | `--memory-mapping` | `False` | Pass --memory-mapping to Kraken2 (no full database load into RAM; needs fast storage). |
 | `--polya-trim, --no-polya-trim` | `True` | Cut a 3' polyA tail (first run of >= 15 A) and a 5' polyT head (leading run of >= 15 T) from R2 before Kraken2 (reads.tsv.gz records r2_trim). Default: on. |
 | `--force` | `False` | Replace a previously published --output whose fingerprint differs. Without it a matching output is a no-op and a differing one is refused. |
-| `--cores, -c, --threads N` | `4` | Kraken2 and STAR threads. Default: 4. (--threads is an alias.) |
+| `--cores, -c N` | `4` | Kraken2 and STAR threads. Default: 4. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -1131,7 +1131,7 @@ species, genus or family ancestor via `taxonomy.tsv`. Taxa above the rank stay a
 
 | Flag | Default | Help |
 |------|---------|------|
-| `discovery_dir` | *required* | A published discovery output directory. |
+| `--discovery-dir DIR` | *required* | A published discovery output directory. |
 | `--rank RANK` | *required* |  |
 | `-o, --output FILE` | *(none)* | Output .h5ad. Default: OUT/cell_taxon_<rank>.h5ad. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
@@ -1153,7 +1153,7 @@ documented constants, not calibrated.
 
 | Flag | Default | Help |
 |------|---------|------|
-| `discovery_dir` | *required* | A published discovery output directory. |
+| `--discovery-dir DIR` | *required* | A published discovery output directory. |
 | `--run-dir RUN_DIR` | *(none)* | The primary run OUT was built from. |
 | `--sample SAMPLE` | *(none)* | Sample subdirectory when the run has several. |
 | `--minimap2` | `False` | Route (ii): align the taxon's reads competitively (needs --run-dir, --host-fasta, --candidate-fasta). |
@@ -1200,12 +1200,12 @@ the row not estimable.
 | `--run-dir DIR` | *required* | Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME. |
 | `--sample SAMPLE` | *(none)* | Sample subdirectory of --run-dir; needed only when the run has several samples. |
 | `--output, -o DIR` | *(none)* | Directory to write results/gene_program_*.tsv under (default: <run-dir>/<sample>/posthoc/programs). |
-| `--programme-min-breadth N` | *(none)* | Distinct non-overlapping overlap groups required before a programme is called. Must be >= 1. Default: the run's own config (2 if it set none). |
-| `--programme-latent-min-breadth N` | *(none)* | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: the run's own config (1 if it set none). |
-| `--programme-min-molecules X` | *(none)* | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: the run's own config (0.0 if it set none). |
-| `--programme-productive-min-molecules N` | *(none)* | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: the run's own config (1 if it set none). |
-| `--programme-mixed-veto PROGRAMME_MIXED_VETO` | *(none)* | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule, today any for every virus), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: the run's own config (catalogue if it set none). |
-| `--programme-mixed-veto-alpha A` | *(none)* | Per-cell significance level of the beta-binomial mixed veto, in (0, 1). Default: the run's own config (0.01 if it set none). |
+| `--program-min-breadth N` | *(none)* | Distinct non-overlapping overlap groups required before a program is called. Must be >= 1. Default: the run's own config (2 if it set none). |
+| `--program-latent-min-breadth N` | *(none)* | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: the run's own config (1 if it set none). |
+| `--program-min-molecules X` | *(none)* | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: the run's own config (0.0 if it set none). |
+| `--program-productive-min-molecules N` | *(none)* | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: the run's own config (1 if it set none). |
+| `--program-mixed-veto PROGRAMME_MIXED_VETO` | *(none)* | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule, today any for every virus), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: the run's own config (catalogue if it set none). |
+| `--program-mixed-veto-alpha A` | *(none)* | Per-cell significance level of the beta-binomial mixed veto, in (0, 1). Default: the run's own config (0.01 if it set none). |
 | `--force` | `False` | Write into --output although it already holds files (same-named files are replaced; nothing is deleted). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
@@ -1220,7 +1220,7 @@ the row not estimable.
 |------|---------|------|
 | `--run-dir RUN_DIR` | *required* | Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME. |
 | `--sample SAMPLE` | *(none)* | Sample subdirectory of --run-dir; needed only when the run has several samples. |
-| `--output DIR` | *(none)* | Directory hostresponse writes to (default: <run-dir>/<sample>/posthoc/hostresponse). |
+| `--output, -o DIR` | *(none)* | Directory hostresponse writes to (default: <run-dir>/<sample>/posthoc/hostresponse). |
 | `--host-h5ad PATH` | *required* | Host gene-expression h5ad (cells × genes, matched to the viralscan run). Only the run's called cells (results/called_cells.tsv) are used; other barcodes are ignored. |
 | `--n-seeds N` | *(none)* | Random seeds for multi-seed L2 regression, 1-6 (default: from config or 6). |
 | `--n-stab-iter N` | *(none)* | Selection-frequency (randomized-Lasso) iterations (default: from config or 100). |
@@ -1301,10 +1301,10 @@ the row not estimable.
 | `--viral-fasta PATH` | *required* |  |
 | `--viral-gtf PATH` | *required* |  |
 | `--output, -o PATH` | *required* | Output directory (writes <output>/reference/ and <output>/index/). |
-| `--cores, -c, --threads N` | `4` | STAR threads. Default: 4. (--threads is an alias.) |
+| `--cores, -c N` | `4` | STAR threads. Default: 4. |
 | `--ram-bytes RAM_BYTES` | `85000000000` | STAR --limitGenomeGenerateRAM in bytes. GRCh38 + 2,343 viral genomes needed about 77 GB RAM and ~50 min. Default: 85000000000. |
 | `--force` | `False` | Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest). |
-| `--kb-t2g PATH` | *(none)* | t2g of the kb index built from the same viral GTF (<ref>/panel.t2g). The viral gene set STAR will see must equal kb's, or the build stops before STAR runs. |
+| `--transcripts, -t PATH` | *(none)* | t2g of the kb index built from the same viral GTF (<ref>/panel.t2g). The viral gene set STAR will see must equal kb's, or the build stops before STAR runs. |
 | `--prepare-only` | `False` | Write <out-dir>/reference/ (hostvirus.fa and hostvirus.gtf, with an exon for every CDS-only viral gene) and stop; no STAR run, no index. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |

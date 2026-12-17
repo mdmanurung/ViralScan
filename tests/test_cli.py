@@ -258,7 +258,7 @@ class TestFlagParsing:
 
     def test_resume_and_overwrite_are_mutually_exclusive(self) -> None:
         with pytest.raises(SystemExit):
-            _parse(["--resume", "--overwrite"])
+            _parse(["--resume", "--force"])
 
     def test_yes_does_not_select_an_output_mode(self) -> None:
         args = _parse(["--yes"])

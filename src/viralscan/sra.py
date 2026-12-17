@@ -529,7 +529,7 @@ def refusal_reasons(rec: kbparams.KbRecommendation, pilot_ran: bool) -> list[str
             "supported here); pass your own -w to `viralscan run` if you know the chemistry"
         )
     if not pilot_ran:
-        reasons.append("strand needs a kallisto index: pass -i/--index and -t/--t2g")
+        reasons.append("strand needs a kallisto index: pass -i/--index and -t/--transcripts")
     return reasons
 
 

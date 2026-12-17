@@ -371,7 +371,7 @@ and the result is only complete for EBV and KSHV.**
 Run it with `--gene-programs`. It writes `results/gene_program_summary.tsv` and
 `results/gene_program_cells.tsv`, one row per called cell and detected virus,
 over the viruses the first layer already detected. Programme calls use
-`--programme-min-breadth` distinct **non-overlapping overlap groups** rather than
+`--program-min-breadth` distinct **non-overlapping overlap groups** rather than
 a count of genes, because herpesvirus latent and lytic ORFs share exonic
 sequence; summing latent and lytic genes gives an uninformative ratio in a
 latently infected cell line. Evidence comes from the uniquely-placing molecule

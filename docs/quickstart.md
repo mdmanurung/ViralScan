@@ -30,7 +30,7 @@ not imply that `kb`, `snakemake` or STAR are installed.
 | Resources | `-c/--cores` defaults to 6. Building a combined reference downloads the Ensembl host cDNA and NCBI viral records, then runs `kb ref`; allow disk for `combined.fa`, `combined.gtf` and the index. |
 
 ViralScan refuses a non-empty output directory. Reuse is explicit: `--resume`
-requires an exact fingerprint match, and `--overwrite` replaces the resolved
+requires an exact fingerprint match, and `--force` replaces the resolved
 output target after confirmation.
 
 A running ViralScan holds `<output>/.viralscan.lock` (pid and host) and removes it on exit. A second run on the

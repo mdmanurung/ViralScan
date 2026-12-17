@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -307,7 +307,7 @@ def em_gene_abundances(
             diagnostics.update(
                 iterations=0, converged=True, fallback_reason="no_ambiguous_molecules"
             )
-        return theta
+        return cast(np.ndarray, theta)
 
     # Vectorised E/M step: represent the pooled multi-gene ECs as a sparse
     # (n_ec x n_gene) incidence matrix M and a per-EC count vector. Each E-step
@@ -355,7 +355,7 @@ def em_gene_abundances(
             converged=converged,
             fallback_reason=None if converged else "max_iterations_reached",
         )
-    return theta
+    return cast(np.ndarray, theta)
 
 
 def unsupported_ecs(
@@ -408,13 +408,13 @@ def em_cell_abundances(
         if float(np.abs(new - theta).sum()) / denom < tol:
             if diagnostics is not None:
                 diagnostics.update(iterations=iteration, converged=True, fallback_reason=None)
-            return new
+            return cast(np.ndarray, new)
         theta = new
     if diagnostics is not None:
         diagnostics.update(
             iterations=int(max_iter), converged=False, fallback_reason="max_iterations_reached"
         )
-    return theta
+    return cast(np.ndarray, theta)
 
 
 # alevin-fry constants mirrored by em_cell_af_abundances (COMBINE-lab/alevin-fry src/em.rs, last changed
@@ -1139,7 +1139,7 @@ def build_multimap_layers(
                 safe = np.minimum(pos, row_cols.shape[0] - 1)
                 hit = row_cols[safe] == genes_arr
                 weights = np.where(hit, unique_values[start + safe], 0.0) + pseudocount
-            return weights / float(weights.sum())
+            return cast(np.ndarray, weights / float(weights.sum()))
 
         def fitted_weights(fitted: np.ndarray, genes: tuple[int, ...]) -> np.ndarray:
             total = float(fitted.sum())

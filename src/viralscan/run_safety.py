@@ -469,7 +469,7 @@ def record_fetched_reference(
     ):
         raise RunSafetyError(
             "Cannot resume: the fetched NCBI reference differs from the one this run was "
-            "started with (the accession changed upstream). Re-run with --overwrite."
+            "started with (the accession changed upstream). Re-run with --force."
         )
     record_manifest_block(output_dir, "fetched_reference", "run", block)
 
@@ -619,7 +619,7 @@ def prepare_output_directory(
             raise RunSafetyError(
                 f"Cannot resume: {KB_COUNTS} is missing for {', '.join(purged)} although "
                 "log/kb.done exists (kb-python/ was deleted?). Delete that sample's "
-                "log/kb.done to recount it, or use --overwrite."
+                "log/kb.done to recount it, or use --force."
             )
         # A resumed run is in progress again: the old marker no longer vouches
         # for it. (New and overwrite starts have no marker: empty dir / wiped.)
@@ -629,7 +629,7 @@ def prepare_output_directory(
     if not overwrite:
         raise RunSafetyError(
             "Output directory is non-empty. Use --resume for an identical run or "
-            "--overwrite to replace it."
+            "--force to replace it."
         )
     if not yes:
         answer = (

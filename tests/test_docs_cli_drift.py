@@ -36,6 +36,7 @@ NOT_VIRALSCAN_FLAGS = {
     "--aa": "kb ref / kb count",
     "--parity": "kb count",
     "--list": "kb --list",
+    "--overwrite": "kb ref / kb count",
     "--small-thresh": "alevin-fry quant (named as the analogue of --multimap-af-small-thresh)",
     "--split-files": "fasterq-dump",
     "--include-technical": "fasterq-dump",

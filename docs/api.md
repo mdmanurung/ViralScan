@@ -112,8 +112,8 @@ All reference-fetching, index-building, and viral panel cache helpers live under
 def fetch_viral_data(
     cache_dir: str | pathlib.Path | None = None,
     *,
-    archive_url: str | None = None,
-    expected_sha256: str | None = None,
+    url: str | None = None,
+    sha256: str | None = None,
     force: bool = False,
 ) -> pathlib.Path: ...
 ```

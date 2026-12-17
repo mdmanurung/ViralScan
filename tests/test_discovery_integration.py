@@ -182,7 +182,7 @@ def discovered(tmp_path_factory):
         "--kraken2-db",
         str(db),
     ]
-    argv += ["--confidence", str(CONFIDENCE), "--minimum-hit-groups", "2", "--threads", "2"]
+    argv += ["--confidence", str(CONFIDENCE), "--minimum-hit-groups", "2", "--cores", "2"]
     with patch("sys.argv", argv):
         try:
             main()

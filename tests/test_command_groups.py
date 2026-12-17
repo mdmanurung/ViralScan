@@ -18,8 +18,8 @@ CASES = {
     "check run": ("validate-run", ["--run-dir", "r"]),
     "check env": ("doctor", []),
     "discover run": ("discover", ["--run-dir", "r", "--kraken2-db", "db"]),
-    "discover collapse": ("discover-collapse", ["d", "--rank", "genus"]),
-    "discover states": ("discover-states", ["d", "--run-dir", "r"]),
+    "discover collapse": ("discover-collapse", ["--discovery-dir", "d", "--rank", "genus"]),
+    "discover states": ("discover-states", ["--discovery-dir", "d", "--run-dir", "r"]),
     "rerun multimap": ("rerun-multimap", ["--run-dir", "r", "--multimap-method", "em"]),
     "rerun programs": ("rerun-programs", ["--run-dir", "r"]),
     "rerun hostresponse": ("hostresponse", ["--run-dir", "r", "--host-h5ad", "h"]),
@@ -92,9 +92,11 @@ def test_help_lists_grouped_commands_only(capsys):
 
 def test_removed_option_is_named_under_the_group_path(capsys):
     with pytest.raises(SystemExit) as exc:
-        parse_args(["rerun", "hostresponse", "--run-dir", "r", "--host-h5ad", "h", "-o", "x"])
+        parse_args(
+            ["rerun", "hostresponse", "--run-dir", "r", "--host-h5ad", "h", "--min-umi", "5"]
+        )
     assert exc.value.code == 2
-    assert "viralscan rerun hostresponse: error: -o was removed; use --run-dir" in (
+    assert "viralscan rerun hostresponse: error: --min-umi was removed; use --min-molecules" in (
         capsys.readouterr().err
     )
 

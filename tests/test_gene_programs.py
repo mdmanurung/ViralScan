@@ -1221,9 +1221,9 @@ class TestDagAndCli:
         )
         text = result.stdout + result.stderr
         assert "--gene-programs" in text, text[-800:]
-        assert "--programme-min-breadth" in text, text[-800:]
-        assert "--programme-latent-min-breadth" in text, text[-800:]
-        assert "--programme-min-molecules" in text, text[-800:]
+        assert "--program-min-breadth" in text, text[-800:]
+        assert "--program-latent-min-breadth" in text, text[-800:]
+        assert "--program-min-molecules" in text, text[-800:]
 
     def test_gene_programs_flag_defaults_off(self) -> None:
         """A second layer must be opt-in, so a plain run is unchanged."""
