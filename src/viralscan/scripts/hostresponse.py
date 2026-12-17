@@ -2114,8 +2114,9 @@ def run_structured_null(
                     "reason": f"observed_invalid: {exc}",
                 },
             )
-    base["observed_cv_auc"] = float(observed["auc"])
-    if not np.isfinite(base["observed_cv_auc"]):
+    obs_cv_auc = float(observed["auc"])
+    base["observed_cv_auc"] = obs_cv_auc
+    if not np.isfinite(obs_cv_auc):
         observed = None
 
     rows = []
@@ -2162,8 +2163,8 @@ def run_structured_null(
     base.update(
         null_auc_mean=float(null.mean()),
         null_auc_sd=float(null.std()),
-        empirical_p_auc=empirical_p_value(null, base["observed_cv_auc"], n_req),
-        observed_minus_null_auc=float(base["observed_cv_auc"] - null.mean()),
+        empirical_p_auc=empirical_p_value(null, obs_cv_auc, n_req),
+        observed_minus_null_auc=float(obs_cv_auc - null.mean()),
     )
     return NullResult(reps, {**base, "status": "ok", "reason": ""})
 

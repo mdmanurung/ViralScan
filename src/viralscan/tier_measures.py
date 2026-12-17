@@ -33,7 +33,7 @@ import json
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import numpy as np
 
@@ -254,6 +254,8 @@ def probable_cells(measures: VirusMeasures, cutoffs: Any) -> np.ndarray:
         or support < cutoffs.support
     ):
         return np.zeros(measures.m.shape, dtype=bool)
-    return measures.called & (
-        measures.m >= float(cutoffs.molecules) * (1.0 - INFECTED_RELATIVE_TOLERANCE)
+    return cast(
+        np.ndarray,
+        measures.called
+        & (measures.m >= float(cutoffs.molecules) * (1.0 - INFECTED_RELATIVE_TOLERANCE)),
     )
