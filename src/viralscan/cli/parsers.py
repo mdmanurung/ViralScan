@@ -99,9 +99,17 @@ REMOVED_OPTIONS = {
         "--called-cells": "--called-cells-file",
         "--threads": "--cores / -c",
     },
-    "translated": {"--cells": "--called-cells-file", "--index-dir": "--index / -i", "--threads": "--cores / -c"},
+    "translated": {
+        "--cells": "--called-cells-file",
+        "--index-dir": "--index / -i",
+        "--threads": "--cores / -c",
+    },
     "fetch-sra": {"--t2g": "--transcripts / -t"},
-    "star-index": {"--out-dir": "--output / -o", "--kb-t2g": "--transcripts / -t", "--threads": "--cores / -c"},
+    "star-index": {
+        "--out-dir": "--output / -o",
+        "--kb-t2g": "--transcripts / -t",
+        "--threads": "--cores / -c",
+    },
     "translated-index": {"--out-dir": "--output / -o", "--threads": "--cores / -c"},
     "validate-run": {"--json-output": "--json"},
     "check-whitelist": _READS,
@@ -285,7 +293,9 @@ def _build_fetch_sra_parser(subparsers: Any) -> None:
     )
     p.add_argument("--output", "-o", required=True, metavar="DIR", help="Output directory.")
     p.add_argument("--index", "-i", default=None, help="kallisto index (enables the strand pilot).")
-    p.add_argument("--transcripts", "-t", dest="t2g", default=None, help="t2g file (enables the strand pilot).")
+    p.add_argument(
+        "--transcripts", "-t", dest="t2g", default=None, help="t2g file (enables the strand pilot)."
+    )
     p.add_argument("--cores", "-c", type=int, default=4, help="Threads for the strand pilot.")
     p.add_argument(
         "--max-sra-gb",
@@ -441,7 +451,12 @@ def _build_translated_parser(subparsers: Any) -> None:
     )
     p.add_argument("--sample", default=None, help="Sample subdirectory when the run has several.")
     p.add_argument(
-        "--index", "-i", dest="index_dir", required=True, metavar="DIR", help="<out-dir>/index of translated-index"
+        "--index",
+        "-i",
+        dest="index_dir",
+        required=True,
+        metavar="DIR",
+        help="<out-dir>/index of translated-index",
     )
     p.add_argument(
         "--counts-dir",
@@ -1110,7 +1125,13 @@ def _build_discover_collapse_parser(subparsers: Any) -> None:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--discovery-dir", dest="discovery_dir", required=True, metavar="DIR", help="A published discovery output directory.")
+    p.add_argument(
+        "--discovery-dir",
+        dest="discovery_dir",
+        required=True,
+        metavar="DIR",
+        help="A published discovery output directory.",
+    )
     p.add_argument("--rank", required=True, choices=("species", "genus", "family"))
     p.add_argument(
         "-o",
@@ -1191,7 +1212,13 @@ def _build_discover_states_parser(subparsers: Any) -> None:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--discovery-dir", dest="discovery_dir", required=True, metavar="DIR", help="A published discovery output directory.")
+    p.add_argument(
+        "--discovery-dir",
+        dest="discovery_dir",
+        required=True,
+        metavar="DIR",
+        help="A published discovery output directory.",
+    )
     p.add_argument("--run-dir", default=None, help="The primary run OUT was built from.")
     p.add_argument("--sample", default=None, help="Sample subdirectory when the run has several.")
     p.add_argument(

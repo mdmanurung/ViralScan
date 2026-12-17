@@ -92,7 +92,9 @@ def test_help_lists_grouped_commands_only(capsys):
 
 def test_removed_option_is_named_under_the_group_path(capsys):
     with pytest.raises(SystemExit) as exc:
-        parse_args(["rerun", "hostresponse", "--run-dir", "r", "--host-h5ad", "h", "--min-umi", "5"])
+        parse_args(
+            ["rerun", "hostresponse", "--run-dir", "r", "--host-h5ad", "h", "--min-umi", "5"]
+        )
     assert exc.value.code == 2
     assert "viralscan rerun hostresponse: error: --min-umi was removed; use --min-molecules" in (
         capsys.readouterr().err

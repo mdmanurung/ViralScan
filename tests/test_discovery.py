@@ -1228,10 +1228,14 @@ def test_collapse_rank_errors_and_cli(tmp_path):
 
     with pytest.raises(DiscoveryError, match="not found"):
         discovery.collapse_rank(tmp_path, "genus")
-    ns = build_parser().parse_args(["discover", "collapse", "--discovery-dir", "o", "--rank", "family"])
+    ns = build_parser().parse_args(
+        ["discover", "collapse", "--discovery-dir", "o", "--rank", "family"]
+    )
     assert (ns._subcommand, ns.rank, ns.output_file) == ("discover-collapse", "family", None)
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["discover", "collapse", "--discovery-dir", "o", "--rank", "order"])
+        build_parser().parse_args(
+            ["discover", "collapse", "--discovery-dir", "o", "--rank", "order"]
+        )
 
 
 def _cand(taxid, host=0, viral_only=0):
