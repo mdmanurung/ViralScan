@@ -32,6 +32,10 @@ A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 a
 
 ### Fixed since 3.0.0rc1
 
+- **`k2 inspect` / `kraken2` no longer fail with `AF_UNIX path too long` under deep `TMPDIR` paths (PLAN `E2E-K2TMP-01`).** `discover run` now uses a short temporary directory when `TMPDIR` exceeds 60 characters.
+- **`--scautoqc` no longer crashes in PCA when two-step called cells have zero residual host counts (PLAN `E2E-SCAUTOQC-NAN-01`).** `add_scautoqc` sanitizes `NaN` QC percentages and drops zero-variance metrics before `sctk.generate_qc_clusters` while preserving `NaN` in `adata.obs`.
+- **`viralscan translated` accepts valid 6-frame PalmDB hits on negative and two-step runs while preserving format/sample mismatch aborts (PLAN `E2E-TRGATE-02`).** Two-step STARsolo non-zero host barcodes enter `primary_space`, and the 90% gate passes when formats match, called cells belong to `primary_space`, and at least 90% of called cells or translated barcodes overlap.
+- **`viralscan evidence plot --coverage-map` infers the target from `evidence_manifest.json` and accepts bare accession `--target` names (PLAN `E2E-EVPLOT-01`).**
 - **Consistent API and CLI spellings across all commands (`API-CONSISTENCY-01`).** Unified `references.fetch_viral_data(..., url=, sha256=)` to match `data fetch`; unified `--program-*` (`run`, `rerun programs`), `--transcripts`/`-t` (`data fetch-sra`, `build star-index`), `--index`/`-i` (`translated`), `--discovery-dir` (`discover collapse`, `discover states`), `--force` (`run`), `-o`/`--output` (`rerun hostresponse`), and `--cores`/`-c` (removed `--threads` alias on 4 commands). Old CLI spellings exit 2 naming their replacement.
 
 - **`translated` checks that >=90% of translated barcodes match the primary barcode space rather than requiring >=90% of all called cells to have viral-protein hits (PLAN `E2E-TRGATE-01`).** Valid viral-hit-only matrices and zero-hit negatives now pass while genuine barcode format or chemistry mismatches still abort.

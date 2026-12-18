@@ -579,6 +579,7 @@ def _run(
     capture: bool = False,
     stdin_file: Optional[IO[bytes]] = None,
     stdout_file: Optional[IO[bytes]] = None,
+    env: Optional[Mapping[str, str]] = None,
 ) -> bytes:
     """Run *cmd* (list form, no shell), surfacing the tool's stderr on failure.
 
@@ -593,6 +594,7 @@ def _run(
         stdin=stdin_file,
         stdout=stdout_file if stdout_file is not None else (subprocess.PIPE if capture else None),
         stderr=subprocess.PIPE,
+        env=env,
     )
     if proc.returncode != 0:
         err = (proc.stderr or b"").decode("utf-8", errors="replace").strip()
@@ -1935,13 +1937,39 @@ def coverage_map_figure(
     raw_lengths, dedup_lengths = reference_lengths(str(raw)), reference_lengths(str(dedup))
     viral = sorted(r for r in raw_lengths if is_viral_reference(r))
     if target is None:
-        if len(viral) != 1:
-            raise CoverageMapError(
-                f"Choose --target; available viral references: {viral}", "target_not_in_bam"
-            )
-        target = viral[0]
+        if len(viral) == 1:
+            target = viral[0]
+        else:
+            matched: list[str] = []
+            manifest_path = directory / "evidence_manifest.json"
+            if manifest_path.is_file():
+                try:
+                    manifest_genes = (
+                        json.loads(manifest_path.read_text()).get("target", {}).get("genes", [])
+                    )
+                except (OSError, ValueError):
+                    manifest_genes = []
+                matched = [
+                    r
+                    for r in viral
+                    if any(
+                        g == r.split("|", 1)[-1] or g.startswith(r.split("|", 1)[-1] + "_")
+                        for g in manifest_genes
+                    )
+                ]
+            if len(matched) == 1:
+                target = matched[0]
+            else:
+                raise CoverageMapError(
+                    f"Choose --target; available viral references: {matched or viral}",
+                    "target_not_in_bam",
+                )
     if not target or Path(target).name != target or target in {".", ".."} or "\\" in target:
         raise CoverageMapError("Target must be a reference name, not a path", "target_not_in_bam")
+    if target not in raw_lengths:
+        prefixed = [r for r in viral if "|" in r and r.split("|", 1)[-1] == target]
+        if len(prefixed) == 1:
+            target = prefixed[0]
     output = Path(out_dir) if out_dir is not None else directory
     output.mkdir(parents=True, exist_ok=True)
     stem = output / f"coverage_map.{target}"

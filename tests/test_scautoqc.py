@@ -298,3 +298,46 @@ def test_sctk_gmm_retry_accepts_warm_start():
     gmm.fit(x, warm_start=True)
     assert gmm.warm_start is True
     assert gmm.converged_  # one warm-started round, then accepted: the loop ends
+
+
+def test_zero_host_count_cells_do_not_crash_qc_clustering():
+    """E2E-SCAUTOQC-NAN-01: two-step called cells with 0 host reads yield NaN %mito/%ribo/%hb."""
+    ad = pytest.importorskip("anndata")
+    pytest.importorskip("sctk")
+    pytest.importorskip("leidenalg")
+
+    from viralscan.scautoqc import add_scautoqc
+
+    adata = _toy(ad, 40)
+    # Zero out host counts in 5 called cells and zero HBA1 everywhere (constant 0% hb).
+    X = adata.X.tolil()
+    X[:5, :600] = 0
+    X[:, 2] = 0
+    adata.X = X.tocsr()
+    called = np.arange(40) < 30
+
+    add_scautoqc(adata, random_state=1, cells=called)
+
+    assert adata.obs["scautoqc_percent_mito"].iloc[:5].isna().all()
+    assert np.isfinite(adata.obsm["scautoqc_X_umap_qc"][:30]).all()
+    assert adata.uns["scautoqc"]["clusterwise_status"] == "complete"
+
+
+def test_all_zero_host_counts_skips_clustering_gracefully():
+    """E2E-SCAUTOQC-NAN-01: < 2 variable QC metrics skips clustering instead of crashing PCA."""
+    ad = pytest.importorskip("anndata")
+    pytest.importorskip("sctk")
+    from scipy import sparse
+
+    from viralscan.scautoqc import add_scautoqc
+
+    adata = _toy(ad, 10)
+    adata.X = sparse.csr_matrix(adata.X.shape, dtype=np.float32)
+
+    add_scautoqc(adata, random_state=1)
+
+    assert (
+        adata.uns["scautoqc"]["clusterwise_status"] == "skipped: fewer than two variable QC metrics"
+    )
+    assert (adata.obs["scautoqc_qc_cluster"] == "unavailable").all()
+    assert adata.obs["scautoqc_cluster_passed_qc"].isna().all()
