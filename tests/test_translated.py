@@ -402,3 +402,136 @@ def test_translated_verb_checks_primary_barcode_space_with_ambient_droplets(tmp_
     check = json.loads((out / "barcode_check.json").read_text())
     assert check["primary_space"]["observed_in_frozen_fraction"] == pytest.approx(1.0)
     assert check["cells_in_primary"]["observed_in_frozen_fraction"] == pytest.approx(1.0)
+
+
+def test_translated_verb_passes_when_called_cells_match_despite_ambient_palmdb_hits(
+    tmp_path, monkeypatch
+):
+    """E2E-TRGATE-02: 6-frame PalmDB hits in empty droplets pass when called cells are in translated."""
+    run = tmp_path / "run"
+    sample = run / "S1"
+    (sample / "results").mkdir(parents=True)
+    (sample / "kb-python" / "counts_unfiltered").mkdir(parents=True)
+    called = ["AAAA", "CCCC"]
+    (sample / "results" / "called_cells.tsv").write_text("barcode\n" + "\n".join(called) + "\n")
+    primary = ad.AnnData(
+        X=sp.csr_matrix(np.ones((2, 1), dtype=np.float32)),
+        obs=pd.DataFrame(index=called),
+        var=pd.DataFrame(index=["H1"]),
+    )
+    primary.write_h5ad(sample / "kb-python" / "counts_unfiltered" / "adata.h5ad")
+    # 3 translated barcodes: both called cells + 1 ambient barcode absent from primary (66.7% < 90%).
+    obs_barcodes = [*called, "DDDD"]
+    monkeypatch.setattr(
+        translated,
+        "_sample_config",
+        lambda r, s: (
+            sample,
+            SimpleNamespace(sample1="", sample2="", technology="10xv3", whitelist=None),
+        ),
+    )
+    monkeypatch.setattr(translated, "bus_text_rows", lambda bus: iter(BUS))
+    monkeypatch.setattr(translated, "kallisto_translated_ok", lambda: (True, "0.52.0"))
+    args = argparse.Namespace(
+        run_dir=run, sample=None, index_dir=_index_dir(tmp_path),
+        counts_dir=_counts_dir(tmp_path, barcodes=obs_barcodes),
+        cells=None, expected_taxa="1", output=None, threads=1,
+    )  # fmt: skip
+    out = translated.run_translated(args)
+    assert (out / translated.COMPLETE_JSON).is_file()
+    check = json.loads((out / "barcode_check.json").read_text())
+    assert check["primary_space"]["observed_in_frozen_fraction"] < 0.9
+    assert check["frozen_found_fraction"] == pytest.approx(1.0)
+
+
+def test_translated_verb_includes_nonzero_starsolo_host_barcodes_in_primary_space(
+    tmp_path, monkeypatch
+):
+    """E2E-TRGATE-02: two-step STARsolo raw host matrix non-zero barcodes enter primary_space."""
+    run = tmp_path / "run"
+    sample = run / "S1"
+    (sample / "results").mkdir(parents=True)
+    (sample / "kb-python" / "counts_unfiltered").mkdir(parents=True)
+    raw_dir = sample / "host_filtered" / "star_tmp" / "Solo.out" / "GeneFull" / "raw"
+    raw_dir.mkdir(parents=True)
+    (sample / "results" / "called_cells.tsv").write_text("barcode\nAAAA\n")
+    primary = ad.AnnData(
+        X=sp.csr_matrix(np.ones((1, 1), dtype=np.float32)),
+        obs=pd.DataFrame(index=["AAAA"]),
+        var=pd.DataFrame(index=["H1"]),
+    )
+    primary.write_h5ad(sample / "kb-python" / "counts_unfiltered" / "adata.h5ad")
+    # Barcodes 2 and 3 have non-zero host counts; barcode 4 has 0 counts (must be ignored).
+    (raw_dir / "barcodes.tsv").write_text("AAAA\nCCCC\nGGGG\nZZZZ\n")
+    (raw_dir / "matrix.mtx").write_text(
+        "%%MatrixMarket matrix coordinate integer general\n%\n1 4 2\n1 2 5\n1 3 2\n"
+    )
+    monkeypatch.setattr(
+        translated,
+        "_sample_config",
+        lambda r, s: (
+            sample,
+            SimpleNamespace(sample1="", sample2="", technology="10xv3", whitelist=None),
+        ),
+    )
+    monkeypatch.setattr(translated, "bus_text_rows", lambda bus: iter(BUS))
+    monkeypatch.setattr(translated, "kallisto_translated_ok", lambda: (True, "0.52.0"))
+    args = argparse.Namespace(
+        run_dir=run, sample=None, index_dir=_index_dir(tmp_path),
+        counts_dir=_counts_dir(tmp_path, barcodes=("AAAA", "CCCC", "GGGG")),
+        cells=None, expected_taxa="1", output=None, threads=1,
+    )  # fmt: skip
+    out = translated.run_translated(args)
+    assert (out / translated.COMPLETE_JSON).is_file()
+    check = json.loads((out / "barcode_check.json").read_text())
+    assert check["primary_space"]["frozen"]["n"] == 3
+    assert check["primary_space"]["observed_in_frozen_fraction"] == pytest.approx(1.0)
+
+
+def test_translated_verb_still_aborts_on_wrong_sample_or_format_mismatch(tmp_path, monkeypatch):
+    """E2E-TRGATE-02: wrong-sample barcodes or format mismatches still raise TranslatedError."""
+    run = tmp_path / "run"
+    sample = run / "S1"
+    (sample / "results").mkdir(parents=True)
+    (sample / "kb-python" / "counts_unfiltered").mkdir(parents=True)
+    (sample / "results" / "called_cells.tsv").write_text("barcode\nTTTT\nGGCC\n")
+    primary = ad.AnnData(
+        X=sp.csr_matrix(np.ones((2, 1), dtype=np.float32)),
+        obs=pd.DataFrame(index=["TTTT", "GGCC"]),
+        var=pd.DataFrame(index=["H1"]),
+    )
+    primary.write_h5ad(sample / "kb-python" / "counts_unfiltered" / "adata.h5ad")
+    monkeypatch.setattr(
+        translated,
+        "_sample_config",
+        lambda r, s: (
+            sample,
+            SimpleNamespace(sample1="", sample2="", technology="10xv3", whitelist=None),
+        ),
+    )
+    idx_dir = _index_dir(tmp_path)
+    args = argparse.Namespace(
+        run_dir=run, sample=None, index_dir=idx_dir,
+        counts_dir=_counts_dir(tmp_path, barcodes=("AAAA", "CCCC", "GGGG")),
+        cells=None, expected_taxa=None, output=None, threads=1,
+    )  # fmt: skip
+    with pytest.raises(TranslatedError, match="formats match"):
+        translated.run_translated(args)
+
+    # Suffix format mismatch (-1 vs bare) with low overlap must report barcode formats differ.
+    (sample / "results" / "called_cells.tsv").write_text("barcode\nAAAA\nTTTT\n")
+    primary_bare = ad.AnnData(
+        X=sp.csr_matrix(np.ones((3, 1), dtype=np.float32)),
+        obs=pd.DataFrame(index=["AAAA", "TTTT", "GTGT"]),
+        var=pd.DataFrame(index=["H1"]),
+    )
+    primary_bare.write_h5ad(sample / "kb-python" / "counts_unfiltered" / "adata.h5ad")
+    fmt_counts = tmp_path / "fmt_case"
+    fmt_counts.mkdir()
+    args_fmt = argparse.Namespace(
+        run_dir=run, sample=None, index_dir=idx_dir,
+        counts_dir=_counts_dir(fmt_counts, barcodes=("AAAA-1", "CCCC-1", "GGGG-1")),
+        cells=None, expected_taxa=None, output=tmp_path / "out_fmt", threads=1,
+    )  # fmt: skip
+    with pytest.raises(TranslatedError, match="barcode formats differ"):
+        translated.run_translated(args_fmt)

@@ -316,18 +316,38 @@ def add_scautoqc(
     ]
     cluster_status = "complete"
     if adata.n_obs >= 6:
-        qc_adata = ad.AnnData(X=adata.obs[qc_metrics].to_numpy().copy(), obs=adata.obs.copy())
-        sctk.generate_qc_clusters(qc_adata, metrics=qc_metrics)
-        sctk.clusterwise_qc(
-            qc_adata,
-            cell_qc_key="scautoqc_cell_passed_qc",
-            key_added="scautoqc_cluster_passed_qc",
-        )
-        adata.obs["scautoqc_qc_cluster"] = qc_adata.obs["qc_cluster"].to_numpy()
-        adata.obs["scautoqc_cluster_passed_qc"] = qc_adata.obs[
-            "scautoqc_cluster_passed_qc"
-        ].to_numpy()
-        adata.obsm["scautoqc_X_umap_qc"] = qc_adata.obsm["X_umap_qc"].copy()
+        qc_obs = adata.obs.copy()
+        for metric in qc_metrics:
+            qc_obs[metric] = np.nan_to_num(
+                qc_obs[metric].to_numpy(dtype=float), nan=0.0, posinf=0.0, neginf=0.0
+            )
+        cluster_metrics = [
+            metric
+            for metric in qc_metrics
+            if float(np.std(qc_obs[metric].to_numpy(dtype=float))) > 0.0
+        ]
+        if len(cluster_metrics) >= 2:
+            n_pcs = min(max(2, len(cluster_metrics) - 2), len(cluster_metrics), adata.n_obs - 1)
+            qc_adata = ad.AnnData(
+                X=qc_obs[cluster_metrics].to_numpy(dtype=float).copy(), obs=qc_obs
+            )
+            sctk.generate_qc_clusters(qc_adata, metrics=cluster_metrics, n_pcs=n_pcs)
+            sctk.clusterwise_qc(
+                qc_adata,
+                cell_qc_key="scautoqc_cell_passed_qc",
+                key_added="scautoqc_cluster_passed_qc",
+            )
+            adata.obs["scautoqc_qc_cluster"] = qc_adata.obs["qc_cluster"].to_numpy()
+            adata.obs["scautoqc_cluster_passed_qc"] = qc_adata.obs[
+                "scautoqc_cluster_passed_qc"
+            ].to_numpy()
+            adata.obsm["scautoqc_X_umap_qc"] = qc_adata.obsm["X_umap_qc"].copy()
+        else:
+            cluster_status = "skipped: fewer than two variable QC metrics"
+            adata.obs["scautoqc_qc_cluster"] = "unavailable"
+            adata.obs["scautoqc_cluster_passed_qc"] = pd.Series(
+                pd.NA, index=adata.obs_names, dtype="boolean"
+            )
     else:
         cluster_status = "skipped: fewer than six cells"
         adata.obs["scautoqc_qc_cluster"] = "unavailable"

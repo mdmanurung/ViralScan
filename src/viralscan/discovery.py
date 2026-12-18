@@ -14,6 +14,7 @@ cells x taxa matrix (DISC-08), provenance, fingerprint, publication and resume (
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import csv
 import gzip
@@ -25,6 +26,7 @@ import logging
 import os
 import re
 import shutil
+import tempfile
 import zlib
 from array import array
 from collections import Counter
@@ -534,8 +536,24 @@ def read_filter_lineage_for(
     return path, "not_run"
 
 
+@contextlib.contextmanager
+def _short_k2_tmpdir() -> Iterator[dict[str, str] | None]:
+    """Use a short TMPDIR for ``k2`` so Python's SyncManager AF_UNIX socket fits (< 108 B)."""
+    cur_tmp = os.environ.get("TMPDIR") or tempfile.gettempdir()
+    if len(cur_tmp) <= 60:
+        yield None
+        return
+    base = "/tmp" if Path("/tmp").is_dir() else None
+    with tempfile.TemporaryDirectory(prefix="vs_k2_", dir=base) as short_tmp:
+        yield {**os.environ, "TMPDIR": short_tmp, "TEMP": short_tmp, "TMP": short_tmp}
+
+
 def kraken2_version() -> str:
-    return _run(["kraken2", "--version"], capture=True).decode().splitlines()[0].strip()
+    with _short_k2_tmpdir() as k2_env:
+        kw: dict[str, Any] = {"capture": True}
+        if k2_env is not None:
+            kw["env"] = k2_env
+        return _run(["kraken2", "--version"], **kw).decode().splitlines()[0].strip()
 
 
 def run_kraken2(
@@ -572,7 +590,11 @@ def run_kraken2(
         cmd.append("--memory-mapping")
     cmd.append(str(out_dir / KRAKEN_INPUT))
     try:
-        _run(cmd)
+        with _short_k2_tmpdir() as k2_env:
+            kw: dict[str, Any] = {}
+            if k2_env is not None:
+                kw["env"] = k2_env
+            _run(cmd, **kw)
     except RuntimeError as exc:
         raise DiscoveryError(str(exc)) from exc
     return plain
@@ -659,7 +681,11 @@ def load_taxonomy(db: Path, memory_mapping: bool = False) -> dict[int, tuple[int
     if memory_mapping:
         cmd.append("--memory-mapping")
     try:
-        return parse_inspect(_run(cmd, capture=True).decode())
+        with _short_k2_tmpdir() as k2_env:
+            kw: dict[str, Any] = {"capture": True}
+            if k2_env is not None:
+                kw["env"] = k2_env
+            return parse_inspect(_run(cmd, **kw).decode())
     except RuntimeError as exc:
         raise DiscoveryError(str(exc)) from exc
 

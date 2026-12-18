@@ -584,6 +584,65 @@ def resolve_index_dir(index_dir: str | Path) -> Path:
     return path
 
 
+def _starsolo_nonzero_barcodes(sample_dir: Path) -> list[str]:
+    """Non-zero barcodes from a two-step STARsolo raw host matrix, if present."""
+    for rel in ("star_tmp/Solo.out/GeneFull/raw", "Solo.out/GeneFull/raw"):
+        raw_dir = sample_dir / "host_filtered" / rel
+        bc_path = next(
+            (
+                raw_dir / name
+                for name in ("barcodes.tsv", "barcodes.tsv.gz")
+                if (raw_dir / name).is_file()
+            ),
+            None,
+        )
+        mtx_path = next(
+            (
+                raw_dir / name
+                for name in ("matrix.mtx", "matrix.mtx.gz")
+                if (raw_dir / name).is_file()
+            ),
+            None,
+        )
+        if bc_path is None or mtx_path is None:
+            continue
+        all_barcodes = read_barcodes(bc_path)
+        nonzero_cols: set[int] = set()
+        with open_maybe_gzip(mtx_path) as handle:
+            saw_dims = False
+            for line in handle:
+                stripped = line.strip()
+                if not stripped or stripped.startswith("%"):
+                    continue
+                if not saw_dims:
+                    saw_dims = True
+                    continue
+                parts = stripped.split()
+                if len(parts) >= 3 and float(parts[2]) > 0:
+                    nonzero_cols.add(int(parts[1]))
+        return [
+            all_barcodes[idx - 1] for idx in sorted(nonzero_cols) if 1 <= idx <= len(all_barcodes)
+        ]
+    return []
+
+
+def _primary_or_host_barcodes(sample_dir: Path) -> list[str] | None:
+    """Barcodes observed in the primary kb matrix and/or two-step STARsolo host matrix."""
+    from viralscan.kb_outputs import KbCountOutputs
+
+    kb_out = KbCountOutputs(sample_dir)
+    primary_h5ad = kb_out.adata_multimap if kb_out.adata_multimap.is_file() else kb_out.adata
+    kb_barcodes = read_barcodes(primary_h5ad) if primary_h5ad.is_file() else []
+    host_barcodes = _starsolo_nonzero_barcodes(sample_dir)
+    if not kb_barcodes and not host_barcodes:
+        return None
+    if not host_barcodes:
+        return kb_barcodes
+    if not kb_barcodes:
+        return host_barcodes
+    return list(dict.fromkeys([*kb_barcodes, *host_barcodes]))
+
+
 def run_translated(args: argparse.Namespace) -> Path:
     """``translated``: count (or reuse ``--counts-dir``) and summarise into ``posthoc/translated``."""
     from viralscan.outputs import posthoc_dir
@@ -623,11 +682,7 @@ def run_translated(args: argparse.Namespace) -> Path:
     frozen = [b for b in read_barcodes(cells_file) if b.lower() != "barcode"]  # header row
     check = compare(observed, frozen)
 
-    from viralscan.kb_outputs import KbCountOutputs
-
-    kb_out = KbCountOutputs(sample_dir)
-    primary_h5ad = kb_out.adata_multimap if kb_out.adata_multimap.is_file() else kb_out.adata
-    primary_barcodes = read_barcodes(primary_h5ad) if primary_h5ad.is_file() else None
+    primary_barcodes = _primary_or_host_barcodes(sample_dir)
     if primary_barcodes is not None:
         primary_check = compare(observed, primary_barcodes)
         cells_check = compare(frozen, primary_barcodes)
@@ -635,49 +690,57 @@ def run_translated(args: argparse.Namespace) -> Path:
         check["cells_in_primary"] = cells_check
     (output / "barcode_check.json").write_text(json.dumps(check, indent=1) + "\n")
 
-    if primary_barcodes is not None:
-        if observed and primary_check["observed_in_frozen_fraction"] < BARCODE_ABORT_BELOW:
-            reason = (
-                "barcode formats differ"
-                if primary_check["format_differs"]
-                else f"only {primary_check['normalized_overlap']}/{len(observed)} translated "
-                f"barcodes appear in the primary run ({len(primary_barcodes)} barcodes), "
-                "and the barcode formats match"
-            )
-            raise TranslatedError(
-                f"only {primary_check['observed_in_frozen_fraction']:.1%} of translated barcodes "
-                f"appear in the primary run (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
-                "(see barcode_check.json)."
-            )
-        if frozen and cells_check["observed_in_frozen_fraction"] < BARCODE_ABORT_BELOW:
-            reason = (
-                "barcode formats differ"
-                if cells_check["format_differs"]
-                else f"only {cells_check['normalized_overlap']}/{len(frozen)} called cells "
-                f"appear in the primary run ({len(primary_barcodes)} barcodes), "
-                "and the barcode formats match"
-            )
-            raise TranslatedError(
-                f"only {cells_check['observed_in_frozen_fraction']:.1%} of called cells appear "
-                f"in the primary run (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
-                "(see barcode_check.json)."
-            )
-    elif (
-        observed
-        and max(check["frozen_found_fraction"], check["observed_in_frozen_fraction"])
-        < BARCODE_ABORT_BELOW
+    if (
+        primary_barcodes is not None
+        and frozen
+        and cells_check["observed_in_frozen_fraction"] < BARCODE_ABORT_BELOW
     ):
         reason = (
             "barcode formats differ"
-            if check["format_differs"]
-            else f"only {check['normalized_overlap']}/{len(observed)} translated barcodes "
-            f"appear in the {len(frozen)} called cells, and the barcode formats match"
+            if cells_check["format_differs"]
+            else f"only {cells_check['normalized_overlap']}/{len(frozen)} called cells "
+            f"appear in the primary run ({len(primary_barcodes)} barcodes), "
+            "and the barcode formats match"
         )
         raise TranslatedError(
-            f"only {check['observed_in_frozen_fraction']:.1%} of translated barcodes appear in "
-            f"called cells (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
+            f"only {cells_check['observed_in_frozen_fraction']:.1%} of called cells appear "
+            f"in the primary run (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
             "(see barcode_check.json)."
         )
+    if observed:
+        fmt_diff = check["format_differs"] or (
+            primary_barcodes is not None and primary_check["format_differs"]
+        )
+        candidates = [check["frozen_found_fraction"], check["observed_in_frozen_fraction"]]
+        if primary_barcodes is not None:
+            candidates.append(primary_check["observed_in_frozen_fraction"])
+        best_frac = max(candidates)
+        if best_frac < BARCODE_ABORT_BELOW:
+            if primary_barcodes is not None:
+                reason = (
+                    "barcode formats differ"
+                    if fmt_diff
+                    else f"only {primary_check['normalized_overlap']}/{len(observed)} translated "
+                    f"barcodes appear in the primary run ({len(primary_barcodes)} barcodes) and "
+                    f"{check['normalized_overlap']}/{len(frozen)} called cells appear in translated, "
+                    "and the barcode formats match"
+                )
+                raise TranslatedError(
+                    f"only {primary_check['observed_in_frozen_fraction']:.1%} of translated barcodes "
+                    f"appear in the primary run (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
+                    "(see barcode_check.json)."
+                )
+            reason = (
+                "barcode formats differ"
+                if fmt_diff
+                else f"only {check['normalized_overlap']}/{len(observed)} translated barcodes "
+                f"appear in the {len(frozen)} called cells, and the barcode formats match"
+            )
+            raise TranslatedError(
+                f"only {check['observed_in_frozen_fraction']:.1%} of translated barcodes appear in "
+                f"called cells (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
+                "(see barcode_check.json)."
+            )
     expected = taxon_ids(args.expected_taxa) if getattr(args, "expected_taxa", None) else []
     proteins_tsv = index_dir / "proteins.tsv"
     summary_all = summarize_counts_dir(counts, proteins_tsv, expected)

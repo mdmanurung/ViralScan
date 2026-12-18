@@ -197,3 +197,43 @@ def test_gene_track_counts_long_genes(evidence_dir, monkeypatch):
     meta = coverage_map_figure(d, annotation_path=gtf)
     assert meta["gene_track"]["genes_drawn"] == 1
     assert meta["gene_track"]["genes_left_out_over_max_bp"] == 1
+
+
+def test_multi_virus_bam_infers_target_from_evidence_manifest(tmp_path):
+    """E2E-EVPLOT-01: evidence_manifest.json disambiguates a multi-virus competitive BAM."""
+    if not shutil.which("samtools"):
+        pytest.skip("samtools required for live BAM fixture")
+    d = tmp_path / "evidence"
+    d.mkdir()
+    sam = d / "reads.sam"
+    sam.write_text(
+        "@HD\tVN:1.6\tSO:coordinate\n"
+        "@SQ\tSN:VIRUS|NC_007605.1\tLN:500\n"
+        "@SQ\tSN:VIRUS|NC_009333.1\tLN:500\n"
+        "r0\t0\tVIRUS|NC_007605.1\t10\t60\t1M\t*\t0\t0\tA\tI\n"
+    )
+    for name in ["raw", "umi_dedup"]:
+        subprocess.run(
+            ["samtools", "view", "-b", "-o", str(d / f"competitive_reads.{name}.bam"), str(sam)],
+            check=True,
+        )
+    (d / "evidence_manifest.json").write_text(
+        json.dumps({"target": {"genes": ["NC_007605.1_EBER1"]}})
+    )
+    meta = coverage_map_figure(d)
+    assert meta["target"] == "VIRUS|NC_007605.1"
+    assert (d / "coverage_map.VIRUS|NC_007605.1.png").is_file()
+
+    # Multi-segment / ambiguous manifest still raises CoverageMapError asking for --target.
+    (d / "evidence_manifest.json").write_text(
+        json.dumps({"target": {"genes": ["NC_007605.1_EBER1", "NC_009333.1_ORF50"]}})
+    )
+    with pytest.raises(CoverageMapError, match="--target"):
+        coverage_map_figure(d)
+
+
+def test_bare_accession_target_resolves_to_prefixed_bam_reference(evidence_dir):
+    """E2E-EVPLOT-01: passing bare accession 'X' resolves to 'TARGET|X' in the BAM."""
+    meta = coverage_map_figure(evidence_dir, target="X")
+    assert meta["target"] == "TARGET|X"
+    assert (evidence_dir / "coverage_map.TARGET|X.png").is_file()

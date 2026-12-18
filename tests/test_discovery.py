@@ -1337,3 +1337,36 @@ def test_build_candidate_states_and_input_validation(tmp_path):
         ev.write_text(head + "\n" + bad)
         with pytest.raises(DiscoveryError):
             discovery.build_candidate_states(tmp_path, ev)
+
+
+def test_load_taxonomy_uses_short_tmpdir_when_parent_tmpdir_is_deep(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """E2E-K2TMP-01: k2's SyncManager AF_UNIX socket fails when TMPDIR exceeds 108 bytes."""
+    deep = tmp_path / ("very_long_directory_segment_" * 4)
+    deep.mkdir(parents=True)
+    monkeypatch.setenv("TMPDIR", str(deep))
+    seen_tmpdirs: list[str] = []
+
+    def fake_run(cmd, *, capture=False, env=None):
+        assert env is not None
+        seen_tmpdirs.append(env["TMPDIR"])
+        assert Path(env["TMPDIR"]).is_dir()
+        return b"100.00\t0\t0\tR\t1\troot\n"
+
+    monkeypatch.setattr(discovery, "_run", fake_run)
+    tree = discovery.load_taxonomy(tmp_path / "db")
+    assert tree[1] == (1, "R", "root")
+    assert len(seen_tmpdirs) == 1
+    assert len(seen_tmpdirs[0]) <= 60
+    assert Path(seen_tmpdirs[0]).name.startswith("vs_k2_")
+    assert not Path(seen_tmpdirs[0]).exists()
+
+    def failing_run(cmd, *, capture=False, env=None):
+        seen_tmpdirs.append(env["TMPDIR"])
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(discovery, "_run", failing_run)
+    with pytest.raises(DiscoveryError, match="boom"):
+        discovery.load_taxonomy(tmp_path / "db")
+    assert not Path(seen_tmpdirs[-1]).exists()

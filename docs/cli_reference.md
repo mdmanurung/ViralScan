@@ -499,7 +499,7 @@ completed multimap step (`log/multimap.done`). Results are written to
 |------|-------|---------|-------------|
 | `--run-dir PATH` | | *(required)* | Completed run root (holds `run_manifest.json`) |
 | `--sample NAME` | | *(the run's only sample)* | Sample subdirectory when the run has several |
-| `--output DIR` | | `<run-dir>/posthoc/hostresponse` | Directory hostresponse writes to (`-o` was removed; it meant the run directory) |
+| `--output DIR` | `-o` | `<run-dir>/posthoc/hostresponse` | Directory hostresponse writes to |
 | `--host-h5ad PATH` | | *(required)* | Host gene-expression h5ad (cells × genes, matched barcodes) |
 | `--n-seeds N` | | from config or `6` | Random seeds for multi-seed L2 regression |
 | `--n-stab-iter N` | | from config or `100` | Stability-selection iterations |
