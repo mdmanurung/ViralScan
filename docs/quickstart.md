@@ -73,7 +73,21 @@ index without that manifest, run `viralscan data fetch` once so the viral gene
 list comes from the bundled panel (`run` stops before kb count if it is missing); custom `--gtf` runs and `--ncbi-accession` runs do not
 need it.
 
-## Step 2 — Quantify
+## Step 2 — Check chemistry and quantify
+
+Before a long run, run the read-only chemistry check to confirm `-x`, `-w`, and
+`--strand`:
+
+```bash
+viralscan check chemistry \
+  --r1 sample_R1.fastq.gz \
+  --r2 sample_R2.fastq.gz \
+  -i ref_human_virus/index.idx \
+  -t ref_human_virus/t2g.txt
+```
+
+It exits 1 if the chemistry is unresolved or signals conflict. Once that passes,
+quantify:
 
 ```bash
 viralscan run \
@@ -165,11 +179,36 @@ negative is informative; see [Results](results.md).
 
 ## Step 4 — Open the results
 
-For `sample_R1.fastq.gz`, the main artifacts are:
+### What to open first
+
+Open these three files, in this order. All paths are under `output/sample/` (for
+`sample_R1.fastq.gz`):
+
+1. **`report.html`.** The sample README lists it as the place to start. It is
+   self-contained and works offline.
+2. **`results/viral_summary_core.tsv`.** One row per virus, 12 columns:
+   molecule estimate, infected called cells, called-cell denominator and the
+   `detected` flag. The full table is `results/viral_summary.tsv`.
+3. **`results/sensitivity.tsv`.** The detection limit for each virus. Read it
+   before you trust a negative: a virus that is absent or has `detected = false`
+   was not detected, which does not show it is absent.
+
+Then check what post-hoc steps ran and open the core table from Python:
+
+```bash
+viralscan status --run-dir output/
+```
+
+```python
+from viralscan import open_run
+
+run = open_run("output")
+run.summary(core=True)
+```
+
+Other top-level files written for `sample_R1.fastq.gz`:
 
 ```text
-output/sample/report.html
-output/sample/results/viral_summary.tsv
 output/sample/results/per_cell_viral.tsv
 output/sample/results/called_cells.tsv
 output/run_complete.json

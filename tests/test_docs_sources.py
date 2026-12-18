@@ -10,13 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_public_toctree_targets_exist():
-    for text in re.findall(r"```\{toctree\}\n(.*?)```", (ROOT / "docs/index.md").read_text(), re.S):
-        for row in text.splitlines():
-            target = row.strip()
-            if target and not target.startswith(":"):
-                assert any(
-                    (ROOT / "docs" / (target + ext)).is_file() for ext in (".md", ".rst", ".ipynb")
-                ), target
+    for doc_name in ("docs/index.md", "docs/output_reference.md"):
+        for text in re.findall(r"```\{toctree\}\n(.*?)```", (ROOT / doc_name).read_text(), re.S):
+            for row in text.splitlines():
+                target = row.strip()
+                if target and not target.startswith(":"):
+                    assert any(
+                        (ROOT / "docs" / (target + ext)).is_file()
+                        for ext in (".md", ".rst", ".ipynb")
+                    ), f"{doc_name}: {target}"
 
 
 def test_quickstart_commands_parse_without_running_workflows():
@@ -38,7 +40,7 @@ def test_ci_notebooks_have_no_institutional_paths():
     import json
 
     notebooks = list((ROOT / "docs/vignettes").glob("*.ipynb"))
-    assert len(notebooks) == 8
+    assert len(notebooks) == 12
     for path in notebooks:
         doc = json.loads(path.read_text())
         for cell in doc["cells"]:
@@ -86,12 +88,14 @@ def test_literal_notebook_cli_commands_parse_without_running_workflows():
 
 
 def test_happy_path_commands_parse_and_cover_the_path():
-    text = (ROOT / "docs/happy_path.md").read_text()
+    text = (ROOT / "docs/quickstart.md").read_text()
     seen = []
     for block in re.findall(r"```bash\n(.*?)```", text, re.S):
         for command in block.replace("\\\n", " ").splitlines():
             argv = shlex.split(command, comments=True)
             if not argv or argv[0] != "viralscan":
+                continue
+            if argv[1:] == ["--help"]:
                 continue
             build_parser().parse_args(argv[1:])
             seen.append(" ".join(argv[1:3]))
@@ -105,17 +109,17 @@ def test_happy_path_commands_parse_and_cover_the_path():
     ):
         assert any(row.startswith(step) for row in seen), step
     for block in re.findall(r"```python\n(.*?)```", text, re.S):
-        compile(block, "docs/happy_path.md", "exec")
+        compile(block, "docs/quickstart.md", "exec")
 
 
 def test_happy_path_open_first_files_exist_in_the_run_layout():
     from viralscan.outputs import RESULT_FILES, SAMPLE_LAYOUT
 
-    text = (ROOT / "docs/happy_path.md").read_text()
-    section = text.split("## 6. What to open first")[1]
+    text = (ROOT / "docs/quickstart.md").read_text()
+    section = text.split("### What to open first")[1]
     named = re.findall(r"^\d\. \*\*`([^`]+?)\.?`", section, re.M)
     assert named[:3] == ["report.html", "results/viral_summary_core.tsv", "results/sensitivity.tsv"]
     known = {path for path, *_ in SAMPLE_LAYOUT} | {path for path, *_ in RESULT_FILES}
     assert set(named[:3]) <= known
     for page in ("README.md", "docs/results.md", "docs/output_reference.md"):
-        assert "happy_path.md" in (ROOT / page).read_text(), page
+        assert "quickstart.md" in (ROOT / page).read_text(), page

@@ -53,6 +53,12 @@ Legend: [ ] todo · [~] in progress · [x] done · CI = executes in CI · SKIP =
 - [x] **V7 qc_and_read_evidence** — `evidence` subcommand, sibling cross-mapping flags (ambiguous EM-bleed example plus no-flag negatives), `accession_breadth`, `host_viral_ambig_fraction`; EVE/host-homology caveat callout. Synthetic. CI.
 - [x] **V8 host_response_depth_control** — `hostresponse` label/matching helpers on a synthetic no-host-biology cohort; raw depth-alone AUROC vs cpm/depth-matched, plus a weak-signal ambiguous case. CI.
 
+### Tier D — multi-virus herpesvirus case studies (`[skip-ci]`)
+- [x] **V9 herpes_ebv_latency_and_siblings** — EBV (`SRR12682296`), `conservative-em` vs `equal` sibling cross-mapping and `complete` EBV gene-programme catalogue. SKIP.
+- [x] **V10 herpes_hhv6b_rare_cells_and_star** — HHV-6B (`SRR20710641`), 10x 5′ `--strand reverse`, ciHHV-6 risk flags, `prepare_viral_gtf` + `--star-confirm`. SKIP.
+- [x] **V11 herpes_kshv_gene_programs_veto** — KSHV (`GSE190558`), `--program-mixed-veto betabinomial` vs `any` on high-burden lytic cells. SKIP.
+- [x] **V12 herpes_hsv1_denominators_and_lat** — HSV-1 (`SRR8315713`), `-x dropseq`, called-cell vs all-barcode denominators, `partial` programmes, `LAT` `--splice`. SKIP.
+
 ## Cross-cutting
 - [x] `docs/vignettes/README.md` index mapping vignette → subcommand.
 - [x] Wire into `docs/index.md` / Sphinx toctree.

@@ -45,6 +45,10 @@ jobs:
           pytest --nbmake -v \
             docs/vignettes/quickstart_fastq_to_viral_load.ipynb \
             docs/vignettes/building_a_reference.ipynb \
+            docs/vignettes/herpes_ebv_latency_and_siblings.ipynb \
+            docs/vignettes/herpes_hhv6b_rare_cells_and_star.ipynb \
+            docs/vignettes/herpes_kshv_gene_programs_veto.ipynb \
+            docs/vignettes/herpes_hsv1_denominators_and_lat.ipynb \
             2>&1 | tee heavy_logs/nbmake.log
       - name: Record hashes
         if: always()

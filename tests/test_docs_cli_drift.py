@@ -25,8 +25,20 @@ from viralscan.menu import build_parser
 ROOT = Path(__file__).resolve().parents[1]
 # Plans, audits and the manuscript draft describe history, not the shipped CLI.
 HISTORY = ("PUBLICATION", "ROADMAP", "IMPLEMENTATION", "manuscript")
+INTERNAL_DOC_DIRS = {
+    "plans",
+    "reviews",
+    "handoffs",
+    "superpowers",
+    "vignettes",
+    "_build",
+    "install_runs",
+}
 DOC_FILES = [ROOT / "README.md"] + [
-    p for p in sorted((ROOT / "docs").glob("*.md")) if not any(h in p.name for h in HISTORY)
+    p
+    for p in sorted((ROOT / "docs").rglob("*.md"))
+    if not any(h in p.name for h in HISTORY)
+    and not (set(p.relative_to(ROOT / "docs").parts[:-1]) & INTERNAL_DOC_DIRS)
 ]
 # migration.md lists removed flags and old command names on purpose.
 LIVE_FILES = [p for p in DOC_FILES if p.name != "migration.md"]
@@ -204,17 +216,17 @@ def default_problems(text: str, where: str) -> list[str]:
     return problems
 
 
-@pytest.mark.parametrize("path", DOC_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", DOC_FILES, ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_documented_command_lines_match_argparse(path: Path) -> None:
     assert command_problems(path.read_text(encoding="utf-8"), path.name) == []
 
 
-@pytest.mark.parametrize("path", LIVE_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", LIVE_FILES, ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_every_flag_named_in_the_docs_exists(path: Path) -> None:
     assert flag_problems(path.read_text(encoding="utf-8"), path.name) == []
 
 
-@pytest.mark.parametrize("path", LIVE_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", LIVE_FILES, ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_prose_defaults_match_argparse(path: Path) -> None:
     assert default_problems(path.read_text(encoding="utf-8"), path.name) == []
 
@@ -260,7 +272,7 @@ def multimap_problems(text: str, where: str) -> list[str]:
     return problems
 
 
-@pytest.mark.parametrize("path", LIVE_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", LIVE_FILES, ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_multimap_method_wording(path: Path) -> None:
     assert multimap_problems(path.read_text(encoding="utf-8"), path.name) == []
 
@@ -324,7 +336,7 @@ def filename_problems(text: str, where: str, source: str) -> list[str]:
     return problems
 
 
-@pytest.mark.parametrize("path", LIVE_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", LIVE_FILES, ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_documented_output_files_exist_in_code(path: Path) -> None:
     problems = filename_problems(path.read_text(encoding="utf-8"), path.name, _source_text())
     assert problems == []
