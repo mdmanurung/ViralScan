@@ -7,7 +7,7 @@ numbers; each includes a negative or ambiguous example next to the positive one.
 
 These notebooks illustrate mechanics. They are **not** real-data performance
 validation: none of them measures sensitivity or specificity on a real library.
-The two heavy notebooks use public data and are not executed in CI.
+The two Tier A and four Tier D case-study notebooks use public data and are not executed in CI (`[skip-ci]`).
 
 | # | Example | Answers | Key command / API | Data | CI |
 |---|---------|---------|-------------------|------|----|
@@ -19,6 +19,10 @@ The two heavy notebooks use public data and are not executed in CI.
 | 6 | [Specificity: true negative](specificity_true_negative.ipynb) | "Will it cry wolf when the virus is absent?" | `check whitelist`, `whitelist_match_rate` | Synthetic (negative example) | ✅ |
 | 7 | [QC & read evidence](qc_and_read_evidence.ipynb) | "Can I trust this call?" | `evidence` (`--splice`, `--html`), `check_sibling_crossmapping` (ambiguous EM-bleed example), breadth/ambiguity | Synthetic | ✅ |
 | 8 | [Host-response with depth control](host_response_depth_control.ipynb) | "Do infected cells have a host program (really)?" | `rerun hostresponse`, depth-confound diagnostics (synthetic null) | Synthetic | ✅ |
+| 9 | [EBV latency, lytic programmes & sibling cross-mapping](herpes_ebv_latency_and_siblings.ipynb) | "How does `conservative-em` resolve EBV-1 vs EBV-2?" | `run --gene-programs`, `rerun multimap`, `load_catalogue` | Public EBV (`SRR12682296`, `[skip-ci]`) | `[skip-ci]` |
+| 10 | [HHV-6B rare cells, ciHHV-6 flags & STAR confirmation](herpes_hhv6b_rare_cells_and_star.ipynb) | "How do `--star-confirm` and `prepare_viral_gtf` confirm rare 5′ calls?" | `build star-index`, `run --star-confirm`, `prepare_viral_gtf` | Public HHV-6B (`SRR20710641`, `[skip-ci]`) | `[skip-ci]` |
+| 11 | [KSHV gene programmes & beta-binomial mixed veto](herpes_kshv_gene_programs_veto.ipynb) | "How does `--program-mixed-veto betabinomial` prevent load-driven `mixed` inflation?" | `rerun programs --program-mixed-veto betabinomial` | Public KSHV (`GSE190558`, `[skip-ci]`) | `[skip-ci]` |
+| 12 | [HSV-1 Drop-seq denominators & `LAT` splicing](herpes_hsv1_denominators_and_lat.ipynb) | "Why do `pct_infected_called` and `pct_infected_barcodes` diverge in Drop-seq?" | `-x dropseq`, `compute_stats`, `evidence run --splice` | Public HSV-1 (`SRR8315713`, `[skip-ci]`) | `[skip-ci]` |
 
 ## Suggested reading order
 
@@ -27,6 +31,7 @@ The two heavy notebooks use public data and are not executed in CI.
   the scientific differentiators; 6 shows specificity.
 - **Advanced / analysis:** 7 (trust a call) and 8 (host-response, and how to
   avoid the sequencing-depth trap).
+- **Real-virus modality case studies (Tier D):** 9 (EBV siblings + programmes), 10 (HHV-6B + STAR), 11 (KSHV mixed veto), 12 (HSV-1 Drop-seq denominators + splicing).
 
 ## Running them
 
@@ -59,4 +64,8 @@ Cell-type enrichment <cell_type_enrichment>
 Specificity: true negative <specificity_true_negative>
 QC and read evidence <qc_and_read_evidence>
 Host response with depth control <host_response_depth_control>
+EBV latency and sibling cross-mapping <herpes_ebv_latency_and_siblings>
+HHV-6B rare cells and STAR confirmation <herpes_hhv6b_rare_cells_and_star>
+KSHV gene programmes and mixed veto <herpes_kshv_gene_programs_veto>
+HSV-1 denominators and LAT splicing <herpes_hsv1_denominators_and_lat>
 ```

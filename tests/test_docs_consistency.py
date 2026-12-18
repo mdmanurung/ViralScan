@@ -17,7 +17,17 @@ DOCS = [
     Path("docs/cli_reference.md"),
     Path("docs/output_reference.md"),
     Path("docs/api.md"),
+    *sorted(Path("docs/guides").glob("*.md")),
+    *sorted(Path("docs/reference/outputs").glob("*.md")),
 ]
+
+
+def _output_reference_text() -> str:
+    return "\n".join(
+        p.read_text()
+        for p in [Path("docs/output_reference.md")]
+        + sorted(Path("docs/reference/outputs").glob("*.md"))
+    )
 
 
 def test_docs_do_not_reference_stale_container_version():
@@ -49,7 +59,7 @@ def test_cli_reference_mentions_current_version():
 
 
 def test_output_reference_documents_called_cell_column():
-    text = Path("docs/output_reference.md").read_text()
+    text = _output_reference_text()
     assert "is_called_cell" in text
 
 
@@ -110,7 +120,7 @@ def _tables(text):
 
 
 def test_output_reference_column_tables_have_kind_labels():
-    text = Path("docs/output_reference.md").read_text()
+    text = _output_reference_text()
     tables = [(h, r) for h, r in _tables(text) if h[0].lower() in COLUMN_HEADERS]
     assert len(tables) >= 11
     for header, rows in tables:
@@ -120,7 +130,7 @@ def test_output_reference_column_tables_have_kind_labels():
 
 
 def test_emitted_columns_are_documented():
-    text = Path("docs/output_reference.md").read_text()
+    text = _output_reference_text()
     src = Path("src/viralscan/scripts/detection.py").read_text()
     block = (
         src.split("def write_tsv_outputs(", 1)[1].split("    columns = [", 1)[1].split("]", 1)[0]

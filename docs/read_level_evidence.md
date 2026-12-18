@@ -9,7 +9,7 @@ than to the host, and what do those reads look like along the genome?
 
 This page covers what to run, what each output is, and how to read the coverage
 map, the browser page and `strand_qc.tsv`. The full column lists are in the
-[output reference](output_reference.md#viralscan-evidence-output).
+[output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-output).
 
 ## When to use it
 

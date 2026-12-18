@@ -60,6 +60,7 @@ exclude_patterns = [
     "ROADMAP.md",
     "reference_panel_research*.md",
     "vignettes/VIGNETTES_PLAN.md",
+    "install_runs/**",
 ]
 
 # Source file suffixes (nbsphinx registers .ipynb itself)

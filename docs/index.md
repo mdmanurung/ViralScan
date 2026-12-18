@@ -14,9 +14,9 @@ row is not a diagnosis, and passing a threshold does not establish infection.
 
 ## Three steps
 
-1. [Install](installation.md) the full toolchain with conda or pixi. The [install-to-report page](happy_path.md) lists every command in order.
+1. [Install](installation.md) the full toolchain with conda or pixi.
 2. [Run](quickstart.md) one sample: build a combined host + virus reference,
-   quantify, validate.
+   check chemistry, quantify, validate, and open the results.
 3. [Read the results](results.md): which file answers which question, what the
    units and denominators mean, and five checks before a candidate becomes a
    claim.
@@ -52,38 +52,60 @@ the [release policy](release_policy.md) and [reference maintenance](reference_ma
 ```{toctree}
 :hidden:
 :maxdepth: 1
-:caption: Guide
+:caption: Getting Started
 
 installation
-happy_path
 quickstart
-tester_packet
 results
-read_level_evidence
 limitations
+```
+
+```{toctree}
+:hidden:
+:maxdepth: 1
+:caption: User Guides
+
+reference_panel
+read_level_evidence
+discovery
+guides/star_confirmation
+guides/gene_programmes
+guides/translated_search
+guides/posthoc_rerun
+```
+
+```{toctree}
+:hidden:
+:maxdepth: 1
+:caption: Vignettes
+
 vignettes/README
 ```
 
 ```{toctree}
 :hidden:
 :maxdepth: 1
-:caption: Reference
+:caption: Technical Reference
 
-reference_panel
 cli_reference
 output_reference
-discovery
-faq
+v3_counting_contract
+evidence_unit
+panel_integrity
+workflow_comparison
 api
+faq
 ```
 
 ```{toctree}
 :hidden:
 :maxdepth: 1
-:caption: Project
+:caption: Project & Governance
 
 migration
 release_policy
 reference_maintenance
+reference_licences
+tester_packet
 changelog
 ```

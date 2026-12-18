@@ -13,7 +13,12 @@ from pathlib import Path
 
 import pytest
 
-DOC = (Path(__file__).resolve().parents[1] / "docs" / "output_reference.md").read_text("utf-8")
+_ROOT = Path(__file__).resolve().parents[1]
+DOC = "\n".join(
+    p.read_text("utf-8")
+    for p in [_ROOT / "docs" / "output_reference.md"]
+    + sorted((_ROOT / "docs" / "reference" / "outputs").glob("*.md"))
+)
 
 
 def _registry() -> dict:

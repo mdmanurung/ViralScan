@@ -1,7 +1,3 @@
----
-orphan: true
----
-
 # Reference source licences (working position)
 
 **Status: working position (user decision 2026-11-04). One item remains: a legal glance before the

@@ -87,7 +87,11 @@ def test_post_hoc_verb_refuses_existing_output_without_force(tmp_path: Path) -> 
 def test_docs_describe_every_multimap_layer() -> None:
     code = (ROOT / "src/viralscan/scripts/multimap.py").read_text()
     layers = set(re.findall(r'adata\.layers\["(counts_[a-z_]+)"\]', code))
-    doc = (ROOT / "docs/output_reference.md").read_text()
+    doc = "\n".join(
+        p.read_text()
+        for p in [ROOT / "docs/output_reference.md"]
+        + sorted((ROOT / "docs/reference/outputs").glob("*.md"))
+    )
     missing = {name for name in layers if f"`{name}`" not in doc}
     # the four per-method host_viral_selected variants share one table row
     assert {m for m in missing if not m.startswith("counts_host_viral_selected_")} == set()
