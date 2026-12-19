@@ -70,6 +70,8 @@ def test_public_notebooks_have_prerendered_outputs_and_plots():
             for out in cell.get("outputs", [])
         )
         assert has_png, f"{path.name}: missing pre-rendered image/png plot output"
+        lexer = doc.get("metadata", {}).get("language_info", {}).get("pygments_lexer")
+        assert lexer != "ipython3", f"{path.name}: ipython3 lexer breaks Sphinx without ipython"
 
 
 def test_public_notebook_cells_have_stable_ids_and_valid_python():

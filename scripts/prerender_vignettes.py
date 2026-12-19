@@ -179,6 +179,7 @@ def prerender_notebook(
             )
 
     nb.metadata.pop("widgets", None)
+    nb.metadata["language_info"] = {"name": "python", "pygments_lexer": "python3"}
     rendered = nbformat.writes(nb)
     no_urls = URL_RE.sub("", rendered)
     match = INSTITUTIONAL_PATH_RE.search(no_urls)
