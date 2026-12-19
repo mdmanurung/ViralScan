@@ -13,7 +13,7 @@ import signal
 import socket
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,7 +43,11 @@ log = logging.getLogger(__name__)
 
 
 def run_in_group(
-    command: list[str], *, check: bool = True, capture_output: bool = False
+    command: list[str],
+    *,
+    check: bool = True,
+    capture_output: bool = False,
+    env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """Run *command* in its own session, like ``subprocess.run``.
 
@@ -52,7 +56,7 @@ def run_in_group(
     SIGTERM exits 143. Call from the main thread only (``signal.signal``).
     """
     pipe = subprocess.PIPE if capture_output else None
-    proc = subprocess.Popen(command, start_new_session=True, stdout=pipe, stderr=pipe)
+    proc = subprocess.Popen(command, start_new_session=True, stdout=pipe, stderr=pipe, env=env)
 
     def _on_sigterm(_signum: int, _frame: Any) -> None:
         sys.exit(143)

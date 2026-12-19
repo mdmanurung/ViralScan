@@ -331,12 +331,27 @@ def _snakemake_unlock_command(snakefile_path: str, config_file: str | Path) -> l
     ]
 
 
+def _snakemake_env() -> dict[str, str]:
+    """Ensure ``getpass.getuser()`` succeeds for container UIDs absent from ``/etc/passwd``."""
+    env = dict(os.environ)
+    if not any(env.get(k) for k in ("LOGNAME", "USER", "LNAME", "USERNAME")):
+        import getpass
+
+        try:
+            getpass.getuser()
+        except (KeyError, OSError):
+            fallback = f"uid{os.getuid()}" if hasattr(os, "getuid") else "viralscan"
+            env["USER"] = fallback
+            env["LOGNAME"] = fallback
+    return env
+
+
 def _run_snakemake(command: list[str], *, what: str, hint: str) -> None:
     """Run a snakemake command; a non-zero exit is a clean error, not a traceback (C-08).
 
     snakemake runs in its own process group; SIGINT/SIGTERM is forwarded to it.
     """
-    returncode = run_in_group(command, check=False).returncode
+    returncode = run_in_group(command, check=False, env=_snakemake_env()).returncode
     if returncode:
         _die(f"{what} failed (exit {returncode}); {hint}")
 
