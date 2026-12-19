@@ -101,3 +101,12 @@ def test_compare_cli_writes_report_and_sets_exit_code(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", argv)
     assert main() == 1
     assert json.loads(out.read_text())["ok"] is False
+
+
+def test_run_tiny_passes_explicit_strand():
+    import inspect
+
+    from scripts.release_parity import run_tiny
+
+    src = inspect.getsource(run_tiny)
+    assert '"--strand", "unstranded"' in src

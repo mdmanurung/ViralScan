@@ -188,7 +188,7 @@ def run_tiny(args: argparse.Namespace) -> dict:
             "-t", str(FIXTURE / "t2g.txt"),
             "--r1", str(FIXTURE / "R1.fastq"), "--r2", str(FIXTURE / "R2.fastq"),
             "--gtf", str(FIXTURE / "viral.gtf"),
-            "-x", "10xv3", "-c", "1", "--no-visual", "--tchem", "off", "--cell-calling", "none", "--yes",
+            "-x", "10xv3", "-c", "1", "--no-visual", "--strand", "unstranded", "--tchem", "off", "--cell-calling", "none", "--yes",
         ],
         work,
         log,
