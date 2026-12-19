@@ -11,9 +11,9 @@ from unittest.mock import patch
 import pytest
 
 from tests.test_rerun_multimap import TestRerunLeavesSourceUntouched as _Rerun
-from viralscan import menu
-from viralscan.outputs import LAYOUT_VERSION, V3Outputs, is_posthoc, posthoc_dir
-from viralscan.validation import validate_run
+from viralscan._internal import menu
+from viralscan._internal.outputs import LAYOUT_VERSION, V3Outputs, is_posthoc, posthoc_dir
+from viralscan._internal.validation import validate_run
 
 
 def _tree_hashes(root: Path, *, skip_posthoc: bool = True) -> dict[str, str]:
@@ -46,8 +46,8 @@ def _rerun(args: argparse.Namespace) -> None:
         menu._run_rerun_multimap(args)
 
 
-def test_layout_version_is_3_and_posthoc_path(tmp_path: Path) -> None:
-    assert LAYOUT_VERSION == 3
+def test_layout_version_is_4_and_posthoc_path(tmp_path: Path) -> None:
+    assert LAYOUT_VERSION == 4
     assert V3Outputs(tmp_path).posthoc_dir == tmp_path / "posthoc"
     assert posthoc_dir(tmp_path, "evidence", "EBV") == tmp_path / "posthoc" / "evidence" / "EBV"
 
@@ -83,7 +83,8 @@ def test_rerun_multimap_output_overrides_and_must_stay_out_of_run(tmp_path: Path
 
 
 @pytest.mark.parametrize(
-    ("version", "unsupported"), [(1, False), (2, False), (3, False), (None, False), (4, True)]
+    ("version", "unsupported"),
+    [(1, False), (2, False), (3, False), (4, False), (None, False), (5, True)],
 )
 def test_validate_run_layout_versions(tmp_path: Path, version, unsupported) -> None:
     manifest = {"schema_version": "3.0.0"}
@@ -106,8 +107,8 @@ def test_validate_run_ignores_posthoc_contents(tmp_path: Path) -> None:
 
 
 def test_rerun_programs_writes_under_posthoc_and_leaves_run_untouched(tmp_path: Path) -> None:
-    from viralscan.runconfig import RunConfig
-    from viralscan.scripts import gene_programs as gp
+    from viralscan._internal.runconfig import RunConfig
+    from viralscan._internal.scripts import gene_programs as gp
 
     sample = tmp_path / "SAMPLE"
     (sample / "log").mkdir(parents=True)

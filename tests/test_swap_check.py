@@ -169,8 +169,8 @@ def test_native_tier2_bus_preference_fallback_and_target_resolution(tmp_path):
     import shutil
     import struct
 
-    from viralscan.runconfig import RunConfig
-    from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+    from viralscan._internal.runconfig import RunConfig
+    from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
     if not shutil.which("bustools"):
         pytest.skip("native bustools required")

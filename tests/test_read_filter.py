@@ -22,11 +22,11 @@ from typing import Any
 import pytest
 
 from tests._fastq import write_fastq
-from viralscan import anello_align as aa
-from viralscan.run_context import RunContext
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import read_filter as rf
-from viralscan.scripts.host_filter import lost_truth_counts
+from viralscan._internal import anello_align as aa
+from viralscan._internal.run_context import RunContext
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import read_filter as rf
+from viralscan._internal.scripts.host_filter import lost_truth_counts
 
 _RNG = random.Random(7)
 BODY = "".join(_RNG.choice("ACGT") for _ in range(60))
@@ -178,7 +178,7 @@ def test_kb_reads_the_last_filter_output(read_filter, host_index, expected_dir) 
     if expected_dir is None:
         assert config.kb_r1 == "s1.fastq.gz"
     else:
-        assert config.kb_r1 == f"/out/{expected_dir}/R1.fastq.gz"
+        assert config.kb_r1 == f"/out/intermediate/{expected_dir}/R1.fastq.gz"
 
 
 TSO30 = aa.TSO + "ATGGG"  # F-028: the 30 nt the HPV77 false positives carry
@@ -275,7 +275,7 @@ def test_empty_pair_gives_readable_empty_outputs(tmp_path: Path) -> None:
 # Starts the real pool, then blocks reading the next chunk, as a parent in mid-run would.
 _BLOCKED_PARENT = """
 import sys, time
-from viralscan.scripts import read_filter as rf
+from viralscan._internal.scripts import read_filter as rf
 
 def chunks(r1_in, r2_in):
     yield "@a\\nACGT\\n+\\nIIII\\n", "@a\\nACGT\\n+\\nIIII\\n"
@@ -304,7 +304,7 @@ def _children(pid: int) -> list[int]:
 )
 @pytest.mark.parametrize("sig", [signal.SIGKILL, signal.SIGTERM], ids=["kill", "term"])
 def test_workers_exit_when_the_parent_is_killed(tmp_path: Path, sig: signal.Signals) -> None:
-    env = {**os.environ, "PYTHONPATH": str(Path(rf.__file__).parents[2])}
+    env = {**os.environ, "PYTHONPATH": str(Path(rf.__file__).parents[3])}
     parent = subprocess.Popen(
         [sys.executable, "-c", _BLOCKED_PARENT, str(tmp_path)],
         env=env,

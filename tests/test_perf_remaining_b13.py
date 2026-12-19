@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import anello_align as aa
-from viralscan.scripts import read_filter as candidate
+from viralscan._internal import anello_align as aa
+from viralscan._internal.scripts import read_filter as candidate
 
 spec = importlib.util.spec_from_file_location(
     "original_filter", Path(__file__).parent / "_frozen_oracles/frozen_read_filter_d056986.py"

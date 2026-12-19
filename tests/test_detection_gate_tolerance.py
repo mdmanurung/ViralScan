@@ -6,10 +6,10 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.run_context import RunContext
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal.run_context import RunContext
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 
 def _split_row(k, mass=None):

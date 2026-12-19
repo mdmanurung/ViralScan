@@ -15,8 +15,8 @@ import csv
 
 import pytest
 
-from viralscan import virus_catalog
-from viralscan.virus_grouping import group_genes_by_virus, virus_name_for_gene
+from viralscan._internal import virus_catalog
+from viralscan._internal.virus_grouping import group_genes_by_virus, virus_name_for_gene
 
 _ROWS = [
     # Two segments of one influenza strain: different accessions, one species.

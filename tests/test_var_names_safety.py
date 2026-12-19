@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
-from viralscan.utils import matrix_for_genes
+from viralscan._internal.utils import matrix_for_genes
 
 
 def _adata(var_names):

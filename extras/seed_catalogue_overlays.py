@@ -52,12 +52,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from viralscan.constants import (  # noqa: E402
+from viralscan._internal.constants import (  # noqa: E402
     EVE_RISK_GENERA,
     LOW_COMPLEXITY_RISK_GENERA,
     VIRUS_NAME_MAP,
 )
-from viralscan.virus_grouping import virus_name_for_gene  # noqa: E402
+from viralscan._internal.virus_grouping import virus_name_for_gene  # noqa: E402
 
 DEFAULT_CATALOGUE = REPO_ROOT / "src" / "viralscan" / "data" / "virus_catalog.tsv"
 DEFAULT_GTF_DIR = REPO_ROOT / "src" / "viralscan" / "data"
@@ -99,7 +99,7 @@ def legacy_names_by_accession(gtf_dir: Path) -> dict[str, str]:
 
 def shipped_accessions(gtf_dir: Path, extra: Path | None) -> set[str]:
     """Base accessions the bundled builder emits, plus an optional prior list."""
-    from viralscan.anellovirus import load_accession_table
+    from viralscan._internal.anellovirus import load_accession_table
 
     shipped = {row["accession"].strip().split(".")[0] for row in load_accession_table()}
     for gtf in gtf_dir.glob("*.gtf"):

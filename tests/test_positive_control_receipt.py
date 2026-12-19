@@ -8,11 +8,11 @@ import anndata as ad
 import numpy as np
 import pytest
 
-from viralscan.run_safety import sha256_file
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection as D
-from viralscan.virus_grouping import identity_path, load_run_identity
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal.run_safety import sha256_file
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection as D
+from viralscan._internal.virus_grouping import identity_path, load_run_identity
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 
 @pytest.fixture
@@ -249,7 +249,7 @@ def test_report_schema_covers_controls_that_never_measured(detail, tmp_path):
     ],
 )
 def test_report_schema_refuses_an_unverified_report_that_certifies(forged):
-    from viralscan.validation import SchemaContractError, require_schema_valid
+    from viralscan._internal.validation import SchemaContractError, require_schema_valid
 
     payload = {
         "schema_version": "3.0.0",

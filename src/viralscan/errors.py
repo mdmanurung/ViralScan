@@ -1,13 +1,21 @@
-"""The base class of every exception ViralScan raises on purpose (PLAN ``ERRORS-01``).
+"""Public exceptions raised by ViralScan.
 
-Each package exception inherits ``ViralScanError`` and keeps its older base (``ValueError`` or
-``RuntimeError``), so an existing ``except ValueError`` still catches it. ``menu._dispatch`` has
-one handler for the base: it prints one ``ERROR`` line and exits 1 (see "Exit codes" in
-``docs/cli_reference.md``). A usage error that must exit 2 is caught where it is raised.
+Each exception inherits :class:`ViralScanError` and retains its standard built-in base
+(:class:`ValueError` or :class:`RuntimeError`) so callers catching either continue to work.
 """
 
-__all__ = ["ViralScanError"]
+from __future__ import annotations
+
+__all__ = ["RunOpenError", "ViralScanDataError", "ViralScanError"]
 
 
 class ViralScanError(Exception):
-    """A failure ViralScan reports to the user as one ``ERROR`` line, without a traceback."""
+    """Base exception for user-facing ViralScan failures."""
+
+
+class RunOpenError(ViralScanError, ValueError):
+    """The path is not a finished run, or the sample is missing or ambiguous."""
+
+
+class ViralScanDataError(ViralScanError, RuntimeError):
+    """Raised when ViralScan's external annotation data cannot be used."""

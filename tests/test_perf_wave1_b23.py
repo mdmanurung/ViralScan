@@ -15,8 +15,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan import gene_programs as gp
-from viralscan.scripts import gene_programs as cand
+from viralscan._internal import gene_programs as gp
+from viralscan._internal.scripts import gene_programs as cand
 
 BASELINE = Path(__file__).resolve().parent / "_frozen_oracles" / "frozen_gene_programs_5e551c9.py"
 _spec = importlib.util.spec_from_file_location("b23_baseline_sgp", BASELINE)

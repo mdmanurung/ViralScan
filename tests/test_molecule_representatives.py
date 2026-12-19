@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import evidence
-from viralscan.evidence import (
+from viralscan._internal import evidence
+from viralscan._internal.evidence import (
     _alignment_qc_from_text,
     _parse_sam_read_starts,
     _per_cell_qc_from_text,

@@ -23,7 +23,7 @@ import pytest
 # (plotly is lazily imported), so these tests exercise production code directly
 # instead of a mirror re-implementation.
 # ---------------------------------------------------------------------------
-from viralscan.scripts.umap import viral_neighbor_enrichment as _viral_neighbor_enrichment
+from viralscan._internal.scripts.umap import viral_neighbor_enrichment as _viral_neighbor_enrichment
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -78,7 +78,7 @@ class TestViralNeighborEnrichmentReproducibility:
 
     @pytest.mark.parametrize("n_cells", [1, 2, 3, 9])
     def test_small_samples_do_not_exceed_neighbor_count(self, n_cells):
-        from viralscan.scripts.umap import calculate_k_neighbors
+        from viralscan._internal.scripts.umap import calculate_k_neighbors
 
         coords = np.arange(n_cells * 2).reshape(n_cells, 2)
         labels = np.zeros(n_cells, dtype=int)
@@ -224,8 +224,8 @@ class TestUmapEntry:
         THEN:  plots/qc_hist_total_counts.png exists (no FileNotFoundError)
         """
         pytest.importorskip("plotly")
-        from viralscan.runconfig import RunConfig
-        from viralscan.scripts import umap as umap_mod
+        from viralscan._internal.runconfig import RunConfig
+        from viralscan._internal.scripts import umap as umap_mod
 
         config = RunConfig(output=str(tmp_path), min_counts=10, min_genes=5)
         assert not (tmp_path / "plots").exists()
@@ -234,8 +234,8 @@ class TestUmapEntry:
 
     def test_all_cells_filtered_fails_loudly(self, tmp_path, monkeypatch) -> None:
         """B-24: QC removing every cell raises (the Snakemake rule fails), not exit 0."""
-        from viralscan.runconfig import RunConfig
-        from viralscan.scripts import umap as umap_mod
+        from viralscan._internal.runconfig import RunConfig
+        from viralscan._internal.scripts import umap as umap_mod
 
         config = RunConfig(output=str(tmp_path), min_counts=10**9, min_genes=1)
         with pytest.raises(ValueError, match="No cells left after QC filtering"):
@@ -244,9 +244,9 @@ class TestUmapEntry:
 
 class TestDetectedGenes:
     def test_main_passes_only_detected_genes_to_plot(self, tmp_path, monkeypatch):
-        from viralscan.kb_outputs import KbCountOutputs
-        from viralscan.runconfig import RunConfig
-        from viralscan.scripts import umap as umap_mod
+        from viralscan._internal.kb_outputs import KbCountOutputs
+        from viralscan._internal.runconfig import RunConfig
+        from viralscan._internal.scripts import umap as umap_mod
 
         config = RunConfig(output=str(tmp_path), umap=True, multimapping=False)
         monkeypatch.setattr(umap_mod, "px", object())
@@ -268,8 +268,8 @@ class TestDetectedGenes:
         import anndata as ad
         from scipy import sparse
 
-        from viralscan.scripts.umap import detected_genes, label_infected_cells
-        from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+        from viralscan._internal.scripts.umap import detected_genes, label_infected_cells
+        from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
         table = VirusIdentityTable(
             genes=tuple(
@@ -297,8 +297,8 @@ class TestDetectedGenes:
         np.testing.assert_allclose(counts, [1.2, 0])
 
     def test_missing_summary_legacy_warns_but_identity_run_fails(self, tmp_path, caplog):
-        from viralscan.scripts.umap import detected_genes
-        from viralscan.virus_identity import VirusIdentityTable
+        from viralscan._internal.scripts.umap import detected_genes
+        from viralscan._internal.virus_identity import VirusIdentityTable
 
         genes = {"A": 1}
         assert detected_genes(genes, tmp_path) == genes
@@ -307,7 +307,7 @@ class TestDetectedGenes:
             detected_genes(genes, tmp_path, VirusIdentityTable(genes=()))
 
     def test_invalid_summary_fails(self, tmp_path):
-        from viralscan.scripts.umap import detected_genes
+        from viralscan._internal.scripts.umap import detected_genes
 
         (tmp_path / "results").mkdir()
         summary = tmp_path / "results" / "viral_summary.tsv"
@@ -316,7 +316,7 @@ class TestDetectedGenes:
             detected_genes({"A": 1}, tmp_path)
 
     def test_legacy_summary_filters_by_legacy_name_and_warns(self, tmp_path, caplog):
-        from viralscan.scripts.umap import _gene_to_virus, detected_genes
+        from viralscan._internal.scripts.umap import _gene_to_virus, detected_genes
 
         (tmp_path / "results").mkdir()
         name = _gene_to_virus(["TTV_gp1"])["TTV_gp1"]
@@ -362,7 +362,7 @@ class _FakePx:
 
 
 def _run_umap(umap_mod, monkeypatch, tmp_path, adata, found, *, fake_px=True):
-    from viralscan.runconfig import RunConfig
+    from viralscan._internal.runconfig import RunConfig
 
     config = RunConfig(output=str(tmp_path), min_counts=10, min_genes=5)
     seen: list = []
@@ -382,7 +382,7 @@ def _run_umap(umap_mod, monkeypatch, tmp_path, adata, found, *, fake_px=True):
 class TestViralFreeTestGraph:
     def test_host_graph_features_exclude_viral_genes(self) -> None:
         """P5-01: the representation the test runs on never contains a viral gene."""
-        from viralscan.scripts.umap import host_only_pca
+        from viralscan._internal.scripts.umap import host_only_pca
 
         adata = _noise_with_random_virus(0)
         coords, hvgs = host_only_pca(adata, _VIR, 0.0125, 3, 0.5)
@@ -394,7 +394,7 @@ class TestViralFreeTestGraph:
         """P5-07: host normalisation does not depend on viral counts."""
         import scipy.sparse as sp
 
-        from viralscan.scripts.umap import host_only_pca
+        from viralscan._internal.scripts.umap import host_only_pca
 
         a = _noise_with_random_virus(1)
         b = a.copy()
@@ -413,7 +413,7 @@ class TestViralFreeTestGraph:
         (fixed by P5-07); the null rate itself is pinned by
         ``test_null_rejection_rate_is_nominal``. This end-to-end check keeps a loose bound.
         """
-        from viralscan.scripts import umap as umap_mod
+        from viralscan._internal.scripts import umap as umap_mod
 
         ps = []
         for seed in range(6):
@@ -431,7 +431,7 @@ class TestViralFreeTestGraph:
         size factors (the pre-P5-07 graph) the same simulation rejected in about 70% of
         runs. The bound 8 is exceeded by Binomial(60, 0.05) about 0.3% of the time.
         """
-        from viralscan.scripts.umap import host_only_pca, viral_neighbor_enrichment
+        from viralscan._internal.scripts.umap import host_only_pca, viral_neighbor_enrichment
 
         rejections = 0
         for seed in range(60):
@@ -445,7 +445,7 @@ class TestViralFreeTestGraph:
         assert rejections <= 8, rejections
 
     def test_enrichment_runs_on_pca_space_not_umap(self, tmp_path, monkeypatch) -> None:
-        from viralscan.scripts import umap as umap_mod
+        from viralscan._internal.scripts import umap as umap_mod
 
         seen = _run_umap(
             umap_mod, monkeypatch, tmp_path, _noise_with_random_virus(2), {g: 1.0 for g in _VIR}
@@ -458,7 +458,7 @@ class TestViralFreeTestGraph:
         import anndata as ad
         import scipy.sparse as sp
 
-        from viralscan.scripts import umap as umap_mod
+        from viralscan._internal.scripts import umap as umap_mod
 
         x = sp.csr_matrix(np.full((200, 100), 2.0, dtype=np.float64))
         a = ad.AnnData(x)
@@ -477,7 +477,7 @@ class TestViralFreeTestGraph:
         import anndata as ad
         import scipy.sparse as sp
 
-        from viralscan.scripts import umap as umap_mod
+        from viralscan._internal.scripts import umap as umap_mod
 
         host = np.full((200, 100), 2.0, dtype=np.float64)
         v = np.zeros((200, 3), dtype=np.float32)
@@ -492,7 +492,7 @@ class TestViralFreeTestGraph:
 
     def test_figures_written_and_labelled(self, tmp_path, monkeypatch) -> None:
         pytest.importorskip("plotly")
-        from viralscan.scripts import umap as umap_mod
+        from viralscan._internal.scripts import umap as umap_mod
 
         _run_umap(
             umap_mod,

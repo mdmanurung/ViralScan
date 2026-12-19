@@ -11,7 +11,7 @@ Runs after ``detection`` and reads two things:
   (``results/called_cells.tsv``) are scored.
 
 Outputs ``results/gene_program_summary.tsv`` and ``results/gene_program_cells.tsv``.
-See :mod:`viralscan.gene_programs` for why the design is what it is; the short
+See :mod:`viralscan._internal.gene_programs` for why the design is what it is; the short
 version is that a naive per-gene comparison cannot separate EBV latency from
 lytic replication in this data, so breadth is counted over distinct overlap
 groups using uniquely-placing molecules.
@@ -27,7 +27,7 @@ import pandas as pd
 import scanpy as sc
 from scipy import sparse
 
-from viralscan.gene_programs import (
+from viralscan._internal.gene_programs import (
     EVIDENCE_LAYER,
     Marker,
     Row,
@@ -39,11 +39,11 @@ from viralscan.gene_programs import (
     validate_catalogue,
     write_program_outputs,
 )
-from viralscan.run_context import RunContext
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.cellcalling import load_called_mask
-from viralscan.utils import setup_script_logging
-from viralscan.virus_grouping import detected_summary_rows, load_run_identity
+from viralscan._internal.run_context import RunContext
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts.cellcalling import load_called_mask
+from viralscan._internal.utils import setup_script_logging
+from viralscan._internal.virus_grouping import detected_summary_rows, load_run_identity
 
 log = setup_script_logging()
 
@@ -96,7 +96,7 @@ def _marker_matrix(
     so this is the one place the name-to-position mapping happens. A marker
     absent from the matrix becomes an all-zero column, which contributes no
     breadth rather than raising -- an unresolved marker is reported by
-    :func:`viralscan.gene_programs.resolve_markers`, not silently padded.
+    :func:`viralscan._internal.gene_programs.resolve_markers`, not silently padded.
 
     Column selection goes through scipy's own ``matrix[:, indices]`` rather than
     a hand-rolled ``indptr``/``indices`` traversal. The traversal is easy to get
@@ -338,7 +338,7 @@ def _attach_layer1_totals(summary: pd.DataFrame, layer1_path: str, molecule_colu
 def run(ctx: RunContext, done_file: str) -> None:
     """Snakemake entry point for one Run."""
     global config, output
-    from viralscan.kb_outputs import KbCountOutputs
+    from viralscan._internal.kb_outputs import KbCountOutputs
 
     config = ctx.config
     output = config.output

@@ -3,8 +3,8 @@
 import gzip
 from pathlib import Path
 
-from viralscan import evidence, utils
-from viralscan.star_run import plain_whitelist
+from viralscan._internal import evidence, utils
+from viralscan._internal.star_run import plain_whitelist
 
 
 def test_evidence_reexports_the_shared_helpers() -> None:

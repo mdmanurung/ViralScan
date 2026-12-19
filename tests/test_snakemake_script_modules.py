@@ -17,14 +17,14 @@ from pathlib import Path
 
 import pytest
 
-SCRIPTS_DIR = Path(__file__).parents[1] / "src" / "viralscan" / "scripts"
+SCRIPTS_DIR = Path(__file__).parents[1] / "src" / "viralscan" / "_internal" / "scripts"
 SNAKEFILE = Path(__file__).parents[1] / "src" / "viralscan" / "Snakefile"
 
 
 def snakemake_script_modules() -> list[Path]:
     """The ``script:`` targets named in the Snakefile."""
     text = SNAKEFILE.read_text(encoding="utf-8")
-    names = re.findall(r'script:\s*\n\s*"scripts/([A-Za-z_0-9]+\.py)"', text)
+    names = re.findall(r'script:\s*\n\s*"_internal/scripts/([A-Za-z_0-9]+\.py)"', text)
     assert names, "no script: targets found; the Snakefile layout changed"
     return [SCRIPTS_DIR / n for n in sorted(set(names))]
 

@@ -8,7 +8,12 @@ import pytest
 
 _SPEC = importlib.util.spec_from_file_location(
     "fastq_pair_check",
-    Path(__file__).parents[1] / "src" / "viralscan" / "scripts" / "fastq_pair_check.py",
+    Path(__file__).parents[1]
+    / "src"
+    / "viralscan"
+    / "_internal"
+    / "scripts"
+    / "fastq_pair_check.py",
 )
 fpc = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(fpc)
@@ -41,7 +46,7 @@ def test_pair_check_is_a_final_target_not_a_multimap_input():
     """Old runs must resume without rerunning multimap (they have no pair-check json)."""
     import re
 
-    text = (Path(fpc.__file__).parents[1] / "Snakefile").read_text()
+    text = (Path(fpc.__file__).parents[2] / "Snakefile").read_text()
     multimap = re.search(r"^rule multimap:.*?^rule ", text, re.S | re.M).group(0)
     assert "fastq_pair_check" not in multimap
     all_targets = re.search(r"^def _all_targets.*?return targets", text, re.S | re.M).group(0)

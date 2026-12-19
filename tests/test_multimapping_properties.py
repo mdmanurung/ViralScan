@@ -1,7 +1,7 @@
 """Property tests for the molecule counting contract over random fixtures (PLAN DEF-06).
 
 Every method must satisfy the same conservation laws, checked against an oracle that
-re-derives the contract from the raw records without using ``viralscan.multimapping``:
+re-derives the contract from the raw records without using ``viralscan._internal.multimapping``:
 
 * each (cell, UMI) molecule is exactly one of unique, ambiguous or unresolved;
 * allocated mass equals the number of ambiguous molecules, per cell and in total;
@@ -22,8 +22,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.defaults import MULTIMAP_METHODS
-from viralscan.multimapping import build_multimap_layers
+from viralscan._internal.defaults import MULTIMAP_METHODS
+from viralscan._internal.multimapping import build_multimap_layers
 
 SEEDS = range(40)
 PSEUDOCOUNT = 1.0
@@ -228,7 +228,7 @@ def dense_em_cell_reference(fixture, em_max_iter=100, em_tol=1e-6):
     """The pre-EMC-01 em-cell allocation, written densely from the public EM functions."""
     from collections import Counter
 
-    from viralscan.multimapping import em_cell_abundances, em_gene_abundances
+    from viralscan._internal.multimapping import em_cell_abundances, em_gene_abundances
 
     oracle = Oracle(fixture)
     pooled = Counter(tuple(sorted(genes)) for _, genes in oracle.ambiguous)

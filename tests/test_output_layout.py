@@ -2,15 +2,22 @@
 
 import argparse
 
-from viralscan.outputs import LAYOUT_VERSION, V3Outputs
-from viralscan.run_safety import build_run_manifest, write_combined_summary
+from viralscan._internal.outputs import LAYOUT_VERSION, V3Outputs
+from viralscan._internal.run_safety import build_run_manifest, write_combined_summary
 
 
 def test_v3_outputs_paths(tmp_path):
     out = V3Outputs.from_config_output(f"{tmp_path}/S/")
     assert out.results_dir == tmp_path / "S" / "results"
-    assert out.read_filtered_dir == tmp_path / "S" / "read_filtered"
+    assert out.read_filtered_dir == tmp_path / "S" / "intermediate" / "read_filtered"
     assert out.count_audit == tmp_path / "S" / "results" / "count_audit.tsv"
+
+
+def test_v3_outputs_falls_back_to_legacy_intermediate_dir(tmp_path):
+    legacy = tmp_path / "S" / "read_filtered"
+    legacy.mkdir(parents=True)
+    out = V3Outputs(tmp_path / "S")
+    assert out.read_filtered_dir == legacy
 
 
 def test_manifest_carries_layout_version():

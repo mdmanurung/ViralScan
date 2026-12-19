@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.anellovirus import (
+from viralscan._internal.anellovirus import (
     annotated_accessions,
     candidate_gene_ids,
     gtf_text_for,
@@ -38,12 +38,12 @@ from viralscan.anellovirus import (
     load_gene_table,
     merged_name_map,
 )
-from viralscan.scripts.ncbi_fetch import (
+from viralscan._internal.scripts.ncbi_fetch import (
     NCBIFetchError,
     _genbank_to_gtf,
     fetch_genbank,
 )
-from viralscan.virus_grouping import virus_name_for_gene
+from viralscan._internal.virus_grouping import virus_name_for_gene
 
 PANEL_TSV = Path("src/viralscan/data/anellovirus_accessions.tsv")
 GENE_TSV = Path("src/viralscan/data/anellovirus_genes.tsv")
@@ -453,7 +453,7 @@ class TestGtfEmission:
         assert "NC_002076.2_gene1" in candidates
 
     def test_build_reference_uses_the_catalogue(self, tmp_path) -> None:
-        from viralscan.scripts.build_reference import _anellovirus_gtf
+        from viralscan._internal.scripts.build_reference import _anellovirus_gtf
 
         fasta = tmp_path / "anello.fa"
         fasta.write_text(">NC_002076.2 Torque teno virus\n" + "ACGT" * 20 + "\n")
@@ -574,7 +574,7 @@ class TestGenbankConverterFixtures:
             _genbank_to_gtf(NO_CDS_RECORD, "KP343852.1")
 
     def test_catalogue_rows_carry_the_source_qualifiers(self) -> None:
-        from viralscan.scripts.ncbi_fetch import catalogue_rows
+        from viralscan._internal.scripts.ncbi_fetch import catalogue_rows
 
         rows = catalogue_rows("NC_002076.2", TTC_RECORD)
         assert {row["source_isolate"] for row in rows} == {"VT416"}
@@ -726,7 +726,7 @@ class TestLiveNcbi:
         assert gtf.count("\texon\t") >= 4, "spliced VP2/VP3 exons are missing"
 
     def test_live_catalogue_matches_the_shipped_rows(self, tmp_path) -> None:
-        from viralscan.scripts.ncbi_fetch import catalogue_rows
+        from viralscan._internal.scripts.ncbi_fetch import catalogue_rows
 
         _path, text = fetch_genbank(
             "NC_002076.2",

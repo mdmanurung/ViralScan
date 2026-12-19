@@ -24,8 +24,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from viralscan.scripts.ncbi_fetch import TAXONOMY_RANKS, fetch_taxonomy  # noqa: E402
-from viralscan.virus_catalog import catalogue_path, load_catalogue  # noqa: E402
+from viralscan._internal.scripts.ncbi_fetch import TAXONOMY_RANKS, fetch_taxonomy  # noqa: E402
+from viralscan._internal.virus_catalog import catalogue_path, load_catalogue  # noqa: E402
 
 DEFAULT_OUT = REPO_ROOT / "src" / "viralscan" / "data" / "virus_taxonomy.tsv"
 COLUMNS = (

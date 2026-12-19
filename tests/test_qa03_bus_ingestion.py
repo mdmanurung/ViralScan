@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from tests.test_multimapping_properties import build, random_fixture
-from viralscan.defaults import MULTIMAP_METHODS
+from viralscan._internal.defaults import MULTIMAP_METHODS
 
 BUFFER_SIZES = (1, 2, 3, 5, 7, 64, 8192)
 

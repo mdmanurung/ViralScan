@@ -19,8 +19,8 @@ import pytest
 
 matplotlib.use("Agg")
 
-from viralscan.evidence import interpretation_flags  # noqa: E402
-from viralscan.scripts import detection as D  # noqa: E402
+from viralscan._internal.evidence import interpretation_flags  # noqa: E402
+from viralscan._internal.scripts import detection as D  # noqa: E402
 
 LN20 = -math.log(0.05)  # 2.995732..., the 95 % upper bound on a Poisson mean given 0 events
 

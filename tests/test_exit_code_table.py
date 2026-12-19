@@ -18,5 +18,5 @@ def test_exit_code_table_lists_exactly_the_supported_codes() -> None:
 
 
 def test_the_signal_codes_are_set_where_the_table_says() -> None:
-    assert "sys.exit(130)" in (SRC / "menu.py").read_text(encoding="utf-8")
-    assert "sys.exit(143)" in (SRC / "run_safety.py").read_text(encoding="utf-8")
+    assert "sys.exit(130)" in (SRC / "_internal" / "menu.py").read_text(encoding="utf-8")
+    assert "sys.exit(143)" in (SRC / "_internal" / "run_safety.py").read_text(encoding="utf-8")

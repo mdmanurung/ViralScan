@@ -1,9 +1,9 @@
 import os
 import yaml
 
-from viralscan.chemistry import kb_whitelist_arg
-from viralscan.outputs import ANALYSIS_GENES
-from viralscan.resources import KB_WORKERS, bounded_workers
+from viralscan._internal.chemistry import kb_whitelist_arg
+from viralscan._internal.outputs import ANALYSIS_GENES
+from viralscan._internal.resources import KB_WORKERS, bounded_workers
 
 
 def _all_targets(wildcards):
@@ -43,13 +43,13 @@ def _kb_count_inputs(wildcards):
     if config.get("host_index"):
         # List the filtered FASTQs explicitly so Snakemake tracks the file
         # dependency, not just the sentinel.
-        inputs.append(f"{config['output']}host_filtered/R1.fastq.gz")
-        inputs.append(f"{config['output']}host_filtered/R2.fastq.gz")
+        inputs.append(f"{config['output']}intermediate/host_filtered/R1.fastq.gz")
+        inputs.append(f"{config['output']}intermediate/host_filtered/R2.fastq.gz")
         inputs.append(f"{config['output']}log/host_filter.done")
     # Inline, not the module-level _READ_FILTER: tests exec this function alone.
     if config.get("read_filter") not in (None, "", "off"):
-        inputs.append(f"{config['output']}read_filtered/R1.fastq.gz")
-        inputs.append(f"{config['output']}read_filtered/R2.fastq.gz")
+        inputs.append(f"{config['output']}intermediate/read_filtered/R1.fastq.gz")
+        inputs.append(f"{config['output']}intermediate/read_filtered/R2.fastq.gz")
         inputs.append(f"{config['output']}log/read_filter.done")
     return inputs
 
@@ -65,22 +65,22 @@ if _READ_FILTER:
         input:
             config_file = f"{config['output']}config.yaml",
             r1 = (
-                f"{config['output']}host_filtered/R1.fastq.gz"
+                f"{config['output']}intermediate/host_filtered/R1.fastq.gz"
                 if config.get("host_index") else config["sample1"]
             ),
             r2 = (
-                f"{config['output']}host_filtered/R2.fastq.gz"
+                f"{config['output']}intermediate/host_filtered/R2.fastq.gz"
                 if config.get("host_index") else config["sample2"]
             ),
         output:
-            r1   = f"{config['output']}read_filtered/R1.fastq.gz",
-            r2   = f"{config['output']}read_filtered/R2.fastq.gz",
+            r1   = f"{config['output']}intermediate/read_filtered/R1.fastq.gz",
+            r2   = f"{config['output']}intermediate/read_filtered/R2.fastq.gz",
             done = f"{config['output']}log/read_filter.done",
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
         threads: config.get("cores", 6)
         script:
-            "scripts/read_filter.py"
+            "_internal/scripts/read_filter.py"
 
 
 if config.get("host_index"):
@@ -88,14 +88,14 @@ if config.get("host_index"):
         input:
             f"{config['output']}config.yaml",
         output:
-            r1   = f"{config['output']}host_filtered/R1.fastq.gz",
-            r2   = f"{config['output']}host_filtered/R2.fastq.gz",
+            r1   = f"{config['output']}intermediate/host_filtered/R1.fastq.gz",
+            r2   = f"{config['output']}intermediate/host_filtered/R2.fastq.gz",
             done = f"{config['output']}log/host_filter.done",
         threads: config.get("cores", 6)
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
         script:
-            "scripts/host_filter.py"
+            "_internal/scripts/host_filter.py"
         
 # ── Anellovirus alignment branch (ANDET-09) ──────────────────────────────────
 # STARsolo on the host-unmapped reads, independent of kallisto. Defined only
@@ -122,7 +122,7 @@ if _ANELLO_ALIGN:
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
         script:
-            "scripts/anello_align.py"
+            "_internal/scripts/anello_align.py"
 
 
 # ── STARsolo host+virus confirmation arm (PLAN STAR-04) ─────────────────────
@@ -140,15 +140,15 @@ if _STAR_CONFIRM:
             r2 = config["kb_r2"],
             virus_identity = f"{config['output']}results/virus_identity.tsv",
         output:
-            bam = f"{config['output']}star_hostvirus/viral.bam",
-            bai = f"{config['output']}star_hostvirus/viral.bam.bai",
+            bam = f"{config['output']}intermediate/star_hostvirus/viral.bam",
+            bai = f"{config['output']}intermediate/star_hostvirus/viral.bam.bai",
             by_virus = f"{config['output']}results/star_support_by_virus.tsv",
             done = f"{config['output']}log/star_confirm.done",
         threads: config.get("cores", 6)
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
         script:
-            "scripts/star_confirm.py"
+            "_internal/scripts/star_confirm.py"
 
 
 def _detection_inputs(wildcards):
@@ -195,7 +195,8 @@ rule kb_count:
         WL={params.whitelist:q}
         WL_PLAIN=""
         KB_PREVIOUS=""
-        KB_FINAL={config[output]:q}kb-python
+        mkdir -p {config[output]:q}intermediate
+        KB_FINAL={config[output]:q}intermediate/kb-python
         trap '
             if [ -n "$KB_PREVIOUS" ] && [ ! -e "$KB_FINAL" ] && [ ! -L "$KB_FINAL" ]; then
                 if [ -e "$KB_PREVIOUS" ] || [ -L "$KB_PREVIOUS" ]; then
@@ -252,14 +253,14 @@ rule kb_count:
         # Keep the previous counts until the new products are ready; never move run metadata.
         KB_PREVIOUS=$(mktemp -d {config[output]:q}.kb-previous.XXXXXX)
         rmdir "$KB_PREVIOUS"
-        if [ -e {config[output]:q}kb-python ] || [ -L {config[output]:q}kb-python ]; then
-            mv {config[output]:q}kb-python "$KB_PREVIOUS"
+        if [ -e {config[output]:q}intermediate/kb-python ] || [ -L {config[output]:q}intermediate/kb-python ]; then
+            mv {config[output]:q}intermediate/kb-python "$KB_PREVIOUS"
         fi
-        if mv "$KB_STAGE" {config[output]:q}kb-python; then
+        if mv "$KB_STAGE" {config[output]:q}intermediate/kb-python; then
             rm -rf "$KB_PREVIOUS"
         else
             if [ -e "$KB_PREVIOUS" ] || [ -L "$KB_PREVIOUS" ]; then
-                mv "$KB_PREVIOUS" {config[output]:q}kb-python
+                mv "$KB_PREVIOUS" {config[output]:q}intermediate/kb-python
             fi
             exit 1
         fi
@@ -275,7 +276,7 @@ rule fastq_pair_check:
     output:
         f"{config['output']}log/fastq_pair_check.json"
     script:
-        "scripts/fastq_pair_check.py"
+        "_internal/scripts/fastq_pair_check.py"
 
 rule analysis:
     input:
@@ -287,7 +288,7 @@ rule analysis:
     params:
         configfile = lambda wildcards: f"{config['output']}config.yaml"
     script:
-        "scripts/analysis.py"
+        "_internal/scripts/analysis.py"
 
 rule multimap:
     input:
@@ -300,7 +301,7 @@ rule multimap:
         configfile = lambda wildcards: f"{config['output']}config.yaml",
         snakefile_dir = lambda wildcards: workflow.basedir
     script:
-        "scripts/multimap.py"
+        "_internal/scripts/multimap.py"
 
 # After detection, which calls the cells and writes results/called_cells.tsv: SCTK
 # scores only the called barcodes (empty droplets would shape its distributions).
@@ -315,7 +316,7 @@ if str(config.get("scautoqc", False)).lower() == "true":
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
         script:
-            "scripts/scautoqc.py"
+            "_internal/scripts/scautoqc.py"
 
 rule detection:
     input:
@@ -326,7 +327,7 @@ rule detection:
         configfile = lambda wildcards: f"{config['output']}config.yaml",
         snakefile_dir = lambda wildcards: workflow.basedir
     script:
-        "scripts/detection.py"
+        "_internal/scripts/detection.py"
 
 def _umap_inputs(wildcards):
     inputs = [
@@ -347,7 +348,7 @@ rule umap:
     params:
         configfile = lambda wildcards: f"{config['output']}config.yaml"
     script:
-        "scripts/umap.py"
+        "_internal/scripts/umap.py"
 
 
 # ── Gene-programme inference (optional, layer 2) ─────────────────────────────
@@ -367,7 +368,7 @@ if str(config.get("gene_programs", "")).lower() == "true":
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
         script:
-            "scripts/gene_programs.py"
+            "_internal/scripts/gene_programs.py"
 
 # ── Read-level evidence with host confirmation (optional, ANDET-04) ──────────
 # `viralscan evidence` for each detected Anelloviridae genus in viral_summary.tsv.
@@ -384,7 +385,7 @@ if str(config.get("auto_evidence", "")).lower() == "true":
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
         script:
-            "scripts/auto_evidence.py"
+            "_internal/scripts/auto_evidence.py"
 
 # ── Host-response module (optional) ──────────────────────────────────────────
 # When config["host_h5ad"] is set, run logistic regression associating virus
@@ -400,4 +401,4 @@ if config.get("host_h5ad"):
         params:
             configfile = lambda wildcards: f"{config['output']}config.yaml"
         script:
-            "scripts/hostresponse.py"
+            "_internal/scripts/hostresponse.py"

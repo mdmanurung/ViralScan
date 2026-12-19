@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
-from viralscan import discovery
+from viralscan._internal import discovery
 
 TOOLS = ("kraken2-build", "kraken2", "k2", "bustools")
 pytestmark = [
@@ -100,7 +100,7 @@ def _partly_ambiguous(seqs) -> str:
 
 def _fixture(work: Path):
     """Run directory, designed truth {(cb, umi): taxid or None} and called/off-cell barcodes."""
-    from viralscan.chemistry import onlist_path
+    from viralscan._internal.chemistry import onlist_path
 
     rng = random.Random(SEED)
     seqs = _genomes(rng)
@@ -169,7 +169,7 @@ def discovered(tmp_path_factory):
     work = tmp_path_factory.mktemp("disc_integration")
     run, db, truth, called, off, seqs = _fixture(work)
     out = work / "out"
-    from viralscan.menu import main
+    from viralscan._internal.menu import main
 
     argv = [
         "viralscan",

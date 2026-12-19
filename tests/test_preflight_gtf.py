@@ -2,10 +2,10 @@
 
 import pytest
 
-from viralscan import menu
-from viralscan.cli.parsers import build_parser
-from viralscan.data_fetch import ViralScanDataError
-from viralscan.validation import doctor_report
+from viralscan._internal import menu
+from viralscan._internal.cli.parsers import build_parser
+from viralscan._internal.data_fetch import ViralScanDataError
+from viralscan._internal.validation import doctor_report
 
 
 @pytest.fixture

@@ -12,21 +12,17 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from viralscan.errors import ViralScanError
+from viralscan.errors import RunOpenError
 
 if TYPE_CHECKING:
     import anndata
     import pandas
 
-    from viralscan.reads import VirusReads
+    from viralscan._internal.reads import VirusReads
 
 __all__ = ["Run", "open_run"]
 
 PER_CELL_TSV = Path("results") / "per_cell_viral.tsv"
-
-
-class RunOpenError(ViralScanError, ValueError):
-    """The path is not a finished run, or the sample is missing or ambiguous."""
 
 
 class Run:
@@ -44,9 +40,14 @@ class Run:
     def __repr__(self) -> str:
         return f"Run(root={str(self.root)!r}, sample={self.sample!r})"
 
+    @property
+    def report_path(self) -> Path:
+        """Path to the sample's interactive ``report.html``."""
+        return self.sample_dir / "report.html"
+
     def manifest(self) -> dict[str, Any]:
         """The run's ``run_manifest.json`` as a dict (options, versions, fingerprint)."""
-        from viralscan.run_safety import RUN_MANIFEST
+        from viralscan._internal.run_safety import RUN_MANIFEST
 
         manifest: dict[str, Any] = json.loads(
             (self.root / RUN_MANIFEST).read_text(encoding="utf-8")
@@ -58,10 +59,27 @@ class Run:
 
         ``core=True`` reads the 12-column ``results/viral_summary_core.tsv`` instead.
         """
-        from viralscan.outputs import V3Outputs  # lazy: keeps `import viralscan` light
+        from viralscan._internal.outputs import V3Outputs  # lazy: keeps `import viralscan` light
 
         outputs = V3Outputs(self.sample_dir)
         return self._read_tsv(outputs.viral_summary_core if core else outputs.viral_summary)
+
+    def detected(self, *, core: bool = True) -> pandas.DataFrame:
+        """Rows of :meth:`summary` marked ``detected == True``."""
+        df = self.summary(core=core)
+        if "detected" not in df.columns:
+            return df.iloc[0:0].copy()
+        flag = df["detected"].astype(str).str.lower() == "true"
+        return df[flag].reset_index(drop=True)
+
+    def status(self) -> list[dict[str, Any]]:
+        """Recorded post-hoc step attempts for this sample (oldest first)."""
+        from viralscan._internal.posthoc_record import read_records, records_dir
+
+        rec_dir = records_dir(self.root, None)
+        if rec_dir is None:
+            return []
+        return [rec for rec in read_records(rec_dir) if rec.get("sample") in (None, self.sample)]
 
     def cells(self, *, called_only: bool = False) -> pandas.DataFrame:
         """``results/per_cell_viral.tsv``: one row per infected cell and virus.
@@ -82,7 +100,7 @@ class Run:
         """
         import anndata
 
-        from viralscan.kb_outputs import KbCountOutputs
+        from viralscan._internal.kb_outputs import KbCountOutputs
 
         kb = KbCountOutputs(self.sample_dir)
         path = kb.adata_multimap if kb.adata_multimap.is_file() else kb.adata
@@ -107,17 +125,17 @@ class Run:
         replaces that default. ``write=True`` writes
         ``posthoc/enrichment/cell_type_enrichment.tsv``; ``results/`` is never changed.
         """
-        from viralscan.defaults import DEFAULTS
-        from viralscan.enrichment import cell_type_enrichment, write_cell_type_enrichment
-        from viralscan.outputs import posthoc_dir
-        from viralscan.runconfig import RunConfig
-        from viralscan.virus_catalog import merged_name_map
-        from viralscan.virus_grouping import (
+        from viralscan._internal.defaults import DEFAULTS
+        from viralscan._internal.enrichment import cell_type_enrichment, write_cell_type_enrichment
+        from viralscan._internal.outputs import posthoc_dir
+        from viralscan._internal.runconfig import RunConfig
+        from viralscan._internal.virus_catalog import merged_name_map
+        from viralscan._internal.virus_grouping import (
             detected_summary_rows,
             group_genes_by_identity,
             group_genes_by_virus,
         )
-        from viralscan.virus_identity import TABLE_FILENAME, VirusIdentityTable
+        from viralscan._internal.virus_identity import TABLE_FILENAME, VirusIdentityTable
 
         cell_types_path = Path(cell_types)
         if not cell_types_path.is_file():
@@ -165,19 +183,26 @@ class Run:
     def extract_reads(
         self,
         viruses: str | Iterable[str],
-        out_dir: str | Path,
+        out_dir: str | Path | None = None,
         *,
+        output: str | Path | None = None,
         cores: int = 4,
         viral_fasta: str | Path | None = None,
         host_fasta: str | Path | None = None,
     ) -> dict[str, VirusReads]:
-        """Extract reads supporting one or more detected viruses into ``out_dir``."""
-        from viralscan.reads import extract_virus_reads
+        """Extract reads supporting one or more detected viruses.
 
+        Defaults to ``<sample>/posthoc/evidence/`` unless ``out_dir`` or ``output`` is given.
+        """
+        from viralscan._internal.outputs import posthoc_dir
+        from viralscan._internal.reads import extract_virus_reads
+
+        target = output if output is not None else out_dir
+        resolved_out = target if target is not None else posthoc_dir(self.sample_dir, "evidence")
         return extract_virus_reads(
             self.sample_dir,
             viruses,
-            out_dir,
+            resolved_out,
             cores=cores,
             viral_fasta=viral_fasta,
             host_fasta=host_fasta,
@@ -198,7 +223,7 @@ def open_run(path: str | Path, sample: str | None = None) -> Run:
     names the sample when the root holds several. Raises :class:`RunOpenError` (a
     ``ValueError``) when the path is not a finished run or the sample is ambiguous.
     """
-    from viralscan.discovery import DiscoveryError, resolve_sample_dir
+    from viralscan._internal.discovery import DiscoveryError, resolve_sample_dir
 
     path = Path(path).resolve()  # "." has no name and is its own parent
     if (path / "config.yaml").is_file() and sample in (None, path.name):

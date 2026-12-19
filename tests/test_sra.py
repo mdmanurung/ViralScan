@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from viralscan import kbparams, sra
+from viralscan._internal import kbparams, sra
 
 DATA = Path(__file__).parent / "data"
 
@@ -195,7 +195,7 @@ def test_failed_download_removes_partial_fastqs_and_does_not_truncate(tmp_path: 
         raise sra.SraError(f"{cmd[0]} failed")
 
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr("viralscan.validation.missing_tools", lambda tools: [])
+        mp.setattr("viralscan._internal.validation.missing_tools", lambda tools: [])
         with pytest.raises(sra.SraError, match="prefetch failed"):
             sra.download_run(
                 rec, roles, tmp_path / "SRR1", tmp_path, download=flaky, tool=sra_tools_fail
@@ -212,7 +212,7 @@ def test_ena_failure_without_sra_tools_fails_loudly(tmp_path: Path, monkeypatch)
         dest.write_bytes(b"partial")
         raise sra.SraError("network")
 
-    monkeypatch.setattr("viralscan.validation.missing_tools", lambda tools: ["prefetch"])
+    monkeypatch.setattr("viralscan._internal.validation.missing_tools", lambda tools: ["prefetch"])
     with pytest.raises(sra.SraError, match="needs prefetch"):
         sra.download_run(rec, roles, tmp_path / "SRR1", tmp_path, download=bad)
     assert list((tmp_path / "SRR1" / "fastq").iterdir()) == []
@@ -222,7 +222,7 @@ def test_truncated_ena_file_is_rejected(tmp_path: Path, monkeypatch) -> None:
     rec = _rec(read_count=10)
     roles = sra.assign_roles({"1": 26.0, "2": 90.0})
     texts = {rec.urls[0]: _fastq(4, 26), rec.urls[1]: _fastq(4, 90)}
-    monkeypatch.setattr("viralscan.validation.missing_tools", lambda tools: ["prefetch"])
+    monkeypatch.setattr("viralscan._internal.validation.missing_tools", lambda tools: ["prefetch"])
     with pytest.raises(sra.SraError, match="archive lists 10"):
         sra.download_run(
             rec, roles, tmp_path / "SRR1", tmp_path, download=_fake_download_factory(texts)
@@ -430,11 +430,12 @@ def test_tool_failure_becomes_sra_error(monkeypatch) -> None:
     def boom(cmd, **_):
         raise subprocess.CalledProcessError(2, cmd, stderr=b"line1\nbad accession\n")
 
-    monkeypatch.setattr("viralscan.run_safety.run_in_group", boom)
+    monkeypatch.setattr("viralscan._internal.run_safety.run_in_group", boom)
     with pytest.raises(sra.SraError, match="prefetch exited 2: bad accession"):
         sra._run_tool(["prefetch", "SRR1"])
     monkeypatch.setattr(
-        "viralscan.run_safety.run_in_group", lambda *a, **k: (_ for _ in ()).throw(OSError("nope"))
+        "viralscan._internal.run_safety.run_in_group",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("nope")),
     )
     with pytest.raises(sra.SraError, match="could not run"):
         sra._run_tool(["prefetch", "SRR1"])
@@ -456,8 +457,8 @@ def test_ena_oserror_falls_back_to_sra_and_tool_failure_is_one_error(
         calls.append(cmd[0])
         raise subprocess.CalledProcessError(1, cmd, stderr=b"")
 
-    monkeypatch.setattr("viralscan.validation.missing_tools", lambda tools: [])
-    monkeypatch.setattr("viralscan.run_safety.run_in_group", failing_run)
+    monkeypatch.setattr("viralscan._internal.validation.missing_tools", lambda tools: [])
+    monkeypatch.setattr("viralscan._internal.run_safety.run_in_group", failing_run)
     with pytest.raises(sra.SraError, match="prefetch exited 1"):
         sra.download_run(rec, roles, tmp_path / "SRR1", tmp_path, download=disk_full)
     assert calls == ["prefetch"]

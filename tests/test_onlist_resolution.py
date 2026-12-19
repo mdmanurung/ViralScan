@@ -6,9 +6,9 @@ without kb-python's ``ngs_tools`` those arms ran without barcode correction inst
 
 import pytest
 
-from viralscan import chemistry, discovery
-from viralscan.chemistry import ChemistryError, onlist_path_or_none
-from viralscan.scripts import anello_align
+from viralscan._internal import chemistry, discovery
+from viralscan._internal.chemistry import ChemistryError, onlist_path_or_none
+from viralscan._internal.scripts import anello_align
 
 
 def _no_ngs_tools(name: str) -> str:

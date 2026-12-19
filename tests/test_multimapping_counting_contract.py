@@ -8,11 +8,11 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.kb_outputs import KbCountOutputs
-from viralscan.multimapping import build_multimap_layers
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import multimap
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal.kb_outputs import KbCountOutputs
+from viralscan._internal.multimapping import build_multimap_layers
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import multimap
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 
 def _fixture():
@@ -246,7 +246,7 @@ def test_run_manifest_schema_accepts_every_cli_multimap_method():
     import json
     from pathlib import Path
 
-    from viralscan.defaults import MULTIMAP_METHODS
+    from viralscan._internal.defaults import MULTIMAP_METHODS
 
     root = Path(__file__).resolve().parents[1]
     for rel in ("src/viralscan/schemas/v3",):

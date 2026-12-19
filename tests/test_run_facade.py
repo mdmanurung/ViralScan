@@ -104,7 +104,7 @@ def test_run_extract_reads_delegates_to_extract_virus_reads(
         captured["kwargs"] = kwargs
         return {"EBV": "ok"}
 
-    monkeypatch.setattr("viralscan.reads.extract_virus_reads", fake_extract)
+    monkeypatch.setattr("viralscan._internal.reads.extract_virus_reads", fake_extract)
     run = open_run(tmp_path)
     out = run.extract_reads("EBV", tmp_path / "reads", cores=2)
     assert out == {"EBV": "ok"}
@@ -181,7 +181,7 @@ def test_reading_never_writes(tmp_path: Path) -> None:
 def test_open_run_accepts_dot_and_a_repeated_sample_name(tmp_path, monkeypatch):
     """E2E-OPENRUN-01: open_run(".") and open_run(sample_dir, sample=...) were refused."""
     from viralscan import ViralScanError, open_run
-    from viralscan.run_safety import RUN_COMPLETE, RUN_MANIFEST
+    from viralscan._internal.run_safety import RUN_COMPLETE, RUN_MANIFEST
 
     root = tmp_path / "run"
     for name in ("S1", "S2"):

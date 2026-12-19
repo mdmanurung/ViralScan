@@ -2,7 +2,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
-from viralscan.evidence import MINIMAP2_ALIGN_OPTIONS
+from viralscan._internal.evidence import MINIMAP2_ALIGN_OPTIONS
 
 
 def _run(cmd: list[str], *, stdin: Optional[bytes] = None, capture: bool = False) -> bytes:

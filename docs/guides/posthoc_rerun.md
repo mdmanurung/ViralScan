@@ -2,7 +2,7 @@
 
 ViralScan separates primary quantification (`viralscan run`) from post-hoc
 re-analysis (`viralscan rerun`, `viralscan evidence`, `viralscan discover`,
-and `viralscan translated`). Post-hoc verbs never modify `results/` or
+and `viralscan discover translated`). Post-hoc verbs never modify `results/` or
 `run_complete.json`; instead they write isolated outputs under `posthoc/` (or
 an external `-o` path outside the primary run tree).
 

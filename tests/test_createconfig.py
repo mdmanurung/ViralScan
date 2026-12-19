@@ -14,21 +14,21 @@ from typing import Any
 import pytest
 import yaml
 
-from viralscan.defaults import DEFAULTS
-from viralscan.runconfig import RunConfig
+from viralscan._internal.defaults import DEFAULTS
+from viralscan._internal.runconfig import RunConfig
 
 # ---------------------------------------------------------------------------
 # Helper exercising the REAL config-building logic
 #
 # This used to be a mirror re-implementation of createconfig.py. It now
-# delegates to viralscan.runconfig.RunConfig so these tests cross the same seam
+# delegates to viralscan._internal.runconfig.RunConfig so these tests cross the same seam
 # the Snakemake rule does — no shadow copy that can silently drift.
 # ---------------------------------------------------------------------------
 
 
 def _build_cfg(cfg_in: dict[str, Any]) -> dict[str, Any]:
     """Build the config dict via the real RunConfig.from_snakemake_config."""
-    from viralscan.runconfig import RunConfig
+    from viralscan._internal.runconfig import RunConfig
 
     return RunConfig.from_snakemake_config(cfg_in).to_dict()
 
@@ -372,7 +372,7 @@ class TestRunConfigIsTheOnlyConfigWriter:
     """MECH-C: ``menu._write_run_config`` writes the typed ``config.yaml`` Snakemake reads."""
 
     def _rc(self, tmp_path: Path, **overrides):
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         return RunConfig.from_snakemake_config(
             _minimal_cfg_in(output=str(tmp_path / "sample") + "/", **overrides)
@@ -384,8 +384,8 @@ class TestRunConfigIsTheOnlyConfigWriter:
         assert isinstance(d["multimap_em_max_iter"], int)
 
     def test_writes_a_file_that_round_trips_and_creates_log(self, tmp_path: Path) -> None:
-        from viralscan.menu import _write_run_config
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.menu import _write_run_config
+        from viralscan._internal.runconfig import RunConfig
 
         rc = self._rc(tmp_path)
         path = _write_run_config(rc)
@@ -398,7 +398,7 @@ class TestRunConfigIsTheOnlyConfigWriter:
         """A fresh mtime on config.yaml re-runs kb_count, host_filter and analysis (SW-22)."""
         import os
 
-        from viralscan.menu import _write_run_config
+        from viralscan._internal.menu import _write_run_config
 
         rc = self._rc(tmp_path)
         path = _write_run_config(rc)
@@ -412,7 +412,7 @@ class TestRunConfigIsTheOnlyConfigWriter:
     ) -> None:
         import os
 
-        from viralscan.menu import _write_run_config
+        from viralscan._internal.menu import _write_run_config
 
         path = _write_run_config(self._rc(tmp_path, multimap_method="equal"))
         old = 1_000_000_000
@@ -424,11 +424,13 @@ class TestRunConfigIsTheOnlyConfigWriter:
         assert "host-conservative" in path.read_text() and path.stat().st_mtime == old
 
     def test_there_is_no_second_writer(self) -> None:
-        from viralscan import runconfig
+        from viralscan._internal import runconfig
 
         scripts = Path(runconfig.__file__).parent / "scripts"
         assert not (scripts / "createconfig.py").exists()
-        assert "create_config" not in (Path(runconfig.__file__).parent / "Snakefile").read_text()
+        assert (
+            "create_config" not in (Path(runconfig.__file__).parents[1] / "Snakefile").read_text()
+        )
         assert not hasattr(runconfig.RunConfig, "to_snakemake_config_args")
 
 
@@ -442,19 +444,19 @@ class TestFromYamlTrailingSlash:
         return p
 
     def test_missing_trailing_slash_is_added(self, tmp_path: Path) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         rc = RunConfig.from_yaml(self._write(tmp_path, "/some/run"))
         assert rc.output == "/some/run/"
 
     def test_existing_trailing_slash_preserved(self, tmp_path: Path) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         rc = RunConfig.from_yaml(self._write(tmp_path, "/some/run/"))
         assert rc.output == "/some/run/"
 
     def test_empty_output_untouched(self, tmp_path: Path) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         rc = RunConfig.from_yaml(self._write(tmp_path, ""))
         assert rc.output == ""

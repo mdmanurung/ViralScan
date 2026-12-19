@@ -18,8 +18,8 @@ import scanpy as sc
 from scipy import sparse
 
 from tests._exact_control import exact_control_kwargs
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection as D
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection as D
 
 SPIKEIN = "SPIKEIN_planted"
 DEPTH_PER_CELL = 50
@@ -133,7 +133,7 @@ class TestMeasurePositiveControl:
 
     def test_implied_divergence_is_none_below_the_identifiable_floor(self) -> None:
         """Capture under ~1e-8 cannot be attributed to divergence in float64."""
-        from viralscan.sensitivity import fragment_capture_exact
+        from viralscan._internal.sensitivity import fragment_capture_exact
 
         floor = fragment_capture_exact(D.MAX_IDENTIFIABLE_DIVERGENCE, read_length=90)
         assert D.substitution_model_implied_divergence(floor) is None
@@ -150,7 +150,7 @@ class TestMeasurePositiveControl:
             prev = d
 
     def test_implied_divergence_recovers_known_curve_points(self) -> None:
-        from viralscan.sensitivity import fragment_capture_exact
+        from viralscan._internal.sensitivity import fragment_capture_exact
 
         for d in (0.10, 0.15, 0.20, 0.25, 0.30, 0.40):
             capture = fragment_capture_exact(d, read_length=90)

@@ -14,13 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import contract
-from viralscan.defaults import (
+from viralscan._internal import contract
+from viralscan._internal.defaults import (
     DEFAULT_MULTIMAP_METHOD,
     MULTIMAP_METHOD_ALIASES,
     MULTIMAP_METHODS,
 )
-from viralscan.menu import build_parser
+from viralscan._internal.menu import build_parser
 
 ROOT = Path(__file__).resolve().parents[1]
 # Plans, audits and the manuscript draft describe history, not the shipped CLI.
@@ -352,7 +352,7 @@ def test_filename_check_catches_an_invented_file() -> None:
 
 
 def test_tchem_pins_in_docs_match_code() -> None:
-    from viralscan.tchem import PINNED_VERSION
+    from viralscan._internal.tchem import PINNED_VERSION
 
     install = (ROOT / "scripts" / "install_tchem.py").read_text()
     sha = dict(re.findall(r'"([a-z0-9_-]+-[a-z-]+)":\s*"([0-9a-f]{64})"', install))

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import chemistry, data_fetch, menu
+from viralscan._internal import chemistry, data_fetch, menu
 from viralscan.errors import ViralScanError
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "viralscan"
@@ -94,7 +94,7 @@ def test_data_fetch_failure_still_exits_1(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_evidence_plot_usage_error_still_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
-    from viralscan import competitive_plot
+    from viralscan._internal import competitive_plot
 
     def bad(args: argparse.Namespace) -> None:
         raise chemistry.ChemistryError("bad flag")  # a ViralScanError that is also a ValueError

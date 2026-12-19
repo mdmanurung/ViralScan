@@ -57,7 +57,7 @@ def _make_multimap_h5ad(path: Path) -> None:
 
 class TestSwapMultimapLayer:
     def test_swap_to_host_conservative(self, tmp_path: Path) -> None:
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "multimap.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -75,7 +75,7 @@ class TestSwapMultimapLayer:
         assert adata.uns["multimap_method"] == "host-conservative"
 
     def test_swap_to_equal(self, tmp_path: Path) -> None:
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "multimap.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -88,7 +88,7 @@ class TestSwapMultimapLayer:
         assert adata.uns["multimap_method"] == "equal"
 
     def test_swap_to_unique_weighted(self, tmp_path: Path) -> None:
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "multimap.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -105,7 +105,7 @@ class TestSwapMultimapLayer:
         """B3: a v3 h5ad with the count layers but without the per-method
         host-viral layers must NOT be swapped — the stale evidence tier would
         mislabel the new method. Caller falls back to a full rerun."""
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "multimap.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -123,7 +123,7 @@ class TestSwapMultimapLayer:
         assert adata2.uns["multimap_method"] == "equal"
 
     def test_swap_writes_no_alias_layers(self, tmp_path: Path) -> None:
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "multimap.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -133,7 +133,7 @@ class TestSwapMultimapLayer:
     def test_old_run_with_only_alias_names_still_swaps(self, tmp_path: Path) -> None:
         """An earlier version wrote counts_original / counts_corrected / counts_combined
         and a sibling-weighted copy of the equal layer, and may lack the canonical names."""
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "multimap.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -162,7 +162,7 @@ class TestSwapMultimapLayer:
         assert out.layers["counts_host_viral_selected"].toarray().max() == pytest.approx(4.0)
 
     def test_sibling_weighted_uses_the_equal_host_viral_layer(self, tmp_path: Path) -> None:
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "multimap.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -176,7 +176,7 @@ class TestSwapMultimapLayer:
         assert out.uns["multimap_method"] == "sibling-weighted"
 
     def test_returns_false_when_layer_missing(self, tmp_path: Path) -> None:
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         # Write h5ad without the pre-stored layers (simulates an older run).
         n_cells, n_genes = 2, 3
@@ -196,7 +196,7 @@ class TestSwapMultimapLayer:
         assert "counts_ambiguous_allocated" not in adata2.layers
 
     def test_pre_v3_h5ad_is_not_numerically_migrated(self, tmp_path: Path) -> None:
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "legacy.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -209,7 +209,7 @@ class TestSwapMultimapLayer:
         np.testing.assert_array_equal(ad.read_h5ad(h5ad).X.toarray(), before.toarray())
 
     def test_other_layers_preserved_after_swap(self, tmp_path: Path) -> None:
-        from viralscan.menu import _swap_multimap_layer
+        from viralscan._internal.menu import _swap_multimap_layer
 
         h5ad = tmp_path / "multimap.h5ad"
         _make_multimap_h5ad(h5ad)
@@ -224,7 +224,7 @@ class TestSwapMultimapLayer:
 class TestRerunMultimapParser:
     def test_rerun_multimap_help(self) -> None:
         with patch("sys.argv", ["viralscan", "rerun", "multimap", "--help"]):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             with pytest.raises(SystemExit) as exc:
                 create_help()
@@ -245,7 +245,7 @@ class TestRerunMultimapParser:
                 "host-conservative",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args._subcommand == "rerun-multimap"
@@ -268,7 +268,7 @@ class TestRerunMultimapParser:
                 "bogus",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             with pytest.raises(SystemExit):
                 create_help()
@@ -279,7 +279,7 @@ class TestRerunLeavesSourceUntouched:
 
     @staticmethod
     def _source_run(root: Path) -> Path:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         sample = root / "source" / "SAMPLE"
         (sample / "log").mkdir(parents=True)
@@ -299,7 +299,7 @@ class TestRerunLeavesSourceUntouched:
     def test_fast_layer_swap_writes_the_copy_not_the_source(self, tmp_path: Path) -> None:
         import argparse
 
-        from viralscan import menu
+        from viralscan._internal import menu
 
         source = self._source_run(tmp_path)
         rel = Path("SAMPLE/kb-python/counts_unfiltered/adata_multimap.h5ad")
@@ -322,13 +322,21 @@ class TestRerunLeavesSourceUntouched:
             menu._run_rerun_multimap(args)
 
         assert self._sha(source / rel) == before, "rerun-multimap modified the source run"
-        swapped = ad.read_h5ad(tmp_path / "rerun" / rel)
+        swapped = ad.read_h5ad(
+            tmp_path
+            / "rerun"
+            / "SAMPLE"
+            / "intermediate"
+            / "kb-python"
+            / "counts_unfiltered"
+            / "adata_multimap.h5ad"
+        )
         assert swapped.uns["multimap_method"] == "host-conservative"
 
         # snakemake reads the copy's config.yaml, whose `output` is the copy's sample dir
         # with the trailing separator the Snakefile's f"{config['output']}log/..." paths need.
         snakemake_argv = run.call_args_list[0].args[0]
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         config_file = tmp_path / "rerun" / "SAMPLE" / "config.yaml"
         assert snakemake_argv[-2:] == ["--configfile", str(config_file)]
@@ -345,7 +353,7 @@ class TestRerunLeavesSourceUntouched:
         """
         import argparse
 
-        from viralscan import menu
+        from viralscan._internal import menu
 
         source = self._source_run(tmp_path)
         old = 1_000_000_000
@@ -379,7 +387,7 @@ class TestRerunLeavesSourceUntouched:
         method would survive in a tree labelled with the new one. Only a full pass rewrites them."""
         import argparse
 
-        from viralscan import menu
+        from viralscan._internal import menu
 
         source = self._source_run(tmp_path)
         if has_assignments:
@@ -416,7 +424,7 @@ class TestRerunMultimapEmCellAf:
     def test_parser_accepts_the_hidden_method(self) -> None:
         argv = ["viralscan", "rerun", "multimap", "--run-dir", "source/", "-o", "out/"]
         with patch("sys.argv", [*argv, "--multimap-method", "em-cell-af"]):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             assert create_help().multimap_method == "em-cell-af"
 
@@ -430,8 +438,8 @@ class TestRerunMultimapEmCellAf:
         config.yaml names the method that snakemake's multimap rule then computes."""
         import argparse
 
-        from viralscan import menu
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal import menu
+        from viralscan._internal.runconfig import RunConfig
 
         source = TestRerunLeavesSourceUntouched._source_run(tmp_path)
         args = argparse.Namespace(

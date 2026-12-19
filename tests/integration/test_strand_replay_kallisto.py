@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.evidence import have_tools, kallisto_technology
-from viralscan.validation import tool_path
+from viralscan._internal.evidence import have_tools, kallisto_technology
+from viralscan._internal.validation import tool_path
 
 _N = 200
 

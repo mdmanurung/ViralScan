@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import menu
-from viralscan.run_safety import (
+from viralscan._internal import menu
+from viralscan._internal.run_safety import (
     LOCK_NAME,
     RunSafetyError,
     acquire_run_lock,
@@ -42,7 +42,7 @@ def test_lock_refuses_live_holder_and_replaces_dead_one(tmp_path: Path, caplog) 
 
 def test_lock_blocks_second_run_and_is_released_at_exit(tmp_path: Path) -> None:
     code = (
-        "import sys;from pathlib import Path;from viralscan.run_safety import *;"
+        "import sys;from pathlib import Path;from viralscan._internal.run_safety import *;"
         "d=Path(sys.argv[1]);acquire_run_lock(d);"
         "prepare_output_directory(d,{'run_fingerprint':'f','options':{}},"
         "resume=False,overwrite=False,yes=True);print('held',flush=True);sys.stdin.read()"
@@ -98,7 +98,7 @@ def test_bad_output_paths_are_run_safety_errors(tmp_path: Path) -> None:
 
 
 def test_inventory_ignores_tmp_staging() -> None:
-    from viralscan.artifact_inventory import is_ignored
+    from viralscan._internal.artifact_inventory import is_ignored
 
     assert is_ignored("results/artifact_inventory.json.tmp")
 
@@ -107,7 +107,7 @@ def test_sigterm_is_forwarded_to_the_snakemake_group(tmp_path: Path) -> None:
     pidfile = tmp_path / "child.pid"
     child = f"import os,time;open({str(pidfile)!r},'w').write(str(os.getpid()));time.sleep(60)"
     code = (
-        "import sys;from viralscan import menu;"
+        "import sys;from viralscan._internal import menu;"
         f"menu._run_snakemake([sys.executable,'-c',{child!r}],what='x',hint='h')"
     )
     parent = subprocess.Popen([sys.executable, "-c", code])
@@ -206,7 +206,7 @@ def test_resume_unlocks_snakemake_first_and_logs_the_attempt(run_main) -> None:
 
 
 def test_run_in_group_captures_and_raises_like_subprocess_run() -> None:
-    from viralscan.run_safety import run_in_group
+    from viralscan._internal.run_safety import run_in_group
 
     code = "import sys;print('out');sys.exit(3)"
     with pytest.raises(subprocess.CalledProcessError) as err:

@@ -6,8 +6,8 @@ import anndata as ad
 import pandas as pd
 from scipy import sparse
 
-from viralscan.gene_programs import EVIDENCE_LAYER, load_catalogue, summarise_programs
-from viralscan.scripts.gene_programs import run_one
+from viralscan._internal.gene_programs import EVIDENCE_LAYER, load_catalogue, summarise_programs
+from viralscan._internal.scripts.gene_programs import run_one
 
 EBV = "Epstein-Barr virus"
 

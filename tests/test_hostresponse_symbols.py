@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from viralscan.scripts.hostresponse import (
+from viralscan._internal.scripts.hostresponse import (
     _add_symbol_column,
     _looks_like_ensembl,
     _map_ensembl_to_symbols,

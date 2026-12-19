@@ -1,11 +1,11 @@
-"""viralscan.reads: FASTA loading, lineage loading and the extract_virus_reads dispatch."""
+"""viralscan._internal.reads: FASTA loading, lineage loading and the extract_virus_reads dispatch."""
 
 import gzip
 import sys
 
 import pytest
 
-from viralscan import reads
+from viralscan._internal import reads
 
 
 def _fake_run_evidence(args):
@@ -19,7 +19,7 @@ def _fake_run_evidence(args):
 
 
 def test_extract_and_load(tmp_path, monkeypatch):
-    import viralscan.scripts.evidence_run as er
+    import viralscan._internal.scripts.evidence_run as er
 
     seen = []
     monkeypatch.setattr(er, "run_evidence", lambda a: (seen.append(a), _fake_run_evidence(a)))
@@ -36,7 +36,7 @@ def test_extract_and_load(tmp_path, monkeypatch):
 
 
 def test_failure_raises_not_exits(tmp_path, monkeypatch):
-    import viralscan.scripts.evidence_run as er
+    import viralscan._internal.scripts.evidence_run as er
 
     monkeypatch.setattr(er, "run_evidence", lambda a: sys.exit(1))
     with pytest.raises(RuntimeError, match="read extraction failed"):
@@ -44,7 +44,7 @@ def test_failure_raises_not_exits(tmp_path, monkeypatch):
 
 
 def test_colliding_selectors_use_distinct_stable_outputs(tmp_path, monkeypatch):
-    import viralscan.scripts.evidence_run as er
+    import viralscan._internal.scripts.evidence_run as er
 
     seen = []
     monkeypatch.setattr(er, "run_evidence", lambda a: (seen.append(a), _fake_run_evidence(a)))
@@ -61,7 +61,7 @@ def test_colliding_selectors_use_distinct_stable_outputs(tmp_path, monkeypatch):
 
 
 def test_duplicate_selector_extracts_once(tmp_path, monkeypatch):
-    import viralscan.scripts.evidence_run as er
+    import viralscan._internal.scripts.evidence_run as er
 
     seen = []
     monkeypatch.setattr(er, "run_evidence", lambda a: (seen.append(a), _fake_run_evidence(a)))
@@ -70,7 +70,7 @@ def test_duplicate_selector_extracts_once(tmp_path, monkeypatch):
 
 
 def test_empty_output_slug_fails_before_extraction(tmp_path, monkeypatch):
-    import viralscan.scripts.evidence_run as er
+    import viralscan._internal.scripts.evidence_run as er
 
     seen = []
     monkeypatch.setattr(er, "run_evidence", seen.append)
@@ -82,7 +82,7 @@ def test_empty_output_slug_fails_before_extraction(tmp_path, monkeypatch):
 def test_disambiguated_name_collision_fails_before_extraction(tmp_path, monkeypatch):
     import hashlib
 
-    import viralscan.scripts.evidence_run as er
+    import viralscan._internal.scripts.evidence_run as er
 
     seen = []
     monkeypatch.setattr(er, "run_evidence", seen.append)

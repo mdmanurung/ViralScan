@@ -1,6 +1,6 @@
 """Integration test: live minimap2 → BAM → samtools coverage → BLAST chain.
 
-Validates the ``viralscan.evidence`` subprocess wrappers against the real
+Validates the ``viralscan._internal.evidence`` subprocess wrappers against the real
 binaries (minimap2, samtools, blastn, makeblastdb) using a fully synthetic,
 deterministic viral genome and reads — **no public data, no network access**.
 
@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.evidence import (
+from viralscan._internal.evidence import (
     align_reads_to_viral,
     blast_identity,
     competitive_blast_identity,

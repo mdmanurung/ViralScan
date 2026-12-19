@@ -2,7 +2,7 @@
 
 import pytest
 
-from viralscan import coverage_gene_track as gt
+from viralscan._internal import coverage_gene_track as gt
 
 
 def row(feature, start, end, strand="+", **attributes):

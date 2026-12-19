@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from viralscan.scripts import detection
+from viralscan._internal.scripts import detection
 
 
 def oracle(var_names, matrix, viral_accessions, threshold=1, groups=None):

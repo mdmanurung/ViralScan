@@ -13,13 +13,13 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.run_safety import (
+from viralscan._internal.run_safety import (
     RUN_MANIFEST,
     build_run_manifest,
     prepare_output_directory,
     write_run_complete,
 )
-from viralscan.validation import (
+from viralscan._internal.validation import (
     REQUIRED_V3_SCHEMAS,
     doctor_report,
     packaged_schema_resource,
@@ -159,7 +159,7 @@ def _no_multimapping_run(tmp_path: Path) -> Path:
 
 
 def _run_with_inventory(tmp_path: Path) -> Path:
-    from viralscan.artifact_inventory import write_artifact_inventory
+    from viralscan._internal.artifact_inventory import write_artifact_inventory
 
     run = _valid_run(tmp_path)
     results = run / "sample" / "results"
@@ -244,7 +244,7 @@ def test_all_required_v3_schemas_are_packaged() -> None:
 
 def test_doctor_fails_closed_when_packaged_schemas_are_missing() -> None:
     with patch(
-        "viralscan.validation.packaged_schema_resource",
+        "viralscan._internal.validation.packaged_schema_resource",
         side_effect=FileNotFoundError("missing packaged schema"),
     ):
         report = doctor_report("pip")
@@ -256,7 +256,7 @@ def test_doctor_fails_closed_when_packaged_schemas_are_missing() -> None:
 def test_validate_run_fails_closed_when_packaged_schema_is_missing(tmp_path: Path) -> None:
     run = _valid_run(tmp_path)
     with patch(
-        "viralscan.validation.packaged_schema_resource",
+        "viralscan._internal.validation.packaged_schema_resource",
         side_effect=FileNotFoundError("missing packaged schema"),
     ):
         report = validate_run(run)
@@ -289,7 +289,7 @@ def test_h5ad_contract_is_not_mistaken_for_a_json_schema() -> None:
 
 def test_matrix_checks_are_driven_by_the_packaged_contract() -> None:
     """The contract file and the enforced checks must not be two sources of truth."""
-    from viralscan.validation import h5ad_contract
+    from viralscan._internal.validation import h5ad_contract
 
     contract = h5ad_contract()
 
@@ -401,14 +401,14 @@ def test_an_empty_manifest_no_longer_skips_schema_validation(tmp_path: Path) -> 
 
 def test_writing_an_artifact_that_violates_its_schema_raises(tmp_path: Path) -> None:
     """Write boundary raises; ViralScan authors these, so a violation is a defect."""
-    from viralscan.validation import SchemaContractError, require_schema_valid
+    from viralscan._internal.validation import SchemaContractError, require_schema_valid
 
     with pytest.raises(SchemaContractError, match="refusing to write"):
         require_schema_valid({"schema_version": "3.0.0"}, "reference_manifest.schema.json")
 
 
 def test_writing_a_conformant_artifact_is_allowed() -> None:
-    from viralscan.validation import require_schema_valid
+    from viralscan._internal.validation import require_schema_valid
 
     require_schema_valid(
         {
@@ -426,7 +426,7 @@ def test_writing_a_conformant_artifact_is_allowed() -> None:
 
 def test_numpy_scalars_do_not_trip_the_write_boundary() -> None:
     """Counters arrive as np.int64 in production but as int in every fixture."""
-    from viralscan.validation import require_schema_valid
+    from viralscan._internal.validation import require_schema_valid
 
     require_schema_valid(
         {
@@ -453,7 +453,7 @@ The goal of the wrapper is to simplify downloading and running of the kallisto
 @pytest.fixture
 def kb_bins(tmp_path):
     """A fake kb install whose bundled binaries differ from the ones on PATH."""
-    from viralscan import validation
+    from viralscan._internal import validation
 
     k, b = tmp_path / "kb_kallisto", tmp_path / "kb_bustools"
     k.write_bytes(b"bundled-kallisto")
@@ -473,7 +473,7 @@ def _fake_run(stdout):
 
 def test_kallisto_and_bustools_resolve_to_the_binaries_kb_runs(kb_bins):
     """A same-version conda kallisto on PATH must lose to kb's own (REL-16)."""
-    from viralscan import validation
+    from viralscan._internal import validation
 
     k, b = kb_bins
     which = {"kb": "/env/bin/kb", "kallisto": "/conda/bin/kallisto", "STAR": "/env/bin/STAR"}
@@ -490,7 +490,7 @@ def test_kallisto_and_bustools_resolve_to_the_binaries_kb_runs(kb_bins):
 
 
 def test_without_kb_the_tools_fall_back_to_path(kb_bins):
-    from viralscan import validation
+    from viralscan._internal import validation
 
     which = {"kallisto": "/conda/bin/kallisto"}
     with patch.object(validation.shutil, "which", which.get):
@@ -500,7 +500,7 @@ def test_without_kb_the_tools_fall_back_to_path(kb_bins):
 
 
 def test_unreadable_kb_info_falls_back_to_path(kb_bins):
-    from viralscan import validation
+    from viralscan._internal import validation
 
     which = {"kb": "/env/bin/kb", "kallisto": "/conda/bin/kallisto"}
     with (
@@ -511,17 +511,18 @@ def test_unreadable_kb_info_falls_back_to_path(kb_bins):
 
 
 def test_doctor_discovery_profile_checks_kraken_tools_only() -> None:
-    from viralscan.validation import FULL_TOOLS
+    from viralscan._internal.validation import FULL_TOOLS
 
     with patch(
-        "viralscan.validation.tool_path", side_effect=lambda n: None if n == "k2" else f"/x/{n}"
+        "viralscan._internal.validation.tool_path",
+        side_effect=lambda n: None if n == "k2" else f"/x/{n}",
     ):
         report = doctor_report("discovery")
     assert set(report["tools"]) == {"kraken2", "k2", "bustools"}
     assert "snakemake" not in report["python"]
     assert report["ok"] is False
     assert "kraken2" not in FULL_TOOLS
-    with patch("viralscan.validation.tool_path", side_effect=lambda n: f"/x/{n}"):
+    with patch("viralscan._internal.validation.tool_path", side_effect=lambda n: f"/x/{n}"):
         assert doctor_report("discovery")["ok"] is True
     with pytest.raises(ValueError):
         doctor_report("bogus")

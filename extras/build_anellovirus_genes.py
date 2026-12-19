@@ -5,7 +5,7 @@ The bug this fixes
 The 2,042-accession Anelloviridae panel used to reach every built reference as
 one placeholder gene per genome — ``{accession}_gene1`` spanning the whole
 genome, emitted by
-:func:`viralscan.scripts.build_reference._genome_as_transcript_gtf`.  The
+:func:`viralscan._internal.scripts.build_reference._genome_as_transcript_gtf`.  The
 GenBank path was never taken for the panel even though NCBI annotates real CDS
 features: ``scripts/build_bundled_panel_ref.py`` and
 ``build_anellovirus_reference`` both discarded the GenBank-derived GTF that
@@ -32,7 +32,7 @@ It is cache-first and resumable
 2,042 GenBank retrievals at NCBI's 3 requests/second unauthenticated ceiling is
 ~12 minutes of wall clock, and a re-run must be free.  Two properties give that:
 
-* the raw flatfile is cached by :func:`viralscan.scripts.ncbi_fetch.fetch_genbank`
+* the raw flatfile is cached by :func:`viralscan._internal.scripts.ncbi_fetch.fetch_genbank`
   with a ``.sha256`` sidecar, so a second run reads from disk;
 * nothing is written until every accession has been attempted, so an
   interrupted run loses no work beyond the flatfiles it had already cached.
@@ -103,8 +103,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from viralscan.anellovirus import load_accession_table  # noqa: E402
-from viralscan.scripts.ncbi_fetch import (  # noqa: E402
+from viralscan._internal.anellovirus import load_accession_table  # noqa: E402
+from viralscan._internal.scripts.ncbi_fetch import (  # noqa: E402
     DEFAULT_CACHE_DIR,
     NCBIFetchError,
     catalogue_rows,

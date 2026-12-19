@@ -166,7 +166,7 @@ def run_tiny(args: argparse.Namespace) -> dict:
             runner,
             [
                 "python", "-c",
-                "from viralscan.validation import tool_path; print(tool_path('kallisto'))",
+                "from viralscan._internal.validation import tool_path; print(tool_path('kallisto'))",
             ],
             work,
             log,

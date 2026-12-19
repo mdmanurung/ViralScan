@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from viralscan import menu
-from viralscan.resources import bounded_workers
-from viralscan.scripts import build_reference as br
+from viralscan._internal import menu
+from viralscan._internal.resources import bounded_workers
+from viralscan._internal.scripts import build_reference as br
 
 LEGACY_CORES = [None, 1, 2, 3, 6, 8, 32]
 
@@ -208,8 +208,8 @@ def _recording_native_run(commands):
 @pytest.mark.parametrize("panel", ["anellovirus", "combined"])
 def test_build_ref_main_threads_cores_to_every_native_tool(tmp_path, monkeypatch, panel):
     """viralscan build ref --cores 2: kb, minimap2 and cd-hit-est all get 2 (not 8/3/all)."""
-    from viralscan import data_fetch
-    from viralscan.scripts import ncbi_fetch
+    from viralscan._internal import data_fetch
+    from viralscan._internal.scripts import ncbi_fetch
 
     def dna(n, seed):
         rng = random.Random(seed)
@@ -310,7 +310,7 @@ def test_count_legacy_request_and_library_environment(tmp_path, cores, whitelist
     }
     done = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
-    request = json.loads((out / "kb-python/request.json").read_text())
+    request = json.loads((out / "intermediate/kb-python/request.json").read_text())
     assert request["argv"][:3] == ["count", "-t", str(expected)]
     assert request["argv"].count("-t") == 1
     assert ("-w" in request["argv"]) is whitelist

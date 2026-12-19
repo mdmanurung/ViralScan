@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from viralscan.evidence import (
+from viralscan._internal.evidence import (
     _cb_umi,
     _cigar_ref_span,
     _parse_sam_read_starts,

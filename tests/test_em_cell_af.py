@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.multimapping import (
+from viralscan._internal.multimapping import (
     AF_INIT_OFFSET,
     AF_INIT_SCALE,
     AF_MIN_OUTPUT_ALPHA,

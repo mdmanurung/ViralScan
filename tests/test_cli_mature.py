@@ -7,8 +7,8 @@ import sys
 
 import pytest
 
-from viralscan import menu
-from viralscan.cli.parsers import build_parser
+from viralscan._internal import menu
+from viralscan._internal.cli.parsers import build_parser
 
 
 def _sub(name):
@@ -47,7 +47,12 @@ def test_flag_combination_error_exits_2():
 
 @pytest.mark.parametrize(
     "path",
-    [("build", "star-index"), ("build", "translated-index"), ("translated",), ("discover", "run")],
+    [
+        ("build", "star-index"),
+        ("build", "translated-index"),
+        ("discover", "translated"),
+        ("discover", "run"),
+    ],
 )
 def test_cores_flag_present(path):
     sub = build_parser()
@@ -211,7 +216,7 @@ def test_default_flags_do_not_warn(run_argv, caplog):
 
 
 def test_build_ref_missing_host_exits_2(tmp_path):
-    from viralscan.scripts.build_reference import build_ref_main
+    from viralscan._internal.scripts.build_reference import build_ref_main
 
     args = build_parser().parse_args(
         ["build", "ref", "--output", str(tmp_path), "--virus-accessions", "NC_1"]
@@ -230,7 +235,7 @@ def test_build_ref_missing_host_exits_2(tmp_path):
     ],
 )
 def test_validate_run_malformed_manifest_reports_issues(tmp_path, manifest):
-    from viralscan.validation import validate_run
+    from viralscan._internal.validation import validate_run
 
     (tmp_path / "run_manifest.json").write_text(manifest)
     assert validate_run(tmp_path)["ok"] is False
@@ -272,7 +277,7 @@ def test_bad_inputs_give_one_error_line(tmp_path, case):
 
 
 def test_translated_index_checks_inputs_before_download(monkeypatch, tmp_path):
-    from viralscan import translated
+    from viralscan._internal import translated
 
     monkeypatch.setattr(translated, "fetch_palmdb", lambda *a: pytest.fail("downloaded"))
     ns = argparse.Namespace(
@@ -302,14 +307,14 @@ def _mask(tmp_path, name: str, content: bytes):
 )
 def test_translated_index_refuses_a_host_mask_that_is_not_fasta(tmp_path, name, content):
     """E2E-HOSTMASK-01: a retrieval receipt (JSON) used to be passed to `kb ref --d-list` unchecked."""
-    from viralscan import translated
+    from viralscan._internal import translated
 
     with pytest.raises(translated.TranslatedError, match="not a FASTA"):
         translated.require_fasta(_mask(tmp_path, name, content), "--host-mask")
 
 
 def test_translated_index_refuses_a_damaged_gzip_host_mask(tmp_path):
-    from viralscan import translated
+    from viralscan._internal import translated
 
     whole = gzip.compress(b">ENST1\nACGT\n" * 5000)
     with pytest.raises(translated.TranslatedError, match="damaged gzip"):
@@ -319,7 +324,7 @@ def test_translated_index_refuses_a_damaged_gzip_host_mask(tmp_path):
 @pytest.mark.parametrize("name", ["mask.fa", "mask.fa.gz", "mask_no_suffix.bin", "bom.fa"])
 def test_translated_index_accepts_a_fasta_host_mask(tmp_path, name):
     """Plain, gzip (also under another name) and a UTF-8 BOM all pass the check."""
-    from viralscan import translated
+    from viralscan._internal import translated
 
     body = b">ENST1 cdna\nACGT\n"
     content = {
@@ -332,7 +337,7 @@ def test_translated_index_accepts_a_fasta_host_mask(tmp_path, name):
 
 
 def test_translated_index_checks_the_host_mask_before_any_download(monkeypatch, tmp_path):
-    from viralscan import translated
+    from viralscan._internal import translated
 
     monkeypatch.setattr(translated, "fetch_palmdb", lambda *a: pytest.fail("downloaded"))
     proteins = tmp_path / "proteins"

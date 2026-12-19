@@ -14,14 +14,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from viralscan import virus_catalog
-from viralscan.virus_grouping import (
+from viralscan._internal import virus_catalog
+from viralscan._internal.virus_grouping import (
     group_genes_by_identity,
     legacy_eve_risk,
     load_run_identity,
     virus_facts,
 )
-from viralscan.virus_identity import (
+from viralscan._internal.virus_identity import (
     ANELLOVIRIDAE,
     GeneIdentity,
     VirusIdentityTable,
@@ -173,8 +173,8 @@ def test_one_eve_gene_flags_the_whole_virus() -> None:
 def test_reference_role_survives_identity_tsv_summary_and_html(tmp_path, role) -> None:
     import pandas as pd
 
-    from viralscan.runconfig import RunConfig
-    from viralscan.scripts.detection import generate_html_report, write_tsv_outputs
+    from viralscan._internal.runconfig import RunConfig
+    from viralscan._internal.scripts.detection import generate_html_report, write_tsv_outputs
 
     table = _table(
         GeneIdentity("g1", "A", "catalogued", True, "taxid:1", "V", role=role),
@@ -290,7 +290,7 @@ def test_unparseable_table_raises(tmp_path: Path) -> None:
 
 
 def test_multimap_partition_reads_the_table_not_analysis_txt(tmp_path: Path) -> None:
-    from viralscan.scripts.multimap import viral_gene_partition
+    from viralscan._internal.scripts.multimap import viral_gene_partition
 
     (tmp_path / "log").mkdir()
     (tmp_path / "log" / "analysis.txt").write_text("hostgene\nv1\n")
@@ -302,7 +302,7 @@ def test_multimap_partition_reads_the_table_not_analysis_txt(tmp_path: Path) -> 
 
 
 def test_multimap_partition_legacy_fallback(tmp_path: Path) -> None:
-    from viralscan.scripts.multimap import viral_gene_partition
+    from viralscan._internal.scripts.multimap import viral_gene_partition
 
     (tmp_path / "log").mkdir()
     (tmp_path / "log" / "analysis.txt").write_text("v1\nv2\n")
@@ -314,7 +314,7 @@ def test_multimap_partition_legacy_fallback(tmp_path: Path) -> None:
 
 
 def test_sibling_note_uses_table_groups() -> None:
-    from viralscan.scripts.detection import check_sibling_crossmapping
+    from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
     stats = {
         "Human herpesvirus 6b": {"viral_molecules_total_est": 5000},
@@ -330,7 +330,7 @@ def test_sibling_note_uses_table_groups() -> None:
 
 def test_sibling_note_needs_no_name_pair() -> None:
     """EBV-2 is a sibling through the table even though no name pair lists it."""
-    from viralscan.scripts.detection import check_sibling_crossmapping
+    from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
     stats = {
         "Epstein-Barr virus": {"viral_molecules_total_est": 10000},
@@ -345,8 +345,8 @@ def test_sibling_note_needs_no_name_pair() -> None:
 def test_write_tsv_outputs_eve_risk_comes_from_facts(tmp_path: Path) -> None:
     import pandas as pd
 
-    from viralscan.scripts.detection import write_tsv_outputs
-    from viralscan.virus_grouping import VirusFacts
+    from viralscan._internal.scripts.detection import write_tsv_outputs
+    from viralscan._internal.virus_grouping import VirusFacts
 
     stats = {
         "Risky": {
@@ -366,7 +366,7 @@ def test_write_tsv_outputs_eve_risk_comes_from_facts(tmp_path: Path) -> None:
 
 def _homology_table(*genomes: tuple[str, str]):
     """Identity table of (gene_id, genome_accession) rows; the genome's virus is its prefix."""
-    from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+    from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
     genes = [
         GeneIdentity(gene, acc, "catalogued", True, f"taxid:{acc[:2]}", f"Virus {acc[:2]}")
@@ -379,7 +379,7 @@ def test_host_homology_by_virus_takes_max_and_never_reports_absence_as_zero(tmp_
     """ANDET-02: version-insensitive join, max over genomes, partial/not_measured stay distinct."""
     import json
 
-    from viralscan.virus_grouping import host_homology_by_virus
+    from viralscan._internal.virus_grouping import host_homology_by_virus
 
     def rec(acc, ident, cov, bases, status="measured"):
         return {
@@ -434,7 +434,7 @@ def test_host_homology_by_virus_takes_max_and_never_reports_absence_as_zero(tmp_
 def test_write_tsv_outputs_reports_host_homology_or_not_measured(tmp_path: Path) -> None:
     import pandas as pd
 
-    from viralscan.scripts.detection import write_tsv_outputs
+    from viralscan._internal.scripts.detection import write_tsv_outputs
 
     stat = {
         "viral_molecules_total_est": 5,

@@ -4,8 +4,8 @@ import anndata as ad
 import pytest
 from scipy import sparse
 
-from viralscan.gene_programs import EVIDENCE_LAYER
-from viralscan.scripts.gene_programs import _marker_matrix
+from viralscan._internal.gene_programs import EVIDENCE_LAYER
+from viralscan._internal.scripts.gene_programs import _marker_matrix
 
 
 def test_missing_unique_layer_rejected_even_with_no_resolved_markers():

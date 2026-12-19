@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.evidence import alignment_qc_table
-from viralscan.strand_qc import (
+from viralscan._internal.evidence import alignment_qc_table
+from viralscan._internal.strand_qc import (
     ALL_VIRAL,
     FIELDS,
     MIN_HOST_BLOCKS,

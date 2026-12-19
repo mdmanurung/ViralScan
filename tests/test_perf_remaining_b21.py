@@ -11,8 +11,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan import utils
-from viralscan.scripts import hostresponse as candidate
+from viralscan._internal import utils
+from viralscan._internal.scripts import hostresponse as candidate
 
 SPEC = importlib.util.spec_from_file_location(
     "frozen_b21", Path(__file__).parent / "_frozen_oracles/frozen_host_features_d056986.py"
@@ -50,7 +50,7 @@ def _capture(fn, adata, use_hvg, caplog):
 def test_frozen_feature_bits_layout_warnings_and_input_immutability(
     monkeypatch, caplog, layout, dtype, shape
 ):
-    caplog.set_level(logging.INFO, logger="viralscan.scripts.hostresponse")
+    caplog.set_level(logging.INFO, logger="viralscan._internal.scripts.hostresponse")
     monkeypatch.setattr(utils, "_ROW_BLOCK_BYTES", 64)
     values = np.arange(np.prod(shape)).reshape(shape).astype(dtype)
     if values.size and np.dtype(dtype).kind in "fc":

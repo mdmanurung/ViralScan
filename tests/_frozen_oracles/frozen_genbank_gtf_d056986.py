@@ -1,4 +1,4 @@
-from viralscan.scripts.ncbi_fetch import (
+from viralscan._internal.scripts.ncbi_fetch import (
     NONCODING_FEATURE_KEY,
     NCBIFetchError,
     _gene_token,

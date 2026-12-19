@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.scripts import hostresponse as hr
+from viralscan._internal.scripts import hostresponse as hr
 
 
 def inputs(tmp_path):

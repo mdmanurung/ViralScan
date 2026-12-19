@@ -25,14 +25,14 @@ from tests.test_discovery_star_evidence import RECORDS
 from tests.test_discovery_star_evidence import _run as _star_run
 from tests.test_strand_qc import TestWrite as _StrandWrite
 from tests.test_table_columns import _documented
-from viralscan import discovery, read_support
-from viralscan.gene_programs import load_catalogue
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import auto_evidence
-from viralscan.scripts import gene_programs as gp_script
-from viralscan.strand_qc import FIELDS as STRAND_FIELDS
-from viralscan.strand_qc import write_strand_qc
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal import discovery, read_support
+from viralscan._internal.gene_programs import load_catalogue
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import auto_evidence
+from viralscan._internal.scripts import gene_programs as gp_script
+from viralscan._internal.strand_qc import FIELDS as STRAND_FIELDS
+from viralscan._internal.strand_qc import write_strand_qc
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 EBV = "Epstein-Barr virus"
 HAS_SAMTOOLS = shutil.which("samtools") is not None

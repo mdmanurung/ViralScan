@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from tests.test_validation import _valid_run
-from viralscan.run_safety import (
+from viralscan._internal.run_safety import (
     RUN_COMPLETE,
     RUN_MANIFEST,
     build_run_manifest,
@@ -17,7 +17,11 @@ from viralscan.run_safety import (
     restamp_run_complete,
     write_run_complete,
 )
-from viralscan.validation import packaged_schema_resource, validate_json_schema, validate_run
+from viralscan._internal.validation import (
+    packaged_schema_resource,
+    validate_json_schema,
+    validate_run,
+)
 
 
 def _codes(report: dict) -> set[str]:

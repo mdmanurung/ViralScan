@@ -15,8 +15,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.defaults import DEFAULTS, MULTIMAP_METHOD_ALIASES, MULTIMAP_METHODS
-from viralscan.multimapping import build_multimap_layers
+from viralscan._internal.defaults import DEFAULTS, MULTIMAP_METHOD_ALIASES, MULTIMAP_METHODS
+from viralscan._internal.multimapping import build_multimap_layers
 
 METHOD = "host-conservative-em-cell-af"
 EC_MAP = {0: [0], 1: [1], 2: [2], 3: [3], 4: [1, 2], 5: [0, 1], 6: [0, 3]}
@@ -145,15 +145,15 @@ def test_names_default_alias_and_rerun_parser() -> None:
     argv = ["viralscan", "rerun", "multimap", "--run-dir", "s/", "-o", "o/"]
     for name in ("conservative-em", METHOD):
         with patch("sys.argv", [*argv, "--multimap-method", name]):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             assert create_help().multimap_method == METHOD
 
 
 def test_rerun_round_trip_takes_the_full_rerun(tmp_path: Path) -> None:
     from tests.test_rerun_multimap import TestRerunLeavesSourceUntouched
-    from viralscan import menu
-    from viralscan.runconfig import RunConfig
+    from viralscan._internal import menu
+    from viralscan._internal.runconfig import RunConfig
 
     source = TestRerunLeavesSourceUntouched._source_run(tmp_path)
     args = argparse.Namespace(

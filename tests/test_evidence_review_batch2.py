@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
-from viralscan.evidence import _alignment_qc_from_text, interpretation_flags
-from viralscan.scripts import evidence_run
+from viralscan._internal.evidence import _alignment_qc_from_text, interpretation_flags
+from viralscan._internal.scripts import evidence_run
 
 
 def test_dedup_mode_sets_the_profile_bam_only(tmp_path: Path) -> None:
@@ -48,7 +48,7 @@ def test_host_virus_ambiguous_reads_are_counted_as_the_primary_matrix_counts_the
 ) -> None:
     # multimapping.py gives these reads a share above zero for every method but host-conservative
     # (pseudocount > 0), so the evidence replay's counted flag agrees with the primary matrix.
-    from viralscan.evidence import _target_assignment
+    from viralscan._internal.evidence import _target_assignment
 
     _, weight, _ = _target_assignment([1, 9], {1}, {1}, method)
     assert (weight > 0) is counted

@@ -104,7 +104,7 @@ def test_shares_any_matches_np_isin() -> None:
     """PLAN KMER-SCREEN-SPEED-01: the binary search finds exactly what np.isin finds."""
     import numpy as np
 
-    from viralscan.kmer_sharing import _shares_any
+    from viralscan._internal.kmer_sharing import _shares_any
 
     rng = np.random.default_rng(0)
     union = np.unique(rng.integers(0, 10_000, 500).astype(np.uint64))
@@ -120,7 +120,7 @@ def test_doubling_canonical_kmers_matches_bit_reference() -> None:
     """PLAN BUILDREF-SPEED-01: O(log k) doubling matches bit-by-bit 2-bit encoding for k=1..31."""
     import numpy as np
 
-    from viralscan.kmer_sharing import canonical_kmers, near_duplicate_pairs
+    from viralscan._internal.kmer_sharing import canonical_kmers, near_duplicate_pairs
 
     def ref_canonical(seq: bytes, k: int) -> np.ndarray:
         tbl = {ord("A"): 0, ord("C"): 1, ord("G"): 2, ord("T"): 3}

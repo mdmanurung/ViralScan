@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import pytest
 
 from tests.test_virus_identity import ANELLO_GENUS, CATALOGUE, _combined_t2g
-from viralscan import virus_identity
-from viralscan.scripts import analysis
-from viralscan.scripts.build_reference import _write_index_manifest
-from viralscan.virus_identity import (
+from viralscan._internal import virus_identity
+from viralscan._internal.scripts import analysis
+from viralscan._internal.scripts.build_reference import _write_index_manifest
+from viralscan._internal.virus_identity import (
     HOST,
     MANIFEST_SCHEMA_VERSION,
     BuildManifestContradiction,
@@ -91,8 +91,8 @@ class TestCataloguePin:
     """CAT-06: the manifest pins the packaged catalogue by sha256 (optional field)."""
 
     def test_manifest_records_the_packaged_catalogue_hash(self, tmp_path):
-        from viralscan import virus_catalog
-        from viralscan.run_safety import sha256_file
+        from viralscan._internal import virus_catalog
+        from viralscan._internal.run_safety import sha256_file
 
         path = _manifest(tmp_path)
         expected = sha256_file(virus_catalog.catalogue_path())
@@ -153,7 +153,7 @@ class TestBuildersWriteTheManifest:
         assert len(prov["gtf"]["sha256"]) == 64
 
     def test_reference_path_splits_by_the_t2g_structural_guard(self, tmp_path):
-        from viralscan.menu import _write_reference_manifest
+        from viralscan._internal.menu import _write_reference_manifest
 
         t2g = _combined_t2g(tmp_path)
         # A combined GTF passed to --reference: host genes must not become viral.
@@ -270,7 +270,7 @@ class TestAnalysisDiscovery:
 
     def _run(self, tmp_path):
         """A run root with a run_manifest.json and one sample directory."""
-        from viralscan.run_safety import RUN_MANIFEST
+        from viralscan._internal.run_safety import RUN_MANIFEST
 
         root = tmp_path / "run"
         (root / "s1").mkdir(parents=True)
@@ -282,7 +282,7 @@ class TestAnalysisDiscovery:
         )
 
     def _drift_block(self, root):
-        from viralscan.run_safety import RUN_MANIFEST
+        from viralscan._internal.run_safety import RUN_MANIFEST
 
         return json.loads((root / RUN_MANIFEST).read_text())["catalogue_drift"]["s1"]
 

@@ -1,10 +1,10 @@
-"""Tests for viralscan.kbparams (PLAN KBPARAMS-01): signals combine into advice, never silently."""
+"""Tests for viralscan._internal.kbparams (PLAN KBPARAMS-01): signals combine into advice, never silently."""
 
 import pytest
 
-from viralscan import kbparams
-from viralscan.chemistry import Detection
-from viralscan.tchem import Opinion, TchemCall
+from viralscan._internal import kbparams
+from viralscan._internal.chemistry import Detection
+from viralscan._internal.tchem import Opinion, TchemCall
 
 
 def _detect(name):
@@ -104,7 +104,7 @@ def test_tau_is_passed_to_the_pilot_inference(tau):
 
 
 def test_run_helper_stops_on_anything_but_accepted():
-    from viralscan import menu
+    from viralscan._internal import menu
 
     r = rec(op=_opinion("agree", "forward"), pilot=None)  # strand is review: one signal
     menu._kb_params_require(r, ("technology", "whitelist"), "s")
@@ -116,7 +116,7 @@ def test_auto_strand_returns_the_pilot_rates_without_a_manifest_lookup(monkeypat
     """--kb-params auto leaves options.strand empty, so the rates must come from the pilot itself."""
     import argparse
 
-    from viralscan import menu, strand
+    from viralscan._internal import menu, strand
 
     monkeypatch.setattr(strand, "run_pilot", lambda *a, **k: PILOT_FWD)
     monkeypatch.setattr(menu, "record_strand_inference", lambda *a, **k: None)
@@ -128,7 +128,7 @@ def test_auto_strand_returns_the_pilot_rates_without_a_manifest_lookup(monkeypat
 def test_explicit_strand_gate_defers_to_kb_params_auto(tmp_path):
     import argparse
 
-    from viralscan import menu
+    from viralscan._internal import menu
 
     args = argparse.Namespace(
         strand=None,
@@ -155,7 +155,7 @@ def _chemistry_block(strand="forward"):
 
 
 def _no_rerun(monkeypatch):
-    from viralscan import chemistry, tchem
+    from viralscan._internal import chemistry, tchem
 
     def boom(*_a, **_k):
         raise AssertionError("detector or tchem ran again")
@@ -173,7 +173,7 @@ def _args():
 def _manifest(tmp_path, options, strand_inference=None):
     import json
 
-    from viralscan.run_safety import RUN_MANIFEST
+    from viralscan._internal.run_safety import RUN_MANIFEST
 
     body = {"options": options}
     if strand_inference is not None:
@@ -184,13 +184,13 @@ def _manifest(tmp_path, options, strand_inference=None):
 def _read_manifest(tmp_path):
     import json
 
-    from viralscan.run_safety import RUN_MANIFEST
+    from viralscan._internal.run_safety import RUN_MANIFEST
 
     return json.loads((tmp_path / RUN_MANIFEST).read_text())
 
 
 def test_kb_params_strand_reuses_the_detection_and_records_the_advice(monkeypatch, tmp_path):
-    from viralscan import menu
+    from viralscan._internal import menu
 
     _no_rerun(monkeypatch)
     _manifest(tmp_path, {"kb_params": "auto"})
@@ -205,7 +205,7 @@ def test_kb_params_strand_reuses_the_detection_and_records_the_advice(monkeypatc
 
 
 def test_a_refused_strand_still_records_why(monkeypatch, tmp_path):
-    from viralscan import menu
+    from viralscan._internal import menu
 
     _no_rerun(monkeypatch)
     _manifest(tmp_path, {"kb_params": "auto"})
@@ -227,7 +227,7 @@ def test_a_refused_strand_still_records_why(monkeypatch, tmp_path):
     ],
 )
 def test_recorded_pilot_pins_the_strand_on_resume(tmp_path, options, reused):
-    from viralscan.run_safety import recorded_strand_inference
+    from viralscan._internal.run_safety import recorded_strand_inference
 
     block = {"choice": "forward", "rates": PILOT_FWD}
     _manifest(tmp_path, options, {"s": block})

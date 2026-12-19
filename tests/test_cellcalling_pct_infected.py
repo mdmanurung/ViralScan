@@ -14,10 +14,10 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan import menu
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.cellcalling import call_cells
-from viralscan.scripts.detection import compute_stats
+from viralscan._internal import menu
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts.cellcalling import call_cells
+from viralscan._internal.scripts.detection import compute_stats
 
 KW = dict(
     infected_min_molecules=1.0,

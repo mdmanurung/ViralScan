@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import molecule_verdict as mv
+from viralscan._internal import molecule_verdict as mv
 
 
 def _sam(qname: str, flag: int, ref: str, score: int | None) -> str:

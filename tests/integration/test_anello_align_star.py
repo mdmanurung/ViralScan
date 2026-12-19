@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import anello_align as aa
-from viralscan.evidence import have_tools
-from viralscan.scripts import anello_align as rule
-from viralscan.scripts.host_filter import starsolo_barcode_args
+from viralscan._internal import anello_align as aa
+from viralscan._internal.evidence import have_tools
+from viralscan._internal.scripts import anello_align as rule
+from viralscan._internal.scripts.host_filter import starsolo_barcode_args
 
 pytestmark = pytest.mark.integration
 

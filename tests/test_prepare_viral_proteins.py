@@ -10,7 +10,7 @@ from Bio.Seq import Seq  # noqa: E402
 from Bio.SeqFeature import FeatureLocation, SeqFeature  # noqa: E402
 from Bio.SeqRecord import SeqRecord  # noqa: E402
 
-from viralscan.run_safety import sha256_file  # noqa: E402
+from viralscan._internal.run_safety import sha256_file  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/prepare_viral_proteins.py"
 spec = importlib.util.spec_from_file_location("prepare_viral_proteins", SCRIPT)

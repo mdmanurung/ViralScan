@@ -14,9 +14,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from viralscan.constants import SIBLING_VIRUS_PAIRS
-from viralscan.gtf_normalise import normalise_gtf_file
-from viralscan.virus_catalog import load_catalogue
+from viralscan._internal.constants import SIBLING_VIRUS_PAIRS
+from viralscan._internal.gtf_normalise import normalise_gtf_file
+from viralscan._internal.virus_catalog import load_catalogue
 
 PANELS = {"shipped", "max", "broad", "legacy"}
 ATTR = re.compile(r'(\w+)\s+"([^\"]*)"\s*;')
@@ -40,7 +40,7 @@ def inspect_gtfs(
     """Validate rows, unique gene ownership and consistent transcript exon structure.
 
     ``normalise=True`` inspects what ``kb ref`` is given (the REF-13 normalised view, see
-    :mod:`viralscan.gtf_normalise`) rather than the shipped files as they are.
+    :mod:`viralscan._internal.gtf_normalise`) rather than the shipped files as they are.
 
     Repeated gene IDs within one locus (gene/transcript/exon rows) are expected;
     reuse in another file or contig is an error. Whole-genome IDs require the
@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
             for row in csv.DictReader(handle, delimiter="\t"):
                 seq_genes.setdefault(row["accession"], set()).add(row["gene_id"])
     exclusions = args.data_dir / "index_exclusions.tsv"
-    from viralscan.scripts.build_reference import load_index_exclusions
+    from viralscan._internal.scripts.build_reference import load_index_exclusions
 
     excluded = set(load_index_exclusions(exclusions))
     matrix = catalogue_matrix(load_catalogue(args.catalogue), seq_genes, excluded)

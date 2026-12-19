@@ -5,10 +5,10 @@ import json
 
 import pytest
 
-from viralscan import run_safety
-from viralscan.run_context import RunContext
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.analysis import _chemistry_sanity
+from viralscan._internal import run_safety
+from viralscan._internal.run_context import RunContext
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts.analysis import _chemistry_sanity
 
 
 def test_identity_change_does_not_change_fingerprint_or_resume(tmp_path, monkeypatch):
@@ -94,7 +94,7 @@ _VIRAL_ROW = "tx1\tEPSTEIN_HHV4_BZLF1\tBZLF1\t\tNC_007605.1\t1\t100\t+"
 
 def _run_analysis(tmp_path, monkeypatch, t2g_lines, **config):
     """Run the analysis step on a low-rate kb run (p=0.3) and return the chemistry report."""
-    from viralscan.scripts import analysis
+    from viralscan._internal.scripts import analysis
 
     cache = tmp_path / "cache"
     cache.mkdir()

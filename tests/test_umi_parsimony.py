@@ -15,10 +15,10 @@ from scipy import sparse
 
 from tests.test_createconfig import _minimal_cfg_in
 from tests.test_run_safety import _args
-from viralscan.multimapping import build_multimap_layers
-from viralscan.run_safety import build_run_manifest
-from viralscan.runconfig import RunConfig
-from viralscan.umi_parsimony import hamming1_pairs, iter_parsimony_molecules
+from viralscan._internal.multimapping import build_multimap_layers
+from viralscan._internal.run_safety import build_run_manifest
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.umi_parsimony import hamming1_pairs, iter_parsimony_molecules
 
 EC_MAP = {0: [0], 1: [1], 2: [0, 1]}
 
@@ -251,7 +251,7 @@ def test_unset_flag_leaves_the_run_fingerprint_unchanged(tmp_path: Path) -> None
 
 
 def test_cli_flag_defaults_to_none_on_run_and_rerun() -> None:
-    from viralscan.menu import build_parser
+    from viralscan._internal.menu import build_parser
 
     parser = build_parser()
     rerun = parser.parse_args(
@@ -274,7 +274,7 @@ def test_cli_flag_defaults_to_none_on_run_and_rerun() -> None:
 
 
 def test_rerun_overrides_carry_the_resolution_only_when_given() -> None:
-    from viralscan.menu import _rerun_overrides
+    from viralscan._internal.menu import _rerun_overrides
 
     base = {"multimap_method": "em-cell-af", "cores": 1, "multimap_em_max_iter": None}
     unset = argparse.Namespace(**base, multimap_em_tol=None)

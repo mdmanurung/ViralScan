@@ -5,7 +5,7 @@ import logging
 import numpy as np
 import pytest
 
-from viralscan.multimapping import em_gene_abundances, em_nonconvergence_note
+from viralscan._internal.multimapping import em_gene_abundances, em_nonconvergence_note
 
 
 def test_no_note_for_converged_or_non_em_runs() -> None:

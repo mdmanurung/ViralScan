@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from viralscan import data_fetch
+from viralscan._internal import data_fetch
 
 
 def _zip_gtfs(path: Path, files: dict[str, str]) -> None:
@@ -507,7 +507,7 @@ class TestBundledAnellovirusFasta:
 
 def test_the_returned_data_directory_is_a_valid_cache_dir(tmp_path: Path) -> None:
     """E2E-DATAFETCH-01: cache_valid(fetch_viral_data(root)) was False."""
-    from viralscan import data_fetch
+    from viralscan._internal import data_fetch
 
     data = tmp_path / "data"
     data.mkdir()

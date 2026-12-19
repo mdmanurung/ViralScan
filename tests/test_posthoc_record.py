@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import menu, posthoc_record
-from viralscan.outputs import posthoc_dir
+from viralscan._internal import menu, posthoc_record
+from viralscan._internal.outputs import posthoc_dir
 
 
 def _run(tmp_path: Path) -> tuple[Path, Path]:
@@ -169,13 +169,13 @@ def test_concurrent_attempts_get_distinct_records(tmp_path: Path) -> None:
     script = textwrap.dedent(
         f"""
         import argparse
-        from viralscan import posthoc_record
+        from viralscan._internal import posthoc_record
         args = argparse.Namespace(_subcommand="host-loss", run_dir={str(sample)!r}, output=None)
         with posthoc_record.attempt("host-loss", args, argv=[]):
             pass
         """
     )
-    env = {**os.environ, "PYTHONPATH": str(Path(posthoc_record.__file__).parents[1])}
+    env = {**os.environ, "PYTHONPATH": str(Path(posthoc_record.__file__).parents[2])}
     procs = [subprocess.Popen([sys.executable, "-c", script], env=env) for _ in range(4)]
     assert [p.wait() for p in procs] == [0, 0, 0, 0]
     records = _records(root)

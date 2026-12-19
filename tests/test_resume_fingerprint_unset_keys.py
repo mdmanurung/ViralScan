@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-import viralscan.run_safety as rs
-from viralscan.defaults import DEFAULTS
+import viralscan._internal.run_safety as rs
+from viralscan._internal.defaults import DEFAULTS
 
 
 @pytest.fixture

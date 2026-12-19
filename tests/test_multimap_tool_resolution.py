@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts import multimap
+from viralscan._internal.scripts import multimap
 
 
 def test_missing_bustools_fails_clearly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

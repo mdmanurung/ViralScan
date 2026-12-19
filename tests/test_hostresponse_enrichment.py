@@ -12,7 +12,7 @@ from unittest import mock
 import pandas as pd
 import pytest
 
-from viralscan.scripts import hostresponse as hr
+from viralscan._internal.scripts import hostresponse as hr
 
 
 def _enrichr_0_27_9(

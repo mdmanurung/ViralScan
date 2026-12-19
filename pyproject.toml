@@ -95,10 +95,10 @@ include-package-data = false
 where = ["src"]
 
 [tool.setuptools.package-data]
-"viralscan" = ["Snakefile", "templates/*.j2", "templates/*.html", "vendor/igv/igv.min.js", "vendor/igv/LICENSE"]
+"viralscan" = ["py.typed", "Snakefile", "templates/*.j2", "templates/*.html", "vendor/igv/igv.min.js", "vendor/igv/LICENSE"]
 "viralscan.data" = ["anellovirus_accessions.tsv", "anellovirus_genes.tsv", "broad_discovery_accessions.tsv", "demo/*", "gene_program_vetoes.tsv", "gene_programs.tsv", "index_exclusions.tsv", "read_support_loci.tsv", "virus_catalog.tsv", "virus_taxonomy.tsv"]
 "viralscan.schemas.v3" = ["*.json"]
-"viralscan.scripts" = ["emptydrops.R"]
+"viralscan._internal.scripts" = ["emptydrops.R"]
 
 [project.urls]
 "Homepage" = "https://github.com/mdmanurung/ViralScan"
@@ -159,12 +159,12 @@ ignore = [
 # Snakemake script files receive an implicit ``snakemake`` global injected
 # by the Snakemake runner; they are not standalone Python modules. They
 # also contain a few historical issues that PR 3 will clean up.
-"src/viralscan/scripts/analysis.py" = ["F821", "F401"]
-"src/viralscan/scripts/detection.py" = ["F821", "F401", "F541", "SIM102"]
-"src/viralscan/scripts/multimap.py" = ["F821", "F541"]
-"src/viralscan/scripts/umap.py" = ["F821", "F401", "F541", "SIM102"]
-"src/viralscan/scripts/host_filter.py" = ["SIM115"]
-"src/viralscan/scripts/hostresponse.py" = ["F821"]
+"src/viralscan/_internal/scripts/analysis.py" = ["F821", "F401"]
+"src/viralscan/_internal/scripts/detection.py" = ["F821", "F401", "F541", "SIM102"]
+"src/viralscan/_internal/scripts/multimap.py" = ["F821", "F541"]
+"src/viralscan/_internal/scripts/umap.py" = ["F821", "F401", "F541", "SIM102"]
+"src/viralscan/_internal/scripts/host_filter.py" = ["SIM115"]
+"src/viralscan/_internal/scripts/hostresponse.py" = ["F821"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -187,12 +187,12 @@ follow_imports = "skip"
 
 [[tool.mypy.overrides]]
 module = [
-    "viralscan.utils",
-    "viralscan.constants",
-    "viralscan.scautoqc",
-    "viralscan.menu",
-    "viralscan.scripts.ncbi_fetch",
-    "viralscan.scripts.build_reference",
+    "viralscan._internal.utils",
+    "viralscan._internal.constants",
+    "viralscan._internal.scautoqc",
+    "viralscan._internal.menu",
+    "viralscan._internal.scripts.ncbi_fetch",
+    "viralscan._internal.scripts.build_reference",
 ]
 strict = true
 
@@ -201,14 +201,14 @@ strict = true
 # attr-defined/name-defined on that object is tolerated.
 [[tool.mypy.overrides]]
 module = [
-    "viralscan.scripts.analysis",
-    "viralscan.scripts.detection",
-    "viralscan.scripts.multimap",
-    "viralscan.scripts.umap",
-    "viralscan.scripts.host_filter",
-    "viralscan.scripts.hostresponse",
-    "viralscan.scripts.cellcalling",
-    "viralscan.scripts.scautoqc",
+    "viralscan._internal.scripts.analysis",
+    "viralscan._internal.scripts.detection",
+    "viralscan._internal.scripts.multimap",
+    "viralscan._internal.scripts.umap",
+    "viralscan._internal.scripts.host_filter",
+    "viralscan._internal.scripts.hostresponse",
+    "viralscan._internal.scripts.cellcalling",
+    "viralscan._internal.scripts.scautoqc",
 ]
 # Type-checked for real errors (arg-type, return-value, assignment, union-attr, …)
 # instead of blanket-ignored. Tolerate the injected untyped `snakemake` global and

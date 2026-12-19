@@ -9,9 +9,9 @@ import inspect
 
 import pytest
 
-from viralscan.cli.parsers import _build_run_parser
-from viralscan.defaults import DEFAULTS
-from viralscan.runconfig import RunConfig
+from viralscan._internal.cli.parsers import _build_run_parser
+from viralscan._internal.defaults import DEFAULTS
+from viralscan._internal.runconfig import RunConfig
 
 # Parser flags whose default is None on purpose: RunConfig resolves them from DEFAULTS.
 _RESOLVED_LATER = {
@@ -63,8 +63,8 @@ def test_multimap_method_default_is_canonical():
 @pytest.mark.parametrize(
     "module_name, banned",
     [
-        ("viralscan.scripts.gene_programs", ('"catalogue")', ", 0.01)")),
-        ("viralscan.scripts.cellcalling", ('"knee_min_umi", 10.0',)),
+        ("viralscan._internal.scripts.gene_programs", ('"catalogue")', ", 0.01)")),
+        ("viralscan._internal.scripts.cellcalling", ('"knee_min_umi", 10.0',)),
     ],
 )
 def test_scripts_do_not_hold_a_second_copy(module_name, banned):

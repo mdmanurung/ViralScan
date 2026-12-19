@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from viralscan.outputs import V3Outputs
+from viralscan._internal.outputs import V3Outputs
+from viralscan._internal.scripts.detection import CORE_SUMMARY_COLUMNS, write_tsv_outputs
 from viralscan.run import Run
-from viralscan.scripts.detection import CORE_SUMMARY_COLUMNS, write_tsv_outputs
 
 OLD_NAMES = (
     "background_umis",

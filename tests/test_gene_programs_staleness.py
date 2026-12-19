@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from extras import build_gene_programs as generator
-from viralscan.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
+from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
 
 
 def partitions(rows):

@@ -2,7 +2,7 @@
 
 import pytest
 
-from viralscan.cli.parsers import REMOVED_OPTIONS, parse_args
+from viralscan._internal.cli.parsers import REMOVED_OPTIONS, parse_args
 
 RUN = ["run", "-o", "out", "--r1", "a_R1.fq.gz", "--r2", "a_R2.fq.gz"]
 

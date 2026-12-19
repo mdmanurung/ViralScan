@@ -2,8 +2,8 @@
 
 import pytest
 
-from viralscan import chemistry_check, menu, sra
-from viralscan.cli.parsers import build_parser
+from viralscan._internal import chemistry_check, menu, sra
+from viralscan._internal.cli.parsers import build_parser
 
 
 def _never(*args, **kwargs):

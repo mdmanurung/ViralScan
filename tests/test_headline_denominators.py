@@ -14,11 +14,11 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.run_context import RunContext
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection
-from viralscan.scripts.detection import _in_barcode_set, compute_stats, write_tsv_outputs
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal.run_context import RunContext
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection
+from viralscan._internal.scripts.detection import _in_barcode_set, compute_stats, write_tsv_outputs
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 KW = dict(
     infected_min_molecules=1.0,

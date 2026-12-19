@@ -924,7 +924,7 @@ def parse_gtf(path: str, cache_dir: str | None = None) -> dict[str, dict[str, ob
     ``record`` carries the gene's **exonic blocks** (used for overlap
     grouping), the attribute text, and whether any ``CDS`` feature exists.
 
-    The file is read through the REF-13 normaliser (``viralscan.gtf_normalise``), so the
+    The file is read through the REF-13 normaliser (``viralscan._internal.gtf_normalise``), so the
     ``exon`` rows are the targets ``kb ref`` indexes: the gene span, or the spliced
     exons of a single-protein CDS. Blocks come from those ``exon`` rows only (``CDS``
     rows would put introns and UTRs back, and the index has neither), falling back to
@@ -936,7 +936,7 @@ def parse_gtf(path: str, cache_dir: str | None = None) -> dict[str, dict[str, ob
     EBV genes. Cross-mapping happens where read sequence is actually shared, so
     the interval set is the correct primitive and the bounding box is not.
     """
-    from viralscan.gtf_normalise import normalise_gtf_file
+    from viralscan._internal.gtf_normalise import normalise_gtf_file
 
     records: dict[str, dict[str, object]] = {}
     for line in normalise_gtf_file(path, cache_dir):
@@ -1040,8 +1040,8 @@ def gene_kmers(
     """
     from pathlib import Path
 
-    from viralscan.gtf_normalise import normalise_gtf_file
-    from viralscan.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
+    from viralscan._internal.gtf_normalise import normalise_gtf_file
+    from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
 
     root = Path(cache_dir) if cache_dir else Path(DEFAULT_CACHE_DIR)
     exons: dict[tuple[str, str], list[tuple[str, int, int]]] = defaultdict(list)

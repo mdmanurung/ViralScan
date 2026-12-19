@@ -105,8 +105,8 @@ from pathlib import Path
 REPO_ROOT = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from viralscan.scripts import ncbi_fetch  # noqa: E402
-from viralscan.scripts.ncbi_fetch import DEFAULT_CACHE_DIR  # noqa: E402
+from viralscan._internal.scripts import ncbi_fetch  # noqa: E402
+from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR  # noqa: E402
 
 DATA_DIR = REPO_ROOT / "extras" / "viralscan_curation" / "data"
 DEFAULT_OUT = DATA_DIR / "hpv_genes.tsv"

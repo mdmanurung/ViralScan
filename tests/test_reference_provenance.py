@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from viralscan import run_safety
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.detection import reference_provenance, write_reference_provenance
+from viralscan._internal import run_safety
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts.detection import reference_provenance, write_reference_provenance
 
 
 def _cfg():

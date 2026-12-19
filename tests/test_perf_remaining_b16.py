@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import evidence as candidate
+from viralscan._internal import evidence as candidate
 
 spec = importlib.util.spec_from_file_location(
     "original_align", Path(__file__).parent / "_frozen_oracles/frozen_align_d056986.py"

@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import anello_align as aa
-from viralscan.defaults import DEFAULTS
-from viralscan.runconfig import RunConfig
+from viralscan._internal import anello_align as aa
+from viralscan._internal.defaults import DEFAULTS
+from viralscan._internal.runconfig import RunConfig
 
 
 def sam(qname, rname, pos, cigar, seq, nh=1, nm=0, flag=0, cb="AAAC", ub="GGGG"):

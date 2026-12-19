@@ -6,10 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import virus_catalog
-from viralscan.evidence import resolve_viral_target
-from viralscan.gene_programs import load_catalogue, resolve_markers
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable, build_identity_table
+from viralscan._internal import virus_catalog
+from viralscan._internal.evidence import resolve_viral_target
+from viralscan._internal.gene_programs import load_catalogue, resolve_markers
+from viralscan._internal.virus_identity import (
+    GeneIdentity,
+    VirusIdentityTable,
+    build_identity_table,
+)
 
 
 @pytest.fixture(scope="module")
@@ -130,7 +134,7 @@ def test_resolve_markers_by_virus_key_equals_by_name(table) -> None:
 
 
 def test_umap_names_come_from_the_table() -> None:
-    from viralscan.scripts.umap import _gene_to_virus
+    from viralscan._internal.scripts.umap import _gene_to_virus
 
     t = VirusIdentityTable(
         (
@@ -144,7 +148,7 @@ def test_umap_names_come_from_the_table() -> None:
 
 
 def test_hostresponse_viral_set_from_table_and_legacy(tmp_path: Path) -> None:
-    from viralscan.scripts.hostresponse import _load_viral_accessions
+    from viralscan._internal.scripts.hostresponse import _load_viral_accessions
 
     t = VirusIdentityTable(
         (

@@ -7,13 +7,13 @@ from pathlib import Path
 
 import jsonschema
 
-from viralscan.artifact_inventory import (
+from viralscan._internal.artifact_inventory import (
     INVENTORY_REL,
     inventory_paths,
     is_ignored,
     write_layout_docs,
 )
-from viralscan.outputs import (
+from viralscan._internal.outputs import (
     QUESTIONS,
     SAMPLE_LAYOUT,
     analysis_genes_path,
@@ -42,9 +42,9 @@ def _sample(tmp_path: Path) -> Path:
         "plots/EBV_histogram.png",
         "log/kb.done",
         "log/kb_count.log",
-        "kb-python/output.bus",
-        "kb-python/counts_unfiltered/adata_multimap.h5ad",
-        "host_filtered/R1.fastq.gz",
+        "intermediate/kb-python/output.bus",
+        "intermediate/kb-python/counts_unfiltered/adata_multimap.h5ad",
+        "intermediate/host_filtered/R1.fastq.gz",
         "posthoc/discovery/candidates.tsv",
         ".snakemake/log/x.log",
     ):
@@ -77,8 +77,8 @@ def test_inventory_lists_everything_not_explicitly_ignored(tmp_path: Path) -> No
     assert on_disk - listed == {p for p in on_disk if is_ignored(p)}
     assert not listed & {p for p in on_disk if is_ignored(p)}
     assert listed == set(inventory_paths(sample))
-    assert "kb-python/counts_unfiltered/adata_multimap.h5ad" in listed
-    assert "kb-python/output.bus" not in listed and "log/kb.done" not in listed
+    assert "intermediate/kb-python/counts_unfiltered/adata_multimap.h5ad" in listed
+    assert "intermediate/kb-python/output.bus" not in listed and "log/kb.done" not in listed
     assert "README.txt" in listed and INVENTORY_REL not in listed
     schema = json.loads(
         resources.files("viralscan.schemas.v3")
@@ -102,3 +102,17 @@ def test_docs_tree_names_every_sample_folder_the_code_creates() -> None:
     rule_dirs = set(re.findall(r"\{config\['output'\]\}([A-Za-z_.-]+)/", snakefile))
     known = {p.rstrip("/") for p, _r, _t in SAMPLE_LAYOUT}
     assert rule_dirs <= known, f"Snakefile writes unregistered folders: {rule_dirs - known}"
+
+
+def test_inventory_still_keeps_legacy_v3_h5ad(tmp_path: Path) -> None:
+    sample = tmp_path / "S1"
+    for rel in (
+        "config.yaml",
+        "results/viral_summary.tsv",
+        "kb-python/output.bus",
+        "kb-python/counts_unfiltered/adata_multimap.h5ad",
+    ):
+        _touch(sample, rel)
+    listed = set(inventory_paths(sample))
+    assert "kb-python/counts_unfiltered/adata_multimap.h5ad" in listed
+    assert "kb-python/output.bus" not in listed

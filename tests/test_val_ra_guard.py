@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from tests.test_positive_control import TestScopeConfig
-from viralscan.runconfig import VIRUS_KEY_REJECTED, RunConfig
+from viralscan._internal.runconfig import VIRUS_KEY_REJECTED, RunConfig
 
 BASE = {
     "positive_control_gene": "SPIKE",

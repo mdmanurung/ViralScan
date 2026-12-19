@@ -10,7 +10,7 @@ import inspect
 
 import pytest
 
-from viralscan.run_context import RunContext
+from viralscan._internal.run_context import RunContext
 
 CONVERTED = [
     "analysis",
@@ -31,7 +31,7 @@ RUN_STATE_NAMES = {"config", "output", "kb", "identity", "file"}
 
 @pytest.mark.parametrize("name", CONVERTED)
 def test_worker_has_run_taking_a_context(name: str) -> None:
-    module = importlib.import_module(f"viralscan.scripts.{name}")
+    module = importlib.import_module(f"viralscan._internal.scripts.{name}")
     first = next(iter(inspect.signature(module.run).parameters.values()))
     assert first.name == "ctx"
     assert RunContext  # the context type every worker receives
@@ -39,7 +39,7 @@ def test_worker_has_run_taking_a_context(name: str) -> None:
 
 @pytest.mark.parametrize("name", CONVERTED)
 def test_converted_worker_has_no_global_statement(name: str) -> None:
-    module = importlib.import_module(f"viralscan.scripts.{name}")
+    module = importlib.import_module(f"viralscan._internal.scripts.{name}")
     tree = ast.parse(inspect.getsource(module))
     assert not [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Global)]
 
@@ -47,7 +47,7 @@ def test_converted_worker_has_no_global_statement(name: str) -> None:
 @pytest.mark.parametrize("name", CONVERTED)
 def test_converted_worker_assigns_no_run_state_at_module_level(name: str) -> None:
     """No module-level ``config = ...``; the Snakemake entry block only calls ``run``."""
-    module = importlib.import_module(f"viralscan.scripts.{name}")
+    module = importlib.import_module(f"viralscan._internal.scripts.{name}")
     tree = ast.parse(inspect.getsource(module))
     assigned = set()
     for node in tree.body:

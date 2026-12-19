@@ -190,8 +190,8 @@ def _mask_homopolymer_runs(target: Path, run_length: int) -> int:
 
 def _anellovirus_accessions() -> set[str]:
     """Versioned and bare accessions of every Anelloviridae record the package knows."""
-    from viralscan.anellovirus import load_accession_table
-    from viralscan.virus_catalog import accession_metadata
+    from viralscan._internal.anellovirus import load_accession_table
+    from viralscan._internal.virus_catalog import accession_metadata
 
     accs = {a for a, row in accession_metadata().items() if row.get("family") == "Anelloviridae"}
     accs.update(r["accession"].strip() for r in load_accession_table())
@@ -517,7 +517,7 @@ def _run_reconciliation(panel_fasta: Path, args: argparse.Namespace) -> None:
     the same genome appears here as NC_007605.1, there as 'NC 007605.1', and in a
     GenBank-only catalogue row with no version at all.
     """
-    from viralscan.scripts.build_reference import (
+    from viralscan._internal.scripts.build_reference import (
         RECONCILIATION_REPORT_NAME,
         format_reconciliation_summary,
         reconcile_reference_panel,
@@ -551,7 +551,7 @@ def _build_anello_star(viral_fa: Path, out_dir: Path, star: str, threads: int) -
     import hashlib
     import json
 
-    from viralscan.anello_align import genome_generate_cmd, write_star_reference
+    from viralscan._internal.anello_align import genome_generate_cmd, write_star_reference
 
     print(f"Building STAR anellovirus index → {out_dir}")
     fasta, gtf, n = write_star_reference(viral_fa, _anellovirus_accessions(), out_dir)
@@ -593,7 +593,7 @@ def main() -> None:
     sys.path.insert(0, str(repo / "src"))
     sys.path.insert(0, str(repo))  # extras.viralscan_curation (not shipped in the wheel)
 
-    from viralscan.scripts.build_reference import validate_reference_records
+    from viralscan._internal.scripts.build_reference import validate_reference_records
 
     args = _build_arg_parser().parse_args()
 
@@ -612,14 +612,14 @@ def main() -> None:
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
 
-    from viralscan.anellovirus import gtf_text_for as _anello_gtf_text  # noqa: E402
-    from viralscan.anellovirus import load_accession_table as _load_anello_table  # noqa: E402
-    from viralscan.gtf_normalise import normalise_gtf_file  # noqa: E402
-    from viralscan.scripts.build_reference import (  # noqa: E402
+    from viralscan._internal.anellovirus import gtf_text_for as _anello_gtf_text  # noqa: E402
+    from viralscan._internal.anellovirus import load_accession_table as _load_anello_table  # noqa: E402
+    from viralscan._internal.gtf_normalise import normalise_gtf_file  # noqa: E402
+    from viralscan._internal.scripts.build_reference import (  # noqa: E402
         fetch_host_cdna,
         host_cdna_as_gtf,
     )
-    from viralscan.scripts.ncbi_fetch import (  # noqa: E402
+    from viralscan._internal.scripts.ncbi_fetch import (  # noqa: E402
         DEFAULT_CACHE_DIR,
         NCBIFetchError,
         _fetch_one,
@@ -882,7 +882,7 @@ def main() -> None:
     print(f"  {' '.join(cmd)}")
 
     # AUD3-05: near-copy screen on host + viral records, and say plainly when host homology is unmeasured.
-    from viralscan.scripts.build_reference import (  # noqa: E402
+    from viralscan._internal.scripts.build_reference import (  # noqa: E402
         NearDuplicateError,
         screen_near_duplicates,
     )
@@ -929,7 +929,7 @@ def main() -> None:
         print(f"  WARNING: {viral_fa} not found; low-complexity k-mer gate skipped")
 
     # CAT-16: gene-count growth and downstream memory estimate, before the hours-long build.
-    from viralscan.reference_gates import run_build_gates, run_scale_gate
+    from viralscan._internal.reference_gates import run_build_gates, run_scale_gate
 
     viral_gtf = out / "viral_panel.gtf"
     with combined_gtf.open() as src, viral_gtf.open("w") as dst:

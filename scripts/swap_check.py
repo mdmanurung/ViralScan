@@ -46,7 +46,7 @@ from typing import Any
 
 from scipy.stats import hypergeom
 
-from viralscan.utils import strip_gem_group
+from viralscan._internal.utils import strip_gem_group
 
 #: Conventional one-sided level for the descriptive label. Nothing gates on it.
 OVERLAP_ALPHA = 0.05
@@ -199,12 +199,12 @@ def load_molecule_keys(run_dir):
     """Corrected BUS keys and exact taxon compatibility; absent inputs are explicit."""
     import subprocess
 
-    from viralscan.kb_outputs import KbCountOutputs
-    from viralscan.multimapping import _resolved_gene_tuple
-    from viralscan.run_safety import sha256_file
-    from viralscan.runconfig import RunConfig
-    from viralscan.scripts.multimap import load_transcripts, read_ec
-    from viralscan.virus_grouping import load_run_identity
+    from viralscan._internal.kb_outputs import KbCountOutputs
+    from viralscan._internal.multimapping import _resolved_gene_tuple
+    from viralscan._internal.run_safety import sha256_file
+    from viralscan._internal.runconfig import RunConfig
+    from viralscan._internal.scripts.multimap import load_transcripts, read_ec
+    from viralscan._internal.virus_grouping import load_run_identity
 
     kb = KbCountOutputs.from_config_output(run_dir)
     bus = next((p for p in (kb.resolved_bus, kb.corrected_bus) if p.is_file()), None)

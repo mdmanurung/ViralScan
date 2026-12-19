@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import discovery
+from viralscan._internal import discovery
 
 # ordinal, read_id, corrected_cb, umi
 READS = [

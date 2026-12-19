@@ -1,6 +1,6 @@
 # Exploratory Translated Protein Search
 
-`viralscan build translated-index` and `viralscan translated` provide an
+`viralscan build translated-index` and `viralscan discover translated` provide an
 orthogonal 6-frame translated search in protein space (for example against
 PalmDB RdRP sequences) to detect divergent RNA viruses or corroborate low-count
 signals from nucleotide quantification.
@@ -31,12 +31,12 @@ viralscan build translated-index \
   -o translated_index/
 ```
 
-## Step 2 — Run `viralscan translated`
+## Step 2 — Run `viralscan discover translated`
 
 Run translated search against a finished run directory:
 
 ```bash
-viralscan translated \
+viralscan discover translated \
   --run-dir output/ \
   --index translated_index/ \
   --cores 4 \
@@ -49,7 +49,7 @@ from `build translated-index` or its `index/` subdirectory.
 
 ## Barcode space gate (`barcode_check.json`)
 
-Before reporting protein-space counts, `viralscan translated` verifies that the
+Before reporting protein-space counts, `viralscan discover translated` verifies that the
 translated cell barcodes match the primary run's barcode space and writes
 `barcode_check.json`. The gate checks that:
 
@@ -60,7 +60,7 @@ translated cell barcodes match the primary run's barcode space and writes
 3. At least **90%** overlap holds between translated barcodes, called cells, and
    primary/host barcode space (`max` over the three directions >= 90%).
 
-If a genuine chemistry or sample mismatch fails the gate, `viralscan translated`
+If a genuine chemistry or sample mismatch fails the gate, `viralscan discover translated`
 aborts with exit code 1 and leaves `barcode_check.json` explaining the mismatch.
 Valid zero-hit negative samples (for example healthy PBMC runs with no viral
 protein hits) pass when formats and primary/host barcode spaces align.

@@ -13,16 +13,16 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan import tier_measures as tm
-from viralscan.evidence_tiers import (
+from viralscan._internal import tier_measures as tm
+from viralscan._internal.evidence_tiers import (
     STATUS_SELECTED,
     Calibration,
     Cutoffs,
     TierEvidence,
     assign_tier,
 )
-from viralscan.molecule_verdict import write_molecule_verdicts
-from viralscan.run_safety import sha256_file
+from viralscan._internal.molecule_verdict import write_molecule_verdicts
+from viralscan._internal.run_safety import sha256_file
 
 GENES = ["a1", "a2", "a3", "b1", "b2", "host1"]  # virus A: a1-a3, sibling B: b1-b2
 
@@ -286,7 +286,7 @@ def test_not_estimable_s_never_reaches_probable() -> None:
 
 
 def test_detection_exposes_f_and_index_gene_count() -> None:
-    from viralscan.scripts.detection import compute_stats
+    from viralscan._internal.scripts.detection import compute_stats
 
     adata = _build(
         {"c1": [1, 0, 0, 0, 0, 0], "c2": [0.5, 0, 0, 0, 0, 0], "c3": [0, 4, 0, 0, 0, 0]},

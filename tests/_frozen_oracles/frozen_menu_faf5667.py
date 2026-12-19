@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, NoReturn, Optional
 
-from viralscan.cli.parsers import (  # noqa: F401  (private builders re-exported for tests and callers)
+from viralscan._internal.cli.parsers import (  # noqa: F401  (private builders re-exported for tests and callers)
     _add_hostresponse_evaluation_args,
     _add_verbosity_args,
     _build_check_chemistry_parser,
@@ -31,10 +31,10 @@ from viralscan.cli.parsers import (  # noqa: F401  (private builders re-exported
     _build_validate_run_parser,
     build_parser,
 )
-from viralscan.defaults import (
+from viralscan._internal.defaults import (
     DEFAULTS,
 )
-from viralscan.run_safety import (
+from viralscan._internal.run_safety import (
     RUN_MANIFEST,
     clear_run_complete,
     record_strand_inference,
@@ -42,8 +42,8 @@ from viralscan.run_safety import (
     restamp_run_complete,
     write_run_complete,
 )
-from viralscan.runconfig import RunConfig, check_numeric_ranges
-from viralscan.utils import configure_logging, split_comma_paths
+from viralscan._internal.runconfig import RunConfig, check_numeric_ranges
+from viralscan._internal.utils import configure_logging, split_comma_paths
 
 log = logging.getLogger("viralscan")
 
@@ -107,9 +107,9 @@ def _run_rerun_programs(args: argparse.Namespace) -> None:
     """Run layer 2 in place on a completed run directory."""
     import yaml as _yaml
 
-    from viralscan.kb_outputs import KbCountOutputs
-    from viralscan.runconfig import RunConfig
-    from viralscan.scripts import gene_programs as gp_script
+    from viralscan._internal.kb_outputs import KbCountOutputs
+    from viralscan._internal.runconfig import RunConfig
+    from viralscan._internal.scripts import gene_programs as gp_script
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
 
@@ -245,8 +245,8 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
     """Re-run multimap → detection → umap with a different method, skipping kb_count."""
     import yaml as _yaml
 
-    from viralscan.kb_outputs import KbCountOutputs
-    from viralscan.runconfig import RunConfig
+    from viralscan._internal.kb_outputs import KbCountOutputs
+    from viralscan._internal.runconfig import RunConfig
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
     _check_required_tools()
@@ -399,7 +399,7 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
 
 def _backfill_identity_table(run_config: RunConfig) -> None:
     """Give a pre-35940ec Run its ``virus_identity.tsv`` so ``analysis`` does not rerun."""
-    from viralscan.virus_identity import backfill_identity_table
+    from viralscan._internal.virus_identity import backfill_identity_table
 
     try:
         backfill_identity_table(run_config)
@@ -471,7 +471,7 @@ def _hostresponse_evaluation_kwargs(args: argparse.Namespace, cfg: RunConfig) ->
 
 def _check_hostresponse_evaluation(args: argparse.Namespace) -> None:
     """Die on an invalid host-response evaluation request (same rules as run_hostresponse)."""
-    from viralscan.hostresponse_contract import validate_evaluation
+    from viralscan._internal.hostresponse_contract import validate_evaluation
 
     try:
         validate_evaluation(
@@ -490,7 +490,7 @@ def _check_hostresponse_evaluation(args: argparse.Namespace) -> None:
 
 def _hostresponse_viral_file(output_dir: Path, analysis_txt: Path) -> Path:
     """The Virus Identity table when the run has one (as the Snakemake rule does), else analysis.txt."""
-    from viralscan.virus_grouping import identity_path
+    from viralscan._internal.virus_grouping import identity_path
 
     table = identity_path(output_dir)
     return table if table.is_file() else analysis_txt
@@ -498,9 +498,9 @@ def _hostresponse_viral_file(output_dir: Path, analysis_txt: Path) -> Path:
 
 def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
     """Run host-response analysis on an existing viralscan output directory."""
-    from viralscan.kb_outputs import KbCountOutputs
-    from viralscan.runconfig import RunConfig
-    from viralscan.scripts.hostresponse import resolve_seeds, run_hostresponse
+    from viralscan._internal.kb_outputs import KbCountOutputs
+    from viralscan._internal.runconfig import RunConfig
+    from viralscan._internal.scripts.hostresponse import resolve_seeds, run_hostresponse
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
 
@@ -522,7 +522,7 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
     if not Path(virus_h5ad).exists():
         _die(f"Virus h5ad not found at {virus_h5ad}. Ensure the multimap step has completed.")
 
-    from viralscan.defaults import DEFAULTS
+    from viralscan._internal.defaults import DEFAULTS
 
     n_seeds = args.n_seeds if args.n_seeds is not None else cfg.hostresponse_n_seeds
     try:
@@ -587,7 +587,7 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
 
 def _run_check_whitelist_subcommand(args: argparse.Namespace) -> None:
     """Run the barcode/whitelist match-rate preflight and exit non-zero on mismatch."""
-    from viralscan.whitelist_preflight import check_whitelist
+    from viralscan._internal.whitelist_preflight import check_whitelist
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
     if not os.path.exists(args.sample1):
@@ -613,7 +613,7 @@ def _run_check_whitelist_subcommand(args: argparse.Namespace) -> None:
 
 def _run_check_chemistry_subcommand(args: argparse.Namespace) -> None:
     """Print the library diagnosis; exit 1 when it is unresolved or conflicting."""
-    from viralscan import chemistry, chemistry_check
+    from viralscan._internal import chemistry, chemistry_check
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
     if not os.path.exists(args.sample1):
@@ -777,7 +777,7 @@ def errorhandler(args: argparse.Namespace) -> None:
             _die(f"Host index path does not exist: {host_index_path}.")
 
     if getattr(args, "host_capture", None):
-        from viralscan.validation import tool_path
+        from viralscan._internal.validation import tool_path
 
         missing = [t for t in ("kallisto", "bustools") if tool_path(t) is None]
         if missing:
@@ -814,7 +814,7 @@ def _resolve_chemistry(args: argparse.Namespace) -> dict[str, dict[str, Any]]:
     Returns the per-sample detection blocks for ``run_manifest.json``. Fails the
     run on ambiguity or a mismatch with ``-x`` unless ``--force-technology``.
     """
-    from viralscan import chemistry
+    from viralscan._internal import chemistry
 
     samples = split_comma_paths(args.sample1)
     log.info("Checking the chemistry of %d sample(s) from their R1 reads...", len(samples))
@@ -848,7 +848,7 @@ def _check_required_tools() -> None:
 
 
 def _resolve_cell_calling(method: str, called_cells_file: Optional[str]) -> str:
-    """Resolve ``auto`` the same way :func:`viralscan.scripts.cellcalling.call_cells` does."""
+    """Resolve ``auto`` the same way :func:`viralscan._internal.scripts.cellcalling.call_cells` does."""
     if method == "auto":
         return "external" if called_cells_file else "emptydrops"
     return method
@@ -945,8 +945,8 @@ def _build_run_config(
 ) -> RunConfig:
     """Build the validated :class:`RunConfig` for one sample.
 
-    Constructs a :class:`~viralscan.runconfig.RunConfig` via
-    :meth:`~viralscan.runconfig.RunConfig.from_snakemake_config` (the single
+    Constructs a :class:`~viralscan._internal.runconfig.RunConfig` via
+    :meth:`~viralscan._internal.runconfig.RunConfig.from_snakemake_config` (the single
     validation checkpoint); :func:`_write_run_config` writes it as ``config.yaml``, which
     Snakemake reads. There is no hand-maintained key list, so CLI flags like
     ``--multimap-em-max-iter`` cannot be omitted from the Snakemake invocation.
@@ -1083,8 +1083,8 @@ def _sample_id(s1_path: str) -> str:
 
 def _write_reference_manifest(index: str, t2g: str, fasta: str, gtf: str) -> None:
     """Record the index's host/viral gene sets next to it (PLAN ``DEF-03``)."""
-    from viralscan.run_safety import sha256_file, software_identity
-    from viralscan.virus_identity import gtf_gene_ids, write_build_manifest_from_t2g
+    from viralscan._internal.run_safety import sha256_file, software_identity
+    from viralscan._internal.virus_identity import gtf_gene_ids, write_build_manifest_from_t2g
 
     path = write_build_manifest_from_t2g(
         index,
@@ -1102,12 +1102,12 @@ def _write_reference_manifest(index: str, t2g: str, fasta: str, gtf: str) -> Non
 
 def _build_kb_ref(output_dir: Path, fasta: str, gtf: str) -> tuple[str, str, str]:
     """Run ``kb ref`` to build an index. Returns (transcripts, index, f1) paths."""
-    from viralscan.scripts.build_reference import (
+    from viralscan._internal.scripts.build_reference import (
         _run_kb_ref,
         prepare_reference_inputs,
         record_reference_build,
     )
-    from viralscan.virus_identity import gtf_gene_ids
+    from viralscan._internal.virus_identity import gtf_gene_ids
 
     index_dir = output_dir / "index"
     index_dir.mkdir(parents=True, exist_ok=True)
@@ -1155,7 +1155,7 @@ def _resolve_auto_strand(
     args: argparse.Namespace, output_dir: Path, sample: str, s1: str, s2: str, index: str, t2g: str
 ) -> str:
     """Strand for ``--strand auto``: reuse the recorded choice on resume, else pilot."""
-    from viralscan import strand as _strand
+    from viralscan._internal import strand as _strand
 
     block = recorded_strand_inference(output_dir, sample) if args.resume else None
     if block is None:
@@ -1174,7 +1174,7 @@ def main() -> None:
     # Dispatch to build-ref subcommand if requested.
     if getattr(args, "_subcommand", None) == "data-fetch":
         configure_logging(verbose=args.verbose, quiet=args.quiet)
-        from viralscan.data_fetch import ViralScanDataError, fetch_viral_data
+        from viralscan._internal.data_fetch import ViralScanDataError, fetch_viral_data
 
         try:
             data_dir = fetch_viral_data(
@@ -1192,13 +1192,13 @@ def main() -> None:
         _die("Missing data command. Use `viralscan data fetch`.")
 
     if getattr(args, "_subcommand", None) == "build-ref":
-        from viralscan.scripts.build_reference import build_ref_main
+        from viralscan._internal.scripts.build_reference import build_ref_main
 
         build_ref_main(args)
         return
 
     if getattr(args, "_subcommand", None) == "evidence":
-        from viralscan.scripts.evidence_run import run_evidence
+        from viralscan._internal.scripts.evidence_run import run_evidence
 
         run_evidence(args)
         return
@@ -1214,7 +1214,7 @@ def main() -> None:
     if getattr(args, "_subcommand", None) == "doctor":
         import json as _json
 
-        from viralscan.validation import doctor_report
+        from viralscan._internal.validation import doctor_report
 
         report = doctor_report(args.profile)
         print(_json.dumps(report, indent=2, sort_keys=True))
@@ -1225,7 +1225,7 @@ def main() -> None:
     if getattr(args, "_subcommand", None) == "validate-run":
         import json as _json
 
-        from viralscan.validation import validate_run
+        from viralscan._internal.validation import validate_run
 
         report = validate_run(Path(args.run_dir), verify_inputs=not args.no_verify_inputs)
         rendered = _json.dumps(report, indent=2, sort_keys=True) + "\n"
@@ -1273,7 +1273,7 @@ def main() -> None:
         getattr(args, "cell_caller_rscript", DEFAULTS["cell_caller_rscript"]),
     )
 
-    from viralscan.run_safety import (
+    from viralscan._internal.run_safety import (
         RunSafetyError,
         build_run_manifest,
         prepare_output_directory,
@@ -1296,12 +1296,12 @@ def main() -> None:
     for sample, block in chemistry_blocks.items():
         record_manifest_block(output_dir, "chemistry_detection", sample, block)
     # REL-16: same-version kallisto/bustools binaries differ, so record which ran.
-    from viralscan.validation import tool_provenance
+    from viralscan._internal.validation import tool_provenance
 
     record_manifest_block(output_dir, "tool_binaries", "run", tool_provenance())
 
     if args.ncbi_accession:
-        from viralscan.scripts.ncbi_fetch import NCBIFetchError, fetch_reference
+        from viralscan._internal.scripts.ncbi_fetch import NCBIFetchError, fetch_reference
 
         accessions = split_comma_paths(args.ncbi_accession)
         ref_dir = output_dir / "ncbi_reference"

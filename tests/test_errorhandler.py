@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-from viralscan.menu import errorhandler
+from viralscan._internal.menu import errorhandler
 
 # ---------------------------------------------------------------------------
 # Helper
@@ -359,8 +359,8 @@ class TestNumericOptionRanges:
     )
     def test_bad_number_dies_naming_the_option(self, attr: str, bad: int, caplog) -> None:
         # RunConfig owns the ranges (VALIDATE-ONCE-01): errorhandler passes, the typed pass stops.
-        from viralscan.cli.parsers import build_parser
-        from viralscan.menu import validate_run_request
+        from viralscan._internal.cli.parsers import build_parser
+        from viralscan._internal.menu import validate_run_request
 
         args = build_parser().parse_args(
             ["run", "-i", "/f/i", "-t", "/f/t", "--r1", "/f/a.fastq", "--r2", "/f/b.fastq"]

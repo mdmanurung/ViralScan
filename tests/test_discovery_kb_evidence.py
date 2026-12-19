@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import discovery
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal import discovery
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 TAXONOMY = [  # taxid, parent, rank, name
     (1, 1, "R", "root"),
@@ -160,7 +160,7 @@ def test_species_ancestor_gene_is_best_for_strain_candidate(tmp_path):
 
 
 def test_reads_the_real_molecule_assignments_writer(tmp_path):
-    from viralscan.multimapping import _write_molecule_assignments
+    from viralscan._internal.multimapping import _write_molecule_assignments
 
     disc, sample = _setup(tmp_path, None)
     names = ["gA1", "gB", "gH"]

@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.anello_align import STATUS_NO_HOST_FILTER, STATUS_OK, SUMMARY_COLUMNS
-from viralscan.scripts import detection
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal.anello_align import STATUS_NO_HOST_FILTER, STATUS_OK, SUMMARY_COLUMNS
+from viralscan._internal.scripts import detection
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 ANELLO = "Betatorquevirus"
 OTHER = "Human gammaherpesvirus 4"
@@ -96,7 +96,7 @@ def test_alignment_only_row_follows_the_comparable_cell_rule(n_comparable, infec
 
 
 def test_merge_writes_alignment_columns_and_an_alignment_only_row(tmp_path, identity):
-    from viralscan.virus_grouping import VirusFacts
+    from viralscan._internal.virus_grouping import VirusFacts
 
     # Betatorquevirus: kallisto + alignment. Alphatorquevirus: alignment only.
     _write_branch_output(

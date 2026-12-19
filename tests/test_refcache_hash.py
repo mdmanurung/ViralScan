@@ -6,7 +6,7 @@ import urllib.request
 
 import pytest
 
-from viralscan.scripts import build_reference as br
+from viralscan._internal.scripts import build_reference as br
 
 
 class _Resp:

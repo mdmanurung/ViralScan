@@ -60,7 +60,7 @@ supported-versions table above.
 | Full workflow toolchain | Python 3.11 on `linux-64`; `kb-python` 0.30.2, kallisto 0.52.0, bustools 0.45.1, STAR 2.7.11b, snakemake 9.23.1 | `environment.yml` |
 | Release channel | tag `vMAJOR.MINOR.PATCH` publishes to PyPI and may advance the container `latest`; any other tag goes to TestPyPI | `.github/workflows/release.yml` |
 | Reference manifest schema | `reference_manifest.json` `schema_version` accepts `3.0.0` and `3.0.1` | `src/viralscan/schemas/v3/reference_manifest.schema.json` |
-| Run contract versions | JSON `schema_version` `3.0.0`; `count_schema_version` `3.0.0`; output layout 3 (readers accept layouts 1, 2 and 3); inventory schema `1.1.0` | `src/viralscan/contract.py` |
+| Run contract versions | JSON `schema_version` `3.0.0`; `count_schema_version` `3.0.0`; output layout 4 (readers accept layouts 1, 2, 3 and 4); inventory schema `1.1.0` | `src/viralscan/_internal/contract.py` |
 
 ## Versioning
 

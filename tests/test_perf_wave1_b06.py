@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan import utils
+from viralscan._internal import utils
 
 
 def _oracle(adata, matrix, gene_ids):

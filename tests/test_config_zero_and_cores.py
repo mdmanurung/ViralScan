@@ -6,9 +6,9 @@ from unittest.mock import patch
 import pytest
 
 from tests.test_errorhandler import _always_exists, _args
-from viralscan.cli.parsers import build_parser
-from viralscan.menu import errorhandler, validate_run_request
-from viralscan.runconfig import RunConfig
+from viralscan._internal.cli.parsers import build_parser
+from viralscan._internal.menu import errorhandler, validate_run_request
+from viralscan._internal.runconfig import RunConfig
 
 BASE = {
     "output": "/tmp/o/", "index": "/tmp", "transcripts": "t", "sample1": "s1", "sample2": "s2",

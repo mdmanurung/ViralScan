@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts import build_reference as builder
-from viralscan.scripts import ncbi_fetch
+from viralscan._internal.scripts import build_reference as builder
+from viralscan._internal.scripts import ncbi_fetch
 
 
 def test_local_input_does_not_fabricate_retrieval_or_database(tmp_path):
@@ -269,7 +269,7 @@ def test_whole_genome_only_virus_is_kept_and_warned(tmp_path, monkeypatch, caplo
 
 def test_reviewed_licences_match_the_licence_table():
     """REF-05: known sources are marked reviewed and each source label appears in the doc table."""
-    from viralscan.source_licences import SOURCE_LICENCES, source_licence
+    from viralscan._internal.source_licences import SOURCE_LICENCES, source_licence
 
     doc = (Path(__file__).resolve().parents[1] / "docs" / "reference_licences.md").read_text()
     assert "Status: reviewed" in doc
@@ -303,7 +303,7 @@ def test_comma_separated_inputs_may_include_a_gzipped_file(tmp_path):
     """Review of #295: `--fasta a.fa,b.fa.gz` wrote the gzip bytes into the joined input."""
     import gzip
 
-    from viralscan import menu
+    from viralscan._internal import menu
 
     plain = tmp_path / "a.fa"
     plain.write_bytes(b">A first\nACGT\n")

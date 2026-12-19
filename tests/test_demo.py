@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import demo
-from viralscan.cli.parsers import build_parser
+from viralscan._internal import demo
+from viralscan._internal.cli.parsers import build_parser
 
 GOLDEN = Path(__file__).parent / "integration" / "golden" / "tiny_run.json"
 
@@ -94,7 +94,7 @@ def test_existing_output_is_refused_without_force(monkeypatch, capsys, tmp_path:
 @pytest.fixture
 def fake_pipeline(monkeypatch, tmp_path: Path):
     """Tools present, ``kallisto``/``run`` replaced by a step that writes a fake run."""
-    from viralscan import validation
+    from viralscan._internal import validation
 
     tables = {"viral_summary.tsv": "v\n"}
     state = {"tables": tables, "check_ok": True}
@@ -162,7 +162,7 @@ def test_force_replaces_a_previous_demo(fake_pipeline) -> None:
 
 
 def test_cores_below_one_exits_2(monkeypatch) -> None:
-    from viralscan import menu
+    from viralscan._internal import menu
 
     monkeypatch.setattr("sys.argv", ["viralscan", "demo", "--cores", "0"])
     with pytest.raises(SystemExit) as raised:
@@ -172,7 +172,7 @@ def test_cores_below_one_exits_2(monkeypatch) -> None:
 
 def test_demo_takes_the_short_options_other_commands_take() -> None:
     """E2E-DEMOARGS-01: `demo -o X -c 2 --verbose` was an argparse error."""
-    from viralscan.cli.parsers import build_parser
+    from viralscan._internal.cli.parsers import build_parser
 
     args = build_parser().parse_args(["demo", "-o", "X", "-c", "4", "--verbose"])
     assert (args.output, args.cores, args.verbose) == ("X", 4, True)

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-import viralscan.run_safety as rs
-from viralscan.cli.parsers import (
+import viralscan._internal.run_safety as rs
+from viralscan._internal.cli.parsers import (
     DEPRECATED_OPTIONS,
     RUN_ESSENTIAL_DESTS,
     build_parser,
@@ -56,9 +56,12 @@ def test_virus_key_error_names_the_replacements(capsys):
         (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--host-subtract", "starsolo"], "--host-filter"),
         (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--called-cells=c.tsv"], "--called-cells-file"),
         (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--threads", "2"], "--cores"),
-        (["translated", "--run-dir", "r", "--index", "d", "--cells", "c.tsv"], "--called-cells-file"),
-        (["translated", "--run-dir", "r", "--index-dir", "d"], "--index"),
-        (["translated", "--run-dir", "r", "--index", "d", "--threads", "2"], "--cores"),
+        (
+            ["discover", "translated", "--run-dir", "r", "--index", "d", "--cells", "c.tsv"],
+            "--called-cells-file",
+        ),
+        (["discover", "translated", "--run-dir", "r", "--index-dir", "d"], "--index"),
+        (["discover", "translated", "--run-dir", "r", "--index", "d", "--threads", "2"], "--cores"),
         (["data", "fetch-sra", "SRR1", "-o", "o", "--t2g", "t"], "--transcripts"),
         (["build", "star-index", "--host-fasta", "a", "--host-gtf", "b", "--viral-fasta", "c", "--viral-gtf", "d", "--out-dir", "o"], "--output"),
         (["build", "star-index", "--host-fasta", "a", "--host-gtf", "b", "--viral-fasta", "c", "--viral-gtf", "d", "-o", "o", "--kb-t2g", "t"], "--transcripts"),

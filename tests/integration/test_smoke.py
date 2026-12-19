@@ -40,7 +40,7 @@ def test_build_ref_no_kb(tmp_path: Path) -> None:
     cmd = [
         sys.executable,
         "-m",
-        "viralscan.menu",
+        "viralscan._internal.menu",
         "build",
         "ref",
         "--no-kb-ref",

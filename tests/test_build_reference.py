@@ -16,9 +16,9 @@ from unittest.mock import patch
 
 import pytest
 
-from viralscan.anellovirus import load_gene_table
-from viralscan.constants import ENSEMBL_SPECIES
-from viralscan.scripts.build_reference import (
+from viralscan._internal.anellovirus import load_gene_table
+from viralscan._internal.constants import ENSEMBL_SPECIES
+from viralscan._internal.scripts.build_reference import (
     _ensembl_species_key,
     _fasta_records,
     _genome_as_transcript_gtf,
@@ -64,7 +64,7 @@ def test_kb_ref_scratch_is_unique_and_cleaned_even_on_failure(tmp_path, monkeypa
         if fails:
             raise subprocess.CalledProcessError(2, cmd)
 
-    monkeypatch.setattr("viralscan.scripts.build_reference.run_in_group", fake_run)
+    monkeypatch.setattr("viralscan._internal.scripts.build_reference.run_in_group", fake_run)
     for _ in range(2):
         if fails:
             with pytest.raises(subprocess.CalledProcessError):
@@ -80,7 +80,7 @@ def test_kb_ref_always_passes_overwrite_exactly_once(tmp_path, monkeypatch):
     """C-05: without --overwrite kb keeps a stale index/t2g when the output dir is reused."""
     seen = []
     monkeypatch.setattr(
-        "viralscan.scripts.build_reference.run_in_group",
+        "viralscan._internal.scripts.build_reference.run_in_group",
         lambda cmd: seen.append(list(cmd)),
     )
     _run_kb_ref(["kb", "ref", "-i", "i.idx", "a.fa", "a.gtf"], tmp_path)
@@ -275,7 +275,7 @@ class TestLowComplexityKmers:
         """PLAN BUILDREF-SPEED-01: vectorized low_complexity_kmer_counts matches the scalar rule."""
         import random
 
-        from viralscan.scripts.build_reference import (
+        from viralscan._internal.scripts.build_reference import (
             DEFAULT_K,
             LOW_COMPLEXITY_MAX_RUN,
             LOW_COMPLEXITY_MAX_TANDEM,
@@ -376,7 +376,7 @@ _HPV_FASTA = ">NC_001526.4 Human papillomavirus type 16\nACGTACGTAC\n"
 
 def test_emitted_viral_gtf_is_normalised_for_kb(tmp_path):
     """REF-13: kb ignores CDS rows, so an exon-less CDS-only gene must get an exon."""
-    from viralscan.scripts.build_reference import _emit_viral_gtf
+    from viralscan._internal.scripts.build_reference import _emit_viral_gtf
 
     fasta = tmp_path / "v.fa"
     fasta.write_text(">NC_X.1\n" + "ACGT" * 50 + "\n")
@@ -393,8 +393,8 @@ def test_emitted_viral_gtf_is_normalised_for_kb(tmp_path):
 
 def test_reference_path_indexes_a_normalised_gtf_copy(tmp_path, monkeypatch):
     """REF-13: `--reference` gives kb a normalised copy; host rows and the user file stay put."""
-    from viralscan import menu
-    from viralscan.scripts import build_reference as br
+    from viralscan._internal import menu
+    from viralscan._internal.scripts import build_reference as br
 
     host = (
         'ENST1\tEnsembl_cDNA\tgene\t1\t50\t.\t+\t.\tgene_id "ENSG1"; transcript_id "ENST1";\n'
@@ -545,7 +545,7 @@ class TestReferenceManifest:
         assert host["taxonomy"] == {"organism": "human", "taxid": None}
 
     def test_manifest_host_transcriptome_provenance_and_content_hash(self, tmp_path):
-        from viralscan.scripts.build_reference import _reference_content_sha256
+        from viralscan._internal.scripts.build_reference import _reference_content_sha256
 
         fasta = tmp_path / "reference.fa"
         fasta.write_text(">ENST1\nAAAA\n>NC_1.1\nCCCC\n")
@@ -817,14 +817,14 @@ class TestFetchHostCdna:
             fh.write(content)
 
     def test_raises_on_unknown_species(self, tmp_path):
-        from viralscan.scripts.build_reference import fetch_host_cdna
+        from viralscan._internal.scripts.build_reference import fetch_host_cdna
 
         with pytest.raises(ValueError, match="Unknown host species"):
             fetch_host_cdna("unicorn", tmp_path)
 
     def test_uses_cache_when_present(self, tmp_path):
         """If cache files already exist for the pinned release, no download should happen."""
-        from viralscan.scripts.build_reference import fetch_host_cdna
+        from viralscan._internal.scripts.build_reference import fetch_host_cdna
 
         cache_dir = tmp_path / "cache"
         out_dir = tmp_path / "out"
@@ -843,14 +843,14 @@ class TestFetchHostCdna:
 
         with (
             patch(
-                "viralscan.scripts.build_reference._list_ensembl_files",
+                "viralscan._internal.scripts.build_reference._list_ensembl_files",
                 side_effect=[
                     ["Mus_musculus.GRCm39.cdna.all.fa.gz"],
                     ["Mus_musculus.GRCm39.109.gtf.gz"],
                 ],
             ),
-            patch("viralscan.scripts.build_reference._download") as mock_dl,
-            patch("viralscan.scripts.build_reference._ensembl_release") as mock_rel,
+            patch("viralscan._internal.scripts.build_reference._download") as mock_dl,
+            patch("viralscan._internal.scripts.build_reference._ensembl_release") as mock_rel,
         ):
             result_fasta, result_gtf = fetch_host_cdna(
                 "mouse", out_dir, cache_dir=cache_dir, ensembl_release=109
@@ -864,7 +864,7 @@ class TestFetchHostCdna:
 
     def test_cache_is_keyed_by_release(self, tmp_path):
         """C-06: the cDNA filename has no release, so 116 and 117 must not share a cache slot."""
-        from viralscan.scripts.build_reference import fetch_host_cdna
+        from viralscan._internal.scripts.build_reference import fetch_host_cdna
 
         urls = []
 
@@ -880,8 +880,8 @@ class TestFetchHostCdna:
 
         outs = []
         with (
-            patch("viralscan.scripts.build_reference._list_ensembl_files", listing),
-            patch("viralscan.scripts.build_reference._download", fake_dl),
+            patch("viralscan._internal.scripts.build_reference._list_ensembl_files", listing),
+            patch("viralscan._internal.scripts.build_reference._download", fake_dl),
         ):
             for rel in (116, 117):
                 fa, _gtf = fetch_host_cdna(
@@ -896,10 +896,10 @@ class TestFetchHostCdna:
         assert (tmp_path / "c" / "human" / "release-117").is_dir()
 
     def test_unreachable_release_lookup_raises_instead_of_defaulting(self, tmp_path):
-        from viralscan.scripts.build_reference import _ensembl_release, fetch_host_cdna
+        from viralscan._internal.scripts.build_reference import _ensembl_release, fetch_host_cdna
 
         with patch(
-            "viralscan.scripts.build_reference.urllib.request.urlopen",
+            "viralscan._internal.scripts.build_reference.urllib.request.urlopen",
             side_effect=OSError("offline"),
         ):
             with pytest.raises(RuntimeError, match="--ensembl-release"):
@@ -915,7 +915,7 @@ class TestFetchHostCdna:
 
 class TestBuildCombinedReference:
     def test_combines_mocked_host_and_viral_reference_without_kb_ref(self, tmp_path):
-        from viralscan.scripts.build_reference import build_combined_reference
+        from viralscan._internal.scripts.build_reference import build_combined_reference
 
         # Prepare fake host cDNA FASTA (.gz) and GTF (.gz)
         host_dir = tmp_path / "host"
@@ -943,16 +943,16 @@ class TestBuildCombinedReference:
 
         with (
             patch(
-                "viralscan.scripts.build_reference.fetch_host_cdna",
+                "viralscan._internal.scripts.build_reference.fetch_host_cdna",
                 return_value=(fake_cdna_gz, fake_gtf_gz),
             ),
             patch(
-                "viralscan.scripts.ncbi_fetch.fetch_reference",
+                "viralscan._internal.scripts.ncbi_fetch.fetch_reference",
                 return_value=(fake_viral_fasta, fake_viral_gtf),
             ),
             # Assembly unit test: do not invoke BLAST+ on the tiny mocked input.
             patch(
-                "viralscan.scripts.build_reference.mask_low_complexity",
+                "viralscan._internal.scripts.build_reference.mask_low_complexity",
                 side_effect=lambda source, target: bool(shutil.copyfile(source, target)),
             ),
         ):
@@ -991,7 +991,7 @@ class TestBuildCombinedReference:
     def test_network_build_sars_cov2(self, tmp_path):
         """Full integration test: download SARS-CoV-2 from NCBI + human cDNA subset."""
         # This test is slow and requires network. Only run with -m network.
-        from viralscan.scripts.build_reference import build_combined_reference
+        from viralscan._internal.scripts.build_reference import build_combined_reference
 
         result = build_combined_reference(
             host_species="human",
@@ -1031,7 +1031,9 @@ class TestBuildAnellovirusReference:
     def test_produces_fasta_and_gtf_with_expected_gene_ids(self, tmp_path):
         fasta, gtf = self._setup_fake_ncbi(tmp_path)
 
-        with patch("viralscan.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)):
+        with patch(
+            "viralscan._internal.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)
+        ):
             result = build_anellovirus_reference(
                 out_dir=tmp_path / "out",
                 accessions=["AB026929.1", "NC_002076.2"],
@@ -1074,7 +1076,9 @@ class TestBuildAnellovirusReference:
         gtf = tmp_path / "ncbi" / "merged.gtf"
         gtf.write_text("")
 
-        with patch("viralscan.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)):
+        with patch(
+            "viralscan._internal.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)
+        ):
             result = build_anellovirus_reference(
                 out_dir=tmp_path / "out",
                 accessions=[uncovered],
@@ -1091,9 +1095,11 @@ class TestBuildAnellovirusReference:
         fasta, gtf = self._setup_fake_ncbi(tmp_path)
 
         with (
-            patch("viralscan.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)),
             patch(
-                "viralscan.scripts.build_reference._run_dustmasker", return_value=False
+                "viralscan._internal.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)
+            ),
+            patch(
+                "viralscan._internal.scripts.build_reference._run_dustmasker", return_value=False
             ) as mock_mask,
         ):
             with pytest.raises(RuntimeError, match="masking was requested"):
@@ -1111,9 +1117,11 @@ class TestBuildAnellovirusReference:
         fasta, gtf = self._setup_fake_ncbi(tmp_path)
 
         with (
-            patch("viralscan.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)),
             patch(
-                "viralscan.scripts.build_reference._run_cdhit_est", return_value=False
+                "viralscan._internal.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)
+            ),
+            patch(
+                "viralscan._internal.scripts.build_reference._run_cdhit_est", return_value=False
             ) as mock_clust,
         ):
             with pytest.raises(RuntimeError, match="clustering was requested"):
@@ -1132,7 +1140,7 @@ class TestBuildAnellovirusReference:
         fasta, gtf = self._setup_fake_ncbi(tmp_path)
 
         with patch(
-            "viralscan.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)
+            "viralscan._internal.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)
         ) as mock_fetch:
             result = build_anellovirus_reference(
                 out_dir=tmp_path / "out",
@@ -1156,7 +1164,8 @@ class TestBuildAnellovirusReference:
         empty_gtf.write_text("")
 
         with patch(
-            "viralscan.scripts.ncbi_fetch.fetch_reference", return_value=(empty_fasta, empty_gtf)
+            "viralscan._internal.scripts.ncbi_fetch.fetch_reference",
+            return_value=(empty_fasta, empty_gtf),
         ):
             with pytest.raises(ValueError, match="no sequences"):
                 build_anellovirus_reference(
@@ -1173,7 +1182,7 @@ def test_masking_a_poly_a_stretch_passes_the_gate_and_writes_n_not_lowercase(tmp
     """PLAN MASK-01: dustmasker soft-masks; the gate and kallisto upper-case, so only N counts."""
     import random
 
-    from viralscan.scripts.build_reference import (
+    from viralscan._internal.scripts.build_reference import (
         build_anellovirus_reference,
         low_complexity_kmer_counts,
     )
@@ -1205,7 +1214,7 @@ def test_masking_a_poly_a_stretch_passes_the_gate_and_writes_n_not_lowercase(tmp
 
 def _combined_build_with_viral_sequence(tmp_path, viral_sequence, **kwargs):
     """Run build_combined_reference on a mocked host and one mocked viral record."""
-    from viralscan.scripts.build_reference import build_combined_reference
+    from viralscan._internal.scripts.build_reference import build_combined_reference
 
     host_dir = tmp_path / "host"
     host_dir.mkdir()
@@ -1225,8 +1234,11 @@ def _combined_build_with_viral_sequence(tmp_path, viral_sequence, **kwargs):
     gtf = viral_dir / "viral.gtf"
     gtf.write_text('NC_045512.2\tNCBI\texon\t1\t8\t.\t+\t0\tgene_id "V";\n')
     with (
-        patch("viralscan.scripts.build_reference.fetch_host_cdna", return_value=(cdna_gz, gtf_gz)),
-        patch("viralscan.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)),
+        patch(
+            "viralscan._internal.scripts.build_reference.fetch_host_cdna",
+            return_value=(cdna_gz, gtf_gz),
+        ),
+        patch("viralscan._internal.scripts.ncbi_fetch.fetch_reference", return_value=(fasta, gtf)),
     ):
         return build_combined_reference(
             host_species="human",
@@ -1261,7 +1273,7 @@ def test_combined_build_masks_the_viral_panel_like_the_dedicated_builder(tmp_pat
 
 
 def test_combined_build_fails_when_requested_mask_cannot_run(tmp_path):
-    with patch("viralscan.scripts.build_reference._run_dustmasker", return_value=False):
+    with patch("viralscan._internal.scripts.build_reference._run_dustmasker", return_value=False):
         with pytest.raises(RuntimeError, match="Masking was requested"):
             _combined_build_with_viral_sequence(tmp_path, _random_dna(500))
 
@@ -1276,7 +1288,7 @@ def test_combined_build_with_no_mask_still_gates_low_complexity(tmp_path):
 def test_build_ref_main_preflights_dustmasker_before_any_download(tmp_path):
     import argparse
 
-    from viralscan.scripts.build_reference import build_ref_main
+    from viralscan._internal.scripts.build_reference import build_ref_main
 
     args = argparse.Namespace(
         list_species=False,
@@ -1287,8 +1299,8 @@ def test_build_ref_main_preflights_dustmasker_before_any_download(tmp_path):
         virus_accessions="NC_1",
     )
     with (
-        patch("viralscan.scripts.build_reference.shutil.which", return_value=None),
-        patch("viralscan.scripts.build_reference.fetch_host_cdna") as fetch,
+        patch("viralscan._internal.scripts.build_reference.shutil.which", return_value=None),
+        patch("viralscan._internal.scripts.build_reference.fetch_host_cdna") as fetch,
     ):
         with pytest.raises(SystemExit) as exc:
             build_ref_main(args)
@@ -1299,8 +1311,8 @@ def test_build_ref_main_preflights_dustmasker_before_any_download(tmp_path):
 
 def test_fetch_host_cdna_unknown_species_is_viralscan_and_value_error(tmp_path):
     """E2E-FETCHREF-01: unknown host species raises a ViralScanError subclassing ValueError."""
+    from viralscan._internal.scripts.build_reference import fetch_host_cdna
     from viralscan.errors import ViralScanError
-    from viralscan.scripts.build_reference import fetch_host_cdna
 
     with pytest.raises(ViralScanError, match="Unknown host species") as exc:
         fetch_host_cdna("martian_species", tmp_path)

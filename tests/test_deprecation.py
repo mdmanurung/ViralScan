@@ -2,9 +2,9 @@
 
 import pytest
 
-from viralscan.cli.parsers import parse_args
-from viralscan.sensitivity import fragment_capture, fragment_capture_exact
-from viralscan.utils import DEPRECATION_REMOVAL, deprecation_message, warn_deprecated
+from viralscan._internal.cli.parsers import parse_args
+from viralscan._internal.sensitivity import fragment_capture, fragment_capture_exact
+from viralscan._internal.utils import DEPRECATION_REMOVAL, deprecation_message, warn_deprecated
 
 
 def test_message_names_replacement_and_removal_release() -> None:

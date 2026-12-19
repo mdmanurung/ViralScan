@@ -49,8 +49,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from viralscan.kmer_sharing import _CODE, canonical_kmers, sharing  # noqa: E402,F401
-from viralscan.virus_catalog import load_catalogue  # noqa: E402
+from viralscan._internal.kmer_sharing import _CODE, canonical_kmers, sharing  # noqa: E402,F401
+from viralscan._internal.virus_catalog import load_catalogue  # noqa: E402
 
 COLUMNS = [
     "accession",
@@ -119,7 +119,7 @@ def read_fasta(path: Path):
 
 
 def fetch_missing(accessions: list[str], fasta: Path) -> None:
-    from viralscan.scripts.ncbi_fetch import _efetch  # noqa: PLC0415
+    from viralscan._internal.scripts.ncbi_fetch import _efetch  # noqa: PLC0415
 
     email = os.environ.get("NCBI_EMAIL")
     if not email:
@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.panel_fasta:
         panel_seqs = list(read_fasta(args.panel_fasta))
     else:
-        from viralscan.scripts.ncbi_fetch import DEFAULT_CACHE_DIR  # noqa: PLC0415
+        from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR  # noqa: PLC0415
 
         for r in catalogue:
             if r["panel"] == "shipped":

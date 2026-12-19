@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from viralscan import evidence_tiers as et
-from viralscan.evidence_tiers import Calibration, Cutoffs, GridPoint, TierEvidence
+from viralscan._internal import evidence_tiers as et
+from viralscan._internal.evidence_tiers import Calibration, Cutoffs, GridPoint, TierEvidence
 
 
 @pytest.fixture(scope="module")

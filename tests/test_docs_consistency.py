@@ -7,8 +7,9 @@ root (pytest rootdir), so the relative doc paths resolve directly.
 
 from pathlib import Path
 
-from viralscan import __version__, anello_align
-from viralscan.defaults import DEFAULT_MULTIMAP_METHOD
+from viralscan import __version__
+from viralscan._internal import anello_align
+from viralscan._internal.defaults import DEFAULT_MULTIMAP_METHOD
 
 DOCS = [
     Path("README.md"),
@@ -67,8 +68,8 @@ def test_output_reference_documents_called_cell_column():
 
 import re  # noqa: E402
 
-from viralscan.multimapping import MULTIMAP_EVIDENCE_COLUMNS  # noqa: E402
-from viralscan.star_hostvirus import STAR_SUMMARY_COLUMNS  # noqa: E402
+from viralscan._internal.multimapping import MULTIMAP_EVIDENCE_COLUMNS  # noqa: E402
+from viralscan._internal.star_hostvirus import STAR_SUMMARY_COLUMNS  # noqa: E402
 
 GUARDED = DOCS + [Path("docs/faq.md"), Path("docs/reference_panel.md"), Path("docs/migration.md")]
 KINDS = {
@@ -131,7 +132,7 @@ def test_output_reference_column_tables_have_kind_labels():
 
 def test_emitted_columns_are_documented():
     text = _output_reference_text()
-    src = Path("src/viralscan/scripts/detection.py").read_text()
+    src = Path("src/viralscan/_internal/scripts/detection.py").read_text()
     block = (
         src.split("def write_tsv_outputs(", 1)[1].split("    columns = [", 1)[1].split("]", 1)[0]
     )
