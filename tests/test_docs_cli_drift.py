@@ -86,6 +86,9 @@ NOT_VIRALSCAN_FLAGS = {
     "--f1": "removed flag, named in cli_reference as removed",
     "--se-threshold": "removed flag, named in cli_reference as removed",
     "--multimap-primary-call": "removed flag, named in cli_reference as removed",
+    "--agent": "ViralScan-install-skills",
+    "--dest": "ViralScan-install-skills",
+    "--print-path": "ViralScan-install-skills",
 }
 
 FLAG = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
