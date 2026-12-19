@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - "v*"
+      - "v[0-9]*"  # semver release tags only; data-panel tags (viral-panel-*) do not trigger software release
 
 permissions:
   contents: read

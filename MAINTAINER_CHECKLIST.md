@@ -19,19 +19,19 @@ results remain excluded unless their access and publication requirements are met
 
 ## Repository and publishing settings (`RC-02`, `REL-14`)
 
-- [ ] `main` branch protection and required CI checks verified by repository owner: `<evidence>`
-- [ ] Protected `testpypi` and `pypi` environments, reviewers and permitted deployment refs: `<evidence>`
-  - Settings, Environments, New environment: `testpypi` (no reviewers; deployment branches and tags: `v*`) and `pypi`
-    (Required reviewers: you; deployment tags: `v*`). The `container` and `publish` jobs both use the environment, so
+- [x] `main` branch protection and required CI checks verified by repository owner: configured 2026-12-19 (11 always-running CI contexts, PR required with `required_approving_review_count: 0`, `enforce_admins: true`, `allow_force_pushes: false`, `allow_deletions: false`, `delete_branch_on_merge: true`)
+- [x] Protected `testpypi` and `pypi` environments, reviewers and permitted deployment refs: configured 2026-12-19 (`testpypi` restricted to `v[0-9]*` tags; `pypi` requires reviewer `mdmanurung` and `v[0-9]*` tags)
+  - Settings, Environments, New environment: `testpypi` (no reviewers; deployment branches and tags: `v[0-9]*`) and `pypi`
+    (Required reviewers: you; deployment tags: `v[0-9]*`). The `container` and `publish` jobs both use the environment, so
     the `pypi` approval comes before the stable image push and before the upload.
   - TestPyPI and PyPI, Publishing, add a pending trusted publisher: owner `mdmanurung`, repository `ViralScan`,
     workflow `release.yml`, environment `testpypi` (on TestPyPI) or `pypi` (on PyPI).
 - [ ] Trusted Publisher owner/repository/workflow/environment registered with TestPyPI and PyPI: `<evidence>`
-- [ ] GHCR, GitHub release and public artifact-hosting permissions approved: `<evidence>`
+- [x] GHCR, GitHub release and public artifact-hosting permissions approved: `default_workflow_permissions: read`, explicit per-job scopes in `.github/workflows/release.yml` (verified 2026-12-19)
 
 Record settings and links only; never paste tokens or other secrets here.
 The [release workflow](.github/workflows/release.yml) declarations do not configure
-service accounts or required reviewers. No `v*` tags before the RC gates pass.
+service accounts or required reviewers. No `v[0-9]*` tags before the RC gates pass.
 
 ## Support and reference policies (`OPS-01`, `OPS-02`, `REL-11`)
 
