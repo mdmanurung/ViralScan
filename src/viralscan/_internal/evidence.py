@@ -1842,13 +1842,15 @@ def _draw_gene_lanes(
     """Gene boxes on a + lane above and a - lane below the midline, labels outside the boxes."""
     from matplotlib.patches import Polygon, Rectangle
 
+    from viralscan._internal.figure_style import CONTEXT_GREY, DIRECTION, FONT_PT, NEUTRAL_GREY
+
     lanes = {"+": 0.2, "-": -0.5, ".": -0.1}  # lower edge of each lane's boxes; "." is unstranded
     height = 0.3
     named = {p.index: p for p in placed}
     head = 0.012 * length  # arrow tip length in bp, shortened on small boxes
     for i, model in enumerate(models):
         y = lanes.get(model.strand, lanes["."])
-        colour = "#c0392b" if i in named else "#9e9e9e"
+        colour = DIRECTION["up"] if i in named else NEUTRAL_GREY
         axis.plot(
             [model.start, model.end], [y + height / 2] * 2, color=colour, linewidth=0.5, zorder=1
         )
@@ -1901,9 +1903,9 @@ def _draw_gene_lanes(
             models[label.index].name,
             ha="center",
             va="top" if below else "bottom",
-            fontsize=7,
+            fontsize=FONT_PT["small"],
         )
-    axis.axhline(0, color="#bdbdbd", linewidth=0.5)
+    axis.axhline(0, color=CONTEXT_GREY, linewidth=0.5)
     axis.set(
         ylim=(-0.6 - 0.3 * rows["-"] - 0.3, 0.55 + 0.3 * rows["+"] + 0.3),
         yticks=[0.35, -0.35],
@@ -1911,6 +1913,7 @@ def _draw_gene_lanes(
     )
     for side in ("top", "right", "left"):
         axis.spines[side].set_visible(False)
+    axis.tick_params(axis="both", labelsize=FONT_PT["main"], width=0.6, length=3.0)
 
 
 def coverage_map_figure(
@@ -2062,62 +2065,86 @@ def coverage_map_figure(
         lane_placed, lane_unplaced = gene_track.place_labels(wanted, length)
         placed += lane_placed
         unplaced += lane_unplaced
-    figure, axes = plt.subplots(
-        2 if features else 1,
-        1,
-        squeeze=False,
-        figsize=(10, 5 if features else 3),
-        sharex=True,
-        gridspec_kw={"height_ratios": [2, 1.4]} if features else None,
+    from viralscan._internal.figure_style import (
+        FONT_PT,
+        PAGE_MM,
+        REF_GREY,
+        TOL_BRIGHT,
+        figsize_mm,
+        house_rc_context,
+        style_axes,
     )
-    axis = axes[0, 0]
-    # One track: deduplicated depth counts molecules, as the verdict does. Raw depth stays in
-    # the .tsv.gz beside it.
-    axis.fill_between(starts, dedup_depth, step="mid", color="#4a7fb0", linewidth=0)
-    axis.set_ylim(bottom=0)
-    label = (
-        "reference-transcript coverage"
-        if annotation_status == "transcript_reference"
-        else "reference coverage"
-    )
-    axis.set(
-        title=f"{target}: {label} ({status})",
-        ylabel="Deduplicated depth (mean per bin)" if bin_size > 1 else "Deduplicated depth",
-    )
-    if features:
-        caption = (
-            f"{len(models)} genes drawn, {len(placed)} most covered labelled (red, at most "
-            f"{gene_track.TOP_N_LABELS}); {n_long} gene(s) longer than "
-            f"{gene_track.MAX_FEATURE_BP // 1000} kb not drawn"
+
+    with house_rc_context():
+        figure, axes = plt.subplots(
+            2 if features else 1,
+            1,
+            squeeze=False,
+            figsize=figsize_mm(PAGE_MM["double"], 92 if features else 56),
+            sharex=True,
+            gridspec_kw={"height_ratios": [2, 1.4]} if features else None,
         )
-        if unplaced:
-            caption += f"; {len(unplaced)} label(s) did not fit"
-        _draw_gene_lanes(axes[1, 0], models, placed, length)
-        figure.text(0.01, 0.01, caption, fontsize=6, color="#616161", ha="left", va="bottom")
-        metadata["gene_track"] = {
-            "genes_drawn": len(models),
-            "genes_left_out_over_max_bp": n_long,
-            "max_feature_bp": gene_track.MAX_FEATURE_BP,
-            "labelled": [models[p.index].name for p in placed],
-            "labels_not_placed": [models[i].name for i in unplaced],
-            "caption": caption,
-            "genes": [
-                {
-                    "name": m.name,
-                    "strand": m.strand,
-                    "start": m.start,
-                    "end": m.end,
-                    "mean_dedup_depth": depth,
-                }
-                for m, depth in zip(models, mean_depth, strict=True)
-            ],
-        }
-    metadata["coverage_track"] = "deduplicated"
-    axes[-1, 0].set(xlabel="Reference position (bp)", xlim=(1, max(2, length)))
-    figure.tight_layout(rect=(0, 0.04 if features else 0, 1, 1))
-    figure.savefig(str(stem) + ".png", dpi=200)
-    figure.savefig(str(stem) + ".pdf")
-    plt.close(figure)
+        axis = axes[0, 0]
+        # One track: deduplicated depth counts molecules, as the verdict does. Raw depth stays in
+        # the .tsv.gz beside it.
+        axis.fill_between(starts, dedup_depth, step="mid", color=TOL_BRIGHT[0], linewidth=0)
+        axis.set_ylim(bottom=0)
+        style_axes(axis)
+        label = (
+            "reference-transcript coverage"
+            if annotation_status == "transcript_reference"
+            else "reference coverage"
+        )
+        axis.set(
+            title=f"{target}: {label} ({status})",
+            ylabel=(
+                "Deduplicated depth (mean molecules / bin)"
+                if bin_size > 1
+                else "Deduplicated depth (molecules)"
+            ),
+        )
+        if features:
+            caption = (
+                f"{len(models)} genes drawn, {len(placed)} most covered labelled (red, at most "
+                f"{gene_track.TOP_N_LABELS}); {n_long} gene(s) longer than "
+                f"{gene_track.MAX_FEATURE_BP // 1000} kb not drawn"
+            )
+            if unplaced:
+                caption += f"; {len(unplaced)} label(s) did not fit"
+            _draw_gene_lanes(axes[1, 0], models, placed, length)
+            figure.text(
+                0.01,
+                0.01,
+                caption,
+                fontsize=FONT_PT["small"],
+                color=REF_GREY,
+                ha="left",
+                va="bottom",
+            )
+            metadata["gene_track"] = {
+                "genes_drawn": len(models),
+                "genes_left_out_over_max_bp": n_long,
+                "max_feature_bp": gene_track.MAX_FEATURE_BP,
+                "labelled": [models[p.index].name for p in placed],
+                "labels_not_placed": [models[i].name for i in unplaced],
+                "caption": caption,
+                "genes": [
+                    {
+                        "name": m.name,
+                        "strand": m.strand,
+                        "start": m.start,
+                        "end": m.end,
+                        "mean_dedup_depth": depth,
+                    }
+                    for m, depth in zip(models, mean_depth, strict=True)
+                ],
+            }
+        metadata["coverage_track"] = "deduplicated"
+        axes[-1, 0].set(xlabel="Reference position (bp)", xlim=(1, max(2, length)))
+        figure.tight_layout(rect=(0, 0.04 if features else 0, 1, 1))
+        figure.savefig(str(stem) + ".png", dpi=300)
+        figure.savefig(str(stem) + ".pdf")
+        plt.close(figure)
     write_metadata()
     return metadata
 

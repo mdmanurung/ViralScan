@@ -22,20 +22,115 @@ except ModuleNotFoundError:  # plotly is only needed to render the UMAP HTML plo
 import matplotlib.pyplot as plt
 from sklearn.neighbors import NearestNeighbors
 
+from viralscan._internal.contract import COUNT_SCHEMA_VERSION
+from viralscan._internal.figure_style import (
+    CONTEXT_GREY,
+    FONT_PT,
+    PAGE_MM,
+    PLOTLY_SYMBOLS,
+    THRESHOLD_DARK,
+    TOL_BRIGHT,
+    categorical_palette,
+    figsize_mm,
+    house_rc_context,
+    style_axes,
+)
 from viralscan._internal.kb_outputs import KbCountOutputs
 from viralscan._internal.multimapping import select_detection_matrix
-from viralscan._internal.contract import COUNT_SCHEMA_VERSION
 from viralscan._internal.outputs import V3Outputs, found_genes_path
 from viralscan._internal.run_context import RunContext
 from viralscan._internal.runconfig import RunConfig
 from viralscan._internal.scautoqc import add_scautoqc
 from viralscan._internal.utils import infected_masks, setup_script_logging, virus_molecules_per_cell
 from viralscan._internal.virus_catalog import merged_name_map
-from viralscan._internal.virus_grouping import detected_summary_rows, load_run_identity, virus_name_for_gene
+from viralscan._internal.virus_grouping import (
+    detected_summary_rows,
+    load_run_identity,
+    virus_name_for_gene,
+)
 
 log = setup_script_logging()
 
-warnings.filterwarnings("ignore")
+# Scanpy/AnnData emit noisy FutureWarnings on sparse normalization & old UMAP kwargs.
+warnings.filterwarnings("ignore", category=FutureWarning, module=r"^(scanpy|anndata|umap)\b")
+# Matplotlib/pyparsing emit deprecation warnings during font-config initialization.
+warnings.filterwarnings("ignore", message=r".*(parseString|resetCache|enablePackrat).*")
+
+
+def _apply_house_umap_layout(fig, df, *, bottom_margin=60):
+    """Apply frameless equal-aspect embedding styling with bottom-left UMAP arrows."""
+    x_min = float(df["UMAP1"].min()) if len(df) else 0.0
+    x_max = float(df["UMAP1"].max()) if len(df) else 1.0
+    y_min = float(df["UMAP2"].min()) if len(df) else 0.0
+    y_max = float(df["UMAP2"].max()) if len(df) else 1.0
+    dx = max(1e-6, 0.2 * (x_max - x_min))
+    dy = max(1e-6, 0.2 * (y_max - y_min))
+    fig.update_layout(
+        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, title=""),
+        yaxis=dict(
+            showgrid=False,
+            zeroline=False,
+            showticklabels=False,
+            title="",
+            scaleanchor="x",
+            scaleratio=1,
+        ),
+        plot_bgcolor="white",
+        font=dict(size=FONT_PT["main"] + 3),
+        margin=dict(b=bottom_margin),
+    )
+    fig.add_annotation(
+        x=x_min + dx,
+        y=y_min,
+        ax=x_min,
+        ay=y_min,
+        xref="x",
+        yref="y",
+        axref="x",
+        ayref="y",
+        showarrow=True,
+        arrowhead=2,
+        arrowsize=1,
+        arrowwidth=1.2,
+        arrowcolor=THRESHOLD_DARK,
+        text="",
+    )
+    fig.add_annotation(
+        x=x_min,
+        y=y_min + dy,
+        ax=x_min,
+        ay=y_min,
+        xref="x",
+        yref="y",
+        axref="x",
+        ayref="y",
+        showarrow=True,
+        arrowhead=2,
+        arrowsize=1,
+        arrowwidth=1.2,
+        arrowcolor=THRESHOLD_DARK,
+        text="",
+    )
+    fig.add_annotation(
+        x=x_min + dx * 0.5,
+        y=y_min - dy * 0.18,
+        xref="x",
+        yref="y",
+        showarrow=False,
+        text="UMAP 1",
+        font=dict(size=FONT_PT["small"] + 3, color=THRESHOLD_DARK),
+    )
+    fig.add_annotation(
+        x=x_min - dx * 0.18,
+        y=y_min + dy * 0.5,
+        xref="x",
+        yref="y",
+        showarrow=False,
+        text="UMAP 2",
+        textangle=-90,
+        font=dict(size=FONT_PT["small"] + 3, color=THRESHOLD_DARK),
+    )
+
 
 def _gene_to_virus(gene_ids, table=None):
     """gene_id -> virus display name, from the identity table (legacy prefix if none)."""
@@ -101,21 +196,30 @@ def _write_scautoqc_umaps(adata, config):
     df = pd.DataFrame({"UMAP1": coords[:, 0], "UMAP2": coords[:, 1], "barcode": adata.obs_names})
     scored = np.isfinite(coords).all(axis=1)  # non-called barcodes were not scored
     df = df[scored].copy()
+    label_titles = {
+        "scautoqc_cell_passed_qc": "Cell passed QC",
+        "scautoqc_cluster_passed_qc": "Cluster passed QC",
+        "scautoqc_qc_cluster": "QC cluster",
+    }
     for key in ("scautoqc_cell_passed_qc", "scautoqc_cluster_passed_qc", "scautoqc_qc_cluster"):
         df[key] = adata.obs[key].astype("string").fillna("None").to_numpy()[scored]
-        fig = px.scatter(
-            df,
-            x="UMAP1",
-            y="UMAP2",
-            color=key,
-            hover_data=["barcode"],
-            title=f"scAutoQC UMAP: {key.removeprefix('scautoqc_').replace('_', ' ')}",
-        )
-        fig.update_layout(
-            xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-            yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-            plot_bgcolor="white",
-        )
+        levels = sorted(df[key].unique().tolist())
+        pal = categorical_palette(levels) if len(levels) <= 23 else None
+        kwargs = {
+            "x": "UMAP1",
+            "y": "UMAP2",
+            "color": key,
+            "labels": {key: label_titles[key]},
+            "hover_data": ["barcode"],
+            "title": f"scAutoQC: {label_titles[key]} (n = {len(df):,})",
+        }
+        if pal is not None:
+            kwargs["color_discrete_map"] = pal
+        if len(levels) <= len(PLOTLY_SYMBOLS):
+            kwargs["symbol"] = key
+            kwargs["symbol_map"] = dict(zip(levels, PLOTLY_SYMBOLS, strict=False))
+        fig = px.scatter(df, **kwargs)
+        _apply_house_umap_layout(fig, df)
         fig.write_html(
             os.path.join(
                 config.output, "plots", f"umap_scautoqc_{key.removeprefix('scautoqc_')}.html"
@@ -254,12 +358,31 @@ def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_ge
             add_scautoqc(adata, identity)
         _write_scautoqc_umaps(adata, config)
 
-    # create violin plot
-    fig, ax = plt.subplots()
-    ax.hist(adata.obs["n_counts"], bins=100)
-    ax.set(title="Total counts per cell", xlabel="n_counts", ylabel="Count")
-    fig.savefig(os.path.join(config.output, "plots", "qc_hist_total_counts.png"))
-    plt.close(fig)
+    with house_rc_context():
+        fig, ax = plt.subplots(figsize=figsize_mm(PAGE_MM["single"], 68), layout="constrained")
+        ax.hist(
+            adata.obs["n_counts"],
+            bins=60,
+            color=TOL_BRIGHT[0],
+            edgecolor="white",
+            linewidth=0.25,
+        )
+        ax.axvline(
+            config.min_counts,
+            color=THRESHOLD_DARK,
+            linestyle="--",
+            linewidth=0.9,
+            label=f"Min cutoff ({config.min_counts:,})",
+        )
+        style_axes(ax)
+        ax.set(
+            title=f"Library depth (n = {adata.n_obs:,})",
+            xlabel="Total molecules per barcode",
+            ylabel="Barcodes (count)",
+        )
+        ax.legend(frameon=False, fontsize=FONT_PT["small"])
+        fig.savefig(os.path.join(config.output, "plots", "qc_hist_total_counts.png"), dpi=300)
+        plt.close(fig)
 
     # Filtering based on QC threshold (config-driven via PR 11 A4)
     min_counts_threshold = config.min_counts
@@ -329,15 +452,11 @@ def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_ge
             df,
             x="UMAP1",
             y="UMAP2",
-            color_discrete_sequence=["#1f77b4"],
+            color_discrete_sequence=[TOL_BRIGHT[0]],
             hover_data=["barcode"],
-            title="UMAP of All Cells (No Viral Load Detected)",
+            title=f"All QC-passing cells (n = {len(df):,}; no virus detected)",
         )
-        fig.update_layout(
-            xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-            yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-            plot_bgcolor="white",
-        )
+        _apply_house_umap_layout(fig, df)
 
         outdir = os.path.join(config.output, "plots")
         os.makedirs(outdir, exist_ok=True)
@@ -410,33 +529,34 @@ def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_ge
 
     df["virus_detected"] = adata.obs["virus_detected"].values
 
-    # Binary UMAP
-    df["virus_plot_label"] = np.where(df["virus_positive"], "Viral", "Non-viral")
+    # Binary UMAP: draw background 'No Virus' first, positive cells on top, colour + symbol.
     df["point_size"] = np.where(df["virus_positive"], 7, 4)
+    df_bin = df.sort_values("virus_positive", kind="mergesort")
+    pos_levels = sorted(v for v in df_bin["virus_detected"].unique() if v != "No Virus")
+    bin_pal = {"No Virus": CONTEXT_GREY}
+    if pos_levels:
+        bin_pal.update(categorical_palette(pos_levels))
+    bin_symbols = {"No Virus": "circle"}
+    for i, lv in enumerate(pos_levels):
+        bin_symbols[lv] = PLOTLY_SYMBOLS[1 + (i % (len(PLOTLY_SYMBOLS) - 1))]
 
     fig_binary = px.scatter(
-        df,
+        df_bin,
         x="UMAP1",
         y="UMAP2",
         color="virus_detected",
+        symbol="virus_detected",
+        color_discrete_map=bin_pal,
+        symbol_map=bin_symbols,
         size="point_size",
+        labels={"virus_detected": "Detected virus"},
         hover_data=["barcode", "viral_counts"],
         size_max=6,
-        title="UMAP of Virus-Detected Cells (Binary per Virus; viral-inclusive embedding)",
+        title=f"Detected virus per cell (n = {len(df_bin):,}; viral-inclusive UMAP)",
     )
 
-    fig_binary.update_traces(marker=dict(opacity=1))
-    fig_binary.update_traces(marker=dict(line=dict(width=0)))
-    fig_binary.for_each_trace(
-        lambda t: t.update(marker_color="lightgray") if t.name == "No Virus" else None
-    )
-
-    fig_binary.update_layout(
-        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        plot_bgcolor="white",
-        margin=dict(b=170),
-    )
+    fig_binary.update_traces(marker=dict(opacity=1, line=dict(width=0)))
+    _apply_house_umap_layout(fig_binary, df_bin, bottom_margin=170)
 
     # Add annotation to show the conclusion text
     fig_binary.add_annotation(
@@ -446,26 +566,23 @@ def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_ge
         x=0.5,
         y=-0.25,
         showarrow=False,
-        font=dict(size=12),
+        font=dict(size=11),
         align="center",
     )
 
-    # Continuous UMAP
+    # Continuous UMAP: viridis scale, ascending order so highest viral load draws on top.
+    df_cont = df.sort_values("viral_counts", kind="mergesort")
     fig_continuous = px.scatter(
-        df,
+        df_cont,
         x="UMAP1",
         y="UMAP2",
         color="viral_counts",
-        color_continuous_scale="Reds",
+        color_continuous_scale="Viridis",
+        labels={"viral_counts": "Allocated viral molecules"},
         hover_data=["barcode", "virus_positive"],
-        title="UMAP of Viral Load per Cell (viral-inclusive embedding)",
+        title=f"Allocated viral molecules per cell (n = {len(df_cont):,}; viral-inclusive UMAP)",
     )
-    fig_continuous.update_layout(
-        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        plot_bgcolor="white",
-        margin=dict(b=170),
-    )
+    _apply_house_umap_layout(fig_continuous, df_cont, bottom_margin=170)
 
     # Add annotation to show the conclusion text
     fig_continuous.add_annotation(
@@ -475,7 +592,7 @@ def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_ge
         x=0.5,
         y=-0.25,
         showarrow=False,
-        font=dict(size=12),
+        font=dict(size=11),
         align="center",
     )
 

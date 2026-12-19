@@ -105,6 +105,23 @@ def _prepare_site(site_dir: Path) -> None:
         "    if not hasattr(_pt, 'backend2gui'):\n"
         "        _pt.backend2gui = {'agg': None, 'module://matplotlib_inline.backend_inline': None}\n"
         "except Exception:\n"
+        "    pass\n"
+        "try:\n"
+        "    import matplotlib\n"
+        "    import matplotlib.pyplot as _plt\n"
+        "    matplotlib.rcParams['savefig.dpi'] = 300\n"
+        "    _orig_show = _plt.show\n"
+        "    def _checked_show(*args, **kwargs):\n"
+        "        from viralscan._internal.figure_style import clipped_text\n"
+        "        for _fnum in _plt.get_fignums():\n"
+        "            _fig = _plt.figure(_fnum)\n"
+        "            _fig.set_dpi(300)\n"
+        "            _bad = clipped_text(_fig)\n"
+        "            if _bad:\n"
+        "                raise RuntimeError(f'Figure text clipped off canvas: {_bad}')\n"
+        "        return _orig_show(*args, **kwargs)\n"
+        "    _plt.show = _checked_show\n"
+        "except Exception:\n"
         "    pass\n",
         encoding="utf-8",
     )
