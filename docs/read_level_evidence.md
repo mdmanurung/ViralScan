@@ -64,8 +64,7 @@ plus UMI pair. Its member reads are the reads that carry that pair. A molecule
 supports a feature when any member read does. Strand QC (`strand_qc.tsv`), the
 splice analysis (`splice/`) and the HTML browser use only the molecules that are
 counted in the run and align better to the virus than to the host
-(`counted_virus_best`), and report how many molecules fell outside that set. The
-rule is in `docs/evidence_unit.md` in the repository.
+(`counted_virus_best`), and report how many molecules fell outside that set (see [Output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-output)).
 
 Coverage (`coverage.raw.tsv`, `coverage.deduplicated.tsv`, the coverage map) and
 alignment QC use a broader population: every read in the competitive BAM, and its
@@ -302,3 +301,37 @@ The PNG is `hpv16_fig/evidence_splice/coverage_map.VIRUS|NC_001526.4.png`, copie
 unchanged to `docs/_static/evidence/coverage_map_hpv16_SRR19537341.png`. The
 package was version 3.0.0b1 at commit `632e9ae7`; the JSON receipt reports status
 `ok`, 8 genes drawn and none left out.
+
+## Orthogonal STARsolo confirmation (`--star-confirm`)
+
+Use `--star-confirm` with `viralscan build star-index` to run an orthogonal
+STARsolo alignment over host-unmapped reads against a combined host + virus
+STAR index. This compares gene-level molecule support (`star_molecules`) against
+read-level alignments (`star_reads_any`) and host-competing alignments
+(`star_host_competing`):
+
+```bash
+viralscan build star-index \
+  --host-fasta GRCh38.fa \
+  --host-gtf GRCh38.gtf \
+  --viral-fasta viral.fa \
+  --viral-gtf viral.gtf \
+  -t ref_human_virus/t2g.txt \
+  -o star_hostvirus_index/
+
+viralscan run \
+  -t ref_human_virus/t2g.txt \
+  -i ref_human_virus/index.idx \
+  -o output/ \
+  --r1 sample_R1.fastq.gz \
+  --r2 sample_R2.fastq.gz \
+  --host-filter starsolo \
+  --host-index star_host_genome/ \
+  --star-confirm \
+  --star-hostvirus-index star_hostvirus_index/ \
+  --kb-params auto
+```
+
+`build star-index` automatically synthesizes `exon` features from `CDS` or
+`gene` rows in viral GTFs (`prepare_viral_gtf`) so STAR does not silently drop
+single-exon viral annotations.

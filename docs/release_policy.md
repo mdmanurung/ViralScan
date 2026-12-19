@@ -13,9 +13,8 @@
 - [GitHub Issues](https://github.com/mdmanurung/ViralScan/issues) for bugs and
   support; [CONTRIBUTING.md](https://github.com/mdmanurung/ViralScan/blob/main/CONTRIBUTING.md)
   for contributions.
-- [Changelog](changelog.md), [migration](migration.md) (v3 does not migrate
-  legacy outputs), [Python API](api.md), and
-  [reference maintenance](reference_maintenance.md).
+- [Changelog](changelog.md), [Upgrading from ViralScan 2.x](#upgrading-from-viralscan-2x),
+  [Python API](api.md), and [Reference panel](reference_panel.md).
 
 ## Contact routes
 
@@ -40,10 +39,10 @@ and pre-v3 scientific output formats are unsupported. The finer split below is a
 
 | Release line | Status | Receives |
 |---|---|---|
-| 3.0 pre-releases (`3.0.0.dev*`, release candidates) | Active development | All fixes; no stability promise between candidates |
-| Latest stable 3.x | Supported | Security and correctness patches |
-| Earlier stable 3.x minors | Not supported once a newer 3.x minor is stable | Upgrade to the latest 3.x |
-| 2.x and earlier | Scientific output unsupported | Nothing; counts must be rebuilt (see [migration](migration.md)) |
+| 1.0 release candidates (`1.0.0rc*`) | Active release candidate | All fixes; API/layout frozen except critical bugfixes |
+| Latest stable 1.x | Supported | Security and correctness patches |
+| Earlier stable 1.x minors | Not supported once a newer 1.x minor is stable | Upgrade to the latest 1.x |
+| 2.x and earlier | Scientific output unsupported | Nothing; counts must be rebuilt ([upgrading](#upgrading-from-viralscan-2x)) |
 
 Only the latest stable minor line is supported. There is no support window for the previous minor
 line.
@@ -55,7 +54,7 @@ supported-versions table above.
 
 | Item | Pinned value | Source |
 |---|---|---|
-| Package version | `3.0.0b1` | `src/viralscan/__init__.py` |
+| Package version | `1.0.0rc1` | `src/viralscan/__init__.py` |
 | Python (pip tier) | `>=3.11`; CI runs 3.11 and 3.12 on ubuntu and macOS | `pyproject.toml`, `.github/workflows/ci.yml` |
 | Full workflow toolchain | Python 3.11 on `linux-64`; `kb-python` 0.30.2, kallisto 0.52.0, bustools 0.45.1, STAR 2.7.11b, snakemake 9.23.1 | `environment.yml` |
 | Release channel | tag `vMAJOR.MINOR.PATCH` publishes to PyPI and may advance the container `latest`; any other tag goes to TestPyPI | `.github/workflows/release.yml` |
@@ -118,6 +117,16 @@ Every patch release must:
 
 If a correctness bug invalidates earlier results, the advisory states which
 versions and which output tables are affected.
+
+## Upgrading from ViralScan 2.x
+
+ViralScan 1.0 does **not** migrate legacy 2.x outputs in place. Pre-1.0 H5AD
+matrices and summary tables used incompatible read/UMI counting rules; rebuild
+references with `viralscan build ref` and re-run quantification from FASTQ.
+For runs created earlier in the v3/1.0 development cycle (layout versions 1–3),
+readers automatically fall back to the legacy paths, and `--resume` /
+`rerun multimap` migrate intermediate directories cleanly under
+`intermediate/`.
 
 ## Deprecation
 

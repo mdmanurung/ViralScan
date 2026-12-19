@@ -1,7 +1,7 @@
 # ViralScan examples
 
 Task-oriented, runnable examples of what ViralScan is for. Each maps to a real
-subcommand or feature and uses only v3 APIs and output columns. The six
+subcommand or feature and uses ViralScan 1.0 APIs and output columns. The six
 CI-executed notebooks run on small synthetic matrices and quote no real-library
 numbers; each includes a negative or ambiguous example next to the positive one.
 
@@ -49,8 +49,6 @@ download commands when the cache is empty, so the FASTQ is fetched once rather
 than on every run. Point `VS_FASTQ_CACHE` at a shared read-only directory to
 reuse one copy across users. CI executes only the six synthetic notebooks; the
 two `[skip-ci]` notebooks never download data in CI.
-
-See [vignette design plan](https://github.com/mdmanurung/ViralScan/blob/main/docs/vignettes/VIGNETTES_PLAN.md) for the design rationale and data strategy.
 
 ```{toctree}
 :hidden:

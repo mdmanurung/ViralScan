@@ -1,15 +1,15 @@
 # Reference Panel
 
-ViralScan uses **195 viral GTF annotation files**, kept as the bundled cache
-(the GTFs in `src/viralscan/data/` of the source tree, read from
-`~/.cache/viralscan/data/`). It is required only for an index that has no
+ViralScan distributes **393 curated viral GTF annotation files** as a cached
+panel (`~/.cache/viralscan/data/`). It is required only for an index that has no
 `<index>.build_manifest.json`; an index built by `viralscan build ref` carries its
 own viral gene list.
 
-> **Distribution status (PLAN `REF-11`).** `viralscan data fetch` downloads the panel archive
-> from GitHub Releases (`mdmanurung/ViralScan`, tag `viral-panel-v3.0`) and verifies its SHA-256
-> checksum before unpacking into `~/.cache/viralscan/data/`. If the release asset has not been
-> uploaded yet, build a self-contained index directly with `viralscan build ref` or supply `--gtf`.
+`viralscan data fetch` downloads the panel archive from GitHub Releases
+(`mdmanurung/ViralScan`, tag `viral-panel-v3.0`) and verifies its SHA-256
+checksum before unpacking into `~/.cache/viralscan/data/`. Build a
+self-contained combined host + virus index directly with `viralscan build ref`
+or supply `--gtf` when working with custom annotations.
 
 The annotations were generated from RefSeq GenBank entries using the `Viral_GTF_maker.py`
 script (whole-genome-as-gene model: one gene per chromosome, covering the full replicon length).
@@ -356,19 +356,18 @@ protein-level hit needs read-level confirmation before it is reported.
 
 ---
 
-## Maintenance, integrity and comparison pages
+## Maintenance, integrity, and third-party licences
 
-These pages are kept for citation and are not in the sidebar:
-
-- [Reference updates and manifest compatibility](reference_maintenance.md): a
-  frozen reference is never changed in place; identity is the checksum; manifest
-  `schema_version` rules.
-- [Panel integrity checks](panel_integrity.md): GTF corpus checks, catalogue
-  structure, near-duplicate and host-homology screens at build time.
-- [Workflow comparison](workflow_comparison.md): the five workflow families the
-  validation protocol compares, with their defined strengths and limits.
-- [ViralScan 3.0 molecule-counting contract](v3_counting_contract.md): how
-  corrected molecules become gene counts, and the conservation invariants.
+- **Immutable frozen references:** Never modify a frozen reference directory in
+  place; reference identity is tracked by SHA-256 checksums in
+  `reference_manifest.json` and `<index>.build_manifest.json`.
+- **Integrity checks:** `viralscan build ref` checks for missing accessions,
+  duplicate identifiers or sequences, and near-duplicate records on either
+  strand (`--strict-reference` fails the build on near-duplicates).
+- **Third-party licences:** External sequence/annotation resources (NCBI RefSeq
+  viral records, Ensembl host cDNA/GTF, PalmDB RdRP sequences) are downloaded at
+  build/fetch time under their upstream licences and are not redistributed inside
+  the Python wheel.
 
 ---
 

@@ -10,7 +10,7 @@ value at build time via ``[tool.setuptools.dynamic] version = {attr =
 "viralscan.__version__"}``, so bumping the release version means editing only this line.
 """
 
-__version__ = "3.0.0b1"
+__version__ = "1.0.0rc1"
 
 from viralscan import references  # noqa: E402
 from viralscan.errors import RunOpenError, ViralScanDataError, ViralScanError  # noqa: E402

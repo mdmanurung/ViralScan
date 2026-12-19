@@ -117,16 +117,18 @@ For each row you intend to use:
 
 ## The AnnData file
 
-For downstream analysis, load the corrected matrix:
+For downstream analysis, load the corrected matrix via `open_run` or directly from disk:
 
 ```python
-import scanpy as sc
+from viralscan import open_run
 
-adata = sc.read_h5ad(
-    "output/sample/kb-python/counts_unfiltered/adata_multimap.h5ad"
-)
+run = open_run("output")
+adata = run.adata()
 print(adata)
 ```
+
+Or read the H5AD file directly at
+`output/sample/intermediate/kb-python/counts_unfiltered/adata_multimap.h5ad`.
 
 `adata.X` is the complete selected-method matrix. `obs` carries per-cell
 metadata and `layers` keeps the components, including `counts_unique`,

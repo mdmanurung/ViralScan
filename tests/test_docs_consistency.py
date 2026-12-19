@@ -15,10 +15,12 @@ DOCS = [
     Path("README.md"),
     Path("docs/installation.md"),
     Path("docs/quickstart.md"),
+    Path("docs/results.md"),
+    Path("docs/read_level_evidence.md"),
+    Path("docs/optional_analyses.md"),
     Path("docs/cli_reference.md"),
     Path("docs/output_reference.md"),
     Path("docs/api.md"),
-    *sorted(Path("docs/guides").glob("*.md")),
     *sorted(Path("docs/reference/outputs").glob("*.md")),
 ]
 
@@ -71,7 +73,11 @@ import re  # noqa: E402
 from viralscan._internal.multimapping import MULTIMAP_EVIDENCE_COLUMNS  # noqa: E402
 from viralscan._internal.star_hostvirus import STAR_SUMMARY_COLUMNS  # noqa: E402
 
-GUARDED = DOCS + [Path("docs/faq.md"), Path("docs/reference_panel.md"), Path("docs/migration.md")]
+GUARDED = DOCS + [
+    Path("docs/faq.md"),
+    Path("docs/reference_panel.md"),
+    Path("docs/release_policy.md"),
+]
 KINDS = {
     "observation",
     "model estimate",
@@ -148,5 +154,5 @@ def test_emitted_columns_are_documented():
 
 def test_migration_doc_is_in_index_and_states_rebuild_only():
     index = Path("docs/index.md").read_text()
-    assert "migration" in index and "SUPPORT.md" in index and "SECURITY.md" in index
-    assert "does **not** migrate" in Path("docs/migration.md").read_text()
+    assert "release_policy" in index and "SUPPORT.md" in index and "SECURITY.md" in index
+    assert "does **not** migrate" in Path("docs/release_policy.md").read_text()
