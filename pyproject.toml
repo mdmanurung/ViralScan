@@ -7,7 +7,8 @@ name = "ViralScan"
 dynamic = ["version"]
 description = "A computational framework to detect viral load."
 authors = [
-    {name="Emma Vonk", email="emma.vonk@hotmail.nl"}
+    {name = "Emma Vonk", email = "emma.vonk@hotmail.nl"},
+    {name = "Mikhael D. Manurung", email = "m.d.manurung@lumc.nl"},
 ]
 license = "MIT"
 license-files = ["LICENSE"]
@@ -101,6 +102,7 @@ where = ["src"]
 
 [project.urls]
 "Homepage" = "https://github.com/mdmanurung/ViralScan"
+"Documentation" = "https://mdmanurung.github.io/ViralScan/"
 "Bug Tracker" = "https://github.com/mdmanurung/ViralScan/issues"
 
 [tool.pytest.ini_options]

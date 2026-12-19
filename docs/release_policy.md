@@ -1,8 +1,7 @@
 # Release, support and security policy
 
-> **Accepted (PLAN `OPS-01`, user decisions 2026-11-04 and 2026-12-03).** Only the private
-> maintainer contact below is still a placeholder, until maintainer metadata is settled (PLAN
-> `REL-15`). The security triage (7 days) and fix (90 days) targets were confirmed on 2026-12-03.
+> **Accepted (PLAN `OPS-01` & `REL-15`, finalized 2026-12-19).** Security triage (7 days),
+> fix (90 days), and maintainer contact routes are finalized below.
 > Untagged statements restate `SECURITY.md`, `SUPPORT.md`, the release workflow or the
 > pins listed under "What the repository pins today". The
 > root-level [`SUPPORT.md`](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md)
@@ -20,15 +19,15 @@
 
 ## Contact routes
 
-**DRAFT** (PLAN `REL-15`): the private maintainer contact (`<maintainer contact>`,
-`<maintainer security contact>`). GitHub Issues and GitHub Security Advisories are final.
+GitHub Issues, GitHub Security Advisories, and maintainer email (`m.d.manurung@lumc.nl`)
+are active contact routes.
 
 | Purpose | Route |
 |---|---|
 | Reproducible bugs, feature requests | GitHub Issues |
-| Suspected vulnerabilities | GitHub Security Advisories (private); fallback `<maintainer security contact>` |
-| Scientific incidents (false positive/negative, data loss, reference drift) | GitHub Issues with a reproducible packet; restricted data by `<maintainer contact>` only |
-| Citation, licence, authorship questions | `<maintainer contact>` |
+| Suspected vulnerabilities | GitHub Security Advisories (private); fallback `m.d.manurung@lumc.nl` |
+| Scientific incidents (false positive/negative, data loss, reference drift) | GitHub Issues with a reproducible packet; restricted data by `m.d.manurung@lumc.nl` only |
+| Citation, licence, authorship questions | `m.d.manurung@lumc.nl` |
 
 Never attach human-subject FASTQs, H5AD files, clinical metadata, credentials or
 institutional paths to any public route.

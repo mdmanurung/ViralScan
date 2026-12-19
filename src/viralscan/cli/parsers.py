@@ -235,9 +235,9 @@ def _build_data_fetch_parser(subparsers: Any) -> None:
     """Register the 'data fetch' leaf subcommand."""
     fetch = subparsers.add_parser(
         "fetch",
-        help="Download bundled viral GTF annotations from Zenodo.",
+        help="Download bundled viral GTF annotations from GitHub Releases.",
         description=(
-            "Download the ViralScan viral annotation panel from Zenodo, verify the "
+            "Download the ViralScan viral annotation panel from GitHub Releases, verify the "
             "archive checksum, and unpack GTF files into ~/.cache/viralscan/data/."
         ),
     )
@@ -249,7 +249,7 @@ def _build_data_fetch_parser(subparsers: Any) -> None:
     fetch.add_argument(
         "--url",
         default=None,
-        help="Override archive URL. Intended for tests or mirrors; defaults to Zenodo.",
+        help="Override archive URL. Intended for tests or mirrors; defaults to GitHub Releases.",
     )
     fetch.add_argument(
         "--sha256",
@@ -1822,7 +1822,7 @@ def build_parser(*, essential_help: bool = False) -> argparse.ArgumentParser:
             "ViralScan — viral load quantification from single-cell RNA-seq.\n\n"
             "Subcommands:\n"
             "  run                  Quantify viral load from FASTQ samples.\n"
-            "  data fetch           Download the viral annotation panel from Zenodo.\n"
+            "  data fetch           Download the viral annotation panel from GitHub Releases.\n"
             "  data fetch-sra       Resolve an SRA/ENA/GEO accession and download reads.\n"
             "  build ref            Build a combined host + virus kallisto reference.\n"
             "  build star-index     Build the STAR host + viral-panel index.\n"

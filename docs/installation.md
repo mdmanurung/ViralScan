@@ -167,9 +167,8 @@ index has no `<index>.build_manifest.json`; every index from `viralscan build re
 carries its own viral gene list. Custom `--gtf` and `--ncbi-accession` runs do not
 need it either.
 
-The Zenodo archive (DOI `10.5281/zenodo.20112332`) is not registered yet (PLAN `REF-11`), so
-`viralscan data fetch` cannot download the panel today. This page switches to the commands
-below once the DOI is live:
+`viralscan data fetch` downloads and SHA-256-verifies the panel archive from GitHub Releases
+(`viral-panel-v3.0`, PLAN `REF-11`) once published:
 
 ```bash
 viralscan data fetch                                   # ~/.cache/viralscan/data/
@@ -177,5 +176,6 @@ viralscan data fetch --cache-dir /shared/viralscan-cache   # shared HPC cache
 ```
 
 Point runs at a shared cache with `viralscan run --cache-dir /shared/viralscan-cache ...`
-or set `VIRALSCAN_CACHE=/shared/viralscan-cache` for both commands. Once live, the fetch command
-verifies the Zenodo checksum before unpacking.
+or set `VIRALSCAN_CACHE=/shared/viralscan-cache` for both commands. The fetch command
+verifies the archive SHA-256 checksum before unpacking. If the release asset has not been
+published yet, build an index directly with `viralscan build ref` or supply `--gtf`.

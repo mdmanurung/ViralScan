@@ -5,15 +5,15 @@
 # image; grype reports that distro as end of life. Refresh: docker buildx imagetools inspect condaforge/miniforge3:<tag>.
 FROM condaforge/miniforge3@sha256:63d72eadf0ab73ee63bad8f5cfdfe1754530415b4aeba99e466e9a6f77ceec95
 
-LABEL maintainer="emma.vonk@hotmail.nl" \
+LABEL maintainer="m.d.manurung@lumc.nl" \
       version="3.0.0b1" \
       description="ViralScan — viral load quantification from single-cell RNA-seq"
 
-# Security updates for the base layers (PLAN REL-11, IMAGE-CVE-01): the Ubuntu libbrotli1, apt, libapt-pkg6.0t64, libc6 and libc-bin
-# debs (CVE-2026-136270) and the Miniforge base-env Python and py-rattler (bundled rust zip crate), neither of which the locked
-# viralscan env replaces.
+# Security updates for the base layers (PLAN REL-11, IMAGE-CVE-01): the Ubuntu libbrotli1, apt, libapt-pkg6.0t64, libc6, libc-bin,
+# login and passwd debs (CVE-2026-136270, CVE-2026-150246) and the Miniforge base-env Python and py-rattler (bundled rust zip crate),
+# neither of which the locked viralscan env replaces.
 RUN apt-get update \
-    && apt-get install -y --only-upgrade libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin \
+    && apt-get install -y --only-upgrade libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin login passwd \
     && rm -rf /var/lib/apt/lists/*
 
 # tchem v0.1.0 (Tussl-Co/TusslChemistry, Apache-2.0), the chemistry second opinion `run` needs to confirm a 3'

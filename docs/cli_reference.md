@@ -282,17 +282,15 @@ Examples: `human`, `mouse`, `rat`, `zebrafish`, `chicken`, `macaque`, `pig`.
 viralscan data fetch [OPTIONS]
 ```
 
-Download the bundled viral GTF panel from Zenodo, verify checksums, and unpack
-the GTF files into the local ViralScan cache. The Zenodo record
-(`10.5281/zenodo.20112332`) is not registered yet (PLAN `REF-11`), so until the DOI is live
-the panel is the bundled cache described in `docs/reference_panel.md`. A run needs the panel only for an index
-without a `<index>.build_manifest.json` (such as one not built by `viralscan build ref`);
-with a manifest the viral gene list comes from the manifest.
+Download the bundled viral GTF panel from GitHub Releases (`viral-panel-v3.0`, PLAN `REF-11`),
+verify its SHA-256 checksum, and unpack the GTF files into the local ViralScan cache.
+A run needs the panel only for an index without a `<index>.build_manifest.json` (such as one
+not built by `viralscan build ref`); with a manifest the viral gene list comes from the manifest.
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--cache-dir PATH` | `~/.cache/viralscan/` | Cache root. GTF files are written to `PATH/data/`. |
-| `--url URL` | Zenodo archive URL | Override archive URL, mainly for tests or mirrors. |
+| `--url URL` | GitHub Releases archive URL | Override archive URL, mainly for tests or mirrors. |
 | `--sha256 DIGEST` | *(none)* | Optional expected SHA-256 digest for the downloaded archive. |
 | `--force` | off | Re-download and replace cached GTF files. |
 | `--verbose` | off | DEBUG-level logging. |
@@ -984,7 +982,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | Flag | Default | Help |
 |------|---------|------|
 | `--cache-dir CACHE_DIR` | *(none)* | Root cache directory. Default: ~/.cache/viralscan/ |
-| `--url URL` | *(none)* | Override archive URL. Intended for tests or mirrors; defaults to Zenodo. |
+| `--url URL` | *(none)* | Override archive URL. Intended for tests or mirrors; defaults to GitHub Releases. |
 | `--sha256 SHA256` | *(none)* | Optional expected SHA-256 digest for the downloaded archive. |
 | `--force` | `False` | Re-download and replace cached GTF files even if data already exists. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build the deterministic viral-annotation-panel archive for Zenodo (PLAN REF-11, preparation only).
+"""Build the deterministic viral-annotation-panel archive for release (PLAN REF-11, preparation only).
 
 Writes four files to ``--out-dir``; nothing is uploaded and no identifier is reserved:
 
 * ``viralscan-viral-panel-<version>.zip``  flat archive in the layout ``viralscan data fetch``
   unpacks (``*.gtf``, at most one ``*.fa``, ``anellovirus_accessions.tsv``) plus ``PANEL_MANIFEST.json``
 * ``PANEL_MANIFEST.json``                   per-file sha256/size (same bytes as inside the zip)
-* ``SHA256SUMS``                            archive + manifest checksums for the Zenodo upload page
+* ``SHA256SUMS``                            archive + manifest checksums for the release asset upload
 * ``zenodo_metadata.draft.json``            DRAFT deposit metadata; every ``TODO:`` value is unknown here
 
 Deterministic: members sorted by name, stored (no compression, so no zlib-version dependence), fixed
@@ -107,7 +107,7 @@ def zenodo_draft(version: str, n_gtf: int, has_fasta: bool, source_commit: str) 
             "license: the licence holder and an SPDX/Zenodo licence id (PLAN REL-15); GTFs derive from NCBI records",
             "related_identifiers: the pinned ViralScan commit/tag that consumes this panel",
             "version: confirm it matches the software release this panel is frozen for",
-            "doi: Zenodo mints it at deposit creation; then update data_fetch.VIRAL_DATA_DOI/RECORD_ID",
+            "source_ref: GitHub Release tag or Zenodo DOI once published",
         ],
         "metadata": {
             "upload_type": "dataset",

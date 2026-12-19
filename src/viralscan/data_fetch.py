@@ -11,16 +11,20 @@ import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 import requests
 
 from viralscan.errors import ViralScanError
 
-VIRAL_DATA_DOI = "10.5281/zenodo.20112332"
-VIRAL_DATA_RECORD_ID = "20112332"
-VIRAL_DATA_RECORD_URL = f"https://zenodo.org/api/records/{VIRAL_DATA_RECORD_ID}"
-VIRAL_DATA_ARCHIVE_URL = f"https://zenodo.org/records/{VIRAL_DATA_RECORD_ID}/files"
+VIRAL_DATA_REPO = "mdmanurung/ViralScan"
+VIRAL_DATA_RELEASE_TAG = "viral-panel-v3.0"
+VIRAL_DATA_SOURCE = f"github:{VIRAL_DATA_REPO}@{VIRAL_DATA_RELEASE_TAG}"
+VIRAL_DATA_RELEASE_API_URL = (
+    f"https://api.github.com/repos/{VIRAL_DATA_REPO}/releases/tags/{VIRAL_DATA_RELEASE_TAG}"
+)
+VIRAL_DATA_RELEASE_PAGE_URL = (
+    f"https://github.com/{VIRAL_DATA_REPO}/releases/tag/{VIRAL_DATA_RELEASE_TAG}"
+)
 MANIFEST_NAME = "manifest.json"
 
 ARCHIVE_SUFFIXES = (".zip", ".tar", ".tar.gz", ".tgz")
@@ -107,40 +111,45 @@ def _download(url: str, destination: Path) -> None:
         ) from exc
 
 
-def _select_zenodo_file(record: dict[str, Any]) -> tuple[str, str | None, str]:
-    files = record.get("files")
-    if not isinstance(files, list) or not files:
-        raise ViralScanDataError(f"Zenodo record {VIRAL_DATA_DOI} does not list any files.")
+def _select_github_release_asset(release: dict[str, Any]) -> tuple[str, str | None, str]:
+    assets = release.get("assets")
+    if not isinstance(assets, list) or not assets:
+        raise ViralScanDataError(
+            f"GitHub Release {VIRAL_DATA_RELEASE_TAG!r} does not list any assets."
+        )
 
-    candidates: list[dict[str, Any]] = []
-    for item in files:
-        key = str(item.get("key", ""))
-        if key.endswith(ARCHIVE_SUFFIXES):
-            candidates.append(item)
-    if not candidates:
-        candidates = [files[0]]
-
-    chosen = candidates[0]
-    key = str(chosen.get("key", "viralscan-data.zip"))
-    raw_links = chosen.get("links")
-    links: dict[str, Any] = raw_links if isinstance(raw_links, dict) else {}
-    url = str(links.get("download") or links.get("content") or "")
+    candidates: list[dict[str, Any]] = [
+        item for item in assets if str(item.get("name", "")).endswith(ARCHIVE_SUFFIXES)
+    ]
+    chosen = candidates[0] if candidates else assets[0]
+    name = str(chosen.get("name", "viralscan-data.zip"))
+    url = str(chosen.get("browser_download_url") or "")
     if not url:
-        url = f"{VIRAL_DATA_ARCHIVE_URL}/{quote(key)}/content"
-    checksum = chosen.get("checksum")
-    return url, str(checksum) if checksum else None, key
+        raise ViralScanDataError(f"GitHub Release asset {name!r} has no browser_download_url.")
+    digest = chosen.get("digest")
+    return url, str(digest) if digest else None, name
 
 
-def _zenodo_archive() -> tuple[str, str | None, str]:
-    headers = {"User-Agent": "ViralScan data fetch"}
+def _github_release_archive() -> tuple[str, str | None, str]:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ViralScan data fetch",
+    }
     try:
-        response = requests.get(VIRAL_DATA_RECORD_URL, headers=headers, timeout=30)
+        response = requests.get(VIRAL_DATA_RELEASE_API_URL, headers=headers, timeout=30)
+        if response.status_code == 404:
+            raise ViralScanDataError(
+                f"GitHub Release {VIRAL_DATA_RELEASE_TAG!r} is not published yet at "
+                f"{VIRAL_DATA_RELEASE_PAGE_URL}. Build an index directly with "
+                "`viralscan build ref --host human --virus-accessions ...`, supply `--gtf`, "
+                "or pass `--url` with `--sha256`."
+            )
         response.raise_for_status()
     except requests.RequestException as exc:
         raise ViralScanDataError(
-            f"Failed to read Zenodo metadata for {VIRAL_DATA_DOI}: {exc}"
+            f"Failed to read GitHub Release metadata for {VIRAL_DATA_RELEASE_TAG!r}: {exc}"
         ) from exc
-    return _select_zenodo_file(response.json())
+    return _select_github_release_asset(response.json())
 
 
 def cache_valid(cache_dir: str | Path | None = None) -> bool:
@@ -153,7 +162,10 @@ def cache_valid(cache_dir: str | Path | None = None) -> bool:
         manifest = json.loads(manifest_path.read_text())
     except (OSError, json.JSONDecodeError):
         return False
-    if manifest.get("doi") != VIRAL_DATA_DOI:
+    source = manifest.get("source")
+    if source not in {VIRAL_DATA_SOURCE, "custom_url"} and not (
+        source is None and isinstance(manifest.get("doi"), str)
+    ):
         return False
 
     gtfs = sorted(data_dir.glob("*.gtf"))
@@ -255,7 +267,7 @@ def fetch_viral_data(
     sha256: str | None = None,
     force: bool = False,
 ) -> Path:
-    """Download, verify, and unpack the Zenodo viral GTF archive.
+    """Download, verify, and unpack the GitHub Release viral GTF archive.
 
     Filesystem failures (unwritable or missing cache directory, full disk) are
     reported as :class:`ViralScanDataError`, not a raw ``OSError`` traceback.
@@ -281,15 +293,20 @@ def _fetch_viral_data(
     root = cache_root(cache_dir)
     root.mkdir(parents=True, exist_ok=True)
 
-    zenodo_checksum: str | None = None
+    custom_url = url is not None
+    release_checksum: str | None = None
     archive_name = "viralscan-data.zip"
     if url is None:
-        url, zenodo_checksum, archive_name = _zenodo_archive()
+        url, release_checksum, archive_name = _github_release_archive()
+    if not custom_url and not release_checksum and not sha256:
+        raise ViralScanDataError(
+            "GitHub Release asset has no SHA-256 digest; pass --sha256 explicitly."
+        )
     archive_path = root / archive_name
     _download(url, archive_path)
 
-    if zenodo_checksum:
-        _verify_checksum(archive_path, zenodo_checksum)
+    if release_checksum:
+        _verify_checksum(archive_path, release_checksum)
     if sha256:
         _verify_checksum(archive_path, f"sha256:{sha256}")
 
@@ -322,10 +339,10 @@ def _fetch_viral_data(
     tsv_path = data_dir / _AUX_TSV_NAME
 
     manifest: dict[str, Any] = {
-        "doi": VIRAL_DATA_DOI,
-        "record_id": VIRAL_DATA_RECORD_ID,
+        "source": "custom_url" if custom_url else VIRAL_DATA_SOURCE,
+        "release_tag": None if custom_url else VIRAL_DATA_RELEASE_TAG,
         "archive_url": url,
-        "archive_checksum": zenodo_checksum,
+        "archive_checksum": release_checksum,
         "sha256": _checksum(archive_path, "sha256"),
         "gtf_count": len(gtfs),
         "files": {gtf.name: _checksum(gtf, "sha256") for gtf in gtfs},
@@ -342,14 +359,13 @@ def _fetch_viral_data(
 
 
 def bundled_anellovirus_fasta(cache_dir: str | Path | None = None) -> Path:
-    """Return the path to the bundled anellovirus FASTA from the Zenodo cache.
+    """Return the path to the bundled anellovirus FASTA from the viral data cache.
 
     Raises
     ------
     ViralScanDataError
         If no cache manifest is present, the archive does not include a FASTA
-        (pre-bundle Zenodo releases only contain GTFs), or the file listed in
-        the manifest is missing on disk.
+        (GTF-only archives), or the file listed in the manifest is missing on disk.
     """
     data_dir = viral_data_dir(cache_dir)
     manifest_path = data_dir / MANIFEST_NAME
@@ -363,7 +379,7 @@ def bundled_anellovirus_fasta(cache_dir: str | Path | None = None) -> Path:
     fasta_name = manifest.get("fasta")
     if not fasta_name:
         raise ViralScanDataError(
-            "The cached Zenodo archive does not include an anellovirus FASTA. "
+            "The cached viral panel archive does not include an anellovirus FASTA. "
             "Use `viralscan build ref --anellovirus` to build it from NCBI accessions, "
             "or re-run `viralscan data fetch` once a release with the bundled FASTA is available."
         )

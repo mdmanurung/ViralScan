@@ -585,6 +585,9 @@ def write_reference_manifest(
             json.loads(sidecar.read_text()).get("sequences", {}) if sidecar.is_file() else {}
         )
     sequences = []
+    n_host_records = 0
+    total_host_bases = 0
+    host_hash = hashlib.sha256()
     n_unmeasured = 0
     for identifier, sequence in validate_reference_records(
         fasta,
@@ -592,6 +595,11 @@ def write_reference_manifest(
         viral_identifiers=viral_identifiers,
     ):
         is_viral = identifier in viral_identifiers
+        if not is_viral:
+            n_host_records += 1
+            total_host_bases += len(sequence)
+            host_hash.update(f"{identifier}\0{sequence}\n".encode())
+            continue
         counts = [sequence.count(base) for base in "ACGT"]
         fractions = [count / len(sequence) for count in counts if count]
         if not fractions:
@@ -600,7 +608,7 @@ def write_reference_manifest(
         low_kmers, total_kmers = low_complexity_kmer_fraction(sequence)
         record: dict[str, object] = {
             "accession_version": identifier,
-            "taxonomy": {"organism": None if is_viral else host_species, "taxid": None},
+            "taxonomy": {"organism": None, "taxid": None},
             "source": "local_input",
             "source_snapshot": {"input_fasta_sha256": source_hash},
             "retrieved_at": None,
@@ -609,10 +617,8 @@ def write_reference_manifest(
             "length": len(sequence),
             "source_licence": draft_source_licence("local_input"),
             "cluster": None,
-            "representative_status": "input" if is_viral else "host_transcript",
-            "inclusion_rationale": (
-                "requested viral accession" if is_viral else "competitive host transcriptome"
-            ),
+            "representative_status": "input",
+            "inclusion_rationale": "requested viral accession",
             "low_complexity_max_base_fraction": max(fractions),
             "low_complexity_entropy": entropy,
             "low_complexity_flag": max(fractions) >= 0.80 or entropy < 1.20,
@@ -623,14 +629,28 @@ def write_reference_manifest(
         }
         if identifier in provenance:
             record.update(provenance[identifier])
-        elif not is_viral and host_provenance:
-            record.update(host_provenance)
         if annotations and identifier in annotations:
             record.update(annotations[identifier])
-        elif is_viral:
+        else:
             record["host_homology_status"] = "not_assessed_no_host_genome"
             n_unmeasured += 1
         sequences.append(record)
+    host_summary: dict[str, object] | None = None
+    if n_host_records > 0:
+        host_summary = {
+            "record_count": n_host_records,
+            "total_bases": total_host_bases,
+            "sequences_sha256": host_hash.hexdigest(),
+            "taxonomy": {"organism": host_species, "taxid": None},
+            "source": "local_input",
+            "source_snapshot": {"input_fasta_sha256": source_hash},
+            "retrieved_at": None,
+            "retrieval_status": "unknown_local_input",
+            "source_licence": draft_source_licence("local_input"),
+            "inclusion_rationale": "competitive host transcriptome",
+        }
+        if host_provenance:
+            host_summary.update(host_provenance)
     if n_unmeasured:
         log.warning(
             "Host homology was NOT measured for %d viral record(s): no host genome (--genome-dlist) was "
@@ -662,6 +682,7 @@ def write_reference_manifest(
             if genome_dlist
             else None
         ),
+        "host_transcriptome": host_summary,
         "sequences": sequences,
     }
     manifest["content_sha256"] = _reference_content_sha256(manifest)
@@ -743,6 +764,12 @@ def _reference_content_sha256(manifest: dict[str, Any]) -> str:
         }
         for row in manifest["sequences"]
     ]
+    if isinstance(content.get("host_transcriptome"), dict):
+        content["host_transcriptome"] = {
+            key: value
+            for key, value in content["host_transcriptome"].items()
+            if key not in {"retrieved_at", "retrieval_status"}
+        }
     if content.get("genome_dlist"):
         content["genome_dlist"] = {
             key: value for key, value in content["genome_dlist"].items() if key != "path"

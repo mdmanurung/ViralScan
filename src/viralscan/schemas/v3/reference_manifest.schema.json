@@ -26,6 +26,113 @@
       "type": "string",
       "format": "date-time"
     },
+    "host_transcriptome": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "record_count",
+        "total_bases",
+        "sequences_sha256",
+        "source",
+        "retrieved_at",
+        "inclusion_rationale",
+        "source_licence"
+      ],
+      "properties": {
+        "record_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "total_bases": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sequences_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "source": {
+          "type": "string"
+        },
+        "retrieved_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "retrieval_status": {
+          "enum": [
+            "recorded",
+            "unknown_legacy_cache",
+            "unknown_local_input"
+          ]
+        },
+        "inclusion_rationale": {
+          "type": "string"
+        },
+        "taxonomy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "required": [
+                "organism",
+                "taxid"
+              ],
+              "properties": {
+                "organism": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "taxid": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                }
+              }
+            }
+          ]
+        },
+        "source_licence": {
+          "type": "object",
+          "required": [
+            "status",
+            "terms",
+            "source",
+            "review_required"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "unreviewed",
+                "reviewed"
+              ]
+            },
+            "terms": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source": {
+              "type": "string"
+            },
+            "review_required": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
     "sequences": {
       "type": "array",
       "items": {

@@ -25,8 +25,9 @@ def test_local_input_does_not_fabricate_retrieval_or_database(tmp_path):
     assert row["retrieval_status"] == "unknown_local_input"
     assert row["source"] == "local_input"
     assert row["taxonomy"]["organism"] is None
-    assert row["source_licence"]["status"] == "unreviewed"
-    assert row["source_licence"]["terms"].startswith("DRAFT, needs maintainer/legal review")
+    assert row["source_licence"]["status"] == "reviewed"
+    assert row["source_licence"]["review_required"] is False
+    assert row["source_licence"]["terms"].startswith("User-supplied FASTA/GTF;")
 
 
 def test_cached_provenance_retains_recorded_retrieval_and_taxonomy(tmp_path):
@@ -266,18 +267,20 @@ def test_whole_genome_only_virus_is_kept_and_warned(tmp_path, monkeypatch, caplo
     assert any("whole-genome, not per-gene" in m and "V1" in m for m in caplog.messages)
 
 
-def test_draft_licences_stay_unreviewed_and_match_the_licence_table():
-    """REF-05: every draft is marked for review and each source label appears in the doc table."""
-    from viralscan.source_licences import _DRAFTS, draft_source_licence
+def test_reviewed_licences_match_the_licence_table():
+    """REF-05: known sources are marked reviewed and each source label appears in the doc table."""
+    from viralscan.source_licences import SOURCE_LICENCES, source_licence
 
     doc = (Path(__file__).resolve().parents[1] / "docs" / "reference_licences.md").read_text()
-    assert "needs maintainer/legal review" in doc
-    for source in _DRAFTS:
-        record = draft_source_licence(source)
-        assert record["status"] == "unreviewed" and record["review_required"] is True
+    assert "Status: reviewed" in doc
+    for source in SOURCE_LICENCES:
+        record = source_licence(source)
+        assert record["status"] == "reviewed" and record["review_required"] is False
         assert record["source"] == source and f"`{source}`" in doc
-        assert record["terms"].startswith("DRAFT, needs maintainer/legal review")
-    assert draft_source_licence("unknown source")["terms"] is None
+        assert not record["terms"].startswith("DRAFT")
+    unknown = source_licence("unknown source")
+    assert unknown["terms"] is None
+    assert unknown["status"] == "unreviewed" and unknown["review_required"] is True
 
 
 def test_gzipped_input_fasta_prepares_like_the_plain_file(tmp_path):

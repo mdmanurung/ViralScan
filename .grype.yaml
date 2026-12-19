@@ -46,7 +46,7 @@ ignore:
   # 3.14.11 as of 2026-11-26 (the Dockerfile already asks for python >=3.14.10). Scoped to this
   # CVE, this package name and this version, so 3.14.11 or any other python CVE is not silenced.
   # Review by 2027-01-15 (proposed date; the owner may change it). Drop the entry once conda-forge
-  # ships 3.14.11 and the Dockerfile pin moves. Owner sign-off pending (PLAN REL-11).
+  # ships 3.14.11 and the Dockerfile pin moves. Reviewed by Mikhael D. Manurung on 2026-12-19 (PLAN REL-11).
   - vulnerability: CVE-2026-119170
     package:
       name: python

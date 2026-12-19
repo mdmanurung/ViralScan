@@ -37,7 +37,8 @@ def _write_manifest(data_dir: Path, gtf_count: int | None = None) -> None:
     (data_dir / data_fetch.MANIFEST_NAME).write_text(
         json.dumps(
             {
-                "doi": data_fetch.VIRAL_DATA_DOI,
+                "source": data_fetch.VIRAL_DATA_SOURCE,
+                "release_tag": data_fetch.VIRAL_DATA_RELEASE_TAG,
                 "gtf_count": len(gtfs) if gtf_count is None else gtf_count,
                 "files": {gtf.name: _sha256(gtf) for gtf in gtfs},
             }
@@ -80,41 +81,61 @@ class TestEnsureViralData:
         data_dir.mkdir(parents=True)
         (data_dir / "legacy.gtf").write_text('NC\t.\tgene\t1\t10\t.\t+\t.\tgene_id "V";\n')
         (data_dir / data_fetch.MANIFEST_NAME).write_text(
-            json.dumps({"doi": data_fetch.VIRAL_DATA_DOI, "gtf_count": 1})
+            json.dumps({"doi": "10.5281/zenodo.20112332", "gtf_count": 1})
         )
 
         assert data_fetch.ensure_viral_data(tmp_path) == data_dir
 
 
-class TestZenodoFileSelection:
-    def test_download_link_preferred_over_self_metadata_link(self) -> None:
-        url, checksum, key = data_fetch._select_zenodo_file(
+class TestGitHubReleaseAssetSelection:
+    def test_archive_asset_and_sha256_digest_selected(self) -> None:
+        url, checksum, key = data_fetch._select_github_release_asset(
             {
-                "files": [
+                "assets": [
                     {
-                        "key": "viralscan-panel.zip",
-                        "checksum": "md5:abc123",
-                        "links": {
-                            "self": "https://zenodo.org/api/records/20112332/files/file-id",
-                            "download": "https://zenodo.org/api/records/20112332/files/file-id/content",
-                        },
-                    }
+                        "name": "SHA256SUMS",
+                        "browser_download_url": "https://example.org/SHA256SUMS",
+                    },
+                    {
+                        "name": "viralscan-viral-panel-3.0.0.zip",
+                        "digest": "sha256:" + "a" * 64,
+                        "browser_download_url": "https://github.com/mdmanurung/ViralScan/releases/download/viral-panel-v3.0/viralscan-viral-panel-3.0.0.zip",
+                    },
                 ]
             }
         )
 
-        assert url.endswith("/content")
-        assert "api/records" in url
-        assert checksum == "md5:abc123"
-        assert key == "viralscan-panel.zip"
+        assert url.endswith("/viralscan-viral-panel-3.0.0.zip")
+        assert checksum == "sha256:" + "a" * 64
+        assert key == "viralscan-viral-panel-3.0.0.zip"
 
-    def test_missing_download_link_falls_back_to_content_url(self) -> None:
-        url, _, key = data_fetch._select_zenodo_file(
-            {"files": [{"key": "viral panel.zip", "links": {"self": "metadata-url"}}]}
+    def test_missing_assets_raises_data_error(self) -> None:
+        with pytest.raises(data_fetch.ViralScanDataError, match="does not list any assets"):
+            data_fetch._select_github_release_asset({"assets": []})
+
+    def test_unpublished_release_404_gives_actionable_error(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        class _Resp404:
+            status_code = 404
+
+            def raise_for_status(self) -> None:
+                raise requests.HTTPError("404 Not Found")
+
+        monkeypatch.setattr(data_fetch.requests, "get", lambda *a, **k: _Resp404())
+        with pytest.raises(data_fetch.ViralScanDataError, match="is not published yet"):
+            data_fetch.fetch_viral_data(cache_dir=tmp_path)
+
+    def test_release_asset_without_digest_rejected_unless_sha256_passed(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(
+            data_fetch,
+            "_github_release_archive",
+            lambda: ("https://example.org/panel.zip", None, "panel.zip"),
         )
-
-        assert url == f"{data_fetch.VIRAL_DATA_ARCHIVE_URL}/viral%20panel.zip/content"
-        assert key == "viral panel.zip"
+        with pytest.raises(data_fetch.ViralScanDataError, match="has no SHA-256 digest"):
+            data_fetch.fetch_viral_data(cache_dir=tmp_path)
 
 
 class TestFetchViralData:
@@ -337,7 +358,7 @@ class TestCacheValidExtended:
         fa = data_dir / "anellovirus.fa"
         tsv = data_dir / data_fetch._AUX_TSV_NAME
         manifest = {
-            "doi": data_fetch.VIRAL_DATA_DOI,
+            "source": data_fetch.VIRAL_DATA_SOURCE,
             "gtf_count": len(gtfs),
             "files": {g.name: _sha256(g) for g in gtfs},
             "fasta": fa.name,
@@ -381,7 +402,7 @@ class TestCacheValidExtended:
         (data_dir / "virus.gtf").write_text(self._GTF)
         gtfs = sorted(data_dir.glob("*.gtf"))
         manifest = {
-            "doi": data_fetch.VIRAL_DATA_DOI,
+            "source": data_fetch.VIRAL_DATA_SOURCE,
             "gtf_count": len(gtfs),
             "files": {g.name: _sha256(g) for g in gtfs},
         }
@@ -402,7 +423,7 @@ class TestBundledAnellovirusFasta:
         (data_dir / "virus.gtf").write_text(self._GTF)
         gtfs = sorted(data_dir.glob("*.gtf"))
         manifest: dict = {
-            "doi": data_fetch.VIRAL_DATA_DOI,
+            "source": data_fetch.VIRAL_DATA_SOURCE,
             "gtf_count": len(gtfs),
             "files": {g.name: _sha256(g) for g in gtfs},
         }
@@ -492,7 +513,7 @@ def test_the_returned_data_directory_is_a_valid_cache_dir(tmp_path: Path) -> Non
     data.mkdir()
     (data / "v.gtf").write_text("x\n")
     (data / data_fetch.MANIFEST_NAME).write_text(
-        json.dumps({"doi": data_fetch.VIRAL_DATA_DOI, "gtf_count": 1})
+        json.dumps({"source": data_fetch.VIRAL_DATA_SOURCE, "gtf_count": 1})
     )
     assert data_fetch.cache_valid(tmp_path)
     assert data_fetch.cache_valid(data)
