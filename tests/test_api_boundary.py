@@ -15,10 +15,12 @@ STABLE = {
         "ViralScanDataError",
         "ViralScanError",
         "__version__",
+        "list_samples",
         "open_run",
+        "open_runs",
         "references",
     },
-    "viralscan.run": {"Run", "open_run"},
+    "viralscan.run": {"Run", "list_samples", "open_run", "open_runs"},
     "viralscan.errors": {"RunOpenError", "ViralScanDataError", "ViralScanError"},
     "viralscan.references": {
         "build_combined_reference",

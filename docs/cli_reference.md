@@ -1197,7 +1197,7 @@ the row not estimable.
 |------|---------|------|
 | `--run-dir DIR` | *required* | Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME. |
 | `--sample SAMPLE` | *(none)* | Sample subdirectory of --run-dir; needed only when the run has several samples. |
-| `--output, -o DIR` | *(none)* | Directory to write results/gene_program_*.tsv under (default: <run-dir>/<sample>/posthoc/programs). |
+| `--output, -o DIR` | *(none)* | Directory to write gene_program_*.tsv under (default: <run-dir>/<sample>/posthoc/programs). |
 | `--program-min-breadth N` | *(none)* | Distinct non-overlapping overlap groups required before a program is called. Must be >= 1. Default: the run's own config (2 if it set none). |
 | `--program-latent-min-breadth N` | *(none)* | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: the run's own config (1 if it set none). |
 | `--program-min-molecules X` | *(none)* | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: the run's own config (0.0 if it set none). |

@@ -14,7 +14,7 @@ workflow implementation details, not part of the stable 3.x Python API.
 
 The stable Python API consists of two namespaces:
 
-- **`viralscan`**: `open_run`, `Run`, `RunOpenError`, `ViralScanDataError`, `ViralScanError`, `references`, `__version__`
+- **`viralscan`**: `open_run`, `open_runs`, `list_samples`, `Run`, `RunOpenError`, `ViralScanDataError`, `ViralScanError`, `references`, `__version__`
 - **`viralscan.references`**: `build_combined_reference`, `fetch_host_cdna`,
   `fetch_reference`, `fetch_viral_data`, `ensure_viral_data`, `cache_valid`, `install_tchem`
 
@@ -27,7 +27,16 @@ least one MINOR release before removal.
 ## Common imports
 
 ```python
-from viralscan import Run, RunOpenError, ViralScanDataError, ViralScanError, open_run, references
+from viralscan import (
+    Run,
+    RunOpenError,
+    ViralScanDataError,
+    ViralScanError,
+    list_samples,
+    open_run,
+    open_runs,
+    references,
+)
 ```
 
 ---
@@ -54,19 +63,46 @@ cells = run.cells(called_only=True)
 adata = run.adata()
 ```
 
+### `list_samples`
+
+```python
+def list_samples(path: str | os.PathLike[str]) -> list[str]: ...
+```
+
+Lists sorted sample names in a finished run root (or `[sample]` when given one sample
+directory). Raises `RunOpenError` if the path is missing, incomplete, or holds no samples.
+
+### `open_runs`
+
+```python
+def open_runs(path: str | os.PathLike[str]) -> dict[str, Run]: ...
+```
+
+Opens every sample in a finished run root read-only, returning `{sample_name: Run}`.
+
 ### `Run`
 
-One sample of a finished run, returned by `open_run()`. Attributes: `root` (`Path`),
-`sample_dir` (`Path`), `sample` (`str`), and `report_path` (`Path`).
+One sample of a finished run, returned by `open_run()` (or `open_runs()`). Attributes:
+`root` (`Path`), `sample_dir` (`Path`), `sample` (`str`), and `report_path` (`Path`).
 
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `run.manifest()` | `dict[str, Any]` | `run_manifest.json` (options, versions, fingerprints). |
-| `run.status()` | `dict[str, Any]` | Run completion status, manifest options, and recorded post-hoc analyses. |
+| `run.status()` | `list[dict[str, Any]]` | Recorded post-hoc step attempts for this sample (oldest first). |
 | `run.summary(core=False)` | `pandas.DataFrame` | `results/viral_summary.tsv` (`core=True` reads the 12-column `viral_summary_core.tsv`). |
 | `run.detected(core=True)` | `pandas.DataFrame` | Subset of `run.summary(core=core)` where `detected` is truthy. |
 | `run.cells(called_only=False)` | `pandas.DataFrame` | `results/per_cell_viral.tsv` (`called_only=True` keeps called cells only). |
+| `run.called_cells()` | `pandas.DataFrame` | `results/called_cells.tsv`: barcodes called as real cells. |
+| `run.sensitivity()` | `pandas.DataFrame` | `results/sensitivity.tsv`: per-virus detection sensitivity and LOD estimates. |
+| `run.multimap_evidence()` | `pandas.DataFrame` | `results/multimap_evidence.tsv`: unique vs allocated molecule breakdown. |
+| `run.count_audit()` | `pandas.DataFrame` | `results/count_audit.tsv`: molecule conservation and resolution audit. |
+| `run.virus_identity()` | `pandas.DataFrame` | `results/virus_identity.tsv`: gene-to-virus identity and taxonomy table. |
 | `run.adata()` | `anndata.AnnData` | `intermediate/kb-python/counts_unfiltered/adata_multimap.h5ad`, falling back to `adata.h5ad` (and legacy v1–v3 `kb-python/`). |
+| `run.programs(*, per_cell=False, output=None)` | `pandas.DataFrame` | `gene_program_summary.tsv` (or `gene_program_cells.tsv`) from `posthoc/programs/` (falling back to legacy `posthoc/programs/results/` and inline `results/`). |
+| `run.host_response(*, virus=None, kind="status", output=None)` | `pandas.DataFrame \| dict[str, Any]` | `hostresponse_status.tsv`, `hostresponse_manifest.json`, `<safe_virus>_cv_summary.tsv`, or `<safe_virus>_differential.csv` from `posthoc/hostresponse/` (or inline `results/hostresponse/`). |
+| `run.discovery(*, kind="candidates", output=None)` | `pandas.DataFrame` | `candidates.tsv`, `candidate_states.tsv`, `taxonomy.tsv`, or `evidence.tsv` from `posthoc/discovery/`. |
+| `run.translated(*, called_only=True, output=None)` | `dict[str, Any]` | `summary.cells.json` (or `summary.all.json`) from `posthoc/translated/`. |
+| `run.evidence(virus, *, output=None)` | `pandas.DataFrame` | `interpretation_flags.tsv` from `posthoc/evidence/<virus>/` (accepts raw or slugged directory names). |
 | `run.enrichment(cell_types, *, viruses=None, group_by_virus=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Tests the viruses the run marks as detected; `viruses=` or `group_by_virus=` replaces that list. `write=True` writes `posthoc/enrichment/cell_type_enrichment.tsv` and never changes `results/`. |
 | `run.extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None, output=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses; defaults to `<sample>/posthoc/evidence/`. |
 

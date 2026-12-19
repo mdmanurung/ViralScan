@@ -204,3 +204,181 @@ def test_enrichment_missing_cell_types_raises_file_not_found(tmp_path: Path) -> 
     run = open_run(tmp_path)
     with pytest.raises(FileNotFoundError, match="Cell-types file not found"):
         run.enrichment(tmp_path / "does_not_exist.csv")
+
+
+def test_list_samples_and_open_runs(tmp_path: Path) -> None:
+    from viralscan import RunOpenError, list_samples, open_runs
+
+    _make_run(tmp_path, "s2")
+    _make_run(tmp_path, "s1")
+    assert list_samples(tmp_path) == ["s1", "s2"]
+    assert list_samples(tmp_path / "s2") == ["s2"]
+    runs = open_runs(tmp_path)
+    assert list(runs.keys()) == ["s1", "s2"]
+    assert runs["s1"].sample == "s1"
+
+    with pytest.raises(RunOpenError, match="does not exist"):
+        list_samples(tmp_path / "missing")
+    (tmp_path / "run_complete.json").unlink()
+    with pytest.raises(RunOpenError, match="not a completed"):
+        list_samples(tmp_path)
+
+    empty = tmp_path / "empty_run"
+    empty.mkdir()
+    (empty / "run_manifest.json").write_text("{}")
+    (empty / "run_complete.json").write_text("{}")
+    with pytest.raises(RunOpenError, match="No sample directories"):
+        list_samples(empty)
+
+
+def test_primary_and_posthoc_readers_are_read_only(tmp_path: Path) -> None:
+    sample_dir = _make_run(tmp_path, "S1")
+    res = sample_dir / "results"
+    for name, col, val in (
+        ("sensitivity.tsv", "lod95_molecules", 5.0),
+        ("multimap_evidence.tsv", "molecules_unique", 12),
+        ("count_audit.tsv", "input_molecules", 20),
+        ("virus_identity.tsv", "virus_name", "EBV"),
+        ("called_cells.tsv", "barcode", "AAAC"),
+    ):
+        pd.DataFrame({col: [val]}).to_csv(res / name, sep="\t", index=False)
+
+    # Programs: flat posthoc/programs/ wins over legacy results/ and inline results/.
+    prog_flat = sample_dir / "posthoc" / "programs"
+    prog_legacy = prog_flat / "results"
+    prog_legacy.mkdir(parents=True)
+    pd.DataFrame({"state": ["inline"]}).to_csv(
+        res / "gene_program_summary.tsv", sep="\t", index=False
+    )
+    pd.DataFrame({"state": ["legacy"]}).to_csv(
+        prog_legacy / "gene_program_summary.tsv", sep="\t", index=False
+    )
+    pd.DataFrame({"state": ["flat"]}).to_csv(
+        prog_flat / "gene_program_summary.tsv", sep="\t", index=False
+    )
+    pd.DataFrame({"barcode": ["AAAC"], "state": ["latent"]}).to_csv(
+        prog_flat / "gene_program_cells.tsv", sep="\t", index=False
+    )
+    ext_prog = tmp_path / "ext_prog"
+    (ext_prog / "results").mkdir(parents=True)
+    pd.DataFrame({"state": ["external"]}).to_csv(
+        ext_prog / "results" / "gene_program_summary.tsv", sep="\t", index=False
+    )
+
+    # Host response: posthoc/hostresponse/ with slugged virus names.
+    hr_dir = sample_dir / "posthoc" / "hostresponse"
+    hr_dir.mkdir(parents=True)
+    pd.DataFrame({"virus": ["Epstein-Barr virus"], "status": ["ok"]}).to_csv(
+        hr_dir / "hostresponse_status.tsv", sep="\t", index=False
+    )
+    (hr_dir / "hostresponse_manifest.json").write_text(json.dumps({"schema_version": 1}))
+    pd.DataFrame({"auc": [0.85]}).to_csv(
+        hr_dir / "Epstein-Barr_virus_cv_summary.tsv", sep="\t", index=False
+    )
+    pd.DataFrame({"gene": ["ISG15"], "coef": [1.2]}).to_csv(
+        hr_dir / "Epstein-Barr_virus_differential.csv", index=False
+    )
+
+    # Discovery + translated + evidence.
+    disc_dir = sample_dir / "posthoc" / "discovery"
+    disc_dir.mkdir(parents=True)
+    for fname, col, val in (
+        ("candidates.tsv", "taxid", 10376),
+        ("candidate_states.tsv", "state", "supported"),
+        ("taxonomy.tsv", "name", "EBV"),
+        ("evidence.tsv", "reads", 10),
+    ):
+        pd.DataFrame({col: [val]}).to_csv(disc_dir / fname, sep="\t", index=False)
+
+    tr_dir = sample_dir / "posthoc" / "translated"
+    tr_dir.mkdir(parents=True)
+    (tr_dir / "summary.cells.json").write_text(json.dumps({"scope": "cells", "total": 4}))
+    (tr_dir / "summary.all.json").write_text(json.dumps({"scope": "all", "total": 9}))
+
+    ev_slug_dir = sample_dir / "posthoc" / "evidence" / "Epstein-Barr_virus"
+    ev_slug_dir.mkdir(parents=True)
+    pd.DataFrame({"flag": ["supported"]}).to_csv(
+        ev_slug_dir / "interpretation_flags.tsv", sep="\t", index=False
+    )
+    ev_ext_dir = tmp_path / "ext_ev"
+    ev_ext_dir.mkdir()
+    pd.DataFrame({"flag": ["external"]}).to_csv(
+        ev_ext_dir / "interpretation_flags.tsv", sep="\t", index=False
+    )
+
+    before = _digest(tmp_path)
+    run = open_run(tmp_path)
+
+    assert run.sensitivity()["lod95_molecules"].tolist() == [5.0]
+    assert run.multimap_evidence()["molecules_unique"].tolist() == [12]
+    assert run.count_audit()["input_molecules"].tolist() == [20]
+    assert run.virus_identity()["virus_name"].tolist() == ["EBV"]
+    assert run.called_cells()["barcode"].tolist() == ["AAAC"]
+
+    assert run.programs()["state"].tolist() == ["flat"]
+    assert run.programs(per_cell=True)["state"].tolist() == ["latent"]
+    assert run.programs(output=ext_prog)["state"].tolist() == ["external"]
+
+    assert run.host_response()["status"].tolist() == ["ok"]
+    assert run.host_response(kind="manifest") == {"schema_version": 1}
+    assert run.host_response(kind="cv_summary", virus="Epstein-Barr virus")["auc"].tolist() == [
+        0.85
+    ]
+    assert run.host_response(kind="differential", virus="Epstein-Barr virus")["gene"].tolist() == [
+        "ISG15"
+    ]
+    with pytest.raises(ValueError, match="Unknown host_response kind"):
+        run.host_response(kind="bogus")
+    with pytest.raises(ValueError, match="virus= is required"):
+        run.host_response(kind="cv_summary")
+
+    assert run.discovery()["taxid"].tolist() == [10376]
+    assert run.discovery(kind="states")["state"].tolist() == ["supported"]
+    assert run.discovery(kind="taxonomy")["name"].tolist() == ["EBV"]
+    assert run.discovery(kind="evidence")["reads"].tolist() == [10]
+    with pytest.raises(ValueError, match="Unknown discovery kind"):
+        run.discovery(kind="bogus")
+
+    assert run.translated(called_only=True)["scope"] == "cells"
+    assert run.translated(called_only=False)["scope"] == "all"
+
+    assert run.evidence("Epstein-Barr virus")["flag"].tolist() == ["supported"]
+    assert run.evidence("Epstein-Barr_virus")["flag"].tolist() == ["supported"]
+    assert run.evidence("EBV", output=ev_ext_dir)["flag"].tolist() == ["external"]
+
+    assert _digest(tmp_path) == before
+
+
+def test_programs_and_host_response_fallbacks(tmp_path: Path) -> None:
+    sample_dir = _make_run(tmp_path, "S1")
+    res = sample_dir / "results"
+    pd.DataFrame({"state": ["inline"]}).to_csv(
+        res / "gene_program_summary.tsv", sep="\t", index=False
+    )
+    hr_inline = res / "hostresponse"
+    hr_inline.mkdir()
+    pd.DataFrame({"status": ["inline"]}).to_csv(
+        hr_inline / "hostresponse_status.tsv", sep="\t", index=False
+    )
+
+    run = open_run(tmp_path)
+    assert run.programs()["state"].tolist() == ["inline"]
+    assert run.host_response()["status"].tolist() == ["inline"]
+
+    prog_legacy = sample_dir / "posthoc" / "programs" / "results"
+    prog_legacy.mkdir(parents=True)
+    pd.DataFrame({"state": ["legacy"]}).to_csv(
+        prog_legacy / "gene_program_summary.tsv", sep="\t", index=False
+    )
+    assert run.programs()["state"].tolist() == ["legacy"]
+
+
+def test_discover_defaults_centralized_and_match_parser() -> None:
+    from viralscan._internal.cli.parsers import build_parser
+    from viralscan._internal.defaults import DEFAULTS
+
+    assert DEFAULTS["discover_confidence"] == 0.05
+    assert DEFAULTS["discover_minimum_hit_groups"] == 4
+    args = build_parser().parse_args(["discover", "run", "--run-dir", "r", "--kraken2-db", "db"])
+    assert args.confidence == DEFAULTS["discover_confidence"]
+    assert args.minimum_hit_groups == DEFAULTS["discover_minimum_hit_groups"]
