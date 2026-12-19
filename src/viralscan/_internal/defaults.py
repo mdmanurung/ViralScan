@@ -164,4 +164,7 @@ DEFAULTS: dict[str, Any] = {
     # test) and that test's per-cell significance level.
     "programme_mixed_veto": "catalogue",
     "programme_mixed_veto_alpha": 0.01,
+    # D-DISCOVER: Kraken2 defaults (centralized here so CLI and docs share one source).
+    "discover_confidence": 0.05,
+    "discover_minimum_hit_groups": 4,
 }

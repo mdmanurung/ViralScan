@@ -14,7 +14,7 @@ __version__ = "1.0.0rc1"
 
 from viralscan import references  # noqa: E402
 from viralscan.errors import RunOpenError, ViralScanDataError, ViralScanError  # noqa: E402
-from viralscan.run import Run, open_run  # noqa: E402
+from viralscan.run import Run, list_samples, open_run, open_runs  # noqa: E402
 
 __all__ = [
     "Run",
@@ -22,7 +22,9 @@ __all__ = [
     "ViralScanDataError",
     "ViralScanError",
     "__version__",
+    "list_samples",
     "open_run",
+    "open_runs",
     "references",
 ]
 

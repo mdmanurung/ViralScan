@@ -1097,20 +1097,20 @@ def _build_discover_parser(subparsers: Any) -> None:
     p.add_argument(
         "--confidence",
         type=_unit_interval,
-        default=0.05,
+        default=DEFAULTS["discover_confidence"],
         help=(
             "Kraken2 --confidence (a k-mer fraction threshold, not a probability). "
-            "Default: 0.05, the Cellsnake documented default; not calibrated here "
-            "(Kraken2's own default is 0.0)."
+            f"Default: {DEFAULTS['discover_confidence']}, the Cellsnake documented default; "
+            "not calibrated here (Kraken2's own default is 0.0)."
         ),
     )
     p.add_argument(
         "--minimum-hit-groups",
         type=_positive_int,
-        default=4,
+        default=DEFAULTS["discover_minimum_hit_groups"],
         help=(
-            "Kraken2 --minimum-hit-groups. Default: 4, the Cellsnake documented default; "
-            "not calibrated here (Kraken2's own default is 2)."
+            f"Kraken2 --minimum-hit-groups. Default: {DEFAULTS['discover_minimum_hit_groups']}, "
+            "the Cellsnake documented default; not calibrated here (Kraken2's own default is 2)."
         ),
     )
     p.add_argument(
@@ -1315,7 +1315,7 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         "-o",
         default=None,
         metavar="DIR",
-        help="Directory to write results/gene_program_*.tsv under (default: <run-dir>/<sample>/posthoc/programs).",
+        help="Directory to write gene_program_*.tsv under (default: <run-dir>/<sample>/posthoc/programs).",
     )
     p.add_argument(
         "--program-min-breadth",

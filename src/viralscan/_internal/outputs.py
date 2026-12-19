@@ -54,7 +54,7 @@ def intermediate_dir(output: Union[str, Path], name: str) -> Path:
 
 
 def _new_or_legacy(output: Union[str, Path], new: str, legacy: str) -> Path:
-    """The v3 path, or the v1/v2 path when only that one exists (the v3 path when neither)."""
+    """The v4/v3 path, or the v1/v2 path when only that one exists (the v4/v3 path when neither)."""
     new_path, legacy_path = Path(output) / new, Path(output) / legacy
     return legacy_path if not new_path.is_file() and legacy_path.is_file() else new_path
 
@@ -69,14 +69,12 @@ def found_genes_path(output: Union[str, Path]) -> Path:
     return _new_or_legacy(output, FOUND_GENES, "log/found_genes.txt")
 
 
-#: Sample-directory registry: ONE definition of the v3 layout. ``(path, role, what it holds)``.
+#: Sample-directory registry: ONE definition of the v4 layout. ``(path, role, what it holds)``.
 #: ``role`` is ``root`` (first stop), ``results`` (user-facing tables), ``plots``,
 #: ``intermediate`` (bulky machine-only work dirs; the inventory skips them, see
 #: ``artifact_inventory.py``), ``log`` or ``posthoc``. The README.txt of every sample, the
 #: inventory's ignore list and the docs drift test all read this tuple.
-#: ponytail: intermediates stay at the sample root (kb-python/ etc.) instead of
-#: ``intermediate/``; moving them would touch ~200 path strings, the frozen oracles and
-#: the kb staging shell block. Move them here (and in KbCountOutputs) if that is wanted later.
+#: Version 4 places intermediates under ``intermediate/`` (with v1-v3 reader fallback).
 SAMPLE_LAYOUT = (
     ("report.html", "root", "HTML report: start here"),
     ("summary.txt", "root", "plain-text summary: headline, detected viruses, gate lines"),
@@ -264,7 +262,7 @@ def is_posthoc(path: Path, run_dir: Path) -> bool:
 
 @dataclass(frozen=True)
 class V3Outputs:
-    """Named v3 paths beneath one sample's output directory."""
+    """Named layout paths beneath one sample's output directory."""
 
     output: Path
 
