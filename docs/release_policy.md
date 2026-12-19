@@ -13,7 +13,7 @@
 - [GitHub Issues](https://github.com/mdmanurung/ViralScan/issues) for bugs and
   support; [CONTRIBUTING.md](https://github.com/mdmanurung/ViralScan/blob/main/CONTRIBUTING.md)
   for contributions.
-- [Changelog](changelog.md), [Upgrading from ViralScan 2.x](#upgrading-from-viralscan-2x),
+- [Changelog](changelog.md), {ref}`Upgrading from ViralScan 2.x <upgrading-2x>`,
   [Python API](api.md), and [Reference panel](reference_panel.md).
 
 ## Contact routes
@@ -42,7 +42,7 @@ and pre-v3 scientific output formats are unsupported. The finer split below is a
 | 1.0 release candidates (`1.0.0rc*`) | Active release candidate | All fixes; API/layout frozen except critical bugfixes |
 | Latest stable 1.x | Supported | Security and correctness patches |
 | Earlier stable 1.x minors | Not supported once a newer 1.x minor is stable | Upgrade to the latest 1.x |
-| 2.x and earlier | Scientific output unsupported | Nothing; counts must be rebuilt ([upgrading](#upgrading-from-viralscan-2x)) |
+| 2.x and earlier | Scientific output unsupported | Nothing; counts must be rebuilt ({ref}`upgrading <upgrading-2x>`) |
 
 Only the latest stable minor line is supported. There is no support window for the previous minor
 line.
@@ -118,6 +118,7 @@ Every patch release must:
 If a correctness bug invalidates earlier results, the advisory states which
 versions and which output tables are affected.
 
+(upgrading-2x)=
 ## Upgrading from ViralScan 2.x
 
 ViralScan 1.0 does **not** migrate legacy 2.x outputs in place. Pre-1.0 H5AD

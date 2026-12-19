@@ -364,10 +364,12 @@ protein-level hit needs read-level confirmation before it is reported.
 - **Integrity checks:** `viralscan build ref` checks for missing accessions,
   duplicate identifiers or sequences, and near-duplicate records on either
   strand (`--strict-reference` fails the build on near-duplicates).
-- **Third-party licences:** External sequence/annotation resources (NCBI RefSeq
-  viral records, Ensembl host cDNA/GTF, PalmDB RdRP sequences) are downloaded at
-  build/fetch time under their upstream licences and are not redistributed inside
-  the Python wheel.
+- **Third-party licences (`Status: reviewed`):** External sequence/annotation resources
+  are downloaded at build/fetch time under their upstream licences and are not redistributed
+  inside the Python wheel:
+  - `NCBI nuccore`: NCBI places no restrictions on GenBank/RefSeq data; redistribution is not cleared per record.
+  - `Ensembl cDNA`: Ensembl data are freely available under the EMBL-EBI terms of use; cite the Ensembl release.
+  - `local_input`: User-supplied FASTA/GTF; terms remain the user's responsibility to check.
 
 ---
 

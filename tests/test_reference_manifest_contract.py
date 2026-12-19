@@ -271,7 +271,7 @@ def test_reviewed_licences_match_the_licence_table():
     """REF-05: known sources are marked reviewed and each source label appears in the doc table."""
     from viralscan._internal.source_licences import SOURCE_LICENCES, source_licence
 
-    doc = (Path(__file__).resolve().parents[1] / "docs" / "reference_licences.md").read_text()
+    doc = (Path(__file__).resolve().parents[1] / "docs" / "reference_panel.md").read_text()
     assert "Status: reviewed" in doc
     for source in SOURCE_LICENCES:
         record = source_licence(source)

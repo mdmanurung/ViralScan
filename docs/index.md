@@ -38,7 +38,7 @@ file, and Python symbol is documented in the [CLI reference](cli_reference.md),
 
 ## Project
 
-Upgrading from ViralScan 2.x? See [Release policy](release_policy.md#upgrading-from-viralscan-2x)
+Upgrading from ViralScan 2.x? See {ref}`Release policy <upgrading-2x>`
 (ViralScan 1.0 does not migrate legacy 2.x outputs in place). Support routes and
 security reporting are in
 [SUPPORT.md](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md) and

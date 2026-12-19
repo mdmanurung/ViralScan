@@ -2,7 +2,7 @@
 
 Run `viralscan --help` or `viralscan <subcommand> --help` to see options for
 the installed version. This page documents the public CLI as of ViralScan
-**1.0.0rc1**. Verbs sit in groups (`check`, `discover`, `rerun`, `build`, and a hidden `dev`); `viralscan check --help` lists a group's commands. The old top-level names (`build-ref`, `doctor`, `validate-run`, `hostresponse`, ...) are removed; each now exits 2 and names its replacement (table in [release policy](release_policy.md#upgrading-from-viralscan-2x)). `discover` and `evidence` are group names, so their old flat form gives a usage error. Available subcommands:
+**1.0.0rc1**. Verbs sit in groups (`check`, `discover`, `rerun`, `build`, and a hidden `dev`); `viralscan check --help` lists a group's commands. The old top-level names (`build-ref`, `doctor`, `validate-run`, `hostresponse`, ...) are removed; each now exits 2 and names its replacement (table in {ref}`release policy <upgrading-2x>`). `discover` and `evidence` are group names, so their old flat form gives a usage error. Available subcommands:
 
 <!-- BEGIN GENERATED: subcommands -->
 
@@ -68,7 +68,7 @@ Reference modes are mutually exclusive:
 
 `--reference`, `--visual` and `--multimapping` take no value: use the `--no-` form to turn
 one off. The original single-dash and value forms (`-ref True`, `-v False`, `-mm False`) were
-removed in 3.0 and now fail with the replacement named; see [release policy](release_policy.md#upgrading-from-viralscan-2x).
+removed in 3.0 and now fail with the replacement named; see {ref}`release policy <upgrading-2x>`.
 
 ### Analysis parameters
 
@@ -837,7 +837,7 @@ the sections above add context. Do not edit between the markers.
 `--index`, `--cores`, `--technology`, `--strand`, `--kb-params`, `--whitelist`, `--reference`, `--gtf`,
 `--fasta`, `--ncbi-accession`, `--cell-calling` and `--resume`. `viralscan run --help-all` lists every
 option. The table below has them all. `--f1`, `--se-threshold` and `--multimap-primary-call` were
-removed and exit 2 with a message (see [release policy](release_policy.md#upgrading-from-viralscan-2x)).
+removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 
 <!-- BEGIN GENERATED: run -->
 
