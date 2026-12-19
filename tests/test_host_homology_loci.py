@@ -9,14 +9,14 @@ import subprocess
 import pandas as pd
 import pytest
 
-from viralscan.scripts import build_reference
-from viralscan.scripts.detection import write_tsv_outputs
-from viralscan.virus_grouping import (
+from viralscan._internal.scripts import build_reference
+from viralscan._internal.scripts.detection import write_tsv_outputs
+from viralscan._internal.virus_grouping import (
     HOST_HOMOLOGY_LOCUS_COLUMNS,
     host_homology_loci,
     virus_facts,
 )
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 PAF = (
     "chr1\t5000\t10\t60\t+\tV1.1\t100\t0\t50\t45\t50\t60\n"

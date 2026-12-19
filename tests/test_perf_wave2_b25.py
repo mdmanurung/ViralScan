@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import menu as cand
+from viralscan._internal import menu as cand
 
 BASELINE = Path(__file__).resolve().parent / "_frozen_oracles" / "frozen_menu_faf5667.py"
 assert BASELINE.is_file(), BASELINE

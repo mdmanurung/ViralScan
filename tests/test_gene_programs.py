@@ -31,8 +31,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.anellovirus import merged_name_map
-from viralscan.gene_programs import (
+from viralscan._internal.anellovirus import merged_name_map
+from viralscan._internal.gene_programs import (
     KINETIC_CLASSES,
     PROGRAMMES,
     STATES,
@@ -45,7 +45,7 @@ from viralscan.gene_programs import (
     validate_catalogue,
     write_program_outputs,
 )
-from viralscan.virus_grouping import virus_name_for_gene
+from viralscan._internal.virus_grouping import virus_name_for_gene
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUNDLED_GTFS = sorted(glob.glob(os.path.join(REPO_ROOT, "src", "viralscan", "data", "*.gtf")))
@@ -1004,7 +1004,7 @@ class TestSummaryAndWriters:
         assert hsv1["n_cells_lytic_programme"] == hsv1["n_cells_productive"] == 1
 
     def test_per_cell_lytic_programme_flag(self) -> None:
-        from viralscan.scripts.gene_programs import lytic_programme_flags
+        from viralscan._internal.scripts.gene_programs import lytic_programme_flags
 
         states = pd.Series(["productive", "mixed", "latent", "indeterminate", "not_applicable"])
         flags = lytic_programme_flags(states)
@@ -1164,7 +1164,7 @@ class TestDagAndCli:
         ), "the `all` target must join the gene_programs sentinel only when enabled"
 
     def test_config_defaults_are_off(self) -> None:
-        from viralscan.defaults import DEFAULTS
+        from viralscan._internal.defaults import DEFAULTS
 
         assert DEFAULTS["gene_programs"] is False
         assert DEFAULTS["programme_min_breadth"] == 2
@@ -1175,7 +1175,7 @@ class TestDagAndCli:
         assert DEFAULTS["programme_productive_min_molecules"] == 1
 
     def test_runconfig_accepts_the_defaults(self) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         cfg = RunConfig()
         assert cfg.gene_programs is False
@@ -1184,7 +1184,7 @@ class TestDagAndCli:
         assert cfg.programme_min_umi == 0.0
 
     def test_runconfig_rejects_breadth_below_one(self) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         snake = {
             "output": "o/",
@@ -1227,12 +1227,12 @@ class TestDagAndCli:
 
     def test_gene_programs_flag_defaults_off(self) -> None:
         """A second layer must be opt-in, so a plain run is unchanged."""
-        from viralscan.defaults import DEFAULTS
+        from viralscan._internal.defaults import DEFAULTS
 
         assert DEFAULTS["gene_programs"] is False
 
     def test_rerun_programs_subcommand_is_registered(self) -> None:
-        from viralscan import menu
+        from viralscan._internal import menu
 
         assert hasattr(menu, "_build_rerun_programs_parser")
         assert hasattr(menu, "_run_rerun_programs")
@@ -1389,7 +1389,7 @@ class TestReactivatingAndParameters:
 
     def test_undeclared_state_raises_value_error_not_assert(self, monkeypatch) -> None:
         """A-14: the STATES guard must survive ``python -O``, so it is a ValueError."""
-        from viralscan import gene_programs
+        from viralscan._internal import gene_programs
 
         monkeypatch.setattr(gene_programs, "_decide", lambda *a, **k: "bogus")
         with pytest.raises(ValueError, match="bogus"):
@@ -1463,7 +1463,7 @@ class TestReactivatingAndParameters:
         import anndata as ad
         import numpy as np
 
-        from viralscan.scripts.gene_programs import run_one
+        from viralscan._internal.scripts.gene_programs import run_one
 
         catalogue = _catalog()
 
@@ -1491,7 +1491,7 @@ class TestReactivatingAndParameters:
         import anndata as ad
         import numpy as np
 
-        from viralscan.scripts.gene_programs import run_one
+        from viralscan._internal.scripts.gene_programs import run_one
 
         virus = "Epstein-Barr virus"
         catalogue = _catalog()
@@ -1536,7 +1536,7 @@ class TestReactivatingAndParameters:
         import anndata as ad
         import numpy as np
 
-        from viralscan.scripts.gene_programs import run_one
+        from viralscan._internal.scripts.gene_programs import run_one
 
         virus = "Epstein-Barr virus"
         catalogue = _catalog()
@@ -1627,7 +1627,7 @@ class TestReactivatingAndParameters:
     # -- defaults reproduce today -----------------------------------------
 
     def test_default_decision_table_matches_the_pre_prog12_rule(self) -> None:
-        from viralscan.gene_programs import _decide
+        from viralscan._internal.gene_programs import _decide
 
         for prod in range(5):
             for lat in range(4):
@@ -1679,7 +1679,7 @@ class TestMixedVetoBetaBinomial:
     MEAN, RHO = 0.007365, 0.006506
 
     def _setting(self, rule: str = "betabinomial"):
-        from viralscan.gene_programs import VetoSetting
+        from viralscan._internal.gene_programs import VetoSetting
 
         return VetoSetting(rule=rule, mean=self.MEAN, rho=self.RHO)
 
@@ -1690,7 +1690,7 @@ class TestMixedVetoBetaBinomial:
         )[0]["state"]
 
     def test_betabinomial_test_itself(self) -> None:
-        from viralscan.gene_programs import betabinomial_veto
+        from viralscan._internal.gene_programs import betabinomial_veto
 
         args = (self.MEAN, self.RHO, 0.01)
         assert not betabinomial_veto(0, 2000, *args)
@@ -1719,7 +1719,7 @@ class TestMixedVetoBetaBinomial:
         assert call[0]["state"] == "latent"
 
     def test_betabinomial_without_inputs_fails_loudly(self) -> None:
-        from viralscan.gene_programs import VetoSetting
+        from viralscan._internal.gene_programs import VetoSetting
 
         matrix = _matrix([(0, 0, 1.0)], 1, 3)
         with pytest.raises(ValueError, match="one virus total per matrix row"):
@@ -1733,7 +1733,7 @@ class TestMixedVetoBetaBinomial:
             )
 
     def test_settings_file_and_override(self, tmp_path) -> None:
-        from viralscan.gene_programs import effective_veto, load_veto_settings
+        from viralscan._internal.gene_programs import effective_veto, load_veto_settings
 
         header = "virus\tmixed_veto_rule\tmixed_veto_mean\tmixed_veto_rho\tbasis\n"
         good = tmp_path / "v.tsv"
@@ -1758,7 +1758,7 @@ class TestMixedVetoBetaBinomial:
 
     def test_shipped_table_keeps_any_for_every_virus(self) -> None:
         """Ships off (user decision Q8): nothing opts in before the held-out gate."""
-        from viralscan.gene_programs import load_veto_settings
+        from viralscan._internal.gene_programs import load_veto_settings
 
         settings = load_veto_settings()
         assert all(v.rule == "any" for v in settings.values())
@@ -1769,7 +1769,7 @@ class TestMixedVetoBetaBinomial:
         import anndata as ad
         import numpy as np
 
-        from viralscan.scripts.gene_programs import run_one
+        from viralscan._internal.scripts.gene_programs import run_one
 
         virus = "Human herpesvirus 8"
         catalogue = _catalog()

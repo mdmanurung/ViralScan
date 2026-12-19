@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.evidence import have_tools
-from viralscan.scripts import host_filter
+from viralscan._internal.evidence import have_tools
+from viralscan._internal.scripts import host_filter
 
 pytestmark = pytest.mark.integration
 
@@ -106,14 +106,14 @@ def test_host_loss_on_a_real_starsolo_run_and_its_primary_tree_guard(tmp_path: P
         str(FIXTURE / "called_cells.txt"),
     )
     (sample,) = [d for d in out.iterdir() if (d / "config.yaml").is_file()]
-    assert (sample / "host_filtered" / "fragment_lineage.tsv.gz").is_file()
+    assert (sample / "intermediate" / "host_filtered" / "fragment_lineage.tsv.gz").is_file()
     truth = tmp_path / "truth.tsv"
     truth.write_text("read_id\tlabel\nviral_read\tviral\nhost_read\thost\n")
 
     def host_loss(*extra: str) -> subprocess.CompletedProcess:
         cmd = ["dev", "host-loss", "--run-dir", str(out), "--truth", str(truth), *extra]
         return subprocess.run(
-            [sys.executable, "-m", "viralscan.menu", *cmd], capture_output=True, text=True
+            [sys.executable, "-m", "viralscan._internal.menu", *cmd], capture_output=True, text=True
         )
 
     done = host_loss()

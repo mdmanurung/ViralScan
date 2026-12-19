@@ -8,17 +8,17 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.multimapping import viral_group_matrices
-from viralscan.scripts.multimap import stamp_viral_groups
-from viralscan.scripts.ncbi_fetch import fetch_taxonomy, parse_taxonomy_xml
-from viralscan.virus_identity import (
+from viralscan._internal.multimapping import viral_group_matrices
+from viralscan._internal.scripts.multimap import stamp_viral_groups
+from viralscan._internal.scripts.ncbi_fetch import fetch_taxonomy, parse_taxonomy_xml
+from viralscan._internal.virus_identity import (
     COLUMNS,
     TAXONOMY_COLUMNS,
     GeneIdentity,
     VirusIdentityTable,
     _ncbi_lineage,
 )
-from viralscan.virus_rollup import assignment_columns, group_summaries
+from viralscan._internal.virus_rollup import assignment_columns, group_summaries
 
 TAX_XML = """<?xml version="1.0" ?><TaxaSet>
 <Taxon><TaxId>12509</TaxId><ScientificName>Human herpesvirus 4 type 2</ScientificName><Rank>no rank</Rank>

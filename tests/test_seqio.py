@@ -4,8 +4,8 @@ import gzip
 
 import pytest
 
-from viralscan.fasta_reader import FastaError, iter_fasta, read_fasta
-from viralscan.gtf_reader import (
+from viralscan._internal.fasta_reader import FastaError, iter_fasta, read_fasta
+from viralscan._internal.gtf_reader import (
     gene_id_of,
     gene_ids,
     gtf_gene_ids,

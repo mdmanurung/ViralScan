@@ -17,7 +17,7 @@ To see what to open first after a run, read
 | Which genes of the index are viral? | `<sample>/results/analysis_genes.txt` |
 | Which cells carry virus, and how much? | `<sample>/results/per_cell_viral.tsv` |
 | Which barcodes were called as cells? | `<sample>/results/called_cells.tsv` |
-| The per-cell counts matrix (AnnData)? | `<sample>/kb-python/counts_unfiltered/adata_multimap.h5ad` |
+| The per-cell counts matrix (AnnData)? | `<sample>/intermediate/kb-python/counts_unfiltered/adata_multimap.h5ad` |
 | Is the call robust to multimapping? | `<sample>/results/multimap_evidence.tsv` |
 | Which files does the run hold, with checksums? | `<sample>/results/artifact_inventory.json` |
 | What does each folder hold? | `<sample>/README.txt` (run root: `README.txt` lists the samples) |
@@ -42,7 +42,7 @@ EmptyDrops calls cells on the host transcriptome only, never on viral reads, so 
 is the same for every analysis of a library. Two-step EmptyDrops uses the complete STARsolo
 `GeneFull/raw` host matrix. Combined mode uses the host gene columns of the kb matrix (viral
 columns are dropped, `count_layer` `kb.host_genes`); the `total` column of
-`kb-python/counts_unfiltered/emptydrops_cells.tsv` is then host UMIs. A combined run whose viral
+`intermediate/kb-python/counts_unfiltered/emptydrops_cells.tsv` is then host UMIs. A combined run whose viral
 gene partition cannot be determined stops with an error rather than calling cells on every
 column; a matrix column the Virus Identity table does not list stops it too. Both modes record the
 input matrix and called-cell-list digests in `results/cell_calling_input.json`, together with the
@@ -130,7 +130,8 @@ output/
     │   ├── SuperExpressor_<virus>.png
     │   ├── umap_binary.html
     │   └── umap_continuous.html
-    ├── posthoc/<verb>/                           # post-hoc verbs; the single post-hoc level
+    ├── posthoc/                                  # post-hoc verbs: posthoc/<verb>/
+    │   └── programs/                             # flat gene_program_summary.tsv & gene_program_cells.tsv
     ├── log/                                      # logs and .done sentinels only
     │   ├── kb.done, kb_count.log
     │   ├── host_filter.done, read_filter.done    # only with --host-filter / --read-filter
@@ -141,29 +142,28 @@ output/
     │   ├── gene_programs.done                    # only with --gene-programs
     │   ├── auto_evidence.done                    # only with --auto-evidence
     │   └── hostresponse.done                     # only with --host-h5ad
-    │
-    │   # intermediates: bulky, machine-only, skipped by the inventory (except *.h5ad)
-    ├── kb-python/                                # kb count work dir
-    │   ├── counts_unfiltered/
-    │   │   ├── adata.h5ad
-    │   │   └── adata_multimap.h5ad               # the matrix to load
-    │   ├── output.bus, output.resolved.sorted.bus(.txt), run_info.json
-    │   └── ...
-    ├── read_filtered/                            # FASTQs after the read filter (--read-filter)
-    ├── host_filtered/                            # STARsolo host-filter work dir (--host-filter starsolo)
-    ├── star_hostvirus/                           # STAR host+virus BAM (--star-confirm)
+    └── intermediate/                             # machine-only work dirs, skipped by inventory (except *.h5ad)
+        ├── kb-python/                            # kb count work dir
+        │   ├── counts_unfiltered/
+        │   │   ├── adata.h5ad
+        │   │   └── adata_multimap.h5ad           # the matrix to load
+        │   ├── output.bus, output.resolved.sorted.bus(.txt), run_info.json
+        │   └── ...
+        ├── read_filtered/                        # FASTQs after the read filter (--read-filter)
+        ├── host_filtered/                        # STARsolo host-filter work dir (--host-filter starsolo)
+        └── star_hostvirus/                       # STAR host+virus BAM (--star-confirm)
 ```
 
 
 Each sample folder has one job per sub-folder: `results/` holds user-facing tables, `plots/`
 images and HTML only, `log/` logs and `.done` sentinels only, `posthoc/<verb>/` the post-hoc
-verbs, and the bulky machine-only work dirs (`kb-python/`, `read_filtered/`, `host_filtered/`,
-`star_hostvirus/`) are the intermediates. They stay at the sample root, not under an
-`intermediate/` folder, because `kb-python/adata_multimap.h5ad` is the matrix users load and the
-other tools read these paths; the sample `README.txt` and this tree mark which are intermediates.
+verbs, and `intermediate/` groups the machine-only work dirs (`kb-python/`, `read_filtered/`,
+`host_filtered/`, `star_hostvirus/`). The sample `README.txt` and this tree mark which are
+intermediates.
 `layout_version` in `run_manifest.json` (outside `run_fingerprint`) is bumped whenever a published
-path moves; this layout is **version 3**. Versions 1 and 2 still validate, and every reader falls
-back to their paths (`log/analysis.txt`, `log/found_genes.txt`, `plots/SuperExpressor_<virus>.{tsv,json}`,
+path moves; this layout is **version 4**. Versions 1, 2, and 3 still validate, and every reader falls
+back to their paths (`kb-python/`, `read_filtered/`, `host_filtered/`, `star_hostvirus/`,
+`log/analysis.txt`, `log/found_genes.txt`, `plots/SuperExpressor_<virus>.{tsv,json}`,
 `<sample>/hostresponse/`, `<run>/posthoc/<verb>/<sample>/`). See "Layout v3 changes" in
 [Migrating](migration.md).
 

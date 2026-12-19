@@ -14,7 +14,7 @@ def main() -> None:
 
         print(f"viralscan {__version__}")
         return
-    from viralscan.menu import main as menu_main
+    from viralscan._internal.menu import main as menu_main
 
     menu_main()
 

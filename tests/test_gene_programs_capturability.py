@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from viralscan.gene_programs import (
+from viralscan._internal.gene_programs import (
     POLYA_CAPTURE_VALUES,
     catalogue_virus_facts,
     load_catalogue,
@@ -108,7 +108,7 @@ def test_productive_marker_without_established_capture_blocks_absence_states() -
     import numpy as np
     from scipy import sparse
 
-    from viralscan.scripts.gene_programs import run_one
+    from viralscan._internal.scripts.gene_programs import run_one
 
     def run(rows):
         ids = [r["gene_id_bundled"] for r in rows if r["virus"] == EBV]

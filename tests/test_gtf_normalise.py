@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import gtf_normalise
-from viralscan.gtf_normalise import (
+from viralscan._internal import gtf_normalise
+from viralscan._internal.gtf_normalise import (
     cds_joins_from_genbank,
     normalise_gtf_file,
     normalise_viral_gtf,

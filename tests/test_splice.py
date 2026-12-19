@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import splice
+from viralscan._internal import splice
 
 needs_tools = pytest.mark.skipif(
     shutil.which("minimap2") is None or shutil.which("samtools") is None,
@@ -359,7 +359,7 @@ def test_annotated_introns_use_exon_gaps_of_one_transcript_only(tmp_path: Path) 
 
 
 def test_splice_flag_is_off_by_default() -> None:
-    from viralscan.cli.parsers import parse_args
+    from viralscan._internal.cli.parsers import parse_args
 
     base = ["evidence", "run", "--run-dir", "r", "--virus", "EBV"]
     assert parse_args(base).splice is False
@@ -371,7 +371,7 @@ def test_splice_without_viral_fasta_is_refused(
 ) -> None:
     import argparse
 
-    from viralscan.scripts.evidence_run import run_evidence
+    from viralscan._internal.scripts.evidence_run import run_evidence
 
     args = argparse.Namespace(
         run_dir=str(tmp_path), virus="EBV", splice=True, viral_fasta=None, review_candidates=False
@@ -384,7 +384,7 @@ def test_splice_without_viral_fasta_is_refused(
 
 @needs_tools
 def test_evidence_manifest_lists_the_splice_outputs(tmp_path: Path) -> None:
-    from viralscan.scripts.evidence_run import _write_evidence_manifest
+    from viralscan._internal.scripts.evidence_run import _write_evidence_manifest
 
     ev = _evidence_dir(tmp_path)
     splice.run_splice(ev, viral_fasta=_fasta(tmp_path))

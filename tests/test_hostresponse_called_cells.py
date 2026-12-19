@@ -10,9 +10,9 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
+from viralscan._internal.scripts import hostresponse as hr
+from viralscan._internal.scripts.hostresponse import run_hostresponse
 from viralscan.errors import ViralScanError
-from viralscan.scripts import hostresponse as hr
-from viralscan.scripts.hostresponse import run_hostresponse
 
 N_CALLED, N_EMPTY = 80, 60
 
@@ -102,7 +102,7 @@ def test_no_host_barcode_called_is_an_error(tmp_path):
 
 def test_cell_calling_none_keeps_every_barcode(tmp_path):
     """With --cell-calling none detection writes every barcode as called."""
-    from viralscan.scripts.cellcalling import write_called_cells
+    from viralscan._internal.scripts.cellcalling import write_called_cells
 
     all_barcodes = [f"cell_{i}" for i in range(N_CALLED + N_EMPTY)]
     write_called_cells(all_barcodes, np.ones(len(all_barcodes), bool), str(tmp_path))
@@ -120,10 +120,10 @@ def test_rerun_passes_the_run_called_cells_file(tmp_path):
     kb = MagicMock()
     kb.current_adata.return_value = fake
     with (
-        patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=kb),
-        patch("viralscan.scripts.hostresponse.run_hostresponse") as mock_run,
+        patch("viralscan._internal.kb_outputs.KbCountOutputs.from_config_output", return_value=kb),
+        patch("viralscan._internal.scripts.hostresponse.run_hostresponse") as mock_run,
     ):
-        from viralscan.menu import _run_hostresponse_subcommand
+        from viralscan._internal.menu import _run_hostresponse_subcommand
 
         _run_hostresponse_subcommand(_make_args(sample_dir))
     assert Path(mock_run.call_args.kwargs["called_cells_file"]) == (
@@ -168,7 +168,7 @@ def test_module_entry_point_requires_called_cells(tmp_path):
         [
             sys.executable,
             "-m",
-            "viralscan.scripts.hostresponse",
+            "viralscan._internal.scripts.hostresponse",
             "--virus-h5ad",
             "v",
             "--host-h5ad",

@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-from viralscan.defaults import DEFAULTS
+from viralscan._internal.defaults import DEFAULTS
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -32,7 +32,7 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     if not argv or argv[0] not in _SUBCOMMANDS:
         argv = _RUN_REQUIRED + argv
     with patch("sys.argv", ["viralscan"] + argv):
-        from viralscan.menu import create_help
+        from viralscan._internal.menu import create_help
 
         return create_help()
 
@@ -269,7 +269,7 @@ class TestFlagParsing:
 
 class TestCommaSeparatedPaths:
     def test_split_comma_paths_trims_and_drops_empty_entries(self) -> None:
-        from viralscan.utils import split_comma_paths
+        from viralscan._internal.utils import split_comma_paths
 
         assert split_comma_paths(" a.fastq.gz, ,b.fastq.gz,, c.fastq.gz ") == [
             "a.fastq.gz",
@@ -318,7 +318,7 @@ class TestBuildRunConfig:
         return argparse.Namespace(**defaults)
 
     def _as_dict(self, args: argparse.Namespace, **path_overrides) -> dict:
-        from viralscan.menu import _build_run_config
+        from viralscan._internal.menu import _build_run_config
 
         return _build_run_config(
             args,
@@ -388,7 +388,7 @@ class TestBuildRunConfig:
     )
     def test_star_params_reach_the_host_filter_config(self, tmp_path, chosen, expected) -> None:
         """CLI args -> RunConfig -> config.yaml -> RunConfig, as host_filter.main reads it."""
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         d = self._as_dict(
             self._make_args(
@@ -402,7 +402,7 @@ class TestBuildRunConfig:
     @pytest.mark.parametrize(("chosen", "expected"), [("artefact", "artefact"), (None, "off")])
     def test_read_filter_reaches_the_config(self, tmp_path, chosen, expected) -> None:
         """CLI args -> RunConfig -> config.yaml -> RunConfig (DEF-01)."""
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         d = self._as_dict(self._make_args(read_filter=chosen), outs=f"{tmp_path}/")
         RunConfig.from_snakemake_config(d).to_yaml(tmp_path / "config.yaml")
@@ -413,7 +413,7 @@ class TestBuildRunConfig:
 
 class TestBuildKbRefInputs:
     def test_multiple_reference_inputs_are_materialized_before_kb_ref(self, tmp_path) -> None:
-        from viralscan.menu import _build_kb_ref
+        from viralscan._internal.menu import _build_kb_ref
 
         fasta1 = tmp_path / "a.fa"
         fasta2 = tmp_path / "b.fa"
@@ -440,10 +440,13 @@ class TestBuildKbRefInputs:
             return True
 
         with (
-            patch("viralscan.scripts.build_reference._run_kb_ref", side_effect=fake_run),
-            patch("viralscan.scripts.build_reference.mask_low_complexity", side_effect=fake_mask),
+            patch("viralscan._internal.scripts.build_reference._run_kb_ref", side_effect=fake_run),
             patch(
-                "viralscan.scripts.build_reference.reference_tool_versions",
+                "viralscan._internal.scripts.build_reference.mask_low_complexity",
+                side_effect=fake_mask,
+            ),
+            patch(
+                "viralscan._internal.scripts.build_reference.reference_tool_versions",
                 return_value={"kb": {"version": "0.0.0"}},
             ),
         ):
@@ -547,7 +550,7 @@ class TestDataSubcommand:
 
 class TestHasValidFastqSuffix:
     def setup_method(self) -> None:
-        from viralscan.menu import _has_valid_fastq_suffix
+        from viralscan._internal.menu import _has_valid_fastq_suffix
 
         self.fn = _has_valid_fastq_suffix
 
@@ -590,14 +593,14 @@ class TestErrorhandler:
         return argparse.Namespace(**defaults)
 
     def test_missing_index_calls_die(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args(index=None)
         with patch("os.path.exists", return_value=False), pytest.raises(SystemExit):
             errorhandler(args)
 
     def test_missing_transcripts_calls_die(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args(transcripts=None)
         with (
@@ -607,49 +610,49 @@ class TestErrorhandler:
             errorhandler(args)
 
     def test_invalid_fastq_suffix_calls_die(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args(sample1="sample.bam", sample2="sample.bam")
         with patch("os.path.exists", return_value=True), pytest.raises(SystemExit):
             errorhandler(args)
 
     def test_sample_count_mismatch_calls_die(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args(sample1="a.fastq.gz,b.fastq.gz", sample2="c.fastq.gz")
         with patch("os.path.exists", return_value=True), pytest.raises(SystemExit):
             errorhandler(args)
 
     def test_ncbi_accession_with_reference_calls_die(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args(ncbi_accession="NC_002021.3", reference=True)
         with patch("os.path.exists", return_value=True), pytest.raises(SystemExit):
             errorhandler(args)
 
     def test_reference_without_gtf_calls_die(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args(reference=True, gtf=None, fasta="viral.fa")
         with patch("os.path.exists", return_value=True), pytest.raises(SystemExit):
             errorhandler(args)
 
     def test_star_params_without_host_filter_calls_die(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args(host_filter_star_params="star-default")
         with patch("os.path.exists", return_value=True), pytest.raises(SystemExit):
             errorhandler(args)
 
     def test_reference_without_fasta_calls_die(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args(reference=True, fasta=None, gtf="viral.gtf")
         with patch("os.path.exists", return_value=True), pytest.raises(SystemExit):
             errorhandler(args)
 
     def test_valid_index_mode_passes(self) -> None:
-        from viralscan.menu import errorhandler
+        from viralscan._internal.menu import errorhandler
 
         args = self._args()
         with patch("os.path.exists", return_value=True):
@@ -668,29 +671,29 @@ class TestCellCallerPreflight:
     """
 
     def test_auto_without_an_external_list_resolves_to_emptydrops(self) -> None:
-        from viralscan.menu import _resolve_cell_calling
+        from viralscan._internal.menu import _resolve_cell_calling
 
         assert _resolve_cell_calling("auto", None) == "emptydrops"
 
     def test_auto_with_an_external_list_resolves_to_external(self) -> None:
-        from viralscan.menu import _resolve_cell_calling
+        from viralscan._internal.menu import _resolve_cell_calling
 
         assert _resolve_cell_calling("auto", "cells.txt") == "external"
 
     def test_missing_rscript_aborts_before_the_workflow(self) -> None:
-        from viralscan.menu import _check_cell_caller_tools
+        from viralscan._internal.menu import _check_cell_caller_tools
 
         with patch("shutil.which", return_value=None), pytest.raises(SystemExit):
             _check_cell_caller_tools("emptydrops", "Rscript")
 
     def test_present_rscript_passes(self) -> None:
-        from viralscan.menu import _check_cell_caller_tools
+        from viralscan._internal.menu import _check_cell_caller_tools
 
         with patch("shutil.which", return_value="/usr/bin/Rscript"):
             _check_cell_caller_tools("emptydrops", "Rscript")
 
     def test_other_methods_do_not_require_r(self) -> None:
-        from viralscan.menu import _check_cell_caller_tools
+        from viralscan._internal.menu import _check_cell_caller_tools
 
         with patch("shutil.which", return_value=None):
             for method in ("none", "knee", "external"):
@@ -732,7 +735,7 @@ class TestRerunRunManifest:
         return root
 
     def test_manifest_is_restamped_for_the_new_method(self, tmp_path):
-        from viralscan.menu import _rewrite_run_manifest
+        from viralscan._internal.menu import _rewrite_run_manifest
 
         root = self._run_root(tmp_path)
 
@@ -747,7 +750,7 @@ class TestRerunRunManifest:
         assert written["derived_from"] == str(tmp_path / "src")
 
     def test_manifest_records_the_rerun_small_thresh(self, tmp_path):
-        from viralscan.menu import _rewrite_run_manifest
+        from viralscan._internal.menu import _rewrite_run_manifest
 
         root = self._run_root(tmp_path)
         path = root / "run_manifest.json"
@@ -765,7 +768,7 @@ class TestRerunRunManifest:
 
     def test_a_sample_directory_holds_no_manifest(self, tmp_path):
         """Guards the regression: rewriting per sample finds nothing to rewrite."""
-        from viralscan.menu import _rewrite_run_manifest
+        from viralscan._internal.menu import _rewrite_run_manifest
 
         root = self._run_root(tmp_path)
 
@@ -777,7 +780,7 @@ class TestRerunRunManifest:
         )
 
     def test_no_temp_file_survives(self, tmp_path):
-        from viralscan.menu import _rewrite_run_manifest
+        from viralscan._internal.menu import _rewrite_run_manifest
 
         root = self._run_root(tmp_path)
         _rewrite_run_manifest(root, source_dir=tmp_path, new_method="unique-weighted")
@@ -790,19 +793,19 @@ class TestSnakemakeRunCommand:
 
     def test_target_precedes_quiet(self) -> None:
         """snakemake 9's ``--quiet [{all,...} ...]`` consumes a following ``all``."""
-        from viralscan.menu import _snakemake_run_command
+        from viralscan._internal.menu import _snakemake_run_command
 
         cmd = _snakemake_run_command("/x/Snakefile", 4, "/o/config.yaml")
 
         assert cmd.index("all") < cmd.index("--quiet")
 
     def test_does_not_require_conda(self) -> None:
-        from viralscan.menu import _snakemake_run_command
+        from viralscan._internal.menu import _snakemake_run_command
 
         assert "--use-conda" not in _snakemake_run_command("/x/Snakefile", 4, "c.yaml")
 
     def test_configfile_comes_last_and_there_is_no_k_v_wire(self) -> None:
-        from viralscan.menu import _snakemake_run_command, _snakemake_unlock_command
+        from viralscan._internal.menu import _snakemake_run_command, _snakemake_unlock_command
 
         cmd = _snakemake_run_command("/x/Snakefile", 2, Path("/o/config.yaml"))
 
@@ -824,12 +827,12 @@ class TestResolveChemistry:
         return argparse.Namespace(**{**base, **kw})
 
     def _detection(self, chem, reason="97.3% on the 10xv2 list"):
-        from viralscan.chemistry import Detection
+        from viralscan._internal.chemistry import Detection
 
         return Detection(chem, "bundled on-list", reason, 26, None, 10, 100, {"10xv2": 0.973})
 
     def test_auto_sets_the_detected_technology_and_returns_blocks(self, monkeypatch) -> None:
-        from viralscan import chemistry, menu
+        from viralscan._internal import chemistry, menu
 
         monkeypatch.setattr(chemistry, "detect", lambda paths, wl: [self._detection("10xv2")])
         args = self._args()
@@ -838,14 +841,14 @@ class TestResolveChemistry:
         assert blocks["S1"]["chemistry"] == "10xv2"
 
     def test_contradicted_x_stops_the_run(self, monkeypatch) -> None:
-        from viralscan import chemistry, menu
+        from viralscan._internal import chemistry, menu
 
         monkeypatch.setattr(chemistry, "detect", lambda paths, wl: [self._detection("10xv2")])
         with pytest.raises(SystemExit):
             menu._resolve_chemistry(self._args(technology="10xv3"))
 
     def test_force_keeps_x_even_when_detection_cannot_run(self, monkeypatch) -> None:
-        from viralscan import chemistry, menu
+        from viralscan._internal import chemistry, menu
 
         def boom(paths, wl):
             raise chemistry.ChemistryError("ngs_tools missing")
@@ -857,7 +860,7 @@ class TestResolveChemistry:
 
 
 def test_missing_snakemake_error_names_full_extra(caplog: pytest.LogCaptureFixture) -> None:
-    from viralscan import menu
+    from viralscan._internal import menu
 
     with patch("shutil.which", side_effect=lambda t: None if t == "snakemake" else "/bin/" + t):
         with pytest.raises(SystemExit) as exc:
@@ -873,7 +876,7 @@ def test_snakemake_failure_is_a_clean_error_not_a_traceback(
     """C-08: a non-zero snakemake exit used to surface as CalledProcessError."""
     import sys
 
-    from viralscan import menu
+    from viralscan._internal import menu
 
     with pytest.raises(SystemExit) as exc:
         menu._run_snakemake(
@@ -887,7 +890,7 @@ def test_snakemake_failure_is_a_clean_error_not_a_traceback(
 
 
 def test_build_ref_cores_defaults_to_4_and_parses() -> None:
-    from viralscan.cli.parsers import build_parser
+    from viralscan._internal.cli.parsers import build_parser
 
     parser = build_parser()
     assert parser.parse_args(["build", "ref", "-o", "x"]).cores == 4
@@ -924,7 +927,7 @@ def _discover_args(tmp_path: Path, **kw):
     ],
 )
 def test_run_discover_flag_pairing(tmp_path: Path, bad, message, caplog) -> None:
-    from viralscan import menu
+    from viralscan._internal import menu
 
     with patch("os.path.exists", return_value=True):
         with pytest.raises(SystemExit) as exc:
@@ -933,7 +936,7 @@ def test_run_discover_flag_pairing(tmp_path: Path, bad, message, caplog) -> None
 
 
 def test_run_discover_valid_pairing_passes(tmp_path: Path) -> None:
-    from viralscan import menu
+    from viralscan._internal import menu
 
     with patch("os.path.exists", return_value=True):
         menu.errorhandler(_discover_args(tmp_path))
@@ -942,7 +945,7 @@ def test_run_discover_valid_pairing_passes(tmp_path: Path) -> None:
 def test_run_discover_calls_run_discover_per_sample(tmp_path: Path, monkeypatch) -> None:
     import argparse
 
-    from viralscan import discovery, menu
+    from viralscan._internal import discovery, menu
 
     seen = []
     monkeypatch.setattr(discovery, "run_discover", lambda a: seen.append(a))
@@ -957,7 +960,7 @@ def test_run_discover_calls_run_discover_per_sample(tmp_path: Path, monkeypatch)
 def test_run_discover_failure_dies_after_completion(tmp_path: Path, monkeypatch, caplog) -> None:
     import argparse
 
-    from viralscan import discovery, menu
+    from viralscan._internal import discovery, menu
 
     def boom(a):
         raise discovery.DiscoveryError("db unreadable")
@@ -969,7 +972,7 @@ def test_run_discover_failure_dies_after_completion(tmp_path: Path, monkeypatch,
 
 
 def test_gene_programs_with_no_multimapping_is_usage_error(tmp_path: Path, caplog) -> None:
-    from viralscan import menu
+    from viralscan._internal import menu
 
     with patch("os.path.exists", return_value=True), pytest.raises(SystemExit) as exc:
         menu.errorhandler(_discover_args(tmp_path, gene_programs=True, multimapping=False))

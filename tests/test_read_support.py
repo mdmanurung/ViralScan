@@ -12,9 +12,9 @@ import subprocess
 
 import pytest
 
-from viralscan import evidence as ev
-from viralscan import molecule_verdict as mv
-from viralscan import read_support as rs
+from viralscan._internal import evidence as ev
+from viralscan._internal import molecule_verdict as mv
+from viralscan._internal import read_support as rs
 
 SEQ = "".join(random.Random(3).choices("ACGT", k=90))
 
@@ -184,7 +184,7 @@ def test_molecule_verdicts_keep_the_corrected_cb_umi_contract_of_tier_measures(t
     import csv
     import gzip
 
-    from viralscan import tier_measures as tm
+    from viralscan._internal import tier_measures as tm
 
     lines = _duplicates()
     lineage = tmp_path / "read_lineage.tsv.gz"
@@ -202,7 +202,7 @@ def test_molecule_verdicts_keep_the_corrected_cb_umi_contract_of_tier_measures(t
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_trimmed_query_coverage_excludes_aligned_leading_reagent(reverse: bool) -> None:
-    from viralscan.anello_align import TSO
+    from viralscan._internal.anello_align import TSO
 
     seq = TSO + SEQ + "A" * 20
     clipped = len(seq) - 65
@@ -217,7 +217,7 @@ def test_trimmed_query_coverage_excludes_aligned_leading_reagent(reverse: bool) 
 
 
 def test_trimmed_query_coverage_excludes_aligned_poly_a_but_keeps_the_body() -> None:
-    from viralscan.anello_align import TSO
+    from viralscan._internal.anello_align import TSO
 
     seq = TSO + SEQ + "A" * 45
     start = len(seq) - 70

@@ -11,8 +11,8 @@ import random
 
 import pytest
 
-from viralscan import chemistry as ch
-from viralscan.chemistry import ChemistryError, classify, read_structure, resolve
+from viralscan._internal import chemistry as ch
+from viralscan._internal.chemistry import ChemistryError, classify, read_structure, resolve
 
 random.seed(0)
 

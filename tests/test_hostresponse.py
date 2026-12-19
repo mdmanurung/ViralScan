@@ -1,4 +1,4 @@
-"""Tests for viralscan.scripts.hostresponse."""
+"""Tests for viralscan._internal.scripts.hostresponse."""
 
 from pathlib import Path
 
@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.scripts.hostresponse import (
+from viralscan._internal.scripts.hostresponse import (
     DEFAULT_SEEDS,
     MIN_VIRUS_CELLS,
     _balanced_split,
@@ -260,7 +260,7 @@ class TestStabilitySelection:
     def test_failed_fit_does_not_drop_a_requested_iteration(self, monkeypatch, failed_iteration):
         from types import SimpleNamespace
 
-        from viralscan.scripts import hostresponse as hr
+        from viralscan._internal.scripts import hostresponse as hr
 
         calls = []
 
@@ -285,7 +285,7 @@ class TestStabilitySelection:
     def test_fold_local_panel_does_not_hide_a_failed_stability_fit(self, monkeypatch):
         from types import SimpleNamespace
 
-        from viralscan.scripts import hostresponse as hr
+        from viralscan._internal.scripts import hostresponse as hr
 
         def failed_fit(*args):
             raise ValueError("injected fold-local fit failure")
@@ -348,7 +348,7 @@ class TestRunHostresponse:
     def test_failed_stability_does_not_publish_a_stability_table(self, tmp_path, monkeypatch):
         from types import SimpleNamespace
 
-        from viralscan.scripts import hostresponse as hr
+        from viralscan._internal.scripts import hostresponse as hr
 
         def failed_fit(*args):
             raise ValueError("injected cohort fit failure")
@@ -373,7 +373,7 @@ class TestRunHostresponse:
         assert not (Path(out_dir) / "hostresponse_metrics.csv").exists()
 
     def _capture_cohort(self, monkeypatch):
-        from viralscan.scripts import hostresponse as hr
+        from viralscan._internal.scripts import hostresponse as hr
 
         seen = []
 
@@ -401,7 +401,7 @@ class TestRunHostresponse:
         barcodes (no host observation) are dropped; counts and fractions are recorded."""
         import json
 
-        from viralscan.scripts import hostresponse as hr
+        from viralscan._internal.scripts import hostresponse as hr
 
         virus_h5ad, host_h5ad, analysis_txt, out_dir = self._setup_files(tmp_path)
         full = ad.read_h5ad(virus_h5ad)
@@ -465,7 +465,7 @@ class TestRunHostresponse:
         negatives. Pooled, it has 14 positive cells and one status row named
         after the virus.
         """
-        from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+        from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
         n = 80
         host = _make_host_adata(n_obs=n, n_vars=50, raw=True)
@@ -515,7 +515,7 @@ class TestRunHostresponse:
         used to raise 'viral output names collide'. Now each gets a stable hash suffix."""
         import hashlib
 
-        from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+        from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
         n = 80
         host = _make_host_adata(n_obs=n, n_vars=50, raw=True)
@@ -557,12 +557,12 @@ class TestRunHostresponse:
         for stem in stems:
             assert (out_dir / f"{stem}_gene_weights.csv").exists(), stem
         assert not (out_dir / "Eastern_equine_encephalitis_virus_gene_weights.csv").exists()
-        from viralscan.scripts import hostresponse
+        from viralscan._internal.scripts import hostresponse
 
         hostresponse._SAFE_NAME_OVERRIDES.clear()  # per-run state; do not leak into other tests
 
     def test_disambiguate_names_is_order_independent_and_leaves_unique_names(self):
-        from viralscan.scripts.hostresponse import _disambiguate_names
+        from viralscan._internal.scripts.hostresponse import _disambiguate_names
 
         a, b = "Eastern equine encephalitis virus", "Eastern_equine_encephalitis_virus"
         assert _disambiguate_names([a, "Epstein-Barr virus", b]) == _disambiguate_names(
@@ -604,8 +604,8 @@ class TestRunHostresponse:
         assert status["n_positive"].tolist() == [14]
 
     def test_pre_pooled_name_is_unchanged_by_grouping(self):
-        from viralscan.virus_catalog import merged_name_map
-        from viralscan.virus_grouping import group_genes_by_virus
+        from viralscan._internal.virus_catalog import merged_name_map
+        from viralscan._internal.virus_grouping import group_genes_by_virus
 
         name = "Epstein-Barr virus"
         assert group_genes_by_virus([name], merged_name_map())[0] == {name: [name]}
@@ -1132,17 +1132,17 @@ class TestMitoControlIntegration:
 
 class TestSymbolAnnotation:
     def test_looks_like_ensembl_true(self):
-        from viralscan.scripts.hostresponse import _looks_like_ensembl
+        from viralscan._internal.scripts.hostresponse import _looks_like_ensembl
 
         assert _looks_like_ensembl(["ENSG00000141510", "ENSG00000012048"])
 
     def test_looks_like_ensembl_false_for_symbols(self):
-        from viralscan.scripts.hostresponse import _looks_like_ensembl
+        from viralscan._internal.scripts.hostresponse import _looks_like_ensembl
 
         assert not _looks_like_ensembl(["TP53", "BRCA1", "ACTB"])
 
     def test_add_symbol_column_maps_and_positions(self):
-        from viralscan.scripts.hostresponse import _add_symbol_column
+        from viralscan._internal.scripts.hostresponse import _add_symbol_column
 
         df = pd.DataFrame(
             {"gene": ["ENSG00000141510.1", "ENSG00000012048"], "weight_mean": [1.0, 2.0]}
@@ -1152,14 +1152,14 @@ class TestSymbolAnnotation:
         assert out["symbol"].tolist() == ["TP53", "BRCA1"]
 
     def test_add_symbol_column_noop_without_map(self):
-        from viralscan.scripts.hostresponse import _add_symbol_column
+        from viralscan._internal.scripts.hostresponse import _add_symbol_column
 
         df = pd.DataFrame({"gene": ["ENSG1"], "weight_mean": [1.0]})
         out = _add_symbol_column(df, {})
         assert "symbol" not in out.columns
 
     def test_map_empty_returns_empty(self):
-        from viralscan.scripts.hostresponse import _map_ensembl_to_symbols
+        from viralscan._internal.scripts.hostresponse import _map_ensembl_to_symbols
 
         assert _map_ensembl_to_symbols([]) == {}
 
@@ -1169,7 +1169,7 @@ class TestSymbolAnnotation:
 
 class TestBHFdr:
     def test_monotone_and_bounded(self):
-        from viralscan.scripts.hostresponse import _bh_fdr
+        from viralscan._internal.scripts.hostresponse import _bh_fdr
 
         p = np.array([0.001, 0.01, 0.5, 0.9])
         fdr = _bh_fdr(p)
@@ -1177,13 +1177,13 @@ class TestBHFdr:
         assert np.all((fdr >= 0) & (fdr <= 1))
 
     def test_empty(self):
-        from viralscan.scripts.hostresponse import _bh_fdr
+        from viralscan._internal.scripts.hostresponse import _bh_fdr
 
         assert _bh_fdr(np.array([])).size == 0
 
     def test_nan_p_value_stays_nan_and_does_not_poison_the_rest(self, caplog):
         """B-12: one NaN p must not turn the whole FDR column NaN."""
-        from viralscan.scripts.hostresponse import _bh_fdr
+        from viralscan._internal.scripts.hostresponse import _bh_fdr
 
         fdr = _bh_fdr([0.01, 0.02, np.nan])
         np.testing.assert_allclose(fdr[:2], [0.02, 0.02])  # BH over the two finite p
@@ -1193,7 +1193,7 @@ class TestBHFdr:
 
 class TestGenomeWideDifferential:
     def test_recovers_true_gene_and_adjusts_depth(self):
-        from viralscan.scripts.hostresponse import _genome_wide_differential
+        from viralscan._internal.scripts.hostresponse import _genome_wide_differential
 
         rng = np.random.default_rng(0)
         n = 400
@@ -1215,7 +1215,7 @@ class TestGenomeWideDifferential:
         """B-13: df = n - 2 - k, i.e. the exact OLS t-test of y on the covariates."""
         from scipy import stats
 
-        from viralscan.scripts.hostresponse import _genome_wide_differential
+        from viralscan._internal.scripts.hostresponse import _genome_wide_differential
 
         rng = np.random.default_rng(3)
         n = 14
@@ -1232,7 +1232,7 @@ class TestGenomeWideDifferential:
         assert got == pytest.approx(expected, rel=1e-6)
 
     def test_zero_variance_gene_has_no_direction_and_is_outside_bh_family(self):
-        from viralscan.scripts.hostresponse import _genome_wide_differential
+        from viralscan._internal.scripts.hostresponse import _genome_wide_differential
 
         rng = np.random.default_rng(1)
         n = 60
@@ -1246,7 +1246,7 @@ class TestGenomeWideDifferential:
         assert df.loc[df["gene"] == "sig", "fdr"].iloc[0] < 0.05
 
     def test_too_few_cells_returns_nan_table(self, caplog):
-        from viralscan.scripts.hostresponse import _genome_wide_differential
+        from viralscan._internal.scripts.hostresponse import _genome_wide_differential
 
         df = _genome_wide_differential(
             np.random.default_rng(0).normal(size=(4, 2)),
@@ -1289,7 +1289,7 @@ class TestGenomeWideDifferential:
     def test_differential_reports_actual_test_family_and_cell_inference(
         self, tmp_path, monkeypatch, use_hvg, family, n_genes
     ):
-        from viralscan.scripts import hostresponse as hr
+        from viralscan._internal.scripts import hostresponse as hr
 
         host = _make_host_adata(n_obs=80, n_vars=40, raw=True)
         virus = _make_virus_adata(n_obs=80)
@@ -1471,8 +1471,8 @@ class TestRunConfigNewHostresponseFields:
     """New hostresponse RunConfig fields default and round-trip correctly."""
 
     def test_defaults_match_spec(self):
-        from viralscan.defaults import DEFAULTS
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.defaults import DEFAULTS
+        from viralscan._internal.runconfig import RunConfig
 
         rc = RunConfig()
         assert rc.hostresponse_label == DEFAULTS["hostresponse_label"]
@@ -1481,7 +1481,7 @@ class TestRunConfigNewHostresponseFields:
         assert rc.hostresponse_differential == DEFAULTS["hostresponse_differential"]
 
     def test_fields_serialize_to_the_config_dict(self):
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         rc = RunConfig(
             hostresponse_label="cpm",
@@ -1502,7 +1502,7 @@ class TestStaleHostresponseOutputs:
     """
 
     def test_removes_per_virus_csvs_including_configurable_enrichment(self, tmp_path):
-        from viralscan.scripts.hostresponse import clear_stale_virus_outputs
+        from viralscan._internal.scripts.hostresponse import clear_stale_virus_outputs
 
         owned = [
             "EBV_gene_weights.csv",
@@ -1524,6 +1524,6 @@ class TestStaleHostresponseOutputs:
             assert not (tmp_path / name).exists()
 
     def test_absent_directory_is_not_an_error(self, tmp_path):
-        from viralscan.scripts.hostresponse import clear_stale_virus_outputs
+        from viralscan._internal.scripts.hostresponse import clear_stale_virus_outputs
 
         assert clear_stale_virus_outputs(tmp_path / "nope") == []

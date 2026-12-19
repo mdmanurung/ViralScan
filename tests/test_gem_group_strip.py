@@ -2,8 +2,8 @@
 
 import pytest
 
-from viralscan.translated import normalize_barcode
-from viralscan.utils import strip_gem_group
+from viralscan._internal.translated import normalize_barcode
+from viralscan._internal.utils import strip_gem_group
 
 
 @pytest.mark.parametrize(

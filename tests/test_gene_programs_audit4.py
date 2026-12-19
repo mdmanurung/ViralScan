@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from viralscan.gene_programs import (
+from viralscan._internal.gene_programs import (
     Marker,
     call_cell_programme,
     catalogue_virus_facts,
@@ -21,7 +21,7 @@ from viralscan.gene_programs import (
     summarise_programs,
     validate_catalogue,
 )
-from viralscan.scripts.gene_programs import run_one
+from viralscan._internal.scripts.gene_programs import run_one
 
 CAT = load_catalogue()
 EBV = "Epstein-Barr virus"
@@ -212,7 +212,7 @@ class TestAud21CandidateOnlyViruses:
 
     @staticmethod
     def _read(tmp_path, header: str, rows: list[str]) -> list[str]:
-        from viralscan.scripts.gene_programs import _detected_viruses
+        from viralscan._internal.scripts.gene_programs import _detected_viruses
 
         path = tmp_path / "viral_summary.tsv"
         path.write_text(header + "\n" + "\n".join(rows) + "\n")

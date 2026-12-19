@@ -8,7 +8,7 @@ the panel existed. The index content is decided by the 195 bundled GTFs plus a
 separate anellovirus fetch path, and neither ever looked at the catalogue.
 
 The guard is a build-time pre-flight in ``scripts/build_bundled_panel_ref.py``;
-the logic under test here lives in ``viralscan.scripts.build_reference`` so it
+the logic under test here lives in ``viralscan._internal.scripts.build_reference`` so it
 can be exercised without NCBI, Ensembl or ``kb``.
 """
 
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts.build_reference import (
+from viralscan._internal.scripts.build_reference import (
     INDEX_EXCLUSIONS_NAME,
     RECONCILIATION_REPORT_COLUMNS,
     RECONCILIATION_REPORT_NAME,
@@ -590,8 +590,8 @@ class TestShippedCatalogueIsReconciled:
     """
 
     def test_every_catalogued_anellovirus_is_reachable_but_breadth_is_not(self):
-        from viralscan.anellovirus import load_accession_table
-        from viralscan.virus_catalog import catalogue_path
+        from viralscan._internal.anellovirus import load_accession_table
+        from viralscan._internal.virus_catalog import catalogue_path
 
         targets = catalogue_detection_targets(catalogue_path())
 

@@ -2,7 +2,7 @@
 
 import inspect
 
-from viralscan.scripts import gene_programs
+from viralscan._internal.scripts import gene_programs
 
 
 def test_index_state_records_index_kind_and_host_filter() -> None:

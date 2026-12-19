@@ -8,7 +8,7 @@ import gzip
 import pytest
 
 from tests._fastq import write_fastq
-from viralscan.evidence import (
+from viralscan._internal.evidence import (
     _alignment_qc_from_text,
     _is_low_complexity,
     _parse_blast_output,
@@ -31,7 +31,7 @@ from viralscan.evidence import (
 def test_coverage_depth_points_does_not_scan_every_host_position(monkeypatch) -> None:
     # `samtools depth -a` printed every position of every host contig (~1-2 G lines,
     # >230 GB RSS) for a plot that only draws covered points (DSR-02 evidence OOM).
-    import viralscan.evidence as evidence
+    import viralscan._internal.evidence as evidence
 
     seen: list[list[str]] = []
 
@@ -202,7 +202,7 @@ class TestReplayChain:
     same strand flag — before capture."""
 
     def _run_replay(self, tmp_path, monkeypatch, **overrides):
-        from viralscan import evidence
+        from viralscan._internal import evidence
 
         commands: list[list[str]] = []
 
@@ -395,7 +395,7 @@ def test_low_complexity_and_interpretation_flags_are_explicit() -> None:
 
 def test_gini_counts_unoccupied_positions_b21() -> None:
     """B-21: a single-position pile-up is concentrated, not 'even'."""
-    from viralscan.evidence import _gini
+    from viralscan._internal.evidence import _gini
 
     assert _gini([100], 1000) == pytest.approx(0.999)
     assert _gini([50, 50], 1000) == pytest.approx(0.998)
@@ -523,7 +523,7 @@ class TestDeterministicFastaSampling:
 
 def _qc_sam_line(name: str, seq: str, *, reverse: bool, ref: str = "VIRUS|v") -> str:
     """Primary SAM record; a reverse record stores revcomp(SEQ), as minimap2 does."""
-    from viralscan.anello_align import _revcomp
+    from viralscan._internal.anello_align import _revcomp
 
     stored = _revcomp(seq) if reverse else seq
     flag = 16 if reverse else 0
@@ -567,7 +567,7 @@ class TestReplayEcMap:
         return SimpleNamespace(transcripts_txt=primary_tx)
 
     def test_uses_replay_numbering_when_it_differs_from_the_primary(self, tmp_path) -> None:
-        from viralscan.scripts.evidence_run import _replay_ec_map
+        from viralscan._internal.scripts.evidence_run import _replay_ec_map
 
         # primary run: EC 0 -> t0, EC 1 -> t1. replay met them in the other order.
         kb = self._setup(tmp_path, "0\t1\n1\t0\n")
@@ -575,7 +575,7 @@ class TestReplayEcMap:
         assert ec_map == {0: [1], 1: [0]}
 
     def test_different_transcript_order_is_refused(self, tmp_path) -> None:
-        from viralscan.scripts.evidence_run import _replay_ec_map
+        from viralscan._internal.scripts.evidence_run import _replay_ec_map
 
         kb = self._setup(tmp_path, "0\t0\n", replay_transcripts="t1\nt0\n")
         with pytest.raises(ValueError, match="transcripts.txt differs"):
@@ -584,7 +584,7 @@ class TestReplayEcMap:
     def test_missing_replay_ec_is_refused(self, tmp_path) -> None:
         from types import SimpleNamespace
 
-        from viralscan.scripts.evidence_run import _replay_ec_map
+        from viralscan._internal.scripts.evidence_run import _replay_ec_map
 
         with pytest.raises(ValueError, match="did not write"):
             _replay_ec_map(tmp_path, SimpleNamespace(transcripts_txt=tmp_path / "x"), [], {}, [])
@@ -654,7 +654,7 @@ class TestVirusOptionalForReview:
 
     @staticmethod
     def _args(*extra: str):
-        from viralscan.cli.parsers import build_parser
+        from viralscan._internal.cli.parsers import build_parser
 
         return build_parser().parse_args(["evidence", "run", "--run-dir", "RUN", *extra])
 
@@ -663,7 +663,7 @@ class TestVirusOptionalForReview:
         assert args.review_candidates and args.virus is None
 
     def test_a_target_run_without_virus_is_a_usage_error(self, caplog) -> None:
-        from viralscan.scripts.evidence_run import run_evidence
+        from viralscan._internal.scripts.evidence_run import run_evidence
 
         with pytest.raises(SystemExit) as stop:
             run_evidence(self._args())
@@ -676,7 +676,7 @@ class TestGenomeAccessionSelector:
 
     @staticmethod
     def _table():
-        from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+        from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
         def gene(gene_id, accession, key, name):
             return GeneIdentity(
@@ -710,7 +710,7 @@ class TestGenomeAccessionSelector:
             assert sorted(resolved) == ["NC_007605.1_HHV4_BRLF1", "NC_007605.1_HHV4_BZLF1"]
 
     def test_one_segment_accession_selects_the_whole_virus(self) -> None:
-        from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+        from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
         def gene(gene_id, accession, key="taxid:211044", name="Influenza A virus"):
             return GeneIdentity(

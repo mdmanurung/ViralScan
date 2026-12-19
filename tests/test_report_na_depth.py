@@ -15,8 +15,8 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection as D
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection as D
 
 pytest.importorskip("jinja2")
 

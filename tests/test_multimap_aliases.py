@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.defaults import DEFAULTS, MULTIMAP_METHOD_ALIASES, MULTIMAP_METHODS
-from viralscan.menu import build_parser
-from viralscan.run_safety import build_run_manifest
+from viralscan._internal.defaults import DEFAULTS, MULTIMAP_METHOD_ALIASES, MULTIMAP_METHODS
+from viralscan._internal.menu import build_parser
+from viralscan._internal.run_safety import build_run_manifest
 
 EM_TARGET = MULTIMAP_METHOD_ALIASES["em"]
 HIDDEN = ("unique-weighted", "sibling-weighted", "em-global", "em-cell-af")

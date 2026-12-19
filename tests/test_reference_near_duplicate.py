@@ -1,6 +1,6 @@
 """AUD3-05 (audit P2-01): near-duplicate screen between reference records, and the host-homology warning.
 
-The screen reuses the curation-time twin cut (`viralscan.kmer_sharing.KMER_TWIN_BELOW`, canonical 31-mers), so a
+The screen reuses the curation-time twin cut (`viralscan._internal.kmer_sharing.KMER_TWIN_BELOW`, canonical 31-mers), so a
 diverged homologue below ~95 % shared k-mers is NOT flagged here: its threshold belongs to PLAN REF-08.
 """
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts import build_reference as br
+from viralscan._internal.scripts import build_reference as br
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -123,7 +123,7 @@ def test_manifest_strict_reference_fails_on_non_sibling_pair(tmp_path):
 def test_build_ref_cli_flag_defaults_off_and_toggles():
     from unittest.mock import patch
 
-    from viralscan.menu import create_help
+    from viralscan._internal.menu import create_help
 
     def parse(*extra):
         with patch("sys.argv", ["viralscan", "build", "ref", *extra]):

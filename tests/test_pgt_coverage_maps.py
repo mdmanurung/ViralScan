@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from viralscan.evidence import plot_coverage_maps
+from viralscan._internal.evidence import plot_coverage_maps
 
 TOOLS = ("samtools", "bamCoverage", "pyGenomeTracks")
 
@@ -45,7 +45,7 @@ def test_one_map_per_viral_reference_and_layer(tmp_path):
 
 
 def test_read_category_from_sa_tag():
-    from viralscan.evidence import _read_category
+    from viralscan._internal.evidence import _read_category
 
     assert _read_category(None) == "unique"
     assert _read_category("HOST|chr1,1,+,1M,60,0;") == "host_competing"
@@ -55,7 +55,7 @@ def test_read_category_from_sa_tag():
 
 @pytest.mark.skipif(shutil.which("samtools") is None, reason="needs samtools")
 def test_star_style_competition(tmp_path):
-    from viralscan.evidence import _split_by_category
+    from viralscan._internal.evidence import _split_by_category
 
     def rec(q, flag, ref, pos, nh, hi):
         return f"{q}\t{flag}\t{ref}\t{pos}\t3\t1M\t*\t0\t0\tA\tI\tNH:i:{nh}\tHI:i:{hi}\n"

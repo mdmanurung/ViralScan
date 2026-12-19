@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import evidence as ev
+from viralscan._internal import evidence as ev
 
 pytestmark = pytest.mark.integration
 

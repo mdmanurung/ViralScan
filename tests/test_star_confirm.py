@@ -12,12 +12,12 @@ import pandas as pd
 import pytest
 import yaml
 
-from viralscan import star_hostvirus
-from viralscan.cli.parsers import build_parser
-from viralscan.menu import _write_run_config, errorhandler
-from viralscan.run_context import RunContext
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection, star_confirm
+from viralscan._internal import star_hostvirus
+from viralscan._internal.cli.parsers import build_parser
+from viralscan._internal.menu import _write_run_config, errorhandler
+from viralscan._internal.run_context import RunContext
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection, star_confirm
 
 from .test_anello_detection_merge import _Config as _AnelloCfg
 from .test_anello_detection_merge import identity  # noqa: F401  (fixture)
@@ -170,8 +170,8 @@ def test_script_main_writes_tsv_and_renames_bam(tmp_path, monkeypatch):
     assert (seen["r1"], seen["r2"]) == (cfg.kb_r1, cfg.kb_r2) and cfg.kb_r1 != cfg.kb_r2
     assert seen["index"] == "/idx" and seen["whitelist"] == cfg.whitelist == "/wl.txt"
     assert seen["virus_of"] == {"NC_1.1": "VirA", "NC_2.1": "VirA", "NC_3.1": "VirB"}
-    assert (out / "star_hostvirus" / "viral.bam").is_file()
-    assert (out / "star_hostvirus" / "viral.bam.bai").is_file()
+    assert (out / "intermediate" / "star_hostvirus" / "viral.bam").is_file()
+    assert (out / "intermediate" / "star_hostvirus" / "viral.bam.bai").is_file()
     assert (out / "log" / "star_confirm.done").is_file()
     with open(out / "results" / "star_support_by_virus.tsv", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh, delimiter="\t"))
@@ -241,7 +241,7 @@ def test_star_evidence_none_when_off_and_missing_file_raises(tmp_path):
 
 
 def test_alignment_only_rows_get_blank_star_cells(tmp_path, identity):  # noqa: F811
-    from viralscan.virus_grouping import VirusFacts
+    from viralscan._internal.virus_grouping import VirusFacts
 
     from .test_anello_detection_merge import _write_branch_output
 
@@ -273,7 +273,7 @@ def test_detection_main_merges_star_columns():
 
 def test_build_run_config_carries_star_arm(tmp_path):
     """menu's config assembly (not RunConfig directly) must pass the flags into config.yaml."""
-    from viralscan.menu import _build_run_config
+    from viralscan._internal.menu import _build_run_config
 
     from .test_cli import TestBuildRunConfig
 

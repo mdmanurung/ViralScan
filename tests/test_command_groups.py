@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from viralscan import menu, posthoc_record, rundir
-from viralscan.cli.parsers import COMMAND_GROUPS, REMOVED_COMMANDS, parse_args
+from viralscan._internal import menu, posthoc_record, rundir
+from viralscan._internal.cli.parsers import COMMAND_GROUPS, REMOVED_COMMANDS, parse_args
 
 # group path -> (canonical internal verb, minimal argv after the path that parses)
 CASES = {
     "data fetch": ("data-fetch", []),
     "data fetch-sra": ("fetch-sra", ["SRR12682296", "-o", "out"]),
+    "data install-tchem": ("install-tchem", []),
     "evidence run": ("evidence", ["--run-dir", "r", "--viral-fasta", "v.fa", "--virus", "EBV"]),
     "evidence plot": ("evidence-plot", ["--evidence-dir", "ev"]),
     "check chemistry": ("check-chemistry", ["--r1", "a", "--r2", "b", "-i", "i", "-t", "t"]),
@@ -20,6 +21,7 @@ CASES = {
     "discover run": ("discover", ["--run-dir", "r", "--kraken2-db", "db"]),
     "discover collapse": ("discover-collapse", ["--discovery-dir", "d", "--rank", "genus"]),
     "discover states": ("discover-states", ["--discovery-dir", "d", "--run-dir", "r"]),
+    "discover translated": ("translated", ["--run-dir", "r", "--index", "i"]),
     "rerun multimap": ("rerun-multimap", ["--run-dir", "r", "--multimap-method", "em"]),
     "rerun programs": ("rerun-programs", ["--run-dir", "r"]),
     "rerun hostresponse": ("hostresponse", ["--run-dir", "r", "--host-h5ad", "h"]),
@@ -63,7 +65,13 @@ def test_bare_evidence_without_subcommand_is_usage_error():
 
 def test_keyed_on_the_canonical_verb():
     assert "rerun-programs" in rundir.SAMPLE_VERBS
-    for path in ("evidence run", "rerun programs", "rerun hostresponse", "dev host-loss"):
+    for path in (
+        "evidence run",
+        "rerun programs",
+        "rerun hostresponse",
+        "dev host-loss",
+        "discover translated",
+    ):
         verb, _ = CASES[path]
         assert verb in rundir.SAMPLE_VERBS
         assert verb in posthoc_record.VERBS

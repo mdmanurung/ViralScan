@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from viralscan import sra
-from viralscan.scripts import ncbi_fetch
+from viralscan._internal import sra
+from viralscan._internal.scripts import ncbi_fetch
 
 KEY = "FAKEKEY0123456789abcdef0123456789abcd"
 

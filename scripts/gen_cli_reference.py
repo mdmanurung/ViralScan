@@ -61,7 +61,7 @@ def _table(parser: argparse.ArgumentParser) -> str:
 
 
 def tables() -> dict[str, str]:
-    from viralscan.menu import build_parser
+    from viralscan._internal.menu import build_parser
 
     root = build_parser()
     out: dict[str, str] = {}
@@ -209,7 +209,7 @@ def main() -> int:
     current = DOC.read_text(encoding="utf-8")
     new = render(current, tables())
     if args.check:
-        from viralscan.menu import build_parser
+        from viralscan._internal.menu import build_parser
 
         problems = check_prose(current, build_parser())
         for problem in problems:

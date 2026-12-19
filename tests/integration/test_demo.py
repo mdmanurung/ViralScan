@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.evidence import have_tools
+from viralscan._internal.evidence import have_tools
 
 from ._golden import load_golden
 

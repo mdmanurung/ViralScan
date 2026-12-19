@@ -12,10 +12,10 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan import multimapping as mm
-from viralscan.defaults import MULTIMAP_METHODS
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection, umap
+from viralscan._internal import multimapping as mm
+from viralscan._internal.defaults import MULTIMAP_METHODS
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection, umap
 
 ORIGINAL = runpy.run_path(str(Path(__file__).parent / "fixtures/performance_original.py"))
 

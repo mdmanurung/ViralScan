@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import menu
+from viralscan._internal import menu
 
 
 def _run(tmp_path: Path, rows) -> Path:

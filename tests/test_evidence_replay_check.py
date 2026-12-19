@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from viralscan.kb_outputs import KbCountOutputs
-from viralscan.scripts.evidence_run import check_replay_matches_matrix
+from viralscan._internal.kb_outputs import KbCountOutputs
+from viralscan._internal.scripts.evidence_run import check_replay_matches_matrix
 
 
 def _lineage(*cbs: str, weight: float = 1.0) -> dict[int, dict[str, object]]:

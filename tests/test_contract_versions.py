@@ -1,13 +1,13 @@
-"""CONTRACT-VERSIONS-01: the version constants live in viralscan.contract and the schemas agree."""
+"""CONTRACT-VERSIONS-01: the version constants live in viralscan._internal.contract and the schemas agree."""
 
 import json
 import re
 from importlib import resources
 from pathlib import Path
 
-from viralscan import contract, outputs
+from viralscan._internal import contract, outputs
 
-SRC = Path(contract.__file__).parent
+SRC = Path(contract.__file__).resolve().parents[1]
 
 
 def _schema(name: str) -> dict:

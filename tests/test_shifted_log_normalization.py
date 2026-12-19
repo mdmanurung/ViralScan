@@ -8,9 +8,9 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import hostresponse as hr
-from viralscan.scripts import umap as um
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import hostresponse as hr
+from viralscan._internal.scripts import umap as um
 
 
 def shifted_log_reference(raw):

@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import menu
-from viralscan.artifact_inventory import write_layout_docs, write_start_docs
-from viralscan.outputs import RESULT_FILES, result_files, safe_to_delete
-from viralscan.run_safety import RunSafetyError, require_fresh_output
+from viralscan._internal import menu
+from viralscan._internal.artifact_inventory import write_layout_docs, write_start_docs
+from viralscan._internal.outputs import RESULT_FILES, result_files, safe_to_delete
+from viralscan._internal.run_safety import RunSafetyError, require_fresh_output
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -85,7 +85,7 @@ def test_post_hoc_verb_refuses_existing_output_without_force(tmp_path: Path) -> 
 
 
 def test_docs_describe_every_multimap_layer() -> None:
-    code = (ROOT / "src/viralscan/scripts/multimap.py").read_text()
+    code = (ROOT / "src/viralscan/_internal/scripts/multimap.py").read_text()
     layers = set(re.findall(r'adata\.layers\["(counts_[a-z_]+)"\]', code))
     doc = "\n".join(
         p.read_text()

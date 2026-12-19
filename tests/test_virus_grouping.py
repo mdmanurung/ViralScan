@@ -12,10 +12,10 @@ import re
 
 import pytest
 
-from viralscan.anellovirus import merged_name_map
-from viralscan.constants import VIRUS_GENE_ID_ALIASES, VIRUS_NAME_MAP
-from viralscan.virus_catalog import merged_name_map as catalogue_merged_name_map
-from viralscan.virus_grouping import (
+from viralscan._internal.anellovirus import merged_name_map
+from viralscan._internal.constants import VIRUS_GENE_ID_ALIASES, VIRUS_NAME_MAP
+from viralscan._internal.virus_catalog import merged_name_map as catalogue_merged_name_map
+from viralscan._internal.virus_grouping import (
     detected_summary_rows,
     group_genes_by_virus,
     virus_name_for_gene,
@@ -115,8 +115,8 @@ class TestMergedNameMapAnellovirus:
     """D.4 — merged_name_map() correctly resolves accession-keyed anellovirus gene IDs.
 
     Accession keys (e.g. ``"AB026929.1"``) come from the packaged TSV and are added
-    by :func:`viralscan.anellovirus.anello_name_map`.  The boundary-aware prefix
-    rule in :func:`~viralscan.virus_grouping.virus_name_for_gene` extends them to
+    by :func:`viralscan._internal.anellovirus.anello_name_map`.  The boundary-aware prefix
+    rule in :func:`~viralscan._internal.virus_grouping.virus_name_for_gene` extends them to
     ``{acc}_geneN`` variants without any extra map entries.
     """
 

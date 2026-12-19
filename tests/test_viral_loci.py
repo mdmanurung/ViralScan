@@ -6,9 +6,9 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from viralscan.multimapping import summarize_multimap_evidence
-from viralscan.runconfig import RunConfig
-from viralscan.viral_loci import assign_loci, gene_intervals, read_loci, write_loci
+from viralscan._internal.multimapping import summarize_multimap_evidence
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.viral_loci import assign_loci, gene_intervals, read_loci, write_loci
 
 GTF = Path(__file__).parent / "data" / "viral_loci_TEST_ONLY.gtf"
 

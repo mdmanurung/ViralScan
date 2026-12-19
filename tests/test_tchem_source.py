@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from scripts import install_tchem
-from viralscan import tchem
-from viralscan.validation import doctor_report
+from viralscan._internal import tchem
+from viralscan._internal.validation import doctor_report
 
 ROOT = Path(__file__).resolve().parents[1]
 LINUX = "x86_64-unknown-linux-musl"

@@ -49,11 +49,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, cast
 
-from viralscan.constants import ENSEMBL_SPECIES
-from viralscan.reference_gates import record_index_inspect
-from viralscan.run_safety import sha256_file, software_identity
-from viralscan.sensitivity import DEFAULT_K
-from viralscan.validation import require_schema_valid, tool_provenance
+from viralscan._internal.constants import ENSEMBL_SPECIES
+from viralscan._internal.reference_gates import record_index_inspect
+from viralscan._internal.run_safety import sha256_file, software_identity
+from viralscan._internal.sensitivity import DEFAULT_K
+from viralscan._internal.validation import require_schema_valid, tool_provenance
 
 log = logging.getLogger("viralscan")
 
@@ -955,12 +955,12 @@ def catalogue_detection_targets(
     without the column, stays in scope. ``panel=None`` reconciles every row.
     Within scope, the only sanctioned narrowing is :func:`load_index_exclusions`.
 
-    Unlike :func:`viralscan.virus_catalog.load_catalogue`, an absent or malformed
+    Unlike :func:`viralscan._internal.virus_catalog.load_catalogue`, an absent or malformed
     catalogue raises :class:`ValueError` here instead of degrading to ``[]``.
     "Nothing to reconcile against" must not read as "nothing is missing", which
     is precisely the silence this guard exists to end.
     """
-    from viralscan.virus_catalog import catalogue_path
+    from viralscan._internal.virus_catalog import catalogue_path
 
     tsv_path = Path(path) if path is not None else catalogue_path()
     if not tsv_path.is_file():
@@ -1503,7 +1503,7 @@ def _write_index_manifest(
     gtf: Path,
 ) -> Path:
     """Write the index build manifest (PLAN ``DEF-03``) after a successful ``kb ref``."""
-    from viralscan.virus_identity import gtf_gene_ids, write_build_manifest
+    from viralscan._internal.virus_identity import gtf_gene_ids, write_build_manifest
 
     def _file(path: Path) -> dict[str, str]:
         return {"path": str(path.resolve()), "sha256": sha256_file(path)}
@@ -1626,7 +1626,7 @@ def build_combined_reference(
     -----
     1. Download Ensembl cDNA FASTA + GTF for *host_species*.
     2. Download NCBI FASTA for each accession in *virus_accessions*
-       (via :func:`viralscan.scripts.ncbi_fetch.fetch_reference`).
+       (via :func:`viralscan._internal.scripts.ncbi_fetch.fetch_reference`).
     2b. If *include_anellovirus*, fetch the 2,041 packaged anellovirus accessions
         (skip-and-log on individual failures; abort only if >50% fail).
     3. Emit catalogue/NCBI gene structure, or a whole-genome placeholder when absent.
@@ -1663,7 +1663,7 @@ def build_combined_reference(
     False), ``t2g`` (None if *run_kb_ref* is False).
     """
     # Late import to avoid circular dependency at module load time.
-    from viralscan.scripts.ncbi_fetch import fetch_reference as _ncbi_fetch
+    from viralscan._internal.scripts.ncbi_fetch import fetch_reference as _ncbi_fetch
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1691,14 +1691,14 @@ def build_combined_reference(
     )
 
     if include_anellovirus:
-        from viralscan.anellovirus import load_accession_table as _load_anello_table
-        from viralscan.scripts.ncbi_fetch import (
+        from viralscan._internal.anellovirus import load_accession_table as _load_anello_table
+        from viralscan._internal.scripts.ncbi_fetch import (
             DEFAULT_CACHE_DIR as _NCBI_DEFAULT_CACHE,
         )
-        from viralscan.scripts.ncbi_fetch import (
+        from viralscan._internal.scripts.ncbi_fetch import (
             NCBIFetchError as _NCBIFetchError,
         )
-        from viralscan.scripts.ncbi_fetch import (
+        from viralscan._internal.scripts.ncbi_fetch import (
             _fetch_one,
         )
 
@@ -1762,7 +1762,7 @@ def build_combined_reference(
     validate_reference_records(original_viral_fasta)
     viral_provenance = _input_provenance(original_viral_fasta)
     if include_anellovirus:
-        from viralscan.scripts.ncbi_fetch import cached_accession_provenance
+        from viralscan._internal.scripts.ncbi_fetch import cached_accession_provenance
 
         for acc, _seq in _fasta_records(original_viral_fasta):
             if acc not in viral_provenance:
@@ -1781,7 +1781,7 @@ def build_combined_reference(
     # (ncbi_fetch returns a concatenated FASTA; we split on accession headers)
     anello_accessions: set[str] = set()
     if include_anellovirus:
-        from viralscan.anellovirus import load_accession_table
+        from viralscan._internal.anellovirus import load_accession_table
 
         anello_accessions = {row["accession"].strip() for row in load_accession_table()}
 
@@ -2188,11 +2188,11 @@ def viral_gtf_block(
 def _catalogued_anello_gtf(fasta_text: str, accession: str) -> str:
     """Real CDS structure for one anellovirus accession, else the placeholder.
 
-    A thin wrapper over :func:`viralscan.anellovirus.gtf_text_for` so the
+    A thin wrapper over :func:`viralscan._internal.anellovirus.gtf_text_for` so the
     combined-reference path can annotate one accession at a time while streaming
     a merged FASTA.
     """
-    from viralscan.anellovirus import gtf_text_for
+    from viralscan._internal.anellovirus import gtf_text_for
 
     return gtf_text_for([accession], fasta_texts={accession: fasta_text})
 
@@ -2214,7 +2214,7 @@ def _emit_viral_gtf(
     sources: Counter[str] = Counter()
     placeholders: list[str] = []
     if catalogue_only:
-        from viralscan.anellovirus import gtf_text_for, load_gene_table
+        from viralscan._internal.anellovirus import gtf_text_for, load_gene_table
 
         catalogue = {str(row["accession"]).strip() for row in load_gene_table()}
         texts = {accession: f">{accession}\n{sequence}" for accession, sequence in records}
@@ -2324,8 +2324,8 @@ def build_anellovirus_reference(
         log.info("Step 1/4  Using provided FASTA, skipping NCBI download: %s", fasta_path)
         working_fasta = Path(fasta_path)
     else:
-        from viralscan.anellovirus import load_accession_table
-        from viralscan.scripts.ncbi_fetch import fetch_reference as _ncbi_fetch
+        from viralscan._internal.anellovirus import load_accession_table
+        from viralscan._internal.scripts.ncbi_fetch import fetch_reference as _ncbi_fetch
 
         ncbi_out = out_dir / "ncbi"
         ncbi_cache = Path(cache_dir) / "ncbi" if cache_dir else None
@@ -2467,7 +2467,7 @@ def build_anellovirus_reference(
 
 def build_ref_main(args: argparse.Namespace) -> None:
     """Orchestrator called by ``viralscan build-ref``."""
-    from viralscan.utils import configure_logging
+    from viralscan._internal.utils import configure_logging
 
     configure_logging(
         verbose=bool(getattr(args, "verbose", False)),
@@ -2505,10 +2505,10 @@ def build_ref_main(args: argparse.Namespace) -> None:
     reference_panel = getattr(args, "reference_panel", None)
     if reference_panel == "anellovirus":
         bundled_fasta: Optional[Path] = None
-        from viralscan.data_fetch import (
+        from viralscan._internal.data_fetch import (
             ViralScanDataError as _DataError,
         )
-        from viralscan.data_fetch import (
+        from viralscan._internal.data_fetch import (
             bundled_anellovirus_fasta,
         )
 

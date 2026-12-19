@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts import multimap
-from viralscan.validation import require_schema_valid
+from viralscan._internal.scripts import multimap
+from viralscan._internal.validation import require_schema_valid
 
 OLD_AUDIT = {
     "input_molecules": 1,

@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.run_safety import RunSafetyError, build_run_manifest, prepare_output_directory
+from viralscan._internal.run_safety import (
+    RunSafetyError,
+    build_run_manifest,
+    prepare_output_directory,
+)
 
 
 def _args(tmp_path: Path, **changes):
@@ -82,9 +86,9 @@ def test_catalogue_provenance_is_recorded_outside_resume_fingerprint(
 ):
     from types import SimpleNamespace
 
-    from viralscan import virus_identity
-    from viralscan.run_safety import sha256_file
-    from viralscan.virus_catalog import catalogue_path
+    from viralscan._internal import virus_identity
+    from viralscan._internal.run_safety import sha256_file
+    from viralscan._internal.virus_catalog import catalogue_path
 
     observed = sha256_file(catalogue_path())
     args = _args(tmp_path, index=str(tmp_path / "index.idx"))
@@ -238,7 +242,7 @@ def _plain_args_d1(**extra: object) -> argparse.Namespace:
 
 
 def test_scautoqc_is_fingerprinted_only_when_enabled(tmp_path, monkeypatch):
-    import viralscan.run_safety as rs
+    import viralscan._internal.run_safety as rs
 
     monkeypatch.setattr(rs, "__version__", "0.0.test")
     monkeypatch.chdir(tmp_path)
@@ -319,7 +323,7 @@ def test_host_index_directory_and_extra_inputs_are_hashed(tmp_path: Path) -> Non
 
 def test_fetched_reference_hash_recorded_and_checked_on_resume(tmp_path: Path) -> None:
     """C-13: -acc runs record fetched FASTA/GTF bytes; changed bytes block --resume."""
-    from viralscan.run_safety import record_fetched_reference
+    from viralscan._internal.run_safety import record_fetched_reference
 
     args = _args(tmp_path)
     out = Path(args.output)
@@ -361,7 +365,7 @@ def test_resume_refuses_purged_counts(tmp_path: Path) -> None:
 
 
 def _plain_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **extra: object) -> dict:
-    import viralscan.run_safety as rs
+    import viralscan._internal.run_safety as rs
 
     monkeypatch.setattr(rs, "__version__", "0.0.test")
     monkeypatch.chdir(tmp_path)
@@ -394,7 +398,7 @@ def test_unset_equals_the_default_and_a_changed_value_differs(
     tmp_path, monkeypatch, key: str, value: object
 ) -> None:
     """An unset option takes its DEFAULTS value, so an explicit default hashes the same."""
-    from viralscan.defaults import DEFAULTS
+    from viralscan._internal.defaults import DEFAULTS
 
     unset = _plain_run(tmp_path, monkeypatch, **{key: None})
     explicit = _plain_run(tmp_path, monkeypatch, **{key: DEFAULTS[key]})
@@ -419,7 +423,7 @@ def test_kb_params_is_recorded_but_not_hashed(tmp_path, monkeypatch) -> None:
 
 
 def test_resume_across_versions_is_refused_and_says_why(tmp_path, monkeypatch) -> None:
-    import viralscan.run_safety as rs
+    import viralscan._internal.run_safety as rs
 
     old = _plain_run(tmp_path, monkeypatch)
     out = tmp_path / "out"

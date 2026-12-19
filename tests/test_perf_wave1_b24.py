@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts import build_reference as cand
+from viralscan._internal.scripts import build_reference as cand
 
 BASELINE = Path(__file__).resolve().parent / "_frozen_oracles" / "frozen_build_reference_5e551c9.py"
 assert BASELINE.is_file(), BASELINE

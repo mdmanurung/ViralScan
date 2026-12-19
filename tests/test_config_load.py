@@ -3,7 +3,7 @@
 import pytest
 import yaml
 
-from viralscan.runconfig import RunConfig
+from viralscan._internal.runconfig import RunConfig
 
 
 @pytest.fixture

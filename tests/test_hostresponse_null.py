@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 
 from tests.test_hostresponse_groups import N_GROUPS, PER_GROUP, N, _design, _write_inputs
-from viralscan.scripts import hostresponse as hr
-from viralscan.scripts.hostresponse import (
+from viralscan._internal.scripts import hostresponse as hr
+from viralscan._internal.scripts.hostresponse import (
     FoldDesignError,
     empirical_p_value,
     group_cv_permutation_null,

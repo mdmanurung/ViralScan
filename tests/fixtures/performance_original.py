@@ -23,7 +23,7 @@ import pandas as pd
 from scipy import sparse
 from sklearn.neighbors import NearestNeighbors
 
-from viralscan.runconfig import RunConfig
+from viralscan._internal.runconfig import RunConfig
 
 # multimapping.py @ origin/main SHA-256: 076172803de664ceac8177d019d7c215a8b9fbdeae4a5aec239bfa049bace902
 # (5e551c9 was 2b06374abcbee607b9a31023c50ccd15d5662e752e8cbcc809effa81aed67b1b)

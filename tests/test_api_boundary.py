@@ -9,9 +9,17 @@ import pytest
 DOC = (Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text(encoding="utf-8")
 
 STABLE = {
-    "viralscan": {"Run", "ViralScanError", "__version__", "open_run", "references"},
+    "viralscan": {
+        "Run",
+        "RunOpenError",
+        "ViralScanDataError",
+        "ViralScanError",
+        "__version__",
+        "open_run",
+        "references",
+    },
     "viralscan.run": {"Run", "open_run"},
-    "viralscan.errors": {"ViralScanError"},
+    "viralscan.errors": {"RunOpenError", "ViralScanDataError", "ViralScanError"},
     "viralscan.references": {
         "build_combined_reference",
         "cache_valid",
@@ -19,17 +27,18 @@ STABLE = {
         "fetch_host_cdna",
         "fetch_reference",
         "fetch_viral_data",
+        "install_tchem",
     },
 }
 
 INTERNAL_NO_PUBLIC_ALL = [
-    "viralscan.compute",
-    "viralscan.constants",
-    "viralscan.data_fetch",
-    "viralscan.enrichment",
-    "viralscan.scripts.build_reference",
-    "viralscan.scripts.ncbi_fetch",
-    "viralscan.utils",
+    "viralscan._internal.compute",
+    "viralscan._internal.constants",
+    "viralscan._internal.data_fetch",
+    "viralscan._internal.enrichment",
+    "viralscan._internal.scripts.build_reference",
+    "viralscan._internal.scripts.ncbi_fetch",
+    "viralscan._internal.utils",
 ]
 
 
@@ -62,8 +71,9 @@ def test_no_private_or_missing_names_are_documented() -> None:
 
 def test_references_facade_reexports_without_copying() -> None:
     """The references facade re-exports the canonical callables."""
-    from viralscan import data_fetch, references
-    from viralscan.scripts import build_reference, ncbi_fetch
+    from viralscan import references
+    from viralscan._internal import data_fetch, tchem
+    from viralscan._internal.scripts import build_reference, ncbi_fetch
 
     assert references.build_combined_reference is build_reference.build_combined_reference
     assert references.fetch_host_cdna is build_reference.fetch_host_cdna
@@ -71,3 +81,4 @@ def test_references_facade_reexports_without_copying() -> None:
     assert references.fetch_viral_data is data_fetch.fetch_viral_data
     assert references.ensure_viral_data is data_fetch.ensure_viral_data
     assert references.cache_valid is data_fetch.cache_valid
+    assert references.install_tchem is tchem.install_tchem

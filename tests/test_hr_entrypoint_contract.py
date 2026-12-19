@@ -4,9 +4,13 @@ import argparse
 
 import pytest
 
-from viralscan.menu import _build_run_config, _hostresponse_evaluation_kwargs, build_parser
-from viralscan.run_safety import build_run_manifest
-from viralscan.runconfig import RunConfig
+from viralscan._internal.menu import (
+    _build_run_config,
+    _hostresponse_evaluation_kwargs,
+    build_parser,
+)
+from viralscan._internal.run_safety import build_run_manifest
+from viralscan._internal.runconfig import RunConfig
 
 
 def test_group_options_roundtrip_into_worker_config(tmp_path):
@@ -134,8 +138,8 @@ def test_config_rejects_an_invalid_null_specification(settings, reason):
 def test_run_validation_rejects_an_invalid_null_specification(settings, reason, caplog):
     from unittest.mock import patch
 
-    from viralscan.cli.parsers import build_parser
-    from viralscan.menu import validate_run_request
+    from viralscan._internal.cli.parsers import build_parser
+    from viralscan._internal.menu import validate_run_request
 
     args = build_parser().parse_args(
         ["run", "-i", "/fake/index.idx", "-t", "/fake/t2g.txt", "--r1", "/fake/R1.fastq.gz"]
@@ -163,7 +167,7 @@ def test_a_declared_group_null_passes_the_config():
 
 
 def test_help_cites_luebbert_2025_and_states_the_differential_family(capsys):
-    from viralscan.scripts import hostresponse as hr
+    from viralscan._internal.scripts import hostresponse as hr
 
     texts = []
     for argv in (["rerun", "hostresponse", "--help"], ["run", "--help"]):
@@ -226,7 +230,7 @@ def test_panel_in_fold_without_group_cv_fails_before_kb_count():
     "tokens", [["T_cells,B_cells"], ["T_cells", "B_cells"], ["T_cells,", "B_cells"], [" T_cells , B_cells"]]
 )  # fmt: skip
 def test_cell_types_syntax_is_the_same_on_every_entry_point(tokens):
-    from viralscan.scripts import hostresponse as hr
+    from viralscan._internal.scripts import hostresponse as hr
 
     want = ["T_cells", "B_cells"]
     parser = build_parser()

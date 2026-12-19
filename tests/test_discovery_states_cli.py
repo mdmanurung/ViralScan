@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import discovery
-from viralscan.discovery import DiscoveryError
+from viralscan._internal import discovery
+from viralscan._internal.discovery import DiscoveryError
 
 FP = "a" * 64
 

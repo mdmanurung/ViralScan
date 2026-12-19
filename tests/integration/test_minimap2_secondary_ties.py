@@ -5,8 +5,8 @@ from collections import Counter
 
 import pytest
 
-from viralscan import evidence as ev
-from viralscan.molecule_verdict import molecule_rows
+from viralscan._internal import evidence as ev
+from viralscan._internal.molecule_verdict import molecule_rows
 
 pytestmark = pytest.mark.integration
 

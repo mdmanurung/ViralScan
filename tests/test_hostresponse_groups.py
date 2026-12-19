@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.scripts import hostresponse as hr
-from viralscan.scripts.hostresponse import (
+from viralscan._internal.scripts import hostresponse as hr
+from viralscan._internal.scripts.hostresponse import (
     FoldDesignError,
     evaluate_group_cv,
     make_group_folds,

@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import molecule_verdict as cand
+from viralscan._internal import molecule_verdict as cand
 
 BASELINE = (
     Path(__file__).resolve().parent / "_frozen_oracles" / "frozen_molecule_verdict_faf5667.py"

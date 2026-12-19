@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 
 from tests.test_hostresponse_groups import N, _design, _write_inputs
-from viralscan.scripts import hostresponse as hr
-from viralscan.scripts.hostresponse import (
+from viralscan._internal.scripts import hostresponse as hr
+from viralscan._internal.scripts.hostresponse import (
     _balanced_split,
     _baseline_design,
     _cell_mode_baselines,

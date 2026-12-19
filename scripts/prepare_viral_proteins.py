@@ -20,8 +20,8 @@ from pathlib import Path
 import Bio
 from Bio import SeqIO
 
-from viralscan.run_safety import sha256_file
-from viralscan.scripts.ncbi_fetch import DEFAULT_CACHE_DIR, genbank_cache_path
+from viralscan._internal.run_safety import sha256_file
+from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR, genbank_cache_path
 
 ROOT = Path(__file__).resolve().parents[1]
 TUTORIAL = "https://kallisto.readthedocs.io/en/latest/translated/notebooks/virus_detection_sc.html"

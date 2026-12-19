@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import chemistry, menu, tchem
+from viralscan._internal import chemistry, menu, tchem
 
 V2 = "0,0,16:0,16,26:1,0,0"
 V3 = "0,0,16:0,16,28:1,0,0"

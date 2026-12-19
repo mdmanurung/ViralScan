@@ -403,7 +403,7 @@ class TestAgainstNcbiCache:
     """
 
     def _cached_fasta_length(self, accession: str) -> int | None:
-        from viralscan.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
+        from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
 
         path = Path(DEFAULT_CACHE_DIR) / accession / f"{accession}.fasta"
         if not path.exists() or not path.stat().st_size:
@@ -756,7 +756,7 @@ class TestCatalogueHasNotDrifted:
         email = os.environ.get("NCBI_EMAIL")
         if not email:
             pytest.skip("NCBI_EMAIL is not set")
-        from viralscan.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
+        from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
 
         text = build_hpv_reference.fetch_genbank(
             "NC_001526.4", email, os.environ.get("NCBI_API_KEY"), Path(DEFAULT_CACHE_DIR)
@@ -782,7 +782,7 @@ class TestCatalogueHasNotDrifted:
         email = os.environ.get("NCBI_EMAIL")
         if not email:
             pytest.skip("NCBI_EMAIL is not set")
-        from viralscan.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
+        from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR
 
         shipped = {row["accession_version"] for row in _rows()}
         selected = {accession for _, accession, _, _ in build_hpv_reference.SELECTED_RECORDS}

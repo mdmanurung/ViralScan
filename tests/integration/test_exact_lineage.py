@@ -11,15 +11,15 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.evidence import (
+from viralscan._internal.evidence import (
     extract_exact_reads_by_number,
     have_tools,
     parse_flagged_target_bus,
     replay_exact_target_bus,
 )
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.evidence_run import run_evidence
-from viralscan.validation import tool_path
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts.evidence_run import run_evidence
+from viralscan._internal.validation import tool_path
 
 
 @pytest.mark.integration

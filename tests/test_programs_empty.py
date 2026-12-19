@@ -12,9 +12,9 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from viralscan.gene_programs import SUMMARY_COLUMNS, load_catalogue, summarise_programs
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import gene_programs as gp_script
+from viralscan._internal.gene_programs import SUMMARY_COLUMNS, load_catalogue, summarise_programs
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import gene_programs as gp_script
 
 EBV = "Epstein-Barr virus"
 SUMMARY_TEXT = {
@@ -61,8 +61,8 @@ def test_zero_detected_viruses_write_empty_tables_with_their_schema(
     with caplog.at_level("INFO"):
         gp_script.main(RunConfig(), str(run), str(h5ad), str(summary), "", results_root=str(out))
     registry = _registry()
-    summary_tsv = out / "results" / "gene_program_summary.tsv"
-    cells_tsv = out / "results" / "gene_program_cells.tsv"
+    summary_tsv = out / "gene_program_summary.tsv"
+    cells_tsv = out / "gene_program_cells.tsv"
     assert _header(summary_tsv) == registry["gene_program_summary.tsv"]
     assert _header(cells_tsv) == registry["gene_program_cells.tsv"]
     assert len(summary_tsv.read_text().splitlines()) == 1

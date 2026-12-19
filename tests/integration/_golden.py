@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from viralscan.demo import output_digests
+from viralscan._internal.demo import output_digests
 
 GOLDEN_FILE = Path(__file__).parent / "golden" / "tiny_run.json"
 

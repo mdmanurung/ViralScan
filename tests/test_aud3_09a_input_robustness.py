@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import chemistry
-from viralscan import read_support as rs
-from viralscan.scripts.host_filter import starsolo_barcode_args
+from viralscan._internal import chemistry
+from viralscan._internal import read_support as rs
+from viralscan._internal.scripts.host_filter import starsolo_barcode_args
 
 SEQ = "".join(random.Random(3).choices("ACGT", k=90))
 

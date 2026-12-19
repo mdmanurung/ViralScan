@@ -6,7 +6,7 @@ import numpy as np
 import scipy.sparse as sp
 import scanpy as sc
 
-log = logging.getLogger("viralscan.scripts.hostresponse")
+log = logging.getLogger("viralscan._internal.scripts.hostresponse")
 
 
 def _select_features(host_adata, use_hvg: bool):

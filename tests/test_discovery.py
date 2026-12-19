@@ -12,9 +12,9 @@ from unittest.mock import patch
 
 import pytest
 
-from viralscan import discovery
-from viralscan.discovery import DiscoveryError
-from viralscan.run_safety import RunSafetyError
+from viralscan._internal import discovery
+from viralscan._internal.discovery import DiscoveryError
+from viralscan._internal.run_safety import RunSafetyError
 
 
 def _run(tmp_path: Path, samples=("S1",), complete: bool = True) -> Path:
@@ -90,7 +90,7 @@ def _fake_kraken2(cmd, capture=False, **kw):
     bustools calls go to the real binary (kb's), so barcode correction is exercised for real.
     """
     if cmd[0] not in ("kraken2", "k2"):
-        from viralscan.evidence import _run
+        from viralscan._internal.evidence import _run
 
         return _run(cmd, capture=capture, **kw)
     if cmd[:2] == ["k2", "inspect"]:
@@ -193,7 +193,7 @@ def test_refuses_incomplete_db(tmp_path):
 
 
 def test_refuses_missing_tools():
-    with patch("viralscan.discovery.shutil.which", return_value=None):
+    with patch("viralscan._internal.discovery.shutil.which", return_value=None):
         with pytest.raises(DiscoveryError, match="kraken2, k2"):
             discovery.check_tools()
 
@@ -210,14 +210,14 @@ def test_stage_and_publish(tmp_path):
 
 def _discover(root: Path, out: Path, db: Path, *extra: str, kraken=_fake_kraken2) -> int:
     """Run `viralscan discover run` against the stand-in Kraken2; returns the exit code."""
-    from viralscan.menu import main
+    from viralscan._internal.menu import main
 
     argv = ["viralscan", "discover", "run", "--run-dir", str(root), "-o", str(out)]
     argv += ["--kraken2-db", str(db), *extra]
     with (
         patch("sys.argv", argv),
-        patch("viralscan.discovery.shutil.which", return_value="/bin/true"),
-        patch("viralscan.discovery._run", side_effect=kraken) as run,
+        patch("viralscan._internal.discovery.shutil.which", return_value="/bin/true"),
+        patch("viralscan._internal.discovery._run", side_effect=kraken) as run,
     ):
         try:
             main()
@@ -232,7 +232,7 @@ def _discover(root: Path, out: Path, db: Path, *extra: str, kraken=_fake_kraken2
 
 @pytest.fixture
 def published(tmp_path):
-    from viralscan.validation import tool_path
+    from viralscan._internal.validation import tool_path
 
     if tool_path("bustools") is None:
         pytest.skip("kb-python's bustools is not available")
@@ -245,7 +245,7 @@ def published(tmp_path):
 
 def test_cli_publishes_and_leaves_source_run_untouched(tmp_path):
     """G2: the source inventory is byte-identical and the outputs are published atomically."""
-    from viralscan.validation import tool_path
+    from viralscan._internal.validation import tool_path
 
     if tool_path("bustools") is None:
         pytest.skip("kb-python's bustools is not available")
@@ -431,7 +431,7 @@ def test_fingerprint_changes_with_each_input(published):
 
 def test_fingerprint_follows_the_package_build_not_the_static_version(published, monkeypatch):
     """DISC-FP-BUILD-01: a code change with the same __version__ must not resume as a no-op."""
-    import viralscan.run_safety as rs
+    import viralscan._internal.run_safety as rs
 
     root, out, db = published
     marker = out / discovery.COMPLETE_JSON
@@ -462,7 +462,7 @@ def test_md5_manifest_mismatch_is_refused(tmp_path):
 
 
 def test_leftover_partial_restarts(tmp_path):
-    from viralscan.validation import tool_path
+    from viralscan._internal.validation import tool_path
 
     if tool_path("bustools") is None:
         pytest.skip("kb-python's bustools is not available")
@@ -477,7 +477,7 @@ def test_leftover_partial_restarts(tmp_path):
 
 def test_run_parser_gains_no_discovery_options():
     """G1: discovery adds nothing to the primary run's options (and so to its fingerprint)."""
-    from viralscan.menu import build_parser
+    from viralscan._internal.menu import build_parser
 
     with patch("sys.argv", ["viralscan"]):
         args = build_parser().parse_args([])
@@ -565,9 +565,11 @@ def test_discovery_star_pass_writes_only_under_output(tmp_path):
     before = _inventory(root)
     args = _args(host_subtract="starsolo", host_index=str(host_index))
     with (
-        patch("viralscan.runconfig.RunConfig.load", return_value=config),
-        patch("viralscan.scripts.host_filter.check_host_filter_tools"),
-        patch("viralscan.scripts.host_filter._starsolo_filter", side_effect=_fake_starsolo) as star,
+        patch("viralscan._internal.runconfig.RunConfig.load", return_value=config),
+        patch("viralscan._internal.scripts.host_filter.check_host_filter_tools"),
+        patch(
+            "viralscan._internal.scripts.host_filter._starsolo_filter", side_effect=_fake_starsolo
+        ) as star,
     ):
         resolved = discovery.resolve_input(root, root / "S1", tmp_path / "out" / ".partial", args)
     assert star.call_args.args[:5] == (
@@ -589,8 +591,8 @@ def test_discovery_star_pass_checks_primary_fastqs(tmp_path, kw, match):
     root, config, host_index = _star_run(tmp_path, **kw)
     args = _args(host_subtract="starsolo", host_index=str(host_index))
     with (
-        patch("viralscan.runconfig.RunConfig.load", return_value=config),
-        patch("viralscan.scripts.host_filter._starsolo_filter") as star,
+        patch("viralscan._internal.runconfig.RunConfig.load", return_value=config),
+        patch("viralscan._internal.scripts.host_filter._starsolo_filter") as star,
         pytest.raises(DiscoveryError, match=match),
     ):
         discovery.resolve_input(root, root / "S1", tmp_path / "out" / ".partial", args)
@@ -823,7 +825,7 @@ def test_join_kraken2_refuses_identity_violations(tmp_path, lines, match):
 
 
 def test_run_kraken2_command(tmp_path):
-    with patch("viralscan.discovery._run") as run:
+    with patch("viralscan._internal.discovery._run") as run:
         plain = discovery.run_kraken2(tmp_path / "db", tmp_path, 8, 0.1, 3, memory_mapping=True)
     cmd = run.call_args.args[0]
     assert cmd[0] == "kraken2" and cmd[-1] == str(tmp_path / discovery.KRAKEN_INPUT)
@@ -836,7 +838,10 @@ def test_run_kraken2_command(tmp_path):
 
 def test_run_kraken2_failure_is_a_discovery_error(tmp_path):
     with (
-        patch("viralscan.discovery._run", side_effect=RuntimeError("kraken2 failed (exit 1): x")),
+        patch(
+            "viralscan._internal.discovery._run",
+            side_effect=RuntimeError("kraken2 failed (exit 1): x"),
+        ),
         pytest.raises(DiscoveryError, match="kraken2 failed"),
     ):
         discovery.run_kraken2(tmp_path / "db", tmp_path, 1, 0.0, 2)
@@ -844,7 +849,7 @@ def test_run_kraken2_failure_is_a_discovery_error(tmp_path):
 
 @pytest.mark.parametrize("flag,value", [("--confidence", "1.5"), ("--minimum-hit-groups", "0")])
 def test_discover_parser_rejects_bad_kraken2_settings(tmp_path, flag, value):
-    from viralscan.menu import build_parser
+    from viralscan._internal.menu import build_parser
 
     argv = ["discover", "run", "--run-dir", "r", "-o", "o", "--kraken2-db", "d", flag, value]
     with pytest.raises(SystemExit):
@@ -910,7 +915,7 @@ ONLIST = ["AAAAAAAAAAAAAAAA", "CCCCCCCCCCCCCCCC", "GGGGGGGGGGGGGGGA", "GGGGGGGGG
 
 @pytest.fixture
 def bustools_available():
-    from viralscan.validation import tool_path
+    from viralscan._internal.validation import tool_path
 
     if tool_path("bustools") is None:
         pytest.skip("kb-python's bustools is not available")
@@ -1224,7 +1229,7 @@ def test_collapse_rank_refuses_the_primary_tree(tmp_path):
 
 
 def test_collapse_rank_errors_and_cli(tmp_path):
-    from viralscan.menu import build_parser
+    from viralscan._internal.menu import build_parser
 
     with pytest.raises(DiscoveryError, match="not found"):
         discovery.collapse_rank(tmp_path, "genus")

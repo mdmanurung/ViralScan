@@ -6,8 +6,8 @@ import random
 import re
 from pathlib import Path
 
-from viralscan import chemistry as ch
-from viralscan.strand import infer_strand
+from viralscan._internal import chemistry as ch
+from viralscan._internal.strand import infer_strand
 
 SNAKEFILE = Path(__file__).resolve().parents[1] / "src" / "viralscan" / "Snakefile"
 

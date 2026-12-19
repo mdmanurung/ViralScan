@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 
 from tests._fastq import write_fastq
-from viralscan.scripts import host_filter
-from viralscan.scripts.host_filter import (
+from viralscan._internal.scripts import host_filter
+from viralscan._internal.scripts.host_filter import (
     canonical_read_id,
     check_host_filter_tools,
     validate_paired_fastq_ids,
 )
-from viralscan.star_run import plain_whitelist
+from viralscan._internal.star_run import plain_whitelist
 
 
 def test_host_filter_script_compiles_after_snakemake_preamble() -> None:
@@ -351,7 +351,7 @@ class TestStarsoloFilterWhitelist:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, technology: str
     ) -> None:
         pytest.importorskip("ngs_tools")  # the bundled on-list ships with kb-python
-        from viralscan.chemistry import onlist_path
+        from viralscan._internal.chemistry import onlist_path
 
         arg = self._star_cmd(tmp_path, monkeypatch, technology, None)
 

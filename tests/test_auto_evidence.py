@@ -9,10 +9,10 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from viralscan.menu import _write_run_config, errorhandler
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.auto_evidence import anello_genera
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal.menu import _write_run_config, errorhandler
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts.auto_evidence import anello_genera
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 
 def _cfg(tmp_path: Path, **extra) -> dict:
@@ -131,12 +131,12 @@ def test_validation_accepts_a_complete_opt_in(tmp_path, fastas):
 
 
 def test_default_invocation_records_the_resolved_defaults():
-    from viralscan.menu import create_help
+    from viralscan._internal.menu import create_help
 
     with patch("sys.argv", ["viralscan", "run", "-o", "o", "--r1", "a_R1.fq", "--r2", "a_R2.fq"]):
         args = create_help()
     assert args.auto_evidence is None and args.host_fasta is None and args.viral_fasta is None
-    from viralscan.run_safety import build_run_manifest
+    from viralscan._internal.run_safety import build_run_manifest
 
     options = build_run_manifest(args)["options"]
     # CONTRACT-FP-01: an unset option with a DEFAULTS entry hashes at that value.
@@ -187,7 +187,7 @@ def test_candidate_review_routes_star_and_preserves_primary(tmp_path, monkeypatc
     import subprocess
     from types import SimpleNamespace
 
-    from viralscan.scripts import auto_evidence as ae
+    from viralscan._internal.scripts import auto_evidence as ae
 
     if not shutil.which("samtools"):
         pytest.skip("live samtools fixture")
@@ -261,7 +261,7 @@ def test_review_config_roundtrip(tmp_path):
 
 def test_default_viral_fasta_finds_build_ref_masked_fasta(tmp_path):
     """E2E-HANDOFF-01: `--auto-evidence` discovers `viral/viral.masked.fa` written by `build ref`."""
-    from viralscan.runconfig import default_viral_fasta_for_index
+    from viralscan._internal.runconfig import default_viral_fasta_for_index
 
     ref = tmp_path / "kb_ref"
     (ref / "viral").mkdir(parents=True)

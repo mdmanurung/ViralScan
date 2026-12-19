@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import menu
-from viralscan.cli.parsers import build_parser
-from viralscan.runconfig import RunConfig
+from viralscan._internal import menu
+from viralscan._internal.cli.parsers import build_parser
+from viralscan._internal.runconfig import RunConfig
 
 
 @pytest.fixture

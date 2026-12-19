@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-import viralscan.run_safety as rs
-from viralscan.cli.parsers import _build_run_parser
-from viralscan.defaults import DEFAULTS
-from viralscan.run_safety import RunSafetyError, prepare_output_directory
+import viralscan._internal.run_safety as rs
+from viralscan._internal.cli.parsers import _build_run_parser
+from viralscan._internal.defaults import DEFAULTS
+from viralscan._internal.run_safety import RunSafetyError, prepare_output_directory
 
 
 def _run_defaults() -> dict:

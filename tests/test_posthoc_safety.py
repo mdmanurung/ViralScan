@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from viralscan import menu
-from viralscan.cli.parsers import parse_args
-from viralscan.run_safety import (
+from viralscan._internal import menu
+from viralscan._internal.cli.parsers import parse_args
+from viralscan._internal.run_safety import (
     RunSafetyError,
     _fingerprint,
     _write_manifest_atomic,
@@ -151,7 +151,7 @@ def test_hostresponse_force_failure_restores_old_outputs(tmp_path, monkeypatch):
     out.mkdir()
     (out / "EBV_gene_weights.csv").write_text("precious\n")
     (out / "notes_mine.csv").write_text("mine\n")
-    from viralscan.scripts import hostresponse as hr
+    from viralscan._internal.scripts import hostresponse as hr
 
     def clear_then_fail(**kw):
         hr.clear_stale_virus_outputs(kw["out_dir"])
@@ -168,7 +168,7 @@ def test_hostresponse_force_failure_restores_old_outputs(tmp_path, monkeypatch):
 def test_hostresponse_too_few_barcodes_exits_nonzero(tmp_path, monkeypatch):
     root = tmp_path / "run"
     make_run(root)
-    from viralscan.scripts import hostresponse as hr
+    from viralscan._internal.scripts import hostresponse as hr
 
     monkeypatch.setattr(hr, "run_hostresponse", lambda **kw: {"status": "too_few_shared_barcodes"})
     with pytest.raises(SystemExit) as exc:
@@ -177,7 +177,7 @@ def test_hostresponse_too_few_barcodes_exits_nonzero(tmp_path, monkeypatch):
 
 
 def test_auto_evidence_drops_demoted_genus(tmp_path, monkeypatch):
-    from viralscan.scripts import auto_evidence as ae
+    from viralscan._internal.scripts import auto_evidence as ae
 
     ev = tmp_path / "results" / "evidence"
     for genus in ("Alpha", "Beta"):

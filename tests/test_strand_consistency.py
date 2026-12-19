@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.menu import _write_run_config
-from viralscan.runconfig import RunConfig
+from viralscan._internal.menu import _write_run_config
+from viralscan._internal.runconfig import RunConfig
 
 
 def _cfg(tmp_path: Path, strand: str | None) -> dict[str, object]:

@@ -3,8 +3,8 @@
 import pytest
 
 from tests.test_discovery_kb_evidence import _counts, _setup
-from viralscan import discovery
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal import discovery
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 
 def _gene(acc: str, taxid: str) -> GeneIdentity:

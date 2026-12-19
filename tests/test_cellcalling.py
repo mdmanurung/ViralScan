@@ -20,11 +20,16 @@ import pytest
 import scipy.io as scipy_io
 import scipy.sparse as sp
 
-from viralscan.enrichment import cell_type_enrichment
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import cellcalling, detection
-from viralscan.scripts.cellcalling import CellCallingError, call_cells, external_cells, knee_cells
-from viralscan.scripts.detection import compute_stats
+from viralscan._internal.enrichment import cell_type_enrichment
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import cellcalling, detection
+from viralscan._internal.scripts.cellcalling import (
+    CellCallingError,
+    call_cells,
+    external_cells,
+    knee_cells,
+)
+from viralscan._internal.scripts.detection import compute_stats
 
 _REAL_TOOL_PROVENANCE = cellcalling._tool_provenance
 
@@ -47,7 +52,7 @@ def _no_r_version_query(monkeypatch):
 def test_emptydrops_r_script_is_next_to_cellcalling_module():
     from pathlib import Path
 
-    import viralscan.scripts.cellcalling as cellcalling
+    import viralscan._internal.scripts.cellcalling as cellcalling
 
     script = Path(cellcalling.__file__).with_name("emptydrops.R")
     assert script.exists()
@@ -151,7 +156,12 @@ def _stub_emptydrops_tsv(counts):
 
 def _identity_table(run, *, viral, host):
     """Write ``results/virus_identity.tsv`` for *run* with the given viral and host gene IDs."""
-    from viralscan.virus_identity import CATALOGUED, HOST, GeneIdentity, VirusIdentityTable
+    from viralscan._internal.virus_identity import (
+        CATALOGUED,
+        HOST,
+        GeneIdentity,
+        VirusIdentityTable,
+    )
 
     genes = [GeneIdentity(g, "ACC", CATALOGUED, True, "taxid:1", "Virus") for g in viral]
     genes += [GeneIdentity(g, "", HOST, False) for g in host]
@@ -1128,7 +1138,7 @@ def test_compute_stats_twostep_denominator_is_the_host_cell_set():
 
 
 def test_comparable_floor_has_one_definition():
-    from viralscan.scripts import detection
+    from viralscan._internal.scripts import detection
 
     assert detection.COMPARABLE_CELL_MIN_UMI is cellcalling.COMPARABLE_CELL_MIN_UMI == 200.0
 

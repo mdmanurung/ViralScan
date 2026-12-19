@@ -12,11 +12,11 @@ workflow implementation details, not part of the stable 3.x Python API.
 
 ## Stability
 
-The stable Python API of 3.x consists of two namespaces:
+The stable Python API consists of two namespaces:
 
-- **`viralscan`**: `open_run`, `Run`, `ViralScanError`, `references`, `__version__`
+- **`viralscan`**: `open_run`, `Run`, `RunOpenError`, `ViralScanDataError`, `ViralScanError`, `references`, `__version__`
 - **`viralscan.references`**: `build_combined_reference`, `fetch_host_cdna`,
-  `fetch_reference`, `fetch_viral_data`, `ensure_viral_data`, `cache_valid`
+  `fetch_reference`, `fetch_viral_data`, `ensure_viral_data`, `cache_valid`, `install_tchem`
 
 Each name is in its module's `__all__`, and changes follow the deprecation rule in
 [release policy](release_policy.md): a `FutureWarning` naming the replacement and at
@@ -27,7 +27,7 @@ least one MINOR release before removal.
 ## Common imports
 
 ```python
-from viralscan import Run, ViralScanError, open_run, references
+from viralscan import Run, RunOpenError, ViralScanDataError, ViralScanError, open_run, references
 ```
 
 ---
@@ -57,16 +57,18 @@ adata = run.adata()
 ### `Run`
 
 One sample of a finished run, returned by `open_run()`. Attributes: `root` (`Path`),
-`sample_dir` (`Path`), and `sample` (`str`).
+`sample_dir` (`Path`), `sample` (`str`), and `report_path` (`Path`).
 
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `run.manifest()` | `dict[str, Any]` | `run_manifest.json` (options, versions, fingerprints). |
+| `run.status()` | `dict[str, Any]` | Run completion status, manifest options, and recorded post-hoc analyses. |
 | `run.summary(core=False)` | `pandas.DataFrame` | `results/viral_summary.tsv` (`core=True` reads the 12-column `viral_summary_core.tsv`). |
+| `run.detected(core=True)` | `pandas.DataFrame` | Subset of `run.summary(core=core)` where `detected` is truthy. |
 | `run.cells(called_only=False)` | `pandas.DataFrame` | `results/per_cell_viral.tsv` (`called_only=True` keeps called cells only). |
-| `run.adata()` | `anndata.AnnData` | `adata_multimap.h5ad`, falling back to `adata.h5ad`. |
+| `run.adata()` | `anndata.AnnData` | `intermediate/kb-python/counts_unfiltered/adata_multimap.h5ad`, falling back to `adata.h5ad` (and legacy v1–v3 `kb-python/`). |
 | `run.enrichment(cell_types, *, viruses=None, group_by_virus=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Tests the viruses the run marks as detected; `viruses=` or `group_by_virus=` replaces that list. `write=True` writes `posthoc/enrichment/cell_type_enrichment.tsv` and never changes `results/`. |
-| `run.extract_reads(viruses, out_dir, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses into `out_dir`. |
+| `run.extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None, output=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses; defaults to `<sample>/posthoc/evidence/`. |
 
 #### Cell-type enrichment example
 
@@ -136,6 +138,18 @@ def cache_valid(cache_dir: str | pathlib.Path | None = None) -> bool: ...
 ```
 
 Returns `True` when the cached viral GTF directory is populated and passes integrity checks.
+
+### `install_tchem`
+
+```python
+def install_tchem(
+    prefix: os.PathLike[str] | str | None = None,
+    *,
+    target: str | None = None,
+) -> pathlib.Path: ...
+```
+
+Installs the pinned `tchem` chemistry-detection binary into `<prefix>/opt/tchem` and symlinks `<prefix>/bin/tchem` (equivalent to `viralscan data install-tchem`). `prefix` defaults to `$CONDA_PREFIX` or `sys.prefix`.
 
 ### `fetch_reference`
 
@@ -217,6 +231,22 @@ class ViralScanError(Exception): ...
 Base exception for all user-facing ViralScan failures (invalid inputs, missing tools,
 failed downloads, schema mismatches).
 
+### `RunOpenError`
+
+```python
+class RunOpenError(ViralScanError, ValueError): ...
+```
+
+Raised when `open_run()` cannot open a run or sample directory (missing, incomplete, or ambiguous).
+
+### `ViralScanDataError`
+
+```python
+class ViralScanDataError(ViralScanError): ...
+```
+
+Raised when the external viral annotation panel (`viralscan data fetch`) is missing, incomplete, or fails checksum verification.
+
 ---
 
 ## Signatures (autodoc)
@@ -241,10 +271,13 @@ examples.
 .. autofunction:: viralscan.references.fetch_viral_data
 .. autofunction:: viralscan.references.ensure_viral_data
 .. autofunction:: viralscan.references.cache_valid
+.. autofunction:: viralscan.references.install_tchem
 ```
 
 ### Errors
 
 ```{eval-rst}
 .. autoclass:: viralscan.ViralScanError
+.. autoclass:: viralscan.RunOpenError
+.. autoclass:: viralscan.ViralScanDataError
 ```

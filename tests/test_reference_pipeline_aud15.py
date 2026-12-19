@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts import build_reference as builder
+from viralscan._internal.scripts import build_reference as builder
 
 VIRAL_FASTA = b">FIXTURE_A\nNNNNNNNN\n>FIXTURE_B\nNNNNNNNNNN\n"
 HOST_FASTA = b">HOST_TX gene:HOST_GENE\nNNNN\n"
@@ -48,10 +48,10 @@ def offline_inputs(tmp_path, monkeypatch):
         handle.write(b"unused chromosomal companion annotation\n")
     monkeypatch.setattr(builder, "fetch_host_cdna", lambda *a, **k: (host, host_gtf))
     monkeypatch.setattr(
-        "viralscan.scripts.ncbi_fetch.fetch_reference", lambda *a, **k: (viral, viral_gtf)
+        "viralscan._internal.scripts.ncbi_fetch.fetch_reference", lambda *a, **k: (viral, viral_gtf)
     )
     monkeypatch.setattr(
-        "viralscan.anellovirus.load_gene_table",
+        "viralscan._internal.anellovirus.load_gene_table",
         lambda *a, **k: [
             {
                 "accession": "FIXTURE_A",

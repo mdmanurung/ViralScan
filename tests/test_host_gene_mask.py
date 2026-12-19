@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from viralscan.utils import host_gene_mask
+from viralscan._internal.utils import host_gene_mask
 
 
 def test_gene_role_wins_over_is_viral():

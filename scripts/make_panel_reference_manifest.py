@@ -34,9 +34,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from viralscan.run_safety import sha256_file  # noqa: E402
-from viralscan.scripts import build_reference as br  # noqa: E402
-from viralscan.scripts.ncbi_fetch import cached_accession_provenance  # noqa: E402
+from viralscan._internal.run_safety import sha256_file  # noqa: E402
+from viralscan._internal.scripts import build_reference as br  # noqa: E402
+from viralscan._internal.scripts.ncbi_fetch import cached_accession_provenance  # noqa: E402
 
 DEFAULT_CACHE = Path.home() / ".cache" / "viralscan" / "ncbi"
 

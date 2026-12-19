@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import strand
-from viralscan.run_safety import (
+from viralscan._internal import strand
+from viralscan._internal.run_safety import (
     RunSafetyError,
     build_run_manifest,
     prepare_output_directory,

@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import evidence as ev
-from viralscan.runconfig import RunConfig
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal import evidence as ev
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 
 def inputs(tmp_path):
@@ -284,7 +284,7 @@ def stub_run(tmp_path, monkeypatch, *, zero=True):
     """Stub replay only: references/identity/schema/output preflight remain real."""
     from types import SimpleNamespace
 
-    from viralscan.scripts import evidence_run as runner
+    from viralscan._internal.scripts import evidence_run as runner
 
     path, rows, kw = inputs(tmp_path)
     run = tmp_path / "run"
@@ -362,7 +362,7 @@ def test_zero_read_path_validates_new_inputs_before_replay(tmp_path, monkeypatch
 def test_zero_read_competition_outputs_have_headers_status_and_schema(tmp_path, monkeypatch):
     import json
 
-    from viralscan.validation import require_schema_valid
+    from viralscan._internal.validation import require_schema_valid
 
     runner, args, replay, _, _ = stub_run(tmp_path, monkeypatch)
     runner.run_evidence(args)
@@ -405,7 +405,7 @@ def test_zero_read_manifest_records_no_molecule_verdict(tmp_path, monkeypatch):
 def _parse_evidence(*extra):
     from unittest.mock import patch
 
-    from viralscan.menu import create_help
+    from viralscan._internal.menu import create_help
 
     argv = ["viralscan", "evidence", "run", "--run-dir", "r/", "-o", "o/", "--virus", "EBV", *extra]
     with patch("sys.argv", argv):
@@ -434,7 +434,7 @@ def test_cli_flags_reach_args_with_defaults():
     ],
 )
 def test_cli_rejects_bad_competitor_flags_before_touching_run(extra, tmp_path):
-    from viralscan.scripts.evidence_run import run_evidence
+    from viralscan._internal.scripts.evidence_run import run_evidence
 
     args = _parse_evidence(*extra)
     args.run_dir, args.output = str(tmp_path / "missing_run"), str(tmp_path / "out")

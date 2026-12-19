@@ -3,7 +3,7 @@
 ``detection.py`` now guards its Snakemake wiring behind ``run(ctx)``, so it is
 importable in the test environment. These tests exercise the real
 ``detect_genes`` / ``_count_value`` directly. The cell-type enrichment helpers
-come from the already-importable ``viralscan.enrichment`` module.
+come from the already-importable ``viralscan._internal.enrichment`` module.
 
 Audit findings covered:
   §2.1 — ``preprocessing()`` uses ``total_count >= threshold``.  We guard against
@@ -21,8 +21,8 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.enrichment import _bh_adjust, cell_type_enrichment
-from viralscan.runconfig import RunConfig
+from viralscan._internal.enrichment import _bh_adjust, cell_type_enrichment
+from viralscan._internal.runconfig import RunConfig
 
 # ---------------------------------------------------------------------------
 # Standalone re-implementation of the detection filtering logic
@@ -30,13 +30,13 @@ from viralscan.runconfig import RunConfig
 # ---------------------------------------------------------------------------
 # detection.py is now importable without Snakemake, so these tests exercise the
 # real detect_genes / _count_value instead of mirror re-implementations.
-from viralscan.scripts.detection import (
+from viralscan._internal.scripts.detection import (
     _count_value,  # noqa: F401  (re-exported for the tests below)
 )
-from viralscan.scripts.detection import (
+from viralscan._internal.scripts.detection import (
     detect_genes as _detect_genes,
 )
-from viralscan.scripts.detection import (
+from viralscan._internal.scripts.detection import (
     infected_cell_count as _infected_cell_count,
 )
 
@@ -181,7 +181,7 @@ class TestDetectionThreshold:
 class TestCellTypeEnrichment:
     """Task 2: verify enrichment math and adjusted p-values schema.
 
-    Uses the real ``cell_type_enrichment`` from ``viralscan.enrichment``
+    Uses the real ``cell_type_enrichment`` from ``viralscan._internal.enrichment``
     (extracted from detection.py so it can be imported without Snakemake globals).
     """
 
@@ -354,7 +354,7 @@ class TestSiblingCrossmapping:
         return {v: {"viral_molecules_total_est": value} for v, value in virus_umis.items()}
 
     def test_flags_weaker_sibling_above_threshold(self) -> None:
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 6b": 6944, "Human herpesvirus 6A": 33})
         unique = {"Human herpesvirus 6b": 6900.0, "Human herpesvirus 6A": 30.0}
@@ -364,7 +364,7 @@ class TestSiblingCrossmapping:
         assert "Human herpesvirus 6b" not in notes
 
     def test_no_flag_below_threshold(self) -> None:
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 6b": 200, "Human herpesvirus 6A": 10})
         unique = {"Human herpesvirus 6b": 200.0, "Human herpesvirus 6A": 10.0}
@@ -372,20 +372,20 @@ class TestSiblingCrossmapping:
         assert check_sibling_crossmapping(stats, None, unique) == {}
 
     def test_no_flag_when_sibling_absent(self) -> None:
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 6b": 6944})
         assert check_sibling_crossmapping(stats, None, {"Human herpesvirus 6b": 6900.0}) == {}
 
     def test_no_flag_for_non_sibling_viruses(self) -> None:
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Epstein-Barr virus": 5000, "Zika virus": 10})
         unique = {"Epstein-Barr virus": 5000.0, "Zika virus": 10.0}
         assert check_sibling_crossmapping(stats, None, unique) == {}
 
     def test_hsv1_hsv2_also_flagged(self) -> None:
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 1": 3000, "Human herpesvirus 2": 30})
         unique = {"Human herpesvirus 1": 3000.0, "Human herpesvirus 2": 30.0}
@@ -393,7 +393,7 @@ class TestSiblingCrossmapping:
 
     def test_ebv_case_flags_on_unique_not_allocated(self) -> None:
         """EBV SRR12682296: allocated about 5:1 (no flag before), unique about 396:1."""
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         ebv1, ebv2 = "Epstein-Barr virus", "Human gammaherpesvirus 4 type 2"
         stats = self._make_stats(**{ebv1: 594328, ebv2: 111538})
@@ -407,14 +407,14 @@ class TestSiblingCrossmapping:
 
     def test_allocated_ratio_alone_does_not_flag(self) -> None:
         """A large allocated ratio with a small unique ratio gives no note."""
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 1": 6000, "Human herpesvirus 2": 30})
         unique = {"Human herpesvirus 1": 600.0, "Human herpesvirus 2": 300.0}
         assert check_sibling_crossmapping(stats, None, unique) == {}
 
     def test_zero_unique_weaker_with_allocated_is_flagged(self) -> None:
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 1": 3000, "Human herpesvirus 2": 40})
         unique = {"Human herpesvirus 1": 2900.0, "Human herpesvirus 2": 0.0}
@@ -425,7 +425,7 @@ class TestSiblingCrossmapping:
 
     def test_dominant_is_chosen_by_unique_molecules(self) -> None:
         """The member with more allocated molecules is the weaker one by unique count."""
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 1": 900, "Human herpesvirus 2": 800})
         unique = {"Human herpesvirus 1": 5.0, "Human herpesvirus 2": 700.0}
@@ -434,22 +434,22 @@ class TestSiblingCrossmapping:
         assert "vs Human herpesvirus 2" in notes["Human herpesvirus 1"]
 
     def test_both_zero_unique_gives_no_note(self) -> None:
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 1": 900, "Human herpesvirus 2": 800})
         unique = {"Human herpesvirus 1": 0.0, "Human herpesvirus 2": 0.0}
         assert check_sibling_crossmapping(stats, None, unique) == {}
 
     def test_zero_unique_and_zero_allocated_gives_no_note(self) -> None:
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 1": 900, "Human herpesvirus 2": 0})
         unique = {"Human herpesvirus 1": 900.0, "Human herpesvirus 2": 0.0}
         assert check_sibling_crossmapping(stats, None, unique) == {}
 
     def test_threshold_is_unchanged_and_inclusive(self) -> None:
-        from viralscan.constants import SIBLING_CROSSMAP_RATIO_THRESHOLD
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.constants import SIBLING_CROSSMAP_RATIO_THRESHOLD
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         assert SIBLING_CROSSMAP_RATIO_THRESHOLD == 50.0
         stats = self._make_stats(**{"Human herpesvirus 1": 500, "Human herpesvirus 2": 10})
@@ -460,7 +460,7 @@ class TestSiblingCrossmapping:
 
     def test_without_unique_counts_falls_back_to_allocated_and_says_so(self) -> None:
         """No multimap step (no unique counts): the old allocated ratio, labelled as such."""
-        from viralscan.scripts.detection import check_sibling_crossmapping
+        from viralscan._internal.scripts.detection import check_sibling_crossmapping
 
         stats = self._make_stats(**{"Human herpesvirus 6b": 6944, "Human herpesvirus 6A": 33})
         notes = check_sibling_crossmapping(stats)
@@ -495,7 +495,7 @@ class TestHeadlineTotals:
         return adata
 
     def test_totals_cover_only_viral_genes(self):
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         totals = _headline_totals(
             self._adata(), {"A": ["V1"], "B": ["V2"]}, infected_min_molecules=1.0
@@ -510,7 +510,7 @@ class TestHeadlineTotals:
 
     def test_candidate_only_virus_is_not_headlined(self):
         """AUD-21: only detected viruses are passed in; V2 (candidate-only) adds nothing."""
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         totals = _headline_totals(self._adata(), {"A": ["V1"]})
 
@@ -519,7 +519,7 @@ class TestHeadlineTotals:
 
     def test_cells_follow_the_infected_rule_not_any_weight(self):
         """AUD-21: BC1 holds 0.5 V2 molecules, under the minimum of 1, so it is no infected cell."""
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         totals = _headline_totals(self._adata(), {"B": ["V2"]}, infected_min_molecules=1.0)
 
@@ -533,7 +533,7 @@ class TestHeadlineTotals:
         )
 
     def test_cells_are_split_by_called_mask_and_counted_once_across_viruses(self):
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         totals = _headline_totals(
             self._adata(),
@@ -547,7 +547,7 @@ class TestHeadlineTotals:
         assert totals["cells_with_virus_called"] == 1
 
     def test_subthreshold_weights_are_not_pooled_across_viruses(self):
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         adata = self._adata()
         adata.X = sp.csr_matrix([[0.6, 0.6, 0], [0, 0, 0]])
@@ -557,7 +557,7 @@ class TestHeadlineTotals:
 
     def test_totals_follow_the_selected_layer(self):
         """A rerun that swaps the allocation layer must move these numbers."""
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         adata = self._adata()
         swapped = sp.csr_matrix([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
@@ -570,7 +570,7 @@ class TestHeadlineTotals:
         assert after["selected"] == 2.0
 
     def test_no_detected_viral_genes_is_not_an_error(self):
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         totals = _headline_totals(self._adata(), {})
 
@@ -583,7 +583,7 @@ class TestHeadlineTotals:
         }
 
     def test_genes_absent_from_the_matrix_are_ignored(self):
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         totals = _headline_totals(
             self._adata(), {"A": ["V1", "NOT_IN_MATRIX"]}, infected_min_molecules=1.0
@@ -593,7 +593,7 @@ class TestHeadlineTotals:
 
     def test_virus_names_instead_of_gene_ids_raise(self):
         """SW-16: main() passed virus *names*, so every headline read 0 molecules."""
-        from viralscan.scripts.detection import _headline_totals
+        from viralscan._internal.scripts.detection import _headline_totals
 
         with pytest.raises(ValueError, match="gene IDs"):
             _headline_totals(self._adata(), {"Epstein-Barr virus": ["Epstein-Barr virus"]})
@@ -620,7 +620,7 @@ class TestStaleVirusPlots:
         return plots
 
     def test_removes_only_detection_owned_plots(self, tmp_path):
-        from viralscan.scripts.detection import clear_stale_virus_plots
+        from viralscan._internal.scripts.detection import clear_stale_virus_plots
 
         plots = self._plots(tmp_path)
         removed = clear_stale_virus_plots(tmp_path)
@@ -633,7 +633,7 @@ class TestStaleVirusPlots:
         assert not (plots / "HHV-6B_histogram.png").exists()
 
     def test_absent_plots_directory_is_not_an_error(self, tmp_path):
-        from viralscan.scripts.detection import clear_stale_virus_plots
+        from viralscan._internal.scripts.detection import clear_stale_virus_plots
 
         assert clear_stale_virus_plots(tmp_path) == []
 
@@ -677,7 +677,7 @@ class TestVirusLevelThreshold:
 
 
 def test_enrichment_table_removed_when_rerun_has_no_rows(tmp_path) -> None:
-    from viralscan.enrichment import write_cell_type_enrichment
+    from viralscan._internal.enrichment import write_cell_type_enrichment
 
     (tmp_path / "results").mkdir()
     stale = tmp_path / "results" / "cell_type_enrichment.tsv"
@@ -705,8 +705,8 @@ def test_default_infected_rule_needs_two_molecules():
     """INFECTED-MINMOL-02: one molecule is sub-threshold by default, two infect the cell."""
     import anndata as ad
 
-    from viralscan.defaults import DEFAULTS
-    from viralscan.scripts.detection import compute_stats
+    from viralscan._internal.defaults import DEFAULTS
+    from viralscan._internal.scripts.detection import compute_stats
 
     X = sp.csr_matrix([[1.0, 5.0], [2.0, 5.0], [0.0, 5.0]])
     a = ad.AnnData(

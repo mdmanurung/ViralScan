@@ -13,7 +13,7 @@ import pytest
 class TestHostresponseParser:
     def test_help_exits_zero(self) -> None:
         with patch("sys.argv", ["viralscan", "rerun", "hostresponse", "--help"]):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             with pytest.raises(SystemExit) as exc:
                 create_help()
@@ -24,7 +24,7 @@ class TestHostresponseParser:
             "sys.argv",
             ["viralscan", "rerun", "hostresponse", "--run-dir", "out/", "--host-h5ad", "host.h5ad"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args._subcommand == "hostresponse"
@@ -34,14 +34,14 @@ class TestHostresponseParser:
 
     def test_requires_output(self) -> None:
         with patch("sys.argv", ["viralscan", "rerun", "hostresponse", "--host-h5ad", "host.h5ad"]):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             with pytest.raises(SystemExit):
                 create_help()
 
     def test_requires_host_h5ad(self) -> None:
         with patch("sys.argv", ["viralscan", "rerun", "hostresponse", "--run-dir", "out/"]):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             with pytest.raises(SystemExit):
                 create_help()
@@ -60,7 +60,7 @@ class TestHostresponseParser:
                 "--no-use-hvg",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.use_hvg is False
@@ -70,7 +70,7 @@ class TestHostresponseParser:
             "sys.argv",
             ["viralscan", "rerun", "hostresponse", "--run-dir", "out/", "--host-h5ad", "h.h5ad"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.use_hvg is True
@@ -90,7 +90,7 @@ class TestHostresponseParser:
                 "3",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.n_seeds == 3
@@ -100,7 +100,7 @@ class TestHostresponseParser:
             "sys.argv",
             ["viralscan", "rerun", "hostresponse", "--run-dir", "out/", "--host-h5ad", "h.h5ad"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.n_seeds is None
@@ -119,7 +119,7 @@ class TestHostresponseParser:
                 "--enrichment",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.enrichment is True
@@ -129,7 +129,7 @@ class TestHostresponseParser:
             "sys.argv",
             ["viralscan", "rerun", "hostresponse", "--run-dir", "out/", "--host-h5ad", "h.h5ad"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.enrichment is False
@@ -149,7 +149,7 @@ class TestHostresponseParser:
                 "0.75",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.stab_min_prob == pytest.approx(0.75)
@@ -169,7 +169,7 @@ class TestHostresponseParser:
                 "3",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.hostresponse_min_umi == 3
@@ -180,7 +180,7 @@ class TestHostresponseParser:
 
 def _make_sample_dir(tmp_path: Path, output_suffix: str = "/") -> Path:
     """Create a minimal viralscan output dir with config.yaml and analysis.txt."""
-    from viralscan.runconfig import RunConfig
+    from viralscan._internal.runconfig import RunConfig
 
     sample_dir = tmp_path / "sample"
     sample_dir.mkdir()
@@ -245,10 +245,13 @@ class TestRunHostresponseSubcommand:
         mock_kb.current_adata.return_value = fake_h5ad
 
         with (
-            patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb),
-            patch("viralscan.scripts.hostresponse.run_hostresponse") as mock_run,
+            patch(
+                "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output",
+                return_value=mock_kb,
+            ),
+            patch("viralscan._internal.scripts.hostresponse.run_hostresponse") as mock_run,
         ):
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             _run_hostresponse_subcommand(_make_args(sample_dir))
 
@@ -260,7 +263,7 @@ class TestRunHostresponseSubcommand:
         fake_h5ad.touch()
         mock_kb = MagicMock()
         mock_kb.current_adata.return_value = fake_h5ad
-        from viralscan.menu import _run_hostresponse_subcommand
+        from viralscan._internal.menu import _run_hostresponse_subcommand
 
         for output, expected in (
             (None, (sample_dir / "posthoc" / "hostresponse").resolve()),
@@ -270,9 +273,10 @@ class TestRunHostresponseSubcommand:
             args.output = output
             with (
                 patch(
-                    "viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb
+                    "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output",
+                    return_value=mock_kb,
                 ),
-                patch("viralscan.scripts.hostresponse.run_hostresponse") as mock_run,
+                patch("viralscan._internal.scripts.hostresponse.run_hostresponse") as mock_run,
             ):
                 _run_hostresponse_subcommand(args)
             assert Path(mock_run.call_args.kwargs["out_dir"]) == expected
@@ -286,10 +290,13 @@ class TestRunHostresponseSubcommand:
         mock_kb.current_adata.return_value = fake_h5ad
 
         with (
-            patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb),
-            patch("viralscan.scripts.hostresponse.run_hostresponse") as mock_run,
+            patch(
+                "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output",
+                return_value=mock_kb,
+            ),
+            patch("viralscan._internal.scripts.hostresponse.run_hostresponse") as mock_run,
         ):
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             _run_hostresponse_subcommand(_make_args(sample_dir, host_h5ad="custom_host.h5ad"))
 
@@ -305,10 +312,13 @@ class TestRunHostresponseSubcommand:
         mock_kb.current_adata.return_value = fake_h5ad
 
         with (
-            patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb),
-            patch("viralscan.scripts.hostresponse.run_hostresponse") as mock_run,
+            patch(
+                "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output",
+                return_value=mock_kb,
+            ),
+            patch("viralscan._internal.scripts.hostresponse.run_hostresponse") as mock_run,
         ):
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             _run_hostresponse_subcommand(_make_args(sample_dir))
 
@@ -324,10 +334,13 @@ class TestRunHostresponseSubcommand:
         mock_kb.current_adata.return_value = fake_h5ad
 
         with (
-            patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb),
-            patch("viralscan.scripts.hostresponse.run_hostresponse") as mock_run,
+            patch(
+                "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output",
+                return_value=mock_kb,
+            ),
+            patch("viralscan._internal.scripts.hostresponse.run_hostresponse") as mock_run,
         ):
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             _run_hostresponse_subcommand(_make_args(sample_dir, n_seeds=2))
 
@@ -343,10 +356,13 @@ class TestRunHostresponseSubcommand:
         mock_kb.current_adata.return_value = fake_h5ad
 
         with (
-            patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb),
-            patch("viralscan.scripts.hostresponse.run_hostresponse") as mock_run,
+            patch(
+                "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output",
+                return_value=mock_kb,
+            ),
+            patch("viralscan._internal.scripts.hostresponse.run_hostresponse") as mock_run,
         ):
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             _run_hostresponse_subcommand(_make_args(sample_dir, enrichment=True))
 
@@ -358,13 +374,13 @@ class TestRunHostresponseSubcommand:
         empty_dir.mkdir()
 
         with pytest.raises(SystemExit) as exc:
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             _run_hostresponse_subcommand(_make_args(empty_dir))
         assert exc.value.code == 1
 
     def test_dies_when_analysis_txt_missing(self, tmp_path: Path) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         sample_dir = tmp_path / "sample"
         sample_dir.mkdir()
@@ -373,7 +389,7 @@ class TestRunHostresponseSubcommand:
         # log/analysis.txt deliberately absent
 
         with pytest.raises(SystemExit) as exc:
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             _run_hostresponse_subcommand(_make_args(sample_dir))
         assert exc.value.code == 1
@@ -386,10 +402,13 @@ class TestRunHostresponseSubcommand:
         mock_kb.current_adata.return_value = sample_dir / "nonexistent.h5ad"
 
         with (
-            patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb),
+            patch(
+                "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output",
+                return_value=mock_kb,
+            ),
             pytest.raises(SystemExit) as exc,
         ):
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             _run_hostresponse_subcommand(_make_args(sample_dir))
         assert exc.value.code == 1
@@ -399,7 +418,7 @@ class TestRunHostresponseSubcommand:
 
 
 def _wire(**overrides) -> dict:
-    from viralscan.runconfig import RunConfig
+    from viralscan._internal.runconfig import RunConfig
 
     cfg = RunConfig(output="out/", multimapping=True, detection_threshold=1)
     return {**cfg.to_dict(), **overrides}
@@ -407,39 +426,39 @@ def _wire(**overrides) -> dict:
 
 class TestNSeedsValidation:
     def test_max_seeds_matches_fixed_seed_list(self) -> None:
-        from viralscan.defaults import HOSTRESPONSE_MAX_SEEDS
-        from viralscan.scripts.hostresponse import DEFAULT_SEEDS
+        from viralscan._internal.defaults import HOSTRESPONSE_MAX_SEEDS
+        from viralscan._internal.scripts.hostresponse import DEFAULT_SEEDS
 
         assert len(DEFAULT_SEEDS) == HOSTRESPONSE_MAX_SEEDS
 
     @pytest.mark.parametrize("bad", [0, -1, 7, 100])
     def test_resolve_seeds_rejects_out_of_range(self, bad: int) -> None:
-        from viralscan.scripts.hostresponse import resolve_seeds
+        from viralscan._internal.scripts.hostresponse import resolve_seeds
 
         with pytest.raises(ValueError, match="--n-seeds"):
             resolve_seeds(bad)
 
     @pytest.mark.parametrize("n", [1, 3, 6])
     def test_resolve_seeds_takes_prefix(self, n: int) -> None:
-        from viralscan.scripts.hostresponse import DEFAULT_SEEDS, resolve_seeds
+        from viralscan._internal.scripts.hostresponse import DEFAULT_SEEDS, resolve_seeds
 
         assert resolve_seeds(n) == DEFAULT_SEEDS[:n]
 
     @pytest.mark.parametrize("bad", [0, -1, 7])
     def test_runconfig_rejects_bad_value(self, bad: int) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         with pytest.raises(ValueError, match="hostresponse_n_seeds"):
             RunConfig.from_snakemake_config(_wire(hostresponse_n_seeds=bad))
 
     def test_runconfig_zero_is_not_defaulted(self) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         with pytest.raises(ValueError):
             RunConfig.from_snakemake_config(_wire(hostresponse_n_seeds=0))
 
     def test_runconfig_absent_means_default(self) -> None:
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         wire = _wire()
         wire.pop("hostresponse_n_seeds", None)
@@ -452,10 +471,13 @@ class TestNSeedsValidation:
         mock_kb = MagicMock()
         mock_kb.current_adata.return_value = fake_h5ad
         with (
-            patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb),
-            patch("viralscan.scripts.hostresponse.run_hostresponse") as mock_run,
+            patch(
+                "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output",
+                return_value=mock_kb,
+            ),
+            patch("viralscan._internal.scripts.hostresponse.run_hostresponse") as mock_run,
         ):
-            from viralscan.menu import _run_hostresponse_subcommand
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             with pytest.raises(SystemExit):
                 _run_hostresponse_subcommand(_make_args(sample_dir, n_seeds=7))
@@ -478,8 +500,10 @@ class TestEvaluationSettingsValidation:
             permutation_unit="cell_within_block",
             permutation_block="donor",
         )
-        with patch("viralscan.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb):
-            from viralscan.menu import _run_hostresponse_subcommand
+        with patch(
+            "viralscan._internal.kb_outputs.KbCountOutputs.from_config_output", return_value=mock_kb
+        ):
+            from viralscan._internal.menu import _run_hostresponse_subcommand
 
             with pytest.raises(SystemExit) as exc:
                 _run_hostresponse_subcommand(args)
@@ -492,7 +516,7 @@ class TestViralFileChoice:
     """The subcommand names viruses like the Snakemake rule: identity table first."""
 
     def test_prefers_the_identity_table_when_present(self, tmp_path: Path) -> None:
-        from viralscan.menu import _hostresponse_viral_file
+        from viralscan._internal.menu import _hostresponse_viral_file
 
         sample_dir = _make_sample_dir(tmp_path)
         table = sample_dir / "results" / "virus_identity.tsv"
@@ -502,7 +526,7 @@ class TestViralFileChoice:
         assert _hostresponse_viral_file(sample_dir, analysis) == table
 
     def test_falls_back_to_analysis_txt(self, tmp_path: Path) -> None:
-        from viralscan.menu import _hostresponse_viral_file
+        from viralscan._internal.menu import _hostresponse_viral_file
 
         sample_dir = _make_sample_dir(tmp_path)
         analysis = sample_dir / "log" / "analysis.txt"

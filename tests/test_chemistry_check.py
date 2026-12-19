@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from viralscan import chemistry_check as cc
+from viralscan._internal import chemistry_check as cc
 
 random.seed(7)
 

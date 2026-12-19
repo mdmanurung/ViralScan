@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import menu, posthoc_record, rundir
-from viralscan.cli.parsers import parse_args
-from viralscan.discovery import DiscoveryError
-from viralscan.run_safety import RunSafetyError, require_fresh_output
+from viralscan._internal import menu, posthoc_record, rundir
+from viralscan._internal.cli.parsers import parse_args
+from viralscan._internal.discovery import DiscoveryError
+from viralscan._internal.run_safety import RunSafetyError, require_fresh_output
 
 SAMPLE_VERB_ARGV = {
     "evidence": ["evidence", "run", "--virus", "EBV"],
@@ -88,7 +88,7 @@ def _capture_handler(monkeypatch, verb: str, seen: list) -> None:
         seen.append(args)
 
     if verb == "evidence":
-        from viralscan.scripts import evidence_run
+        from viralscan._internal.scripts import evidence_run
 
         monkeypatch.setattr(evidence_run, "run_evidence", grab)
     else:
@@ -151,7 +151,7 @@ def test_guard_refuses_output_in_the_primary_tree(tmp_path, force):
 
 
 def test_discover_output_uses_the_same_guard(tmp_path):
-    from viralscan import discovery
+    from viralscan._internal import discovery
 
     root = make_root(tmp_path)
     with pytest.raises(DiscoveryError, match="inside the ViralScan run"):

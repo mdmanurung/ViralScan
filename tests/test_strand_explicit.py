@@ -9,9 +9,9 @@ import logging
 
 import pytest
 
-from viralscan import kbparams, menu
-from viralscan.chemistry import Detection
-from viralscan.tchem import Opinion, TchemCall
+from viralscan._internal import kbparams, menu
+from viralscan._internal.chemistry import Detection
+from viralscan._internal.tchem import Opinion, TchemCall
 
 
 def _blocks(layout="10x 3' v2", status="agree", strand=None, sample="s"):

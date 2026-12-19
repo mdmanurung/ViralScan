@@ -7,13 +7,15 @@ import numpy as np
 import scipy.io
 import scipy.sparse as sp
 
-from viralscan.scripts import cellcalling
+from viralscan._internal.scripts import cellcalling
 
 ROOT = Path(__file__).parents[1]
 
 
 def test_no_deprecated_use_highly_variable():
-    assert "use_highly_variable" not in (ROOT / "src/viralscan/scripts/umap.py").read_text()
+    assert (
+        "use_highly_variable" not in (ROOT / "src/viralscan/_internal/scripts/umap.py").read_text()
+    )
 
 
 def test_scanpy_lower_bound_in_pyproject():

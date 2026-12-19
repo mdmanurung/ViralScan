@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection as d
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection as d
 
 
 def draw(tmp_path, x, host, called):

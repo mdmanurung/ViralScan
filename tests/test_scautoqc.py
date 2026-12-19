@@ -11,7 +11,7 @@ def test_scautoqc_adds_flags_and_qc_umap_without_changing_matrix():
     pytest.importorskip("leidenalg")  # QC-cluster step; not in the base test env
     from scipy import sparse
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     rng = np.random.default_rng(19)
     X = sparse.csr_matrix(rng.poisson(3, size=(80, 665)).astype(np.float32))
@@ -44,7 +44,7 @@ def test_scautoqc_adds_flags_and_qc_umap_without_changing_matrix():
 
 
 def test_scautoqc_cli_is_opt_in_and_recorded_in_run_config():
-    from viralscan.menu import _build_run_config, build_parser
+    from viralscan._internal.menu import _build_run_config, build_parser
 
     base = ["run", "--r1", "R1.fq", "--r2", "R2.fq", "-o", "out", "-x", "10xv3"]
     default_args = build_parser().parse_args(base)
@@ -71,8 +71,8 @@ def _toy(ad, n_obs=40):
 def test_flag_off_adds_no_config_key_and_no_rule(tmp_path):
     from pathlib import Path
 
-    from viralscan.menu import _build_run_config, build_parser
-    from viralscan.runconfig import RunConfig
+    from viralscan._internal.menu import _build_run_config, build_parser
+    from viralscan._internal.runconfig import RunConfig
 
     base = ["run", "--r1", "R1.fq", "--r2", "R2.fq", "-o", "out", "-x", "10xv3"]
     cfg = _build_run_config(build_parser().parse_args(base), "out/", "i", "t", "a", "b")
@@ -88,7 +88,7 @@ def test_missing_sctk_gives_clear_error(monkeypatch):
     ad = pytest.importorskip("anndata")
     import sys
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     monkeypatch.setitem(sys.modules, "sctk", None)  # makes `import sctk` raise ImportError
     with pytest.raises(RuntimeError, match=r"viralscan\[scautoqc\]"):
@@ -98,7 +98,7 @@ def test_missing_sctk_gives_clear_error(monkeypatch):
 def test_missing_sctk_stops_the_run_at_startup(monkeypatch):
     import importlib.util
 
-    from viralscan import menu
+    from viralscan._internal import menu
 
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
     with pytest.raises(SystemExit):
@@ -110,7 +110,7 @@ def test_all_cells_fail_does_not_remove_or_crash(monkeypatch):
     ad = pytest.importorskip("anndata")
     sctk = pytest.importorskip("sctk")
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     def all_fail(host_adata, cell_qc_key, **_):
         host_adata.obs[cell_qc_key] = False
@@ -127,7 +127,7 @@ def test_unrelated_type_error_is_not_swallowed(monkeypatch):
     ad = pytest.importorskip("anndata")
     sctk = pytest.importorskip("sctk")
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     def boom(host_adata, cell_qc_key, **_):
         host_adata.obs[cell_qc_key] = False  # all-fail state, but the message is unrelated
@@ -142,7 +142,7 @@ def test_flags_only_n_obs_and_cell_set_recorded():
     ad = pytest.importorskip("anndata")
     pytest.importorskip("sctk")
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     adata = _toy(ad, 5)  # <6 cells: clustering (leidenalg) is skipped
     names = adata.obs_names.copy()
@@ -160,7 +160,7 @@ def test_only_called_barcodes_are_scored(monkeypatch):
 
     from scipy import sparse
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     adata = _toy(ad, 40)
     # multimap H5ADs carry sparse non-QC obsm (viral_groups_*); they must pass through untouched
@@ -192,7 +192,7 @@ def test_host_only_metrics_and_curated_globins_without_leiden():
     ad = pytest.importorskip("anndata")
     pytest.importorskip("sctk")
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     adata = _toy(ad, 5)
     names = list(adata.var_names)
@@ -214,7 +214,7 @@ def test_host_only_metrics_and_curated_globins_without_leiden():
 def test_biomart_failure_is_actionable(monkeypatch):
     sc = pytest.importorskip("scanpy")
 
-    from viralscan.scautoqc import query_gene_annotations
+    from viralscan._internal.scautoqc import query_gene_annotations
 
     def down(*_a, **_k):
         raise ConnectionError("no route")
@@ -254,7 +254,7 @@ def _flaky_biomart(monkeypatch, fail_times):
 
 
 def test_biomart_transient_error_is_retried(monkeypatch):
-    from viralscan.scautoqc import query_gene_annotations
+    from viralscan._internal.scautoqc import query_gene_annotations
 
     calls = _flaky_biomart(monkeypatch, fail_times=2)
     out = query_gene_annotations(["ENSG00000000001"])
@@ -263,7 +263,7 @@ def test_biomart_transient_error_is_retried(monkeypatch):
 
 
 def test_biomart_persistent_error_raises_after_all_attempts(monkeypatch):
-    from viralscan.scautoqc import query_gene_annotations
+    from viralscan._internal.scautoqc import query_gene_annotations
 
     calls = _flaky_biomart(monkeypatch, fail_times=99)
     with pytest.raises(RuntimeError, match="after 3 attempts.*scautoqc_gene_annotations.tsv"):
@@ -274,7 +274,7 @@ def test_biomart_persistent_error_raises_after_all_attempts(monkeypatch):
 def test_globin_pattern_matches_human_and_mouse_but_not_lookalikes():
     import re
 
-    from viralscan.scautoqc import GLOBIN_PATTERN
+    from viralscan._internal.scautoqc import GLOBIN_PATTERN
 
     hits = ["HBA1", "HBB", "HBG2", "HBZ", "HBA-A1", "HBA-A2", "HBB-BS", "HBB-BT", "HBB-Y", "HBQ1A"]
     misses = ["HBEGF", "HBP1", "HBS1L", "HBB-FOO", "HBA-A3"]
@@ -287,7 +287,7 @@ def test_sctk_gmm_retry_accepts_warm_start():
     pytest.importorskip("sctk")
     from sctk import _pipeline
 
-    from viralscan.scautoqc import _patch_sctk_gmm
+    from viralscan._internal.scautoqc import _patch_sctk_gmm
 
     _patch_sctk_gmm()
     x = np.random.default_rng(0).normal(size=(200, 1))
@@ -306,7 +306,7 @@ def test_zero_host_count_cells_do_not_crash_qc_clustering():
     pytest.importorskip("sctk")
     pytest.importorskip("leidenalg")
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     adata = _toy(ad, 40)
     # Zero out host counts in 5 called cells and zero HBA1 everywhere (constant 0% hb).
@@ -329,7 +329,7 @@ def test_all_zero_host_counts_skips_clustering_gracefully():
     pytest.importorskip("sctk")
     from scipy import sparse
 
-    from viralscan.scautoqc import add_scautoqc
+    from viralscan._internal.scautoqc import add_scautoqc
 
     adata = _toy(ad, 10)
     adata.X = sparse.csr_matrix(adata.X.shape, dtype=np.float32)

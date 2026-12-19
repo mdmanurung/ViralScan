@@ -13,9 +13,9 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.detection import build_sensitivity_records, build_sensitivity_table
-from viralscan.sensitivity import LOD95_MOLECULES, SENSITIVITY_COLUMNS, lod95_per_10k
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts.detection import build_sensitivity_records, build_sensitivity_table
+from viralscan._internal.sensitivity import LOD95_MOLECULES, SENSITIVITY_COLUMNS, lod95_per_10k
 
 HOST_MOLECULES = 3_000_000.0
 VIRAL_MOLECULES = 3.0

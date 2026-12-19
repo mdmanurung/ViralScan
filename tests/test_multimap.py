@@ -28,10 +28,10 @@ from scipy import sparse
 # *_buggy helpers below remain re-implementations — deliberate negative controls
 # that reproduce the original bug for contrast.
 # ---------------------------------------------------------------------------
-from viralscan.multimapping import build_multimap_layers
-from viralscan.scripts import multimap
-from viralscan.scripts.multimap import prepare_resolved_bus
-from viralscan.utils import strip_gem_group as _strip_10x_suffix
+from viralscan._internal.multimapping import build_multimap_layers
+from viralscan._internal.scripts import multimap
+from viralscan._internal.scripts.multimap import prepare_resolved_bus
+from viralscan._internal.utils import strip_gem_group as _strip_10x_suffix
 
 
 def _fake_bustools_run(calls: list[list[str]]):

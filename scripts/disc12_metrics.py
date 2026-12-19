@@ -199,7 +199,7 @@ def cell_metrics(out_dir: Path, in_panel, truth: dict[str, float]) -> dict:
 
 
 def load_truth(path: Path) -> dict[str, float]:
-    from viralscan.utils import strip_gem_group
+    from viralscan._internal.utils import strip_gem_group
 
     rows = tsv(path)
     if not rows or not {"barcode", "molecules"} <= set(rows[0]):

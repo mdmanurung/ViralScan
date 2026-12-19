@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import star_hostvirus, star_run, validation
-from viralscan.scripts import host_filter
+from viralscan._internal import star_hostvirus, star_run, validation
+from viralscan._internal.scripts import host_filter
 
 
 def test_missing_tools_keeps_order_and_reports_only_absent(monkeypatch) -> None:

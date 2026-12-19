@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import virus_catalog
-from viralscan.virus_identity import (
+from viralscan._internal import virus_catalog
+from viralscan._internal.virus_identity import (
     CATALOGUED,
     COMBINED,
     HOST,
@@ -346,7 +346,7 @@ class TestBuildIdentityTable:
         assert genes["NC_009334_gene1"].sibling_group == genes["NC_007605.1_gene1"].sibling_group
 
     def test_uncatalogued_gene_is_named_by_accession_and_warned(self, tmp_path, caplog):
-        with caplog.at_level(logging.WARNING, logger="viralscan.virus_identity"):
+        with caplog.at_level(logging.WARNING, logger="viralscan._internal.virus_identity"):
             gene = self._table(tmp_path).by_gene()["MY_VIRUS_g1"]
         assert (gene.virus_key, gene.virus_name) == ("accession:MY000001.1", "MY000001.1")
         assert "1 viral gene(s) on 1 genome(s) are not in the virus catalogue" in caplog.text

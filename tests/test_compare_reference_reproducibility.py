@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import compare_reference_reproducibility as cmp  # noqa: E402
 
-from viralscan.scripts import build_reference as builder  # noqa: E402
+from viralscan._internal.scripts import build_reference as builder  # noqa: E402
 
 
 def _audit(tmp_path, name, fasta_text):

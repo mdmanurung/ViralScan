@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts import ncbi_fetch as candidate
+from viralscan._internal.scripts import ncbi_fetch as candidate
 
 spec = importlib.util.spec_from_file_location(
     "original_genbank", Path(__file__).parent / "_frozen_oracles/frozen_genbank_gtf_d056986.py"

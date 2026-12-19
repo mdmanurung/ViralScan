@@ -13,7 +13,7 @@ from extras.viralscan_curation.repeat_merges import (
     find_t2g,
     load_repeat_merges,
 )
-from viralscan.sensitivity import DEFAULT_K
+from viralscan._internal.sensitivity import DEFAULT_K
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA = REPO_ROOT / "src" / "viralscan" / "data"

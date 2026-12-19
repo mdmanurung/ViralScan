@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.defaults import DEFAULTS
-from viralscan.multimapping import (
+from viralscan._internal.defaults import DEFAULTS
+from viralscan._internal.multimapping import (
     MULTIMAP_EVIDENCE_COLUMNS,
     build_multimap_layers,
     em_cell_abundances,
@@ -17,7 +17,7 @@ from viralscan.multimapping import (
     should_write_multimap_evidence,
     summarize_multimap_evidence,
 )
-from viralscan.runconfig import RunConfig
+from viralscan._internal.runconfig import RunConfig
 
 
 def _toy_bus() -> pd.DataFrame:
@@ -554,7 +554,7 @@ def test_get_layer_never_looks_up_a_none_key() -> None:
     """anndata 0.13 resolves layers.get(None) to X; a name with no alias must give the default."""
     from types import SimpleNamespace
 
-    from viralscan.utils import get_layer
+    from viralscan._internal.utils import get_layer
 
     class XOnNone(dict):
         def get(self, key, default=None):

@@ -31,12 +31,12 @@ from unittest.mock import patch
 
 import pytest
 
-from viralscan.anellovirus import merged_name_map
-from viralscan.scripts.build_reference import (
+from viralscan._internal.anellovirus import merged_name_map
+from viralscan._internal.scripts.build_reference import (
     _gtf_from_merged_fasta,
     build_anellovirus_reference,
 )
-from viralscan.virus_grouping import group_genes_by_virus, virus_name_for_gene
+from viralscan._internal.virus_grouping import group_genes_by_virus, virus_name_for_gene
 
 # Two real accessions from the packaged TSV covering different genera.
 _ACC_ALPHA = "NC_002076.2"  # Alphatorquevirus  (viralscan-refseq source)
@@ -121,7 +121,7 @@ class TestAnellovirusLabelingChain:
         fake_gtf.write_text("")
 
         with patch(
-            "viralscan.scripts.ncbi_fetch.fetch_reference",
+            "viralscan._internal.scripts.ncbi_fetch.fetch_reference",
             return_value=(fake_fasta, fake_gtf),
         ):
             result = build_anellovirus_reference(

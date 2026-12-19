@@ -6,10 +6,10 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from viralscan import anellovirus
-from viralscan.scripts import detection
-from viralscan.virus_grouping import virus_facts
-from viralscan.virus_identity import GeneIdentity, VirusIdentityTable
+from viralscan._internal import anellovirus
+from viralscan._internal.scripts import detection
+from viralscan._internal.virus_grouping import virus_facts
+from viralscan._internal.virus_identity import GeneIdentity, VirusIdentityTable
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(

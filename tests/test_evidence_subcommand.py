@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from viralscan.runconfig import RunConfig
+from viralscan._internal.runconfig import RunConfig
 
 # ── Parser tests (no heavy deps) ──────────────────────────────────────────────
 
@@ -15,7 +15,7 @@ from viralscan.runconfig import RunConfig
 class TestEvidenceParser:
     def test_help_exits_zero(self) -> None:
         with patch("sys.argv", ["viralscan", "evidence", "run", "--help"]):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             with pytest.raises(SystemExit) as exc:
                 create_help()
@@ -26,7 +26,7 @@ class TestEvidenceParser:
             "sys.argv",
             ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args._subcommand == "evidence"
@@ -36,7 +36,7 @@ class TestEvidenceParser:
             "sys.argv",
             ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.run_dir == "run/"
@@ -44,7 +44,7 @@ class TestEvidenceParser:
 
     def test_requires_run_dir(self) -> None:
         with patch("sys.argv", ["viralscan", "evidence", "run", "-o", "out/", "--virus", "EBV"]):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             with pytest.raises(SystemExit):
                 create_help()
@@ -54,7 +54,7 @@ class TestEvidenceParser:
         with patch(
             "sys.argv", ["viralscan", "evidence", "run", "--run-dir", "run/", "--virus", "EBV"]
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             assert create_help().output is None
 
@@ -63,7 +63,7 @@ class TestEvidenceParser:
             "sys.argv",
             ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.blast is False
@@ -84,15 +84,15 @@ class TestEvidenceParser:
                 "--blast",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.blast is True
 
     def test_virus_is_optional_at_parse_time_and_required_for_a_target_run(self) -> None:
         """E2E-REVIEWCAND-01: --review-candidates needs no target, so the check moved to run time."""
-        from viralscan.menu import create_help
-        from viralscan.scripts.evidence_run import run_evidence
+        from viralscan._internal.menu import create_help
+        from viralscan._internal.scripts.evidence_run import run_evidence
 
         with patch("sys.argv", ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/"]):
             args = create_help()
@@ -106,7 +106,7 @@ class TestEvidenceParser:
             "sys.argv",
             ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.virus == "EBV"
@@ -116,7 +116,7 @@ class TestEvidenceParser:
             "sys.argv",
             ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.cores == 4
@@ -138,7 +138,7 @@ class TestEvidenceParser:
                 "8",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.cores == 8
@@ -148,7 +148,7 @@ class TestEvidenceParser:
             "sys.argv",
             ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.viral_fasta is None
@@ -170,7 +170,7 @@ class TestEvidenceParser:
                 "v.fa",
             ],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.viral_fasta == "v.fa"
@@ -180,7 +180,7 @@ class TestEvidenceParser:
             "sys.argv",
             ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.verbose is False
@@ -190,7 +190,7 @@ class TestEvidenceParser:
             "sys.argv",
             ["viralscan", "evidence", "run", "--run-dir", "run/", "-o", "out/", "--virus", "EBV"],
         ):
-            from viralscan.menu import create_help
+            from viralscan._internal.menu import create_help
 
             args = create_help()
         assert args.quiet is False
@@ -230,7 +230,7 @@ def _make_evidence_args(**overrides) -> MagicMock:
 class TestEvidenceDispatch:
     def test_calls_run_evidence(self, tmp_path: Path) -> None:
         """The real argv parser must route `evidence` to run_evidence exactly once."""
-        from viralscan.menu import main
+        from viralscan._internal.menu import main
 
         root = _completed_run(tmp_path)
 
@@ -249,7 +249,7 @@ class TestEvidenceDispatch:
                     "EBV",
                 ],
             ),
-            patch("viralscan.scripts.evidence_run.run_evidence") as mock_run,
+            patch("viralscan._internal.scripts.evidence_run.run_evidence") as mock_run,
         ):
             main()
 
@@ -265,10 +265,10 @@ class TestEvidenceDispatch:
         )
 
         with (
-            patch("viralscan.menu.create_help", return_value=args),
-            patch("viralscan.scripts.evidence_run.run_evidence") as mock_run,
+            patch("viralscan._internal.menu.create_help", return_value=args),
+            patch("viralscan._internal.scripts.evidence_run.run_evidence") as mock_run,
         ):
-            from viralscan.menu import main
+            from viralscan._internal.menu import main
 
             main()
 
@@ -282,11 +282,11 @@ class TestEvidenceDispatch:
         args._subcommand = "hostresponse"
 
         with (
-            patch("viralscan.menu.create_help", return_value=args),
-            patch("viralscan.scripts.evidence_run.run_evidence") as mock_run,
-            patch("viralscan.menu._run_hostresponse_subcommand"),
+            patch("viralscan._internal.menu.create_help", return_value=args),
+            patch("viralscan._internal.scripts.evidence_run.run_evidence") as mock_run,
+            patch("viralscan._internal.menu._run_hostresponse_subcommand"),
         ):
-            from viralscan.menu import main
+            from viralscan._internal.menu import main
 
             main()
 
@@ -307,7 +307,7 @@ class TestReplayFastqs:
 
     def test_uses_host_filtered_reads_when_present(self) -> None:
 
-        from viralscan.scripts.evidence_run import replay_fastqs
+        from viralscan._internal.scripts.evidence_run import replay_fastqs
 
         config = RunConfig(
             sample1="raw_R1.fq.gz",
@@ -322,7 +322,7 @@ class TestReplayFastqs:
 
     def test_falls_back_to_raw_reads_for_configs_without_kb_paths(self) -> None:
 
-        from viralscan.scripts.evidence_run import replay_fastqs
+        from viralscan._internal.scripts.evidence_run import replay_fastqs
 
         config = RunConfig(sample1="raw_R1.fq.gz", sample2="raw_R2.fq.gz", kb_r1="", kb_r2="")
         assert replay_fastqs(config) == ("raw_R1.fq.gz", "raw_R2.fq.gz")
@@ -338,7 +338,7 @@ class TestReplayFastqs:
         """
         from types import SimpleNamespace
 
-        from viralscan.scripts import evidence_run
+        from viralscan._internal.scripts import evidence_run
 
         run_dir = tmp_path / "run"
         run_dir.mkdir()
@@ -518,7 +518,7 @@ class TestReplayFastqs:
         import json
         import tracemalloc
 
-        from viralscan.scripts.evidence_run import _write_evidence_manifest
+        from viralscan._internal.scripts.evidence_run import _write_evidence_manifest
 
         out = tmp_path / "ev"
         out.mkdir()
@@ -640,8 +640,8 @@ def test_manifest_records_minimap2_version_and_options_without_competition(tmp_p
     import json
     import stat
 
-    from viralscan.evidence import MINIMAP2_ALIGN_OPTIONS
-    from viralscan.scripts.evidence_run import _write_evidence_manifest
+    from viralscan._internal.evidence import MINIMAP2_ALIGN_OPTIONS
+    from viralscan._internal.scripts.evidence_run import _write_evidence_manifest
 
     fake = tmp_path / "bin" / "minimap2"
     fake.parent.mkdir()

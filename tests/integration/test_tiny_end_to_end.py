@@ -60,9 +60,9 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.evidence import have_tools
-from viralscan.outputs import analysis_genes_path
-from viralscan.validation import tool_path
+from viralscan._internal.evidence import have_tools
+from viralscan._internal.outputs import analysis_genes_path
+from viralscan._internal.validation import tool_path
 
 pytestmark = pytest.mark.integration
 
@@ -79,8 +79,8 @@ EXPECTED_ARTIFACTS = (
     "results/viral_summary.tsv",
     "results/per_cell_viral.tsv",
     "results/reference_provenance.json",
-    "kb-python/counts_unfiltered/adata_multimap.h5ad",
-    "kb-python/output.resolved.sorted.bus",
+    "intermediate/kb-python/counts_unfiltered/adata_multimap.h5ad",
+    "intermediate/kb-python/output.resolved.sorted.bus",
     "log/kb.done",
     "log/multimap.done",
     "log/detection.done",
@@ -89,7 +89,7 @@ EXPECTED_ARTIFACTS = (
 
 def _viralscan(*args: str, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-m", "viralscan.menu", *args],
+        [sys.executable, "-m", "viralscan._internal.menu", *args],
         cwd=cwd,
         check=True,
         capture_output=True,
@@ -119,7 +119,7 @@ def _run_tiny(work: Path, *extra: str, manifest: bool = False) -> Path:
     )
 
     if manifest:
-        from viralscan.virus_identity import write_build_manifest
+        from viralscan._internal.virus_identity import write_build_manifest
 
         write_build_manifest(index, ["HOST_GENE"], ["VIRUS_TARGET"], {"builder": "test"})
         gtf_args: tuple[str, ...] = ()
@@ -298,7 +298,7 @@ class TestCompletionMarker:
             [
                 sys.executable,
                 "-m",
-                "viralscan.menu",
+                "viralscan._internal.menu",
                 "check",
                 "run",
                 "--run-dir",
@@ -320,7 +320,9 @@ class TestStrandIsPassedToKb:
     def test_run_completes_and_kb_log_shows_the_flag(self, strand_run) -> None:
         sample = _sample_dir(strand_run)
         assert (sample / "log" / "kb.done").is_file()
-        log = (sample / "kb-python" / "kb_info.json").read_text()  # records the kb call
+        log = (
+            sample / "intermediate" / "kb-python" / "kb_info.json"
+        ).read_text()  # records the kb call
         assert "--strand unstranded" in log, log[:2000]
         assert "kallisto bus" in log and "--unstranded" in log
 
@@ -335,12 +337,12 @@ class TestReadFilterFeedsKb:
     def test_kb_counts_the_filtered_pair(self, read_filter_run) -> None:
         sample = _sample_dir(read_filter_run)
         assert (sample / "log" / "kb.done").is_file()
-        kb_call = (sample / "kb-python" / "kb_info.json").read_text()
-        assert "read_filtered/R2.fastq.gz" in kb_call, kb_call[:2000]
+        kb_call = (sample / "intermediate" / "kb-python" / "kb_info.json").read_text()
+        assert "intermediate/read_filtered/R2.fastq.gz" in kb_call, kb_call[:2000]
 
     def test_audit_balances_and_manifest_records_the_mode(self, read_filter_run) -> None:
         sample = _sample_dir(read_filter_run)
-        with (sample / "read_filtered" / "read_filter_audit.tsv").open() as handle:
+        with (sample / "intermediate" / "read_filtered" / "read_filter_audit.tsv").open() as handle:
             audit = {
                 r["category"]: int(float(r["fragments"]))
                 for r in csv.DictReader(handle, delimiter="\t")
@@ -548,7 +550,7 @@ def star_confirm_run(tmp_path_factory) -> Path:
     missing = have_tools(REQUIRED_TOOLS + ["STAR", "samtools"])
     if missing:
         pytest.skip(f"Required binaries not on PATH: {', '.join(missing)}")
-    from viralscan.star_hostvirus import star_index
+    from viralscan._internal.star_hostvirus import star_index
 
     tmp = tmp_path_factory.mktemp("star06")
     host_genome = _star_host_index(tmp)
@@ -581,13 +583,13 @@ class TestStarConfirmRun:
         for rel in (
             "results/star_support_by_virus.tsv",
             "log/star_confirm.done",
-            "star_hostvirus/viral.bam",
-            "star_hostvirus/viral.bam.bai",
+            "intermediate/star_hostvirus/viral.bam",
+            "intermediate/star_hostvirus/viral.bam.bai",
         ):
             assert (sample / rel).is_file(), rel
 
     def test_viral_summary_carries_star_columns(self, star_confirm_run, completed_run) -> None:
-        from viralscan.star_hostvirus import STAR_SUMMARY_COLUMNS
+        from viralscan._internal.star_hostvirus import STAR_SUMMARY_COLUMNS
 
         def rows(run: Path) -> dict[str, dict[str, str]]:
             with (_sample_dir(run) / "results" / "viral_summary.tsv").open() as fh:

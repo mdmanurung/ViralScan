@@ -27,7 +27,7 @@ import yaml
 # These used to be mirror re-implementations; analysis.py is now importable
 # without Snakemake, so the tests exercise the production code directly.
 # ---------------------------------------------------------------------------
-from viralscan.scripts.analysis import extract_gene_ids
+from viralscan._internal.scripts.analysis import extract_gene_ids
 
 
 def _parse_gtf_file(path: Path) -> set[str]:
@@ -210,21 +210,21 @@ class TestBundledGtfs:
 
 class TestMenuHelpers:
     def test_count_lines(self, tmp_path: Path) -> None:
-        from viralscan.menu import _count_lines
+        from viralscan._internal.menu import _count_lines
 
         p = tmp_path / "f.txt"
         p.write_text("line1\nline2\nline3\n")
         assert _count_lines(str(p)) == 3
 
     def test_count_lines_empty_file(self, tmp_path: Path) -> None:
-        from viralscan.menu import _count_lines
+        from viralscan._internal.menu import _count_lines
 
         p = tmp_path / "empty.txt"
         p.write_text("")
         assert _count_lines(str(p)) == 0
 
     def test_count_unique_genes(self, tmp_path: Path) -> None:
-        from viralscan.menu import _count_unique_genes
+        from viralscan._internal.menu import _count_unique_genes
 
         # Format: transcript\tgene\tname
         content = (
@@ -237,7 +237,7 @@ class TestMenuHelpers:
         assert _count_unique_genes(str(p)) == 2
 
     def test_count_unique_genes_empty(self, tmp_path: Path) -> None:
-        from viralscan.menu import _count_unique_genes
+        from viralscan._internal.menu import _count_unique_genes
 
         p = tmp_path / "empty.txt"
         p.write_text("")
@@ -291,7 +291,7 @@ class TestGtfGeneIdAttributeOrder:
 class TestAnalysisScriptDataCache:
     def test_custom_gtf_runs_without_zenodo_cache(self, tmp_path: Path, monkeypatch) -> None:
         """Custom GTF workflows must not require the external Zenodo panel cache."""
-        from viralscan import data_fetch
+        from viralscan._internal import data_fetch
 
         def missing_cache(cache_dir=None):
             raise data_fetch.ViralScanDataError("missing test cache")
@@ -308,7 +308,12 @@ class TestAnalysisScriptDataCache:
 
         snakemake = SimpleNamespace(params=SimpleNamespace(configfile=str(config_path)))
         script = (
-            Path(__file__).resolve().parent.parent / "src" / "viralscan" / "scripts" / "analysis.py"
+            Path(__file__).resolve().parent.parent
+            / "src"
+            / "viralscan"
+            / "_internal"
+            / "scripts"
+            / "analysis.py"
         )
         runpy.run_path(str(script), init_globals={"snakemake": snakemake})
 
@@ -319,7 +324,7 @@ class TestAnalysisScriptDataCache:
 
     def test_string_none_gtf_is_treated_as_unset(self, tmp_path: Path, monkeypatch) -> None:
         """Snakemake string sentinels for unset GTF must not be parsed as file paths."""
-        from viralscan import data_fetch
+        from viralscan._internal import data_fetch
 
         cache_dir = tmp_path / "cache"
         cache_dir.mkdir()
@@ -335,7 +340,12 @@ class TestAnalysisScriptDataCache:
 
         snakemake = SimpleNamespace(params=SimpleNamespace(configfile=str(config_path)))
         script = (
-            Path(__file__).resolve().parent.parent / "src" / "viralscan" / "scripts" / "analysis.py"
+            Path(__file__).resolve().parent.parent
+            / "src"
+            / "viralscan"
+            / "_internal"
+            / "scripts"
+            / "analysis.py"
         )
         runpy.run_path(str(script), init_globals={"snakemake": snakemake})
 
@@ -345,7 +355,7 @@ class TestAnalysisScriptDataCache:
 
     def test_configured_data_cache_dir_is_used(self, tmp_path: Path, monkeypatch) -> None:
         """analysis.py must honor config['data_cache_dir'] for shared panel caches."""
-        from viralscan import data_fetch
+        from viralscan._internal import data_fetch
 
         cache_root = tmp_path / "shared-cache"
         data_dir = cache_root / "data"
@@ -376,7 +386,12 @@ class TestAnalysisScriptDataCache:
 
         snakemake = SimpleNamespace(params=SimpleNamespace(configfile=str(config_path)))
         script = (
-            Path(__file__).resolve().parent.parent / "src" / "viralscan" / "scripts" / "analysis.py"
+            Path(__file__).resolve().parent.parent
+            / "src"
+            / "viralscan"
+            / "_internal"
+            / "scripts"
+            / "analysis.py"
         )
         runpy.run_path(str(script), init_globals={"snakemake": snakemake})
 
@@ -387,7 +402,7 @@ class TestAnalysisScriptDataCache:
 
     def test_comma_separated_custom_gtfs_are_all_parsed(self, tmp_path: Path, monkeypatch) -> None:
         """All custom GTFs listed in a comma-separated config value must be parsed."""
-        from viralscan import data_fetch
+        from viralscan._internal import data_fetch
 
         def missing_cache(cache_dir=None):
             raise data_fetch.ViralScanDataError("missing test cache")
@@ -408,7 +423,12 @@ class TestAnalysisScriptDataCache:
 
         snakemake = SimpleNamespace(params=SimpleNamespace(configfile=str(config_path)))
         script = (
-            Path(__file__).resolve().parent.parent / "src" / "viralscan" / "scripts" / "analysis.py"
+            Path(__file__).resolve().parent.parent
+            / "src"
+            / "viralscan"
+            / "_internal"
+            / "scripts"
+            / "analysis.py"
         )
         runpy.run_path(str(script), init_globals={"snakemake": snakemake})
 
@@ -419,7 +439,7 @@ class TestAnalysisScriptDataCache:
 
     def test_missing_custom_gtf_raises_file_not_found(self, tmp_path: Path, monkeypatch) -> None:
         """A missing custom GTF path should fail clearly instead of being skipped."""
-        from viralscan import data_fetch
+        from viralscan._internal import data_fetch
 
         def missing_cache(cache_dir=None):
             raise data_fetch.ViralScanDataError("missing test cache")
@@ -434,7 +454,12 @@ class TestAnalysisScriptDataCache:
 
         snakemake = SimpleNamespace(params=SimpleNamespace(configfile=str(config_path)))
         script = (
-            Path(__file__).resolve().parent.parent / "src" / "viralscan" / "scripts" / "analysis.py"
+            Path(__file__).resolve().parent.parent
+            / "src"
+            / "viralscan"
+            / "_internal"
+            / "scripts"
+            / "analysis.py"
         )
 
         with pytest.raises(FileNotFoundError, match="missing.gtf"):
@@ -447,7 +472,7 @@ class TestAnalysisReadsTheBuildManifest:
     @pytest.fixture
     def no_panel(self, monkeypatch):
         """Fail loudly if the bundled panel is touched."""
-        from viralscan.scripts import analysis
+        from viralscan._internal.scripts import analysis
 
         def boom(cache_dir=None):
             raise AssertionError("ensure_viral_data must not run when a manifest exists")
@@ -455,7 +480,7 @@ class TestAnalysisReadsTheBuildManifest:
         monkeypatch.setattr(analysis, "ensure_viral_data", boom)
 
     def _config(self, tmp_path: Path, gtf=None):
-        from viralscan.runconfig import RunConfig
+        from viralscan._internal.runconfig import RunConfig
 
         (tmp_path / "out" / "log").mkdir(parents=True, exist_ok=True)
         return RunConfig(
@@ -471,8 +496,8 @@ class TestAnalysisReadsTheBuildManifest:
     def test_manifest_supplies_ids_with_versions_and_skips_the_panel(
         self, tmp_path: Path, no_panel
     ) -> None:
-        from viralscan.scripts import analysis
-        from viralscan.virus_identity import write_build_manifest
+        from viralscan._internal.scripts import analysis
+        from viralscan._internal.virus_identity import write_build_manifest
 
         write_build_manifest(
             tmp_path / "index.idx", ["ENSG1.1"], ["NC_007605.1_gene1", "VIRUS_G.2"]
@@ -486,8 +511,8 @@ class TestAnalysisReadsTheBuildManifest:
         """A-13: results/analysis_genes.txt is joined with pathlib, not by string concatenation."""
         from types import SimpleNamespace
 
-        from viralscan.scripts import analysis
-        from viralscan.virus_identity import write_build_manifest
+        from viralscan._internal.scripts import analysis
+        from viralscan._internal.virus_identity import write_build_manifest
 
         write_build_manifest(tmp_path / "index.idx", ["ENSG1.1"], ["NC_A.1_gene1"])
         (tmp_path / "out" / "log").mkdir(parents=True)
@@ -501,8 +526,8 @@ class TestAnalysisReadsTheBuildManifest:
         assert self._ids(tmp_path) == ["NC_A.1_gene1"]
 
     def test_manifest_is_unioned_with_a_custom_gtf(self, tmp_path: Path, no_panel) -> None:
-        from viralscan.scripts import analysis
-        from viralscan.virus_identity import write_build_manifest
+        from viralscan._internal.scripts import analysis
+        from viralscan._internal.virus_identity import write_build_manifest
 
         write_build_manifest(tmp_path / "index.idx", ["ENSG1.1"], ["NC_A.1_gene1"])
         user_gtf = tmp_path / "custom.gtf"
@@ -511,7 +536,7 @@ class TestAnalysisReadsTheBuildManifest:
         assert result == {"NC_A.1_gene1", "NC_USER"}
 
     def test_no_manifest_keeps_the_panel_path(self, tmp_path: Path, monkeypatch) -> None:
-        from viralscan.scripts import analysis
+        from viralscan._internal.scripts import analysis
 
         panel = tmp_path / "panel"
         panel.mkdir()
@@ -520,8 +545,8 @@ class TestAnalysisReadsTheBuildManifest:
         assert analysis.obtain_gtf(self._config(tmp_path)) == {"NC_P"}
 
     def test_no_manifest_and_no_panel_still_raises(self, tmp_path: Path, monkeypatch) -> None:
-        from viralscan import data_fetch
-        from viralscan.scripts import analysis
+        from viralscan._internal import data_fetch
+        from viralscan._internal.scripts import analysis
 
         def missing(cache_dir=None):
             raise data_fetch.ViralScanDataError("missing test cache")
@@ -535,9 +560,9 @@ class TestVirusIdentityTableIsWritten:
     """MECH-A step 3: the analysis step writes results/virus_identity.tsv."""
 
     def _run(self, tmp_path: Path, monkeypatch, t2g_lines: list[str]) -> Path:
-        from viralscan.run_context import RunContext
-        from viralscan.runconfig import RunConfig
-        from viralscan.scripts import analysis
+        from viralscan._internal.run_context import RunContext
+        from viralscan._internal.runconfig import RunConfig
+        from viralscan._internal.scripts import analysis
 
         cache_dir = tmp_path / "cache"
         cache_dir.mkdir()
@@ -554,7 +579,7 @@ class TestVirusIdentityTableIsWritten:
         return output / "results" / "virus_identity.tsv"
 
     def test_table_resolves_the_index_genes(self, tmp_path: Path, monkeypatch) -> None:
-        from viralscan.virus_identity import VirusIdentityTable
+        from viralscan._internal.virus_identity import VirusIdentityTable
 
         path = self._run(
             tmp_path,

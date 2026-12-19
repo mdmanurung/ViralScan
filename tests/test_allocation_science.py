@@ -6,10 +6,10 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan import menu
-from viralscan.multimapping import build_multimap_layers
-from viralscan.scripts import detection as D
-from viralscan.scripts.multimap import load_barcodes
+from viralscan._internal import menu
+from viralscan._internal.multimapping import build_multimap_layers
+from viralscan._internal.scripts import detection as D
+from viralscan._internal.scripts.multimap import load_barcodes
 
 # genes: 0 host H, 1 viral V, 2 host X, 3 host Y
 ECS = {0: [0, 1], 1: [2, 3], 2: [1], 3: [2]}

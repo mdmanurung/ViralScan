@@ -25,8 +25,8 @@ import scanpy as sc
 from scipy import sparse
 
 from tests._exact_control import exact_control_kwargs
-from viralscan.runconfig import RunConfig
-from viralscan.scripts import detection as D
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts import detection as D
 
 LN20 = math.log(20.0)
 SPIKE = "SPIKEIN_planted"

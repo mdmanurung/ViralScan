@@ -94,9 +94,9 @@ def _build_source_run(root: Path) -> Path:
 
 def _rerun(source_root: Path, output_root: Path, new_method: str) -> Path:
     """Reproduce what rerun-multimap does to one sample, using the real helpers."""
-    from viralscan.menu import _rewrite_run_manifest
-    from viralscan.scripts.detection import clear_stale_virus_plots
-    from viralscan.scripts.hostresponse import clear_stale_virus_outputs
+    from viralscan._internal.menu import _rewrite_run_manifest
+    from viralscan._internal.scripts.detection import clear_stale_virus_plots
+    from viralscan._internal.scripts.hostresponse import clear_stale_virus_outputs
 
     shutil.copytree(source_root, output_root)
     sample = output_root / "sampleA"

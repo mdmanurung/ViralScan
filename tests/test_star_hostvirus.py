@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import chemistry, star_hostvirus, star_run
-from viralscan.star_hostvirus import (
+from viralscan._internal import chemistry, star_hostvirus, star_run
+from viralscan._internal.star_hostvirus import (
     STAR_SUMMARY_COLUMNS,
     align_cmd,
     align_host_unmapped,
@@ -332,7 +332,7 @@ def _fake_build(monkeypatch):
 def _run_verb(monkeypatch, tmp_path, *extra, which="/usr/bin/STAR"):
     import shutil as _shutil
 
-    from viralscan import menu
+    from viralscan._internal import menu
 
     ins = _inputs(tmp_path)
     argv = ["viralscan", "build", "star-index", "--output", str(tmp_path / "out"), *extra]
@@ -345,7 +345,7 @@ def _run_verb(monkeypatch, tmp_path, *extra, which="/usr/bin/STAR"):
 
 
 def test_star_index_parser_options():
-    from viralscan.cli.parsers import build_parser
+    from viralscan._internal.cli.parsers import build_parser
 
     ns = build_parser().parse_args(
         [
@@ -565,7 +565,11 @@ def test_read_fates_written_before_prune(tmp_path):
     import csv
     import gzip
 
-    from viralscan.star_hostvirus import READ_FATE_COLUMNS, _collect_viral_reads, write_read_fates
+    from viralscan._internal.star_hostvirus import (
+        READ_FATE_COLUMNS,
+        _collect_viral_reads,
+        write_read_fates,
+    )
 
     bam = _synthetic_bam(tmp_path)
     reads = _collect_viral_reads(bam)

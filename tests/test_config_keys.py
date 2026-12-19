@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-import viralscan.run_safety as rs
-from viralscan import menu
-from viralscan.cli.parsers import _build_run_parser, parse_args
-from viralscan.defaults import DEFAULTS
-from viralscan.runconfig import RunConfig
+import viralscan._internal.run_safety as rs
+from viralscan._internal import menu
+from viralscan._internal.cli.parsers import _build_run_parser, parse_args
+from viralscan._internal.defaults import DEFAULTS
+from viralscan._internal.runconfig import RunConfig
 
 FLAGS = {
     "emptydrops_fdr": ("--emptydrops-fdr", 0.05),

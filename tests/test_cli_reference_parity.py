@@ -16,7 +16,7 @@ def test_generated_cli_tables_are_current() -> None:
 
 
 def test_every_parser_flag_is_documented() -> None:
-    from viralscan.menu import build_parser
+    from viralscan._internal.menu import build_parser
 
     doc = (ROOT / "docs" / "cli_reference.md").read_text(encoding="utf-8")
     missing: list[str] = []
@@ -44,14 +44,14 @@ def _gen():
 
 
 def test_hand_written_flag_tables_match_argparse() -> None:
-    from viralscan.menu import build_parser
+    from viralscan._internal.menu import build_parser
 
     doc = (ROOT / "docs" / "cli_reference.md").read_text(encoding="utf-8")
     assert _gen().check_prose(doc, build_parser()) == []
 
 
 def test_prose_check_catches_a_wrong_default_and_an_unknown_flag() -> None:
-    from viralscan.menu import build_parser
+    from viralscan._internal.menu import build_parser
 
     doc = (
         "## `viralscan check chemistry` — x\n\n"

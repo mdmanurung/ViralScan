@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from tests.test_splice import GENOME, _evidence_dir, _fasta, _gtf
-from viralscan import igv_html, splice
+from viralscan._internal import igv_html, splice
 
 needs_tools = pytest.mark.skipif(
     shutil.which("minimap2") is None or shutil.which("samtools") is None,
@@ -310,7 +310,7 @@ def test_fasta_and_index_are_consistent() -> None:
 
 
 def test_html_flag_is_off_by_default_on_both_verbs() -> None:
-    from viralscan.cli.parsers import parse_args
+    from viralscan._internal.cli.parsers import parse_args
 
     base = ["evidence", "run", "--run-dir", "r", "--virus", "EBV"]
     assert parse_args(base).html is False
@@ -323,7 +323,7 @@ def test_html_flag_is_off_by_default_on_both_verbs() -> None:
 def test_html_without_viral_fasta_is_refused(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from viralscan.scripts.evidence_run import run_evidence
+    from viralscan._internal.scripts.evidence_run import run_evidence
 
     args = argparse.Namespace(
         run_dir=str(tmp_path), virus="EBV", html=True, viral_fasta=None, review_candidates=False
@@ -338,7 +338,7 @@ def test_html_without_viral_fasta_is_refused(
 def test_evidence_plot_html_on_an_existing_directory(
     built: tuple[Path, Path, Path], tmp_path: Path
 ) -> None:
-    from viralscan.competitive_plot import run_evidence_plot
+    from viralscan._internal.competitive_plot import run_evidence_plot
 
     ev, fasta, gtf = built
     args = argparse.Namespace(
@@ -361,7 +361,7 @@ def test_evidence_plot_html_on_an_existing_directory(
 
 @needs_tools
 def test_evidence_manifest_lists_the_page(built: tuple[Path, Path, Path]) -> None:
-    from viralscan.scripts.evidence_run import _write_evidence_manifest
+    from viralscan._internal.scripts.evidence_run import _write_evidence_manifest
 
     ev, fasta, gtf = built
     igv_html.write_igv_page(ev, viral_fasta=fasta, annotation_gtfs=[gtf])

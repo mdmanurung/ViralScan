@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from viralscan.evidence import have_tools
+from viralscan._internal.evidence import have_tools
 
 SNAKEFILE = Path(__file__).parent.parent / "src" / "viralscan" / "Snakefile"
 
@@ -116,8 +116,8 @@ class TestRuleOrdering:
 
         config.update({"output": "/out/", "host_index": "/host.idx"})
         inputs = kb_count_inputs(None)
-        assert "/out/host_filtered/R1.fastq.gz" in inputs
-        assert "/out/host_filtered/R2.fastq.gz" in inputs
+        assert "/out/intermediate/host_filtered/R1.fastq.gz" in inputs
+        assert "/out/intermediate/host_filtered/R2.fastq.gz" in inputs
         assert "/out/log/host_filter.done" in inputs
 
         config["host_index"] = ""
@@ -126,7 +126,7 @@ class TestRuleOrdering:
 
         # DEF-01: the read filter's outputs gate kb_count too; "off" adds nothing.
         config["read_filter"] = "artefact"
-        assert "/out/read_filtered/R2.fastq.gz" in kb_count_inputs(None)
+        assert "/out/intermediate/read_filtered/R2.fastq.gz" in kb_count_inputs(None)
         assert "/out/log/read_filter.done" in kb_count_inputs(None)
         config["read_filter"] = "off"
         assert not any("read_filtered" in path for path in kb_count_inputs(None))
@@ -222,8 +222,10 @@ def test_kb_count_rerun_preserves_metadata_and_previous_counts(tmp_path, whiteli
             text=True,
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert (out / "kb-python/counts_unfiltered/adata.h5ad").read_text() == generation
-        assert (out / "kb-python/output.bus").read_text() == generation
+        assert (
+            out / "intermediate/kb-python/counts_unfiltered/adata.h5ad"
+        ).read_text() == generation
+        assert (out / "intermediate/kb-python/output.bus").read_text() == generation
     for mode in ("error", "missing", "empty", "cancel-promotion"):
         result = subprocess.run(
             command,
@@ -235,8 +237,8 @@ def test_kb_count_rerun_preserves_metadata_and_previous_counts(tmp_path, whiteli
         assert result.returncode != 0, result.stdout + result.stderr
         if mode == "error":  # the user sees kb's own error, not just a bare snakemake failure
             assert "FAKE_KB_BOOM" in result.stdout + result.stderr
-        assert (out / "kb-python/counts_unfiltered/adata.h5ad").read_text() == "second"
-        assert (out / "kb-python/output.bus").read_text() == "second"
+        assert (out / "intermediate/kb-python/counts_unfiltered/adata.h5ad").read_text() == "second"
+        assert (out / "intermediate/kb-python/output.bus").read_text() == "second"
         assert (out / "log/kb_count.log").exists()
     assert {name: (out / name).read_bytes() for name in preserved} == preserved
     assert not list(out.glob(".kb-count.*"))
@@ -366,8 +368,8 @@ class TestHostFilterDag:
                 "sample2=/fake/R2.fastq.gz",
                 "host_index=/fake/host.idx",
                 "host_filter_aligner=kallisto",
-                "kb_r1=/tmp/vs_dag_test/host_filtered/R1.fastq.gz",
-                "kb_r2=/tmp/vs_dag_test/host_filtered/R2.fastq.gz",
+                "kb_r1=/tmp/vs_dag_test/intermediate/host_filtered/R1.fastq.gz",
+                "kb_r2=/tmp/vs_dag_test/intermediate/host_filtered/R2.fastq.gz",
             ]
         )
         for rule in ("host_filter", "kb_count", "analysis", "multimap", "detection", "umap"):
@@ -401,8 +403,8 @@ class TestReadFilterDag:
                     f"sample1={tmp_path}/R1.fastq.gz",
                     f"sample2={tmp_path}/R2.fastq.gz",
                     "read_filter=artefact",
-                    "kb_r1={out}read_filtered/R1.fastq.gz",
-                    "kb_r2={out}read_filtered/R2.fastq.gz",
+                    "kb_r1={out}intermediate/read_filtered/R1.fastq.gz",
+                    "kb_r2={out}intermediate/read_filtered/R2.fastq.gz",
                     *extra_config,
                 ],
             ),
@@ -544,13 +546,13 @@ class TestCpuBudgetThreads(TestAutoEvidenceDag):
 
 @pytest.mark.parametrize("script", ["multimap", "auto_evidence"])
 def test_scripts_use_scheduler_reserved_threads(script) -> None:
-    source = (SNAKEFILE.parent / "scripts" / f"{script}.py").read_text()
+    source = (SNAKEFILE.parent / "_internal" / "scripts" / f"{script}.py").read_text()
     assert "with_cores(snakemake.threads)" in source
 
 
 def test_multimap_pins_numerical_libraries_at_runtime() -> None:
     """Run the script's import-time preamble the way Snakemake would: BLAS vars end up 1."""
-    source = (SNAKEFILE.parent / "scripts" / "multimap.py").read_text()
+    source = (SNAKEFILE.parent / "_internal" / "scripts" / "multimap.py").read_text()
     preamble = source[: source.index("import anndata")]
     names = ["OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"]
     code = f"snakemake = object()\n{preamble}\nprint(*[os.environ[n] for n in {names!r}])"
@@ -622,8 +624,8 @@ class TestStarConfirmDag(TestAutoEvidenceDag):
     _ON = [
         "host_index=/fake/host",
         "host_filter_aligner=starsolo",
-        "kb_r1={out}host_filtered/R1.fastq.gz",
-        "kb_r2={out}host_filtered/R2.fastq.gz",
+        "kb_r1={out}intermediate/host_filtered/R1.fastq.gz",
+        "kb_r2={out}intermediate/host_filtered/R2.fastq.gz",
     ]
 
     def test_rule_absent_by_default(self, tmp_path) -> None:

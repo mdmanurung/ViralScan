@@ -35,7 +35,7 @@ def _scope() -> dict:
 
 def test_tracked_package_files_are_in_every_allowlist() -> None:
     tracked = _tracked_package_files()
-    assert "src/viralscan/menu.py" in tracked  # guards against an empty/misrooted listing
+    assert "src/viralscan/_internal/menu.py" in tracked  # guards against an empty/misrooted listing
     scope = _scope()
     wheel = {f"src/{m}" for m in scope["wheel"]["members"] if m.startswith("viralscan/")}
     sdist = set(scope["sdist"]["members"])

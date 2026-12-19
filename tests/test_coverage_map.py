@@ -7,7 +7,11 @@ import subprocess
 import pandas as pd
 import pytest
 
-from viralscan.evidence import CoverageMapError, coverage_map_figure, resolve_reference_annotation
+from viralscan._internal.evidence import (
+    CoverageMapError,
+    coverage_map_figure,
+    resolve_reference_annotation,
+)
 
 
 @pytest.fixture
@@ -68,7 +72,7 @@ def test_annotation_mismatch_and_missing_target(evidence_dir):
 
 
 def test_multiple_targets_require_selection(evidence_dir, monkeypatch):
-    import viralscan.evidence as ev
+    import viralscan._internal.evidence as ev
 
     monkeypatch.setattr(ev, "reference_lengths", lambda _: {"TARGET|A": 100, "TARGET|B": 100})
     with pytest.raises(CoverageMapError, match="--target"):
@@ -101,8 +105,8 @@ def test_gene_track_and_cli(evidence_dir):
 
 
 def test_coverage_map_cli_dispatch(evidence_dir):
-    from viralscan.competitive_plot import run_evidence_plot
-    from viralscan.menu import build_parser
+    from viralscan._internal.competitive_plot import run_evidence_plot
+    from viralscan._internal.menu import build_parser
 
     args = build_parser().parse_args(
         ["evidence", "plot", "--coverage-map", "--evidence-dir", str(evidence_dir)]
@@ -112,7 +116,7 @@ def test_coverage_map_cli_dispatch(evidence_dir):
 
 
 def test_transcript_map_suppresses_genome_overlay(evidence_dir, monkeypatch):
-    import viralscan.evidence as ev
+    import viralscan._internal.evidence as ev
 
     monkeypatch.setattr(ev, "reference_lengths", lambda _: {"NM_123.1": 1000})
     gtf = evidence_dir / "genome.gtf"
@@ -193,7 +197,9 @@ def test_gene_track_counts_long_genes(evidence_dir, monkeypatch):
         'TARGET|X\tt\tgene\t1\t100\t.\t+\t.\tgene_id "A";\n'
         'TARGET|X\tt\tgene\t1\t900\t.\t+\t.\tgene_id "B";\n'
     )
-    monkeypatch.setattr("viralscan.coverage_gene_track.MAX_FEATURE_BP", 500)  # genome is 1 kb
+    monkeypatch.setattr(
+        "viralscan._internal.coverage_gene_track.MAX_FEATURE_BP", 500
+    )  # genome is 1 kb
     meta = coverage_map_figure(d, annotation_path=gtf)
     assert meta["gene_track"]["genes_drawn"] == 1
     assert meta["gene_track"]["genes_left_out_over_max_bp"] == 1

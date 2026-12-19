@@ -40,12 +40,12 @@ import gzip
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from viralscan import anello_align as aa
-from viralscan.chemistry import cb_umi_geometry
-from viralscan.evidence import _open_maybe_gzip
-from viralscan.runconfig import RunConfig
-from viralscan.scripts.host_filter import canonical_read_id
-from viralscan.utils import setup_script_logging
+from viralscan._internal import anello_align as aa
+from viralscan._internal.chemistry import cb_umi_geometry
+from viralscan._internal.evidence import _open_maybe_gzip
+from viralscan._internal.runconfig import RunConfig
+from viralscan._internal.scripts.host_filter import canonical_read_id
+from viralscan._internal.utils import setup_script_logging
 
 log = setup_script_logging()
 

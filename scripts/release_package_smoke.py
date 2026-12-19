@@ -11,12 +11,12 @@ import anndata as ad
 import pandas as pd
 from scipy import sparse
 
-from viralscan.run_safety import build_run_manifest, prepare_output_directory, write_run_complete
+from viralscan._internal.run_safety import build_run_manifest, prepare_output_directory, write_run_complete
 
 
 def smoke(work: Path) -> None:
     work.mkdir(parents=True, exist_ok=True)
-    for asset in ("Snakefile", "scripts/emptydrops.R", "templates/report.html.j2"):
+    for asset in ("Snakefile", "_internal/scripts/emptydrops.R", "templates/report.html.j2"):
         if not files("viralscan").joinpath(asset).is_file():
             raise RuntimeError(f"Packaged asset is missing: {asset}")
     r1, r2 = work / "R1.fastq", work / "R2.fastq"
@@ -70,7 +70,7 @@ def smoke(work: Path) -> None:
     (run / "sample" / "config.yaml").write_text("output: sample\n")
     write_run_complete(run)
     for command in (("check", "env", "--profile", "pip"), ("check", "run", "--run-dir", str(run))):
-        subprocess.run([sys.executable, "-m", "viralscan.menu", *command], check=True, cwd=work)
+        subprocess.run([sys.executable, "-m", "viralscan._internal.menu", *command], check=True, cwd=work)
 
 
 if __name__ == "__main__":

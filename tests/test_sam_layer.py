@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from viralscan.sam import cigar_ops, int_tag, tag_value, view_fields, view_lines
+from viralscan._internal.sam import cigar_ops, int_tag, tag_value, view_fields, view_lines
 
 FIELDS = [
     "r1",

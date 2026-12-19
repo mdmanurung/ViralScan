@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import reference_gates as gates
-from viralscan.validation import tool_path
+from viralscan._internal import reference_gates as gates
+from viralscan._internal.validation import tool_path
 
 #: Real output of kallisto 0.52.0 on the 2,343-genome index (stderr+stdout, 2026-10-12).
 RECORDED = """\
@@ -114,7 +114,7 @@ def test_tiny_index_is_recorded_and_a_larger_ec_regresses(tmp_path: Path) -> Non
 def test_build_gates_record_and_fail_on_regression_or_unresolved_markers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from viralscan.gene_programs import load_catalogue
+    from viralscan._internal.gene_programs import load_catalogue
 
     t2g = tmp_path / "panel.t2g"
     t2g.write_text(

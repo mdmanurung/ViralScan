@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from viralscan import competitive_plot as cp
-from viralscan.menu import build_parser
-from viralscan.run_safety import RunSafetyError
+from viralscan._internal import competitive_plot as cp
+from viralscan._internal.menu import build_parser
+from viralscan._internal.run_safety import RunSafetyError
 
 pytestmark = pytest.mark.skipif(shutil.which("samtools") is None, reason="samtools not on PATH")
 
@@ -65,7 +65,7 @@ def _evidence_dir(
         )
         for read, length, v, h, rc in verdicts:
             va, ha = (int(v) if v else None), (int(h) if h else None)
-            from viralscan.molecule_verdict import verdict_of
+            from viralscan._internal.molecule_verdict import verdict_of
 
             w.writerow([read, "", "", "", length, v, h, verdict_of(va, ha), rc, 1])
     if fasta:

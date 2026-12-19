@@ -4,7 +4,7 @@ import re
 import shlex
 from pathlib import Path
 
-from viralscan.menu import build_parser
+from viralscan._internal.menu import build_parser
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -113,7 +113,7 @@ def test_happy_path_commands_parse_and_cover_the_path():
 
 
 def test_happy_path_open_first_files_exist_in_the_run_layout():
-    from viralscan.outputs import RESULT_FILES, SAMPLE_LAYOUT
+    from viralscan._internal.outputs import RESULT_FILES, SAMPLE_LAYOUT
 
     text = (ROOT / "docs/quickstart.md").read_text()
     section = text.split("### What to open first")[1]

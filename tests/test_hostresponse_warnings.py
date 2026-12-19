@@ -6,8 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from viralscan.scripts import hostresponse as hr
-from viralscan.scripts.hostresponse import (
+from viralscan._internal.scripts import hostresponse as hr
+from viralscan._internal.scripts.hostresponse import (
     _detect_and_normalize,
     _run_l2_regression,
     run_hostresponse,

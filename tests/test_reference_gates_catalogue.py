@@ -6,8 +6,8 @@ import csv
 import json
 from pathlib import Path
 
-from viralscan import reference_gates as gates
-from viralscan.gene_programs import load_catalogue
+from viralscan._internal import reference_gates as gates
+from viralscan._internal.gene_programs import load_catalogue
 
 
 def _homology_table(path: Path, rows: list[dict]) -> Path:

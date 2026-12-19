@@ -4,7 +4,7 @@ import gzip
 
 import pytest
 
-from viralscan.chemistry import (
+from viralscan._internal.chemistry import (
     check_whitelist,
     load_whitelist,
     whitelist_match_rate,
@@ -115,13 +115,13 @@ class TestFoldedIntoChemistry:
     """PLAN WHITELIST-FOLD-01: the preflight lives in chemistry; the old path re-exports it."""
 
     def test_old_module_reexports_same_objects(self):
-        from viralscan import chemistry, whitelist_preflight
+        from viralscan._internal import chemistry, whitelist_preflight
 
         for name in whitelist_preflight.__all__:
             assert getattr(whitelist_preflight, name) is getattr(chemistry, name)
 
     def test_defaults_match_chemistry_constants(self):
-        from viralscan import chemistry
+        from viralscan._internal import chemistry
 
         assert chemistry.DEFAULT_SAMPLE == chemistry.SAMPLE_READS == 100_000
         assert chemistry.DEFAULT_MIN_MATCH_RATE == 0.5
@@ -141,7 +141,7 @@ class TestOneGemGroupRule:
         ],
     )
     def test_preflight_and_chemistry_agree(self, tmp_path, line, bare):
-        from viralscan import chemistry
+        from viralscan._internal import chemistry
 
         path = tmp_path / "wl.txt"
         path.write_text(line + "\n")

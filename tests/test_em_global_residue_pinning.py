@@ -9,8 +9,8 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from viralscan.defaults import DEFAULTS
-from viralscan.evidence_tiers import (
+from viralscan._internal.defaults import DEFAULTS
+from viralscan._internal.evidence_tiers import (
     STATUS_SELECTED,
     TIER_CANDIDATE,
     TIER_PROBABLE,
@@ -19,9 +19,9 @@ from viralscan.evidence_tiers import (
     TierEvidence,
     assign_tier,
 )
-from viralscan.multimapping import build_multimap_layers, em_gene_abundances
-from viralscan.scripts.detection import compute_stats, detect_genes
-from viralscan.utils import infected_masks
+from viralscan._internal.multimapping import build_multimap_layers, em_gene_abundances
+from viralscan._internal.scripts.detection import compute_stats, detect_genes
+from viralscan._internal.utils import infected_masks
 
 # --- P9-01: em-global stop rule leaves a residue on a zero-unique-support gene ------------------
 

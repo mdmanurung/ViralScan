@@ -22,7 +22,7 @@ import math
 
 import pytest
 
-from viralscan.sensitivity import (
+from viralscan._internal.sensitivity import (
     ADEQUATE_LOD_PER_10K,
     DEFAULT_INFORMATIVE_LOD_PER_10K,
     LOD95_MOLECULES,
@@ -521,7 +521,7 @@ class TestScopedStatement:
         assert "CANNOT be read as absence" in text
 
     def test_capture_cliff_text_is_computed_from_the_exact_model(self) -> None:
-        from viralscan.sensitivity import capture_cliff_text
+        from viralscan._internal.sensitivity import capture_cliff_text
 
         assert "0.25 at 10%, 0.063 at 15%, 0.013 at 20%" in capture_cliff_text()
         assert "substitution-only heuristic" in capture_cliff_text()
@@ -814,7 +814,7 @@ class TestSensitivityStatement:
         ]
 
     def test_mixed_scope_is_qualified_per_target(self) -> None:
-        from viralscan.sensitivity import sensitivity_statement
+        from viralscan._internal.sensitivity import sensitivity_statement
 
         s = sensitivity_statement(self._recs(), 10_000_000)
         assert "Informative negative for Target only" in s
@@ -826,7 +826,7 @@ class TestSensitivityStatement:
         assert s.count("Informative negative for") == 1  # not run-wide
 
     def test_nothing_measured_never_says_certifiable(self) -> None:
-        from viralscan.sensitivity import sensitivity_statement
+        from viralscan._internal.sensitivity import sensitivity_statement
 
         recs = [sensitivity_record("A", 0.0, DEPTH_COVID_STAR)]
         s = sensitivity_statement(recs, DEPTH_COVID_STAR)
@@ -834,14 +834,14 @@ class TestSensitivityStatement:
         assert "CANNOT be read as absence" in s
 
     def test_probability_wording_replaces_the_deterministic_claim(self) -> None:
-        from viralscan.sensitivity import sensitivity_statement
+        from viralscan._internal.sensitivity import sensitivity_statement
 
         s = sensitivity_statement(self._recs(), 10_000_000)
         assert "would have been reported" not in s
         assert "at least 95 % probability" in s and "not a guarantee" in s
 
     def test_zero_depth_is_not_estimable(self) -> None:
-        from viralscan.sensitivity import sensitivity_statement
+        from viralscan._internal.sensitivity import sensitivity_statement
 
         assert "NOT ESTIMABLE" in sensitivity_statement([], 0)
 

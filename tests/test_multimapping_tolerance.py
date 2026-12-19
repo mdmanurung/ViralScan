@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from viralscan.multimapping import MoleculeAudit
+from viralscan._internal.multimapping import MoleculeAudit
 
 
 def _audit(n: int) -> MoleculeAudit:

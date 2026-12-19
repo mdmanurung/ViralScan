@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from viralscan.kb_outputs import KbCountOutputs
-from viralscan.scripts.evidence_run import _replay_whitelist
+from viralscan._internal.kb_outputs import KbCountOutputs
+from viralscan._internal.scripts.evidence_run import _replay_whitelist
 
 
 def _kb(tmp_path, *names: str) -> KbCountOutputs:

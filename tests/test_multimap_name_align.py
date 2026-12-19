@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan.scripts import multimap
+from viralscan._internal.scripts import multimap
 
 
 def _adata(barcodes, genes):

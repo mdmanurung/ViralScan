@@ -13,8 +13,8 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 
-from viralscan import translated
-from viralscan.translated import TranslatedError
+from viralscan._internal import translated
+from viralscan._internal.translated import TranslatedError
 
 # ── summarize / barcodes (from the repro tests) ───────────────────────────────
 
@@ -145,7 +145,7 @@ def test_combine_palmdb_prefixes_collisions_and_rejects_duplicates(tmp_path):
 
 def test_translated_index_refuses_old_kallisto(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        "viralscan.validation.kb_tools",
+        "viralscan._internal.validation.kb_tools",
         lambda: {"kallisto": ("0.50.0", "/k"), "bustools": ("0.45.1", "/b")},
     )
     with pytest.raises(TranslatedError, match="0.51.1"):
@@ -154,7 +154,7 @@ def test_translated_index_refuses_old_kallisto(tmp_path, monkeypatch):
 
 def test_translated_index_command_shape(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        "viralscan.validation.kb_tools",
+        "viralscan._internal.validation.kb_tools",
         lambda: {"kallisto": ("0.52.0", "/k/kallisto"), "bustools": ("0.45.1", "/b")},
     )
     monkeypatch.setattr(

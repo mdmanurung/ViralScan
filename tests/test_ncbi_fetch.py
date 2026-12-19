@@ -1,4 +1,4 @@
-"""Unit tests for viralscan.scripts.ncbi_fetch.
+"""Unit tests for viralscan._internal.scripts.ncbi_fetch.
 
 These tests do not hit the network; live integration tests should be marked
 with ``@pytest.mark.network`` (see pyproject.toml).
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from viralscan.scripts.ncbi_fetch import (
+from viralscan._internal.scripts.ncbi_fetch import (
     NCBIFetchError,
     _genbank_to_gtf,
     _locus_fields,
@@ -448,7 +448,7 @@ class TestCatalogueRowsIgnoresNonCoding:
     """The packaged gene catalogue stays protein-coding, deliberately.
 
     ``_genbank_to_gtf`` emits ``misc_RNA`` but ``catalogue_rows`` does not: its
-    rows are consumed as protein-coding loci by ``viralscan.anellovirus`` →
+    rows are consumed as protein-coding loci by ``viralscan._internal.anellovirus`` →
     ``gtf_text_for``, and no accession in the 1,995-accession Anelloviridae panel
     carries a ``misc_RNA``, so including them would change no shipped row while
     widening that contract.
@@ -558,7 +558,7 @@ class TestCatalogueRows:
 class TestGenbankCache:
     def test_genbank_flatfile_is_cached_with_sidecar(self, tmp_path, monkeypatch) -> None:
         """fetch_genbank writes ``<acc>.gb`` so re-derivation costs no network."""
-        from viralscan.scripts import ncbi_fetch
+        from viralscan._internal.scripts import ncbi_fetch
 
         calls: list[str] = []
 
@@ -584,7 +584,7 @@ class TestGenbankCache:
         assert calls == ["gb"], "second call must be served from cache"
 
     def test_fetch_one_populates_the_genbank_cache(self, tmp_path, monkeypatch) -> None:
-        from viralscan.scripts import ncbi_fetch
+        from viralscan._internal.scripts import ncbi_fetch
 
         def mock_efetch(acc, rettype, email, api_key):
             if rettype == "fasta":
@@ -606,7 +606,7 @@ class TestGenbankCache:
         self, tmp_path, monkeypatch
     ) -> None:
         """CAT-37: a GTF written by an older generator is rebuilt offline from the .gb."""
-        from viralscan.scripts import ncbi_fetch
+        from viralscan._internal.scripts import ncbi_fetch
 
         calls: list[str] = []
 
@@ -647,7 +647,7 @@ class TestGenbankCache:
 
 class TestWholeGenomeFallbackGtf:
     def test_fallback_gtf_ends_with_newline(self) -> None:
-        from viralscan.scripts.ncbi_fetch import _whole_genome_gtf_from_fasta
+        from viralscan._internal.scripts.ncbi_fetch import _whole_genome_gtf_from_fasta
 
         gtf = _whole_genome_gtf_from_fasta(">NC_FAKE1\nATGCATGC\n", "NC_FAKE1")
         assert gtf.endswith("\n"), (
@@ -660,7 +660,7 @@ class TestWholeGenomeFallbackGtf:
     ) -> None:
         """Regression: a no-CDS (fallback-GTF) accession followed by another
         accession must not fuse its last GTF line with the next chunk's first."""
-        from viralscan.scripts import ncbi_fetch
+        from viralscan._internal.scripts import ncbi_fetch
 
         def mock_efetch(acc, rettype, email, api_key):
             if rettype == "fasta":
@@ -769,7 +769,7 @@ class TestCacheValidation:
 
     def _patch_fetch(self, monkeypatch, fasta_content: str, efetch_calls: list) -> None:
         """Monkeypatch _efetch and _validate_accession for offline testing."""
-        from viralscan.scripts import ncbi_fetch
+        from viralscan._internal.scripts import ncbi_fetch
 
         def mock_efetch(acc, rettype, email, api_key):
             efetch_calls.append(rettype)
@@ -791,7 +791,7 @@ class TestCacheValidation:
 
         Regression for: https://github.com/mdmanurung/ViralScan-reproducibility/blob/main/audits/2026-05-08-full-pipeline.md §3.2
         """
-        from viralscan.scripts.ncbi_fetch import _fetch_one
+        from viralscan._internal.scripts.ncbi_fetch import _fetch_one
 
         acc = "NC_FAKE1"
         acc_dir = self._make_cache_dir(tmp_path, acc)
@@ -823,7 +823,7 @@ class TestCacheValidation:
         WHEN:  _fetch_one is called
         THEN:  _efetch is called again and the file is refreshed
         """
-        from viralscan.scripts.ncbi_fetch import _fetch_one
+        from viralscan._internal.scripts.ncbi_fetch import _fetch_one
 
         acc = "NC_FAKE1"
         acc_dir = self._make_cache_dir(tmp_path, acc)
@@ -853,7 +853,7 @@ class TestCacheValidation:
         WHEN:  _fetch_one is called
         THEN:  _efetch is NOT called (cache hit)
         """
-        from viralscan.scripts.ncbi_fetch import _fetch_one
+        from viralscan._internal.scripts.ncbi_fetch import _fetch_one
 
         acc = "NC_FAKE1"
         acc_dir = self._make_cache_dir(tmp_path, acc)
@@ -863,7 +863,7 @@ class TestCacheValidation:
         # Both files fully valid with correct sidecars
         self._write_with_sidecar(fasta_path, self.VALID_FASTA)
         self._write_with_sidecar(gtf_path, self.VALID_GTF)
-        from viralscan.scripts import ncbi_fetch
+        from viralscan._internal.scripts import ncbi_fetch
 
         gtf_path.with_suffix(".gtf.fmt").write_text(str(ncbi_fetch.GTF_FORMAT_VERSION))
 
@@ -883,7 +883,7 @@ def test_efetch_failure_does_not_leak_credentials(monkeypatch: pytest.MonkeyPatc
     """AUD-09 / C-03: requests' exception text embeds the URL, with email and api_key."""
     import requests
 
-    from viralscan.scripts import ncbi_fetch
+    from viralscan._internal.scripts import ncbi_fetch
 
     def boom(url, params=None, timeout=None):
         raise requests.ConnectionError(
@@ -913,7 +913,7 @@ ORIGIN
 
 
 def _mock_http(monkeypatch, fasta: str, genbank: str = _GB_100BP) -> list[str]:
-    from viralscan.scripts import ncbi_fetch
+    from viralscan._internal.scripts import ncbi_fetch
 
     calls: list[str] = []
 
@@ -927,7 +927,7 @@ def _mock_http(monkeypatch, fasta: str, genbank: str = _GB_100BP) -> list[str]:
 
 class TestFastaGenbankIntegrity:
     def test_truncated_fasta_is_rejected_and_not_cached(self, tmp_path, monkeypatch) -> None:
-        from viralscan.scripts.ncbi_fetch import _fetch_one
+        from viralscan._internal.scripts.ncbi_fetch import _fetch_one
 
         _mock_http(monkeypatch, ">NC_000001.2 Foo\nACGTACGT\n")
         with pytest.raises(NCBIFetchError, match="100"):
@@ -936,7 +936,7 @@ class TestFastaGenbankIntegrity:
         assert not (tmp_path / "NC_000001" / "NC_000001.gtf").exists()
 
     def test_version_mismatch_is_rejected(self, tmp_path, monkeypatch) -> None:
-        from viralscan.scripts.ncbi_fetch import _fetch_one
+        from viralscan._internal.scripts.ncbi_fetch import _fetch_one
 
         _mock_http(monkeypatch, ">NC_000001.1 Foo\n" + "A" * 100 + "\n")
         with pytest.raises(NCBIFetchError, match="mismatch"):
@@ -944,7 +944,7 @@ class TestFastaGenbankIntegrity:
         assert not (tmp_path / "NC_000001" / "NC_000001.fasta").exists()
 
     def test_matching_record_and_unknown_length_are_accepted(self, tmp_path, monkeypatch) -> None:
-        from viralscan.scripts.ncbi_fetch import _fetch_one
+        from viralscan._internal.scripts.ncbi_fetch import _fetch_one
 
         _mock_http(monkeypatch, ">NC_000001.2 Foo\n" + "A" * 100 + "\n")
         fasta, _gtf = _fetch_one("NC_000001", tmp_path / "ok", "a@b.c", None)
@@ -957,7 +957,7 @@ class TestFastaGenbankIntegrity:
 
 class TestFetchReferenceHardening:
     def _seed(self, tmp_path, monkeypatch) -> Path:
-        from viralscan.scripts.ncbi_fetch import _fetch_one
+        from viralscan._internal.scripts.ncbi_fetch import _fetch_one
 
         _mock_http(monkeypatch, ">NC_000001.2 Foo\n" + "A" * 100)  # no trailing newline
         cache = tmp_path / "cache"
@@ -976,7 +976,7 @@ class TestFetchReferenceHardening:
         assert gtf.read_text().count("\texon\t") == 1
 
     def test_chunks_are_newline_terminated(self, tmp_path, monkeypatch) -> None:
-        from viralscan.scripts import ncbi_fetch
+        from viralscan._internal.scripts import ncbi_fetch
 
         def fake_efetch(acc, rettype, email, api_key):
             version = {"NC_000001": "NC_000001.2", "NC_000002": "NC_000002.1"}[acc]

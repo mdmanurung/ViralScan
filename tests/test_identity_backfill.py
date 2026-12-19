@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pytest
 
 from tests.test_virus_identity import ANELLO_GENUS, CATALOGUE, _combined_t2g, _write_t2g
-from viralscan import virus_identity
-from viralscan.virus_identity import (
+from viralscan._internal import virus_identity
+from viralscan._internal.virus_identity import (
     TABLE_FILENAME,
     VirusIdentityTable,
     backfill_identity_table,

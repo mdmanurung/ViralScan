@@ -6,7 +6,7 @@ the installed version. This page documents the public CLI as of ViralScan
 
 <!-- BEGIN GENERATED: subcommands -->
 
-`run`, `translated`, `status`, `demo`, `data`, `data fetch`, `data fetch-sra`, `evidence`, `evidence run`, `evidence plot`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
+`run`, `status`, `demo`, `data`, `data fetch`, `data fetch-sra`, `data install-tchem`, `evidence`, `evidence run`, `evidence plot`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `discover translated`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
 
 <!-- END GENERATED -->
 
@@ -304,7 +304,7 @@ viralscan data fetch
 
 ---
 
-## `viralscan build translated-index` and `viralscan translated` — kallisto translated search
+## `viralscan build translated-index` and `viralscan discover translated` — kallisto translated search
 
 Exploratory protein-level arm (Luebbert et al. 2025, doi:10.1038/s41587-025-02614-y). It never
 changes `detected`, tiers or any primary output; it writes only under
@@ -319,9 +319,9 @@ refuses a kallisto below 0.51.1, which does not translate the D-list.
 
 | Flag | Default | Help |
 |------|---------|------|
-| `--proteins-dir DIR` | *required* | prepare_viral_proteins output |
-| `--host-mask FASTA` | *required* | Host cDNA/DNA FASTA for the D-list |
-| `--output, -o DIR` | *required* |  |
+| `--proteins-dir DIR` | *required* | Directory containing viral protein inputs. |
+| `--host-mask FASTA` | *required* | Host cDNA/DNA FASTA for the D-list. |
+| `--output, -o DIR` | `viralscan_translated_ref` | Output directory (writes <output>/index/). Default: viralscan_translated_ref/. |
 | `--palmdb, --no-palmdb` | `True` | Add the PalmDB RdRP proteins (downloaded, sha256-pinned). Default: on. |
 | `--cores, -c N` | `4` | kb ref threads. Default: 4. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
@@ -329,20 +329,20 @@ refuses a kallisto below 0.51.1, which does not translate the D-list.
 
 <!-- END GENERATED -->
 
-`translated` runs `kb count --aa --parity single` on the run's FASTQ pair (six-frame search, so
+`discover translated` runs `kb count --aa --parity single` on the run's FASTQ pair (six-frame search, so
 no strand flag) and writes a per-virus/protein UMI summary over all barcodes
 (`summary.all.json`) and over the run's called cells (`summary.cells.json`), a barcode-format
 check (`barcode_check.json`; the verb stops when fewer than 90 % of the called cells appear in
 the translated matrix), a receipt and a completion marker. `--counts-dir` summarises an existing
 `kb count --aa` output instead of counting.
 
-<!-- BEGIN GENERATED: translated -->
+<!-- BEGIN GENERATED: discover translated -->
 
 | Flag | Default | Help |
 |------|---------|------|
-| `--run-dir RUN_DIR` | *required* | A completed ViralScan run (holds run_manifest.json). |
+| `--run-dir RUN_DIR` | *required* | Completed run root (holds run_manifest.json). |
 | `--sample SAMPLE` | *(none)* | Sample subdirectory when the run has several. |
-| `--index, -i DIR` | *required* | <out-dir>/index of translated-index |
+| `--index, -i DIR` | *required* | Translated index directory (the --output folder of `viralscan build translated-index` or its index/ subdir). |
 | `--counts-dir DIR` | *(none)* | Existing kb count --aa output to summarise. |
 | `--called-cells-file FILE` | *(none)* | Called-cell list; default results/called_cells.tsv. |
 | `--expected-taxa EXPECTED_TAXA` | *(none)* | Taxon ids to report first, comma-separated, e.g. 10376,37296 (';' also works). |
@@ -733,7 +733,7 @@ viralscan status --run-dir RUN_DIR
 ```
 
 Every post-hoc command (`evidence run`, `evidence plot`, `rerun multimap`, `rerun programs`, `dev host-loss`,
-`discover run`, `discover collapse`, `discover states`, `rerun hostresponse`, `translated`) writes one record per
+`discover run`, `discover collapse`, `discover states`, `rerun hostresponse`, `discover translated`) writes one record per
 invocation (PLAN `EVID-01`). `status` rebuilds `posthoc/records/index.json` from those records and prints
 one line per attempt: verb, state, sample, target and output. The `verb` is the canonical name from before the command groups (`rerun-multimap`, `hostresponse`, `host-loss`, `discover-states`, ...), whichever spelling was typed. Records made with `--output` outside the run
 sit beside that output in `<output>.records/` and are not listed. See `docs/output_reference.md`,
@@ -802,7 +802,7 @@ directory; without it the command refuses rather than emitting empty tables.
 
 Every post-hoc command takes `--run-dir RUN`, the run root (the `-o` directory of `run`, which holds
 `run_manifest.json` and `run_complete.json`). A command that reads one sample (`evidence run`,
-`rerun programs`, `rerun hostresponse`, `dev host-loss`, `discover run`, `discover states`, `translated`) also takes
+`rerun programs`, `rerun hostresponse`, `dev host-loss`, `discover run`, `discover states`, `discover translated`) also takes
 `--sample NAME`; it is optional when the run has one sample and required when it has several. The run
 must be finished. `rerun multimap`, `check run` and `status` act on the whole run and take no
 `--sample`. `evidence plot` and `discover collapse` read published post-hoc directories, not a run.
@@ -861,8 +861,8 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--tchem-whitelists DIR` | *(none)* | Directory of tchem barcode lists (default: $VIRALSCAN_TCHEM_WHITELISTS). |
 | `--require-chemistry-sanity` | `False` | Stop after kb count if library sanity reports an error or cannot be checked. Diagnostics are retained; warnings alone do not stop the run. |
 | `--whitelist, -w WHITELIST` | *(none)* | Path to file of whitelisted barcodes. If absent, kb-python's bundled whitelist is used. |
-| `--strand STRAND` | *(none)* | Read strandedness passed to `kb count --strand`. Required unless tchem confirms a 3' chemistry (a 10x 3' or Drop-seq layout); with 10x 5' or an unconfirmed chemistry the run stops and prints advice, because the wrong strand loses reads (forward pseudoaligns only 6.5-8.9% of reads on 10x 5', F-020). Confirmed 3' without the flag keeps the old behaviour: the pinned kallisto 0.52.0 runs `unstranded`. `auto` (opt-in) pilots forward/reverse/unstranded on the first 1M read pairs of each sample and picks one; the choice is recorded in run_manifest.json. |
-| `--kb-params KB_PARAMS` | `off` | `auto` fills -x (when absent) and --strand (when absent or `auto`) from the built-in detector, tchem and the strand pilot (PLAN KBPARAMS-01). It stops the run unless every signal agrees. Default `off`. |
+| `--strand STRAND` | *(none)* | Read strandedness passed to `kb count --strand`. Required unless tchem confirms a 3' chemistry (a 10x 3' or Drop-seq layout); with 10x 5' or an unconfirmed chemistry the run stops and prints advice, because the wrong strand loses reads (forward pseudoaligns only 6.5-8.9% of reads on 10x 5'). Confirmed 3' without the flag keeps the old behaviour: the pinned kallisto 0.52.0 runs `unstranded`. `auto` (opt-in) pilots forward/reverse/unstranded on the first 1M read pairs of each sample and picks one; the choice is recorded in run_manifest.json. |
+| `--kb-params KB_PARAMS` | `off` | `auto` fills -x (when absent) and --strand (when absent or `auto`) from the built-in detector, tchem and the strand pilot. It stops the run unless every signal agrees. Default `off`. |
 | `--multimapping, --no-multimapping` | `True` | Take multimapping into account. Use --no-multimapping to disable. Default: True. |
 | `--umap` | `False` | Generate a UMAP plot. Significantly increases runtime. Default: off. |
 | `--scautoqc, --no-scautoqc` | `False` | Add optional SCTK scAutoQC cell/cluster flags and QC-space UMAP coordinates to H5AD outputs in place. Cells are retained. Requires viralscan[scautoqc]. Default: off. |
@@ -881,10 +881,10 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--require-positive-control, --no-require-positive-control` | `False` | Fail the run when nothing is detected and no positive control could measure a capture term. A mechanics/recovery gate: passing it does not certify any virus outside the control's declared scope. Default: False. |
 | `--anellovirus-gene-ids, --no-anellovirus-gene-ids` | `True` | Treat the expanded anellovirus panel's {accession}_geneN IDs as viral. Required for any reference built with `viralscan build ref --reference-panel anellovirus` (or the bundled-panel builder), because those GTFs are materialized into the index rather than the panel directory. Off means 2,021 of 2,041 anellovirus genomes are counted but never reported. Default: True. |
 | `--gene-programs, --no-gene-programs` | `False` | Second layer: for viruses the detection rule already called, infer the viral gene programme (latent vs productive) per cell from uniquely-placing molecules, and write results/gene_program_summary.tsv and results/gene_program_cells.tsv. Only nine viruses have a programme model; for the rest a 'not_applicable' row is emitted so silence is not read as 'programme not detected'. Off by default. Default: False. |
-| `--anello-align, --no-anello-align` | `False` | Anellovirus alignment branch (PLAN ANDET-09): align every host-unmapped read to the panel's anellovirus genomes with STARsolo, independent of kallisto, and add alignment_* evidence columns plus detection_source to viral_summary.tsv. Runs only with --host-filter starsolo and an anello_star/ index next to the kb index (built by scripts/build_bundled_panel_ref.py); otherwise alignment_status records why it was skipped. The columns are labels, never filters. Default: False. |
-| `--star-confirm, --no-star-confirm` | `False` | STARsolo confirmation arm (PLAN STAR-04): align the host-filtered reads to the host+virus index given by --star-hostvirus-index (built by `viralscan build star-index`) and add star_* per-virus support columns to viral_summary.tsv, plus results/star_support_by_virus.tsv. Labels only: no call, tier or threshold changes. Requires --host-filter starsolo and STAR/samtools on PATH. Default: False. |
+| `--anello-align, --no-anello-align` | `False` | Anellovirus alignment branch: align every host-unmapped read to the panel's anellovirus genomes with STARsolo, independent of kallisto, and add alignment_* evidence columns plus detection_source to viral_summary.tsv. Runs only with --host-filter starsolo and an anello_star/ index next to the kb index (built by scripts/build_bundled_panel_ref.py); otherwise alignment_status records why it was skipped. The columns are labels, never filters. Default: False. |
+| `--star-confirm, --no-star-confirm` | `False` | STARsolo confirmation arm: align the host-filtered reads to the host+virus index given by --star-hostvirus-index (built by `viralscan build star-index`) and add star_* per-virus support columns to viral_summary.tsv, plus results/star_support_by_virus.tsv. Labels only: no call, tier or threshold changes. Requires --host-filter starsolo and STAR/samtools on PATH. Default: False. |
 | `--star-hostvirus-index PATH` | *(none)* | Directory of a finished `viralscan build star-index` index (must hold star_hostvirus_index.json). Required by --star-confirm. |
-| `--discover` | `False` | After the run completes, run `viralscan discover run` on every sample (Kraken2 on the host-unmapped reads, defaults --confidence 0.05 --minimum-hit-groups 4 --polya-trim), writing <output>/<sample>/posthoc/discovery/ (PLAN DISC-14). Requires --host-filter and --kraken2-db; kraken2 and k2 on PATH. Never changes the primary results. |
+| `--discover` | `False` | After the run completes, run `viralscan discover run` on every sample (Kraken2 on the host-unmapped reads, defaults --confidence 0.05 --minimum-hit-groups 4 --polya-trim), writing <output>/<sample>/posthoc/discovery/. Requires --host-filter and --kraken2-db; kraken2 and k2 on PATH. Never changes the primary results. |
 | `--kraken2-db DIR` | *(none)* | Kraken2 database directory for --discover (hash.k2d, opts.k2d, taxo.k2d). |
 | `--auto-evidence, --no-auto-evidence` | *(none)* | After detection, run `viralscan evidence` with host confirmation (minimap2 against host + viral) for every detected Anelloviridae genus, writing results/evidence/<genus>/. Needs --host-fasta, a viral-only FASTA (--viral-fasta, or viral.fa next to the index, as written by scripts/build_bundled_panel_ref.py), minimap2 and samtools, and multimapping. Re-reads the FASTQs once per genus. Opt-in, and stays so until ANELLO-PRIOR.3 closes. Default: off. |
 | `--host-fasta FASTA` | *(none)* | Full host-genome FASTA for --auto-evidence's competitive alignment. |
@@ -901,7 +901,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--hvg-max-mean HVG_MAX_MEAN` | `3.0` | Scanpy highly-variable-gene max_mean parameter. Default: 3.0. |
 | `--hvg-min-disp HVG_MIN_DISP` | `0.5` | Scanpy highly-variable-gene min_disp parameter. Default: 0.5. |
 | `--umap-n-neighbors UMAP_N_NEIGHBORS` | `15` | Number of neighbors for Scanpy graph construction before UMAP. Default: 15. |
-| `--cell-calling CELL_CALLING` | `auto` | How to identify real (non-empty-droplet) cells so viral rates are reported over called cells (primary) as well as all barcodes (secondary). 'auto' uses --called-cells-file when supplied, otherwise EmptyDrops; 'external' requires that called-cell list; 'emptydrops' runs DropletUtils::emptyDrops (needs R) on the host transcriptome only, never on viral reads; 'knee' is a sensitivity-only barcode-rank approximation, not for reported numbers (it calls empty droplets as cells on real libraries); 'none' = all barcodes. 'none' and 'knee' are refused with --host-index (CELLCALL-PCT-01). Default: auto. |
+| `--cell-calling CELL_CALLING` | `auto` | How to identify real (non-empty-droplet) cells so viral rates are reported over called cells (primary) as well as all barcodes (secondary). 'auto' uses --called-cells-file when supplied, otherwise EmptyDrops; 'external' requires that called-cell list; 'emptydrops' runs DropletUtils::emptyDrops (needs R) on the host transcriptome only, never on viral reads; 'knee' is a sensitivity-only barcode-rank approximation, not for reported numbers (it calls empty droplets as cells on real libraries); 'none' = all barcodes. 'none' and 'knee' are refused with --host-index. Default: auto. |
 | `--called-cells-file CALLED_CELLS_FILE` | *(none)* | Path to an external called-cell barcode list (one per line, optional -1 suffix) used when --cell-calling external. Typically a CellRanger/STARsolo filtered barcodes.tsv(.gz). |
 | `--emptydrops-seed EMPTYDROPS_SEED` | `100` | Random seed for DropletUtils::emptyDrops. It is a Monte-Carlo test, so this decides which borderline barcodes are called. Set it from the preregistered seed when running under a frozen protocol. Default: 100. |
 | `--emptydrops-niters EMPTYDROPS_NITERS` | `10000` | Monte-Carlo iterations for DropletUtils::emptyDrops. Default: 10000. |
@@ -918,7 +918,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--multimap-molecule-assignments, --no-multimap-molecule-assignments` | `False` | Write results/molecule_assignments.tsv.gz: one row per corrected CB-UMI molecule with its EC ids, status (unique/ambiguous/unresolved), compatible genes and the selected --multimap-method's per-gene weights. Optional, off by default, and it changes no count. Needs one extra pass over the BUS text; the file is large on deep samples. Default: False. |
 | `--cell-type-labels CELL_TYPES` | *(none)* | Path to a CSV (barcode,cell_type) providing cell-type labels for per-type viral enrichment in the HTML report. Optional. |
 | `--host-filter ALIGNER` | *(none)* | Optional advanced host-subtraction pre-step before viral quantification. Removes reads that align to the host genome, reducing false positives. V3 supports 'starsolo' (full-genome STAR alignment) because it preserves exact fragment identity. Requires --host-index. Usually not needed when using a combined host+virus reference. |
-| `--read-filter READ_FILTER` | *(none)* | Read-artefact filter before kb count (after --host-filter, if any). 'off' (the default) counts every read. 'artefact' drops pairs whose R1 carries the 10x TSO in the barcode/UMI span, whose R2 is reagent (TSO\|poly-T, TruSeq chimera), or whose R2 has no complex body before its first >=15 nt homopolymer in either orientation. It also drops genuine low-complexity viral reads. 'tso-trim' keeps every pair but cuts the 10x TSO (30 nt) from the start of R2, because TSO-led host reads that STAR's host filter misses pseudoalign to viral CAG tracts (F-028). Writes read_filtered/read_filter_audit.tsv and fragment_lineage.tsv.gz. |
+| `--read-filter READ_FILTER` | *(none)* | Read-artefact filter before kb count (after --host-filter, if any). 'off' (the default) counts every read. 'artefact' drops pairs whose R1 carries the 10x TSO in the barcode/UMI span, whose R2 is reagent (TSO\|poly-T, TruSeq chimera), or whose R2 has no complex body before its first >=15 nt homopolymer in either orientation. It also drops genuine low-complexity viral reads. 'tso-trim' keeps every pair but cuts the 10x TSO (30 nt) from the start of R2, because TSO-led host reads that STAR's host filter misses pseudoalign to viral CAG tracts. Writes read_filtered/read_filter_audit.tsv and fragment_lineage.tsv.gz. |
 | `--host-filter-star-params HOST_FILTER_STAR_PARAMS` | *(none)* | STAR filter parameter set for --host-filter starsolo. 'pinned' (the default) removes only near-identical, near-full-length host alignments (at most 4 mismatches, 90% of the read aligned, up to 20 loci). 'star-default' uses STAR's own defaults (10 mismatches, 66% aligned, up to 10 loci). Both are passed explicitly and recorded in host_filter_audit.tsv. |
 | `--host-index PATH` | *(none)* | Path to the STAR host-genome directory required by --host-filter, built with STAR --runMode genomeGenerate. |
 | `--host-h5ad PATH` | *(none)* | Path to a host gene-expression h5ad file (cells × host genes, log-normalised or raw). When provided, ViralScan trains per-virus logistic regression models predicting virus presence from host gene expression (Luebbert et al. 2025 approach) and writes results to <output>/results/hostresponse/. Only the run's called cells (results/called_cells.tsv) are used. |
@@ -975,16 +975,14 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 
 <!-- END GENERATED -->
 
-### viralscan data fetch
+### viralscan data install-tchem
 
-<!-- BEGIN GENERATED: data fetch -->
+<!-- BEGIN GENERATED: data install-tchem -->
 
 | Flag | Default | Help |
 |------|---------|------|
-| `--cache-dir CACHE_DIR` | *(none)* | Root cache directory. Default: ~/.cache/viralscan/ |
-| `--url URL` | *(none)* | Override archive URL. Intended for tests or mirrors; defaults to GitHub Releases. |
-| `--sha256 SHA256` | *(none)* | Optional expected SHA-256 digest for the downloaded archive. |
-| `--force` | `False` | Re-download and replace cached GTF files even if data already exists. |
+| `--prefix DIR` | *(none)* | Target prefix directory (default: $CONDA_PREFIX or sys.prefix). |
+| `--target TARGET` | *(none)* | Release target triple (default: auto-detected from this host). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -1129,7 +1127,9 @@ species, genus or family ancestor via `taxonomy.tsv`. Taxa above the rank stay a
 
 | Flag | Default | Help |
 |------|---------|------|
-| `--discovery-dir DIR` | *required* | A published discovery output directory. |
+| `--discovery-dir DIR` | *(none)* | Published discovery output directory (default: <run-dir>/<sample>/posthoc/discovery). |
+| `--run-dir RUN_DIR` | *(none)* | Completed run root (used when --discovery-dir is omitted). |
+| `--sample SAMPLE` | *(none)* | Sample subdirectory when the run has several. |
 | `--rank RANK` | *required* |  |
 | `-o, --output FILE` | *(none)* | Output .h5ad. Default: OUT/cell_taxon_<rank>.h5ad. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
@@ -1151,7 +1151,7 @@ documented constants, not calibrated.
 
 | Flag | Default | Help |
 |------|---------|------|
-| `--discovery-dir DIR` | *required* | A published discovery output directory. |
+| `--discovery-dir DIR` | *(none)* | Published discovery output directory (default: <run-dir>/<sample>/posthoc/discovery). |
 | `--run-dir RUN_DIR` | *(none)* | The primary run OUT was built from. |
 | `--sample SAMPLE` | *(none)* | Sample subdirectory when the run has several. |
 | `--minimap2` | `False` | Route (ii): align the taxon's reads competitively (needs --run-dir, --host-fasta, --candidate-fasta). |
@@ -1298,7 +1298,7 @@ the row not estimable.
 | `--host-gtf PATH` | *required* |  |
 | `--viral-fasta PATH` | *required* |  |
 | `--viral-gtf PATH` | *required* |  |
-| `--output, -o PATH` | *required* | Output directory (writes <output>/reference/ and <output>/index/). |
+| `--output, -o PATH` | `viralscan_star_ref` | Output directory (writes <output>/reference/ and <output>/index/). Default: viralscan_star_ref/. |
 | `--cores, -c N` | `4` | STAR threads. Default: 4. |
 | `--ram-bytes RAM_BYTES` | `85000000000` | STAR --limitGenomeGenerateRAM in bytes. GRCh38 + 2,343 viral genomes needed about 77 GB RAM and ~50 min. Default: 85000000000. |
 | `--force` | `False` | Rebuild over an existing <out-dir>/index (only if it holds a star-index manifest). |
