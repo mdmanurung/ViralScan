@@ -310,7 +310,7 @@ def test_count_legacy_request_and_library_environment(tmp_path, cores, whitelist
     }
     done = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
-    request = json.loads((out / "kb-python/request.json").read_text())
+    request = json.loads((out / "intermediate/kb-python/request.json").read_text())
     assert request["argv"][:3] == ["count", "-t", str(expected)]
     assert request["argv"].count("-t") == 1
     assert ("-w" in request["argv"]) is whitelist
