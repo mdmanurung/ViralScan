@@ -47,6 +47,31 @@ def test_ci_notebooks_have_no_institutional_paths():
             if cell["cell_type"] == "code":
                 code = "".join(cell["source"])
                 assert not re.search(r"/(?:exports|home|lustre|gpfs)/", code), path
+                outputs_blob = re.sub(
+                    r"https?://\S+",
+                    "",
+                    json.dumps(cell.get("outputs", [])),
+                )
+                assert not re.search(r"/(?:exports|home|lustre|gpfs)/", outputs_blob), path
+
+
+def test_public_notebooks_have_prerendered_outputs_and_plots():
+    import json
+
+    notebooks = list((ROOT / "docs/vignettes").glob("*.ipynb"))
+    assert len(notebooks) == 12
+    for path in notebooks:
+        doc = json.loads(path.read_text())
+        code_cells = [cell for cell in doc["cells"] if cell["cell_type"] == "code"]
+        assert any(cell.get("outputs") for cell in code_cells), f"{path.name}: missing cell outputs"
+        has_png = any(
+            "image/png" in out.get("data", {})
+            for cell in code_cells
+            for out in cell.get("outputs", [])
+        )
+        assert has_png, f"{path.name}: missing pre-rendered image/png plot output"
+        lexer = doc.get("metadata", {}).get("language_info", {}).get("pygments_lexer")
+        assert lexer != "ipython3", f"{path.name}: ipython3 lexer breaks Sphinx without ipython"
 
 
 def test_public_notebook_cells_have_stable_ids_and_valid_python():
