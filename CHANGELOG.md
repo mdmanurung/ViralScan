@@ -16,6 +16,7 @@ First release candidate of the ViralScan 1.0 series.
 - **Harmonized output directory layout (`LAYOUT_VERSION = 4`):** Consolidated bulky machine-only directories under `<sample>/intermediate/{kb-python,read_filtered,host_filtered,star_hostvirus}/` with transparent v1–v3 reader fallback and flattened `<sample>/posthoc/programs/`.
 - **393-annotation viral panel (`viral-panel-v3.0`):** `viralscan data fetch` downloads and SHA-256-verifies the 393-GTF viral panel from GitHub Releases.
 - **Simplified core documentation:** Consolidated user documentation to core guides and refreshed all 12 vignettes.
+- **Bundled agent skill:** Added the benchmarked `viralscan` agent skill and `ViralScan-install-skills` console script (`--agent {claude,codex,agents,claude-science}` or `--dest`).
 
 ## 3.0.0b1 (beta for outside laboratories on TestPyPI; date set when tagged)
 

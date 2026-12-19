@@ -213,7 +213,13 @@ jobs:
             docker tag viralscan:release-test "$tag"
             docker push "$tag"
           done
-          oci="$(docker inspect --format '{{index .RepoDigests 0}}' "${tags[0]}")"
+          repo="${tags[0]%:*}"
+          oci="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${tags[0]}" | grep -E "^${repo}@sha256:[a-f0-9]{64}$" | head -n 1 || true)"
+          if [[ -z "$oci" ]]; then
+            digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${tags[0]}" | grep -oE '@sha256:[a-f0-9]{64}' | head -n 1)"
+            oci="${repo}${digest}"
+          fi
+          docker manifest inspect "$oci" > /dev/null
           printf '%s\n' "$oci" > release-assets/OCI_DIGEST
           python scripts/release_sif_definition.py "$oci" > release-assets/Singularity.release.def
       - name: Record the tool manifest from inside the published image (REL-07)

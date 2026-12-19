@@ -170,6 +170,8 @@ def test_sif_definition_derives_from_digest_without_a_second_solve():
     assert f"From: {ref}" in text and "%post" not in text
     with pytest.raises(ValueError, match="mutable tags"):
         definition("ghcr.io/mdmanurung/viralscan:latest")
+    with pytest.raises(ValueError, match="bare image names"):
+        definition(f"viralscan@sha256:{'c' * 64}")
 
 
 def test_write_explicit_lock_sorted_urls_with_md5_and_no_local_paths(tmp_path):
