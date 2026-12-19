@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0rc1] - 2026-12-19
+
+First release candidate of the ViralScan 1.0 series.
+
+### Added & Changed
+
+- **Streamlined public module layout & Python API:** Moved all internal workflow modules, CLI parsers, and Snakemake helper scripts under `viralscan._internal`, leaving only `viralscan`, `viralscan.run`, `viralscan.errors`, `viralscan.references`, and `py.typed` at the top level. Added `RunOpenError`, `ViralScanDataError`, `Run.report_path`, `Run.detected()`, `Run.status()`, default `out_dir` on `Run.extract_reads()`, `viralscan.references.install_tchem()`, and `viralscan.__dir__()`.
+- **CLI & packaging polish:** Added `viralscan data install-tchem`, moved `translated` under `viralscan discover translated`, added `--run-dir` discovery resolution on `discover collapse`/`states` and default `-o` on `build star-index`/`translated-index`, and cleaned `--help` descriptions.
+- **Harmonized output directory layout (`LAYOUT_VERSION = 4`):** Consolidated bulky machine-only directories under `<sample>/intermediate/{kb-python,read_filtered,host_filtered,star_hostvirus}/` with transparent v1–v3 reader fallback and flattened `<sample>/posthoc/programs/`.
+- **393-annotation viral panel (`viral-panel-v3.0`):** `viralscan data fetch` downloads and SHA-256-verifies the 393-GTF viral panel from GitHub Releases.
+- **Simplified core documentation:** Consolidated user documentation to core guides and refreshed all 12 vignettes.
+
 ## 3.0.0b1 (beta for outside laboratories on TestPyPI; date set when tagged)
 
 A beta of the 3.0.0 series for outside laboratories (user decisions 2026-11-04 and 2026-11-25). It carries no validation claim: gates G3 to G8 are open and the defaults stay provisional until G5. The rc1 entries below were never published; rc1 is cut only after laboratory testing, G5 and the defaults approval (`docs/ROADMAP.md`).

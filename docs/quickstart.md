@@ -203,6 +203,8 @@ viralscan status --run-dir output/
 from viralscan import open_run
 
 run = open_run("output")
+print(run.status())
+run.detected(core=True)
 run.summary(core=True)
 ```
 
@@ -231,4 +233,4 @@ Anelloviridae panel) and the host-control choices beyond the combined reference
 Without `--genome-dlist`, `build ref` warns that host homology was not measured
 (which is not the same as zero), and it warns about reference records that are
 near-copies of each other on either strand; `--strict-reference` fails the build
-on such a pair instead (see [Panel integrity](panel_integrity.md)).
+on such a pair instead (see [Reference panel](reference_panel.md)).

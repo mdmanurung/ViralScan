@@ -164,8 +164,7 @@ intermediates.
 path moves; this layout is **version 4**. Versions 1, 2, and 3 still validate, and every reader falls
 back to their paths (`kb-python/`, `read_filtered/`, `host_filtered/`, `star_hostvirus/`,
 `log/analysis.txt`, `log/found_genes.txt`, `plots/SuperExpressor_<virus>.{tsv,json}`,
-`<sample>/hostresponse/`, `<run>/posthoc/<verb>/<sample>/`). See "Layout v3 changes" in
-[Migrating](migration.md).
+`<sample>/hostresponse/`, `<run>/posthoc/<verb>/<sample>/`). See {ref}`Release policy <upgrading-2x>`.
 
 `results/artifact_inventory.json` lists every file of the sample with its path, size and sha256
 (schema `schemas/v3/artifact_inventory.schema.json`; entries carry `"unspecified"` for the claim fields

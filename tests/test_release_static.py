@@ -119,6 +119,8 @@ def test_action_pin_check_rejects_mutable_tags_and_preserves_local_actions():
 @pytest.mark.parametrize(
     "tag,latest",
     [
+        ("v1.0.0rc1", False),
+        ("v1.0.0", True),
         ("v3.0.0.dev1", False),
         ("v3.0.0a1", False),
         ("v3.0.0b1", False),
@@ -275,6 +277,8 @@ def _steps_text(job):
 @pytest.mark.parametrize(
     "tag,stable,environment",
     [
+        ("v1.0.0rc1", "false", "testpypi"),
+        ("v1.0.0", "true", "pypi"),
         ("v3.0.0b1", "false", "testpypi"),
         ("v3.0.0rc1", "false", "testpypi"),
         ("v3.0.0.dev1", "false", "testpypi"),

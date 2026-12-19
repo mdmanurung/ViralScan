@@ -55,7 +55,13 @@ with a digest downloaded next to the archive.
 | `x86_64-apple-darwin` | `98478f308a8bdbbc3472fdd625ef3cbc833bf1623fde01dac1975ca3a3802a09` |
 | `aarch64-apple-darwin` | `05e3ed8c74a477b9ea9330cd1b69af1b914ece131b9cac49c01f8c7a432ca639` |
 
-Linux x86_64, into the active conda environment (use `$HOME/.local` or `/usr/local` for a pip install):
+Install into the active environment with one command (downloads and verifies the pinned SHA-256 digest automatically):
+
+```bash
+viralscan data install-tchem
+```
+
+Or install manually into `$CONDA_PREFIX` (Linux x86_64; use `$HOME/.local` for a pip install):
 
 ```bash
 T=x86_64-unknown-linux-musl
@@ -167,8 +173,7 @@ index has no `<index>.build_manifest.json`; every index from `viralscan build re
 carries its own viral gene list. Custom `--gtf` and `--ncbi-accession` runs do not
 need it either.
 
-`viralscan data fetch` downloads and SHA-256-verifies the panel archive from GitHub Releases
-(`viral-panel-v3.0`, PLAN `REF-11`) once published:
+`viralscan data fetch` downloads and SHA-256-verifies the 393-annotation panel archive from GitHub Releases (`viral-panel-v3.0`):
 
 ```bash
 viralscan data fetch                                   # ~/.cache/viralscan/data/

@@ -2,7 +2,7 @@
 
 Run `viralscan --help` or `viralscan <subcommand> --help` to see options for
 the installed version. This page documents the public CLI as of ViralScan
-**3.0.0b1**. Verbs sit in groups (`check`, `discover`, `rerun`, `build`, and a hidden `dev`); `viralscan check --help` lists a group's commands. The old top-level names (`build-ref`, `doctor`, `validate-run`, `hostresponse`, ...) are removed; each now exits 2 and names its replacement (table in [migration](migration.md)). `discover` and `evidence` are group names, so their old flat form gives a usage error. Available subcommands:
+**1.0.0rc1**. Verbs sit in groups (`check`, `discover`, `rerun`, `build`, and a hidden `dev`); `viralscan check --help` lists a group's commands. The old top-level names (`build-ref`, `doctor`, `validate-run`, `hostresponse`, ...) are removed; each now exits 2 and names its replacement (table in {ref}`release policy <upgrading-2x>`). `discover` and `evidence` are group names, so their old flat form gives a usage error. Available subcommands:
 
 <!-- BEGIN GENERATED: subcommands -->
 
@@ -35,9 +35,9 @@ earlier default (host-virus mass excluded, the rest split equally). Use
 `--multimap-method em` for iterated, cell-local allocation. `--multimap-method` shows four options
 (`conservative-em`, `conservative`, `em`, `equal`). They are CLI aliases: the parser resolves them to the canonical engine
 names `host-conservative-em-cell-af`, `host-conservative`, `em-cell` and `equal`, and run manifests, `config.yaml`, h5ad `uns` and outputs
-record only the canonical name. The expert values `unique-weighted`, `sibling-weighted`, `em-global`, `em-cell-af` (a per-cell EM that mirrors the allocation of alevin-fry and simpleaf; see [the counting contract](v3_counting_contract.md)) (and the
+record only the canonical name. The expert values `unique-weighted`, `sibling-weighted`, `em-global`, `em-cell-af` (a per-cell EM that mirrors the allocation of alevin-fry and simpleaf) (and the
 canonical names themselves) are still accepted but not listed. `em-global` can leave a small residue on a gene with zero unique support at extreme count ratios and its tolerance matters; see
-[the counting contract](v3_counting_contract.md) before using it.
+[Results](results.md) before using it.
 
 ### Input / output
 
@@ -68,7 +68,7 @@ Reference modes are mutually exclusive:
 
 `--reference`, `--visual` and `--multimapping` take no value: use the `--no-` form to turn
 one off. The original single-dash and value forms (`-ref True`, `-v False`, `-mm False`) were
-removed in 3.0 and now fail with the replacement named; see [migration.md](migration.md).
+removed in 3.0 and now fail with the replacement named; see {ref}`release policy <upgrading-2x>`.
 
 ### Analysis parameters
 
@@ -837,7 +837,7 @@ the sections above add context. Do not edit between the markers.
 `--index`, `--cores`, `--technology`, `--strand`, `--kb-params`, `--whitelist`, `--reference`, `--gtf`,
 `--fasta`, `--ncbi-accession`, `--cell-calling` and `--resume`. `viralscan run --help-all` lists every
 option. The table below has them all. `--f1`, `--se-threshold` and `--multimap-primary-call` were
-removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](migration.md)).
+removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 
 <!-- BEGIN GENERATED: run -->
 
@@ -914,7 +914,7 @@ removed in 3.0.0b1 and exit 2 with a message (PLAN `FLAGS-01`, see [migration](m
 | `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for the EM methods (conservative-em, em). Default: 100. |
 | `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for the EM methods (conservative-em, em). Default: 1e-06. |
 | `--multimap-af-small-thresh N` | *(none)* | (conservative-em) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally, as alevin-fry resolves cells below its --small-thresh (default 100) without EM. Default: off (every cell is fitted). |
-| `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | How --multimap-method conservative-em resolves molecules. 'cb-umi' (the default when unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged and each component is covered by the fewest genes (see docs/v3_counting_contract.md). Explore option; conservative-em only. |
+| `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | How --multimap-method conservative-em resolves molecules. 'cb-umi' (the default when unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged and each component is covered by the fewest genes (see (see docs/results.md). Explore option; conservative-em only. |
 | `--multimap-molecule-assignments, --no-multimap-molecule-assignments` | `False` | Write results/molecule_assignments.tsv.gz: one row per corrected CB-UMI molecule with its EC ids, status (unique/ambiguous/unresolved), compatible genes and the selected --multimap-method's per-gene weights. Optional, off by default, and it changes no count. Needs one extra pass over the BUS text; the file is large on deep samples. Default: False. |
 | `--cell-type-labels CELL_TYPES` | *(none)* | Path to a CSV (barcode,cell_type) providing cell-type labels for per-type viral enrichment in the HTML report. Optional. |
 | `--host-filter ALIGNER` | *(none)* | Optional advanced host-subtraction pre-step before viral quantification. Removes reads that align to the host genome, reducing false positives. V3 supports 'starsolo' (full-genome STAR alignment) because it preserves exact fragment identity. Requires --host-index. Usually not needed when using a combined host+virus reference. |
@@ -1339,7 +1339,7 @@ the row not estimable.
 Runs the bundled two-read-pair dataset through `viralscan run`, then `viralscan check run`, and
 compares 16 deterministic outputs with pinned sha256 digests. It needs the full tier. Exit 0: all pass.
 Exit 1: a mismatch or a failed step. Exit 2: a tool is missing (run `viralscan check env --profile full`)
-or the output directory already holds files. See the [tester packet](tester_packet.md).
+or the output directory already holds files.
 
 <!-- BEGIN GENERATED: demo -->
 

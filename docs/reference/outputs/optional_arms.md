@@ -305,7 +305,7 @@ whatever its outcome. The record's `verb` is the canonical name from before the 
 | `strand_qc.tsv` | `blocks_sense`, `blocks_antisense`, `blocks_ambiguous_overlap`, `blocks_outside_annotation` | Viral aligned blocks by class |
 | `strand_qc.tsv` | `reads_sense`, `reads_antisense`, `reads_ambiguous_overlap`, `reads_outside_annotation` | Reads by the same classes |
 | `strand_qc.tsv` | `molecules_sense`, `molecules_antisense`, `molecules_ambiguous_overlap`, `molecules_outside_annotation` | Molecules by the same classes |
-| `strand_qc.tsv` | `n_molecules_counted_virus_best`, `n_molecules_counted_host_best`, `n_molecules_counted_tie`, `n_molecules_counted_unaligned`, `n_molecules_not_counted` | Molecules per category of `docs/evidence_unit.md` |
+| `strand_qc.tsv` | `n_molecules_counted_virus_best`, `n_molecules_counted_host_best`, `n_molecules_counted_tie`, `n_molecules_counted_unaligned`, `n_molecules_not_counted` | Molecules per category of `docs/read_level_evidence.md` |
 | `strand_qc.tsv` | `n_reads_counted_virus_best`, `n_reads_counted_host_best`, `n_reads_counted_tie`, `n_reads_counted_unaligned`, `n_reads_not_counted` | Member reads per the same categories |
 | `strand_qc.tsv` | `n_reads_virus_best_without_viral_alignment` | Member reads of counted virus-best molecules that carry no viral alignment |
 | `strand_qc.tsv` | `verdict_ties_resolvable` | Written as `True` by the current writer |
@@ -405,7 +405,7 @@ A separate directory written by `viralscan discover run -o DIR`, never inside th
 Kraken2 classifications of host-unmapped reads grouped by (corrected barcode, UMI). They
 are taxonomic observations, not infection calls, and nothing here changes `detected`, the
 tiers or the primary H5AD layers. Full description, `qc.json` reading guide and limits:
-[discovery](../../discovery.md).
+[optional analyses](../../optional_analyses.md).
 
 | File | Content |
 |------|---------|

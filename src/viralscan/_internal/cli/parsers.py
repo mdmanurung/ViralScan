@@ -2628,7 +2628,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
             "unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports "
             "alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged "
             "and each component is covered by the fewest genes (see "
-            "docs/v3_counting_contract.md). Explore option; conservative-em only."
+            "(see docs/results.md). Explore option; conservative-em only."
         ),
     )
     parser.add_argument(
