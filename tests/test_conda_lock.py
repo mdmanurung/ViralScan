@@ -71,14 +71,36 @@ def test_lock_dry_run_replay(name, tmp_path):
     )  # fmt: skip
 
 
-def test_exception_scaffold_is_pending_and_silences_nothing(capsys):
+def test_reviewed_exceptions_are_signed_off_and_silence_listed_ids(capsys):
     data = yaml.safe_load((ROOT / "security/reviewed_exceptions.yaml").read_text())
     entries = data["exceptions"]
-    assert entries and all(e["status"] == "pending maintainer review" for e in entries)
-    assert all(e["advisories"] and e["reason"] and e["scope"] for e in entries)
-    e = entries[0]
-    hits = {(e["package"], e["version"]): list(e["advisories"])}
-    assert apply_exceptions(ROOT / e["lock"], hits) == hits
+    assert entries and all(e["status"] == "reviewed" for e in entries)
+    assert all(
+        e.get("advisories")
+        and e.get("reason")
+        and e.get("scope")
+        and e.get("reviewer")
+        and e.get("reviewed_on")
+        and e.get("review_by")
+        for e in entries
+    )
+    for e in entries:
+        hits = {(e["package"], str(e["version"])): list(e["advisories"])}
+        assert apply_exceptions(ROOT / e["lock"], hits) == {}
+    assert "all reviewed exceptions" in capsys.readouterr().out
+
+
+def test_pending_entry_silences_nothing(tmp_path, capsys):
+    entry = {
+        "lock": "uv.lock",
+        "package": "x",
+        "version": "1",
+        "advisories": ["A"],
+        "status": "pending maintainer review",
+    }
+    f = tmp_path / "ex.yaml"
+    f.write_text(yaml.safe_dump({"exceptions": [entry]}))
+    assert apply_exceptions(Path("uv.lock"), {("x", "1"): ["A"]}, f) == {("x", "1"): ["A"]}
     assert "pending maintainer review" in capsys.readouterr().out
 
 
