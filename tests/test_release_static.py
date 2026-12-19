@@ -344,6 +344,8 @@ def test_parity_runs_three_environments_and_gates_publication():
         assert f"--kind {kind}" in text
     assert "analysis/release_parity/parity_report.json" in text
     assert "environment.explicit.txt" in text
+    assert "$PWD/sif/viralscan.sif" in text
+    assert jobs["publish"]["permissions"]["contents"] == "read"
     assert "parity" in jobs["publish"]["needs"] and "sif" in jobs["publish"]["needs"]
 
 

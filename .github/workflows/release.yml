@@ -326,7 +326,7 @@ jobs:
             --runner "docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -e MPLCONFIGDIR=/tmp -e NUMBA_CACHE_DIR=/tmp -v $PWD:$PWD -w $PWD --entrypoint env $oci PATH=/opt/conda/envs/viralscan/bin:/usr/bin:/bin" \
             --digest "$oci" --work "$PWD/parity-work/docker" --out analysis/release_parity
           python scripts/release_parity.py run --name apptainer --kind apptainer \
-            --runner "apptainer exec --cleanenv --bind $PWD sif/viralscan.sif" \
+            --runner "apptainer exec --cleanenv --bind $PWD --env MPLCONFIGDIR=/tmp --env NUMBA_CACHE_DIR=/tmp $PWD/sif/viralscan.sif" \
             --digest "sha256:$(sha256sum sif/viralscan.sif | cut -d' ' -f1)" \
             --work "$PWD/parity-work/apptainer" --out analysis/release_parity
           python scripts/release_parity.py compare \
@@ -349,6 +349,7 @@ jobs:
     # Trusted Publishers and environment protection must be configured by maintainers.
     environment: ${{ needs.build.outputs.publish_environment }}
     permissions:
+      contents: read
       id-token: write
       attestations: write
     steps:
