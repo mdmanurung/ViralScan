@@ -56,7 +56,9 @@ def test_ci_notebooks_have_no_institutional_paths():
 
 
 def test_public_notebooks_have_prerendered_outputs_and_plots():
+    import base64
     import json
+    import struct
 
     notebooks = list((ROOT / "docs/vignettes").glob("*.ipynb"))
     assert len(notebooks) == 12
@@ -64,12 +66,25 @@ def test_public_notebooks_have_prerendered_outputs_and_plots():
         doc = json.loads(path.read_text())
         code_cells = [cell for cell in doc["cells"] if cell["cell_type"] == "code"]
         assert any(cell.get("outputs") for cell in code_cells), f"{path.name}: missing cell outputs"
-        has_png = any(
-            "image/png" in out.get("data", {})
+        png_b64s = [
+            out["data"]["image/png"]
             for cell in code_cells
             for out in cell.get("outputs", [])
-        )
-        assert has_png, f"{path.name}: missing pre-rendered image/png plot output"
+            if "image/png" in out.get("data", {})
+        ]
+        assert png_b64s, f"{path.name}: missing pre-rendered image/png plot output"
+        raw_png = base64.b64decode(png_b64s[0])
+        assert raw_png[:8] == b"\x89PNG\r\n\x1a\n", f"{path.name}: invalid PNG header"
+        width_px, _height_px = struct.unpack(">II", raw_png[16:24])
+        assert width_px >= 900, f"{path.name}: PNG width {width_px}px < 900px (expected 300 dpi)"
+        captions = [
+            "".join(cell.get("source", []))
+            for cell in doc["cells"]
+            if cell.get("cell_type") == "markdown"
+            and "Figure 1." in "".join(cell.get("source", []))
+        ]
+        assert captions, f"{path.name}: missing Figure 1 caption cell"
+        assert len(captions[0].split()) <= 65, f"{path.name}: Figure 1 caption exceeds 65 words"
         lexer = doc.get("metadata", {}).get("language_info", {}).get("pygments_lexer")
         assert lexer != "ipython3", f"{path.name}: ipython3 lexer breaks Sphinx without ipython"
 

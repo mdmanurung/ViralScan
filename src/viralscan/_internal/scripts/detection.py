@@ -26,6 +26,7 @@ from scipy import sparse
 
 from viralscan._internal import anello_align
 from viralscan._internal.constants import SIBLING_CROSSMAP_RATIO_THRESHOLD
+from viralscan._internal.contract import COUNT_SCHEMA_VERSION, SCHEMA_VERSION
 from viralscan._internal.defaults import DEFAULTS
 from viralscan._internal.enrichment import cell_type_enrichment, write_cell_type_enrichment
 from viralscan._internal.multimapping import (
@@ -35,7 +36,6 @@ from viralscan._internal.multimapping import (
     summarize_multimap_evidence,
     write_multimap_evidence,
 )
-from viralscan._internal.contract import COUNT_SCHEMA_VERSION, SCHEMA_VERSION
 from viralscan._internal.outputs import V3Outputs, result_files
 from viralscan._internal.run_context import RunContext
 from viralscan._internal.runconfig import RunConfig
@@ -55,13 +55,15 @@ from viralscan._internal.tier_measures import features_supported
 from viralscan._internal.utils import (
     INFECTED_RELATIVE_TOLERANCE,
     get_layer,
-    host_gene_mask as roles_host_mask,
     infected_masks,
     matrix_for_genes,
     resolve_count_matrix,
     setup_script_logging,
     strip_gem_group,
     virus_molecules_per_cell,
+)
+from viralscan._internal.utils import (
+    host_gene_mask as roles_host_mask,
 )
 from viralscan._internal.viral_loci import read_loci
 from viralscan._internal.virus_catalog import merged_name_map
@@ -80,7 +82,11 @@ from viralscan._internal.virus_grouping import (
     reconcile_identity_to_matrix,
     virus_facts,
 )
-from viralscan._internal.virus_rollup import assignment_columns, group_summaries, write_group_summaries
+from viralscan._internal.virus_rollup import (
+    assignment_columns,
+    group_summaries,
+    write_group_summaries,
+)
 
 log = setup_script_logging()
 
@@ -292,45 +298,59 @@ def histogram(adata, found_genes, identity_table, outputpath, config, viral_coun
 
     # Check if user wants visualizations
     if config.visual:
+        from viralscan._internal.figure_style import (
+            FONT_PT,
+            PAGE_MM,
+            TOL_BRIGHT,
+            figsize_mm,
+            house_rc_context,
+            style_axes,
+        )
+
+        os.makedirs(f"{outputpath}/plots/", exist_ok=True)
         for virus in group_by_virus:
             virus_list = group_by_virus[virus]
             if len(virus_list) > 20:
                 virus_list = virus_list[:20]
             df_virus = df[df["gene_id"].isin(virus_list)]
-            df_virus_sorted = df_virus.sort_values(by="UMI_count", ascending=False).reset_index(
+            # Sort ascending so the highest-abundance feature sits at the top of barh().
+            df_virus_sorted = df_virus.sort_values(by="UMI_count", ascending=True).reset_index(
                 drop=True
             )
-
-            # Plot the UMI counts
-            plt.figure(figsize=(12, 6))
-            ax = plt.gca()
-            ax.bar(df_virus_sorted["gene_id"].astype(str), df_virus_sorted["UMI_count"])
-
-            # Check for amount of bars before annotating (max of 10 for annotation)
-            if len(ax.patches) <= 10:
-                for p in ax.patches:
-                    ax.annotate(
-                        f"{p.get_height():.0f}",
-                        (p.get_x() + p.get_width() / 2.0, p.get_height()),
-                        ha="center",
-                        va="bottom",
-                        fontsize=11,
-                        color="black",
-                        xytext=(0, 3),
-                        textcoords="offset points",
-                    )
-
-            # Check if path exists, otherwise create it.
-            os.makedirs(f"{outputpath}/plots/", exist_ok=True)
-
-            # Pass variables for bar plot
-            plt.xticks(rotation=45, ha="right")
-            plt.ylabel("UMI Count")
-            plt.xlabel("Gene ID")
-            plt.title(f"{virus} Gene UMI Counts (Bar Plot)")
-            plt.tight_layout()
-            plt.savefig(f"{outputpath}/plots/{virus}_histogram.png")
-            plt.close()
+            height_mm = max(55.0, 22.0 + 5.5 * len(df_virus_sorted))
+            with house_rc_context():
+                fig, ax = plt.subplots(
+                    figsize=figsize_mm(PAGE_MM["double"], height_mm), layout="constrained"
+                )
+                ax.barh(
+                    df_virus_sorted["gene_id"].astype(str),
+                    df_virus_sorted["UMI_count"],
+                    color=TOL_BRIGHT[0],
+                    height=0.65,
+                )
+                max_count = (
+                    float(df_virus_sorted["UMI_count"].max()) if len(df_virus_sorted) else 0.0
+                )
+                ax.set_xlim(0.0, max_count * 1.18 if max_count > 0.0 else 1.0)
+                if len(df_virus_sorted) <= 12:
+                    for patch in ax.patches:
+                        val = patch.get_width()
+                        ax.annotate(
+                            f"{val:,.0f}",
+                            (val, patch.get_y() + patch.get_height() / 2.0),
+                            ha="left",
+                            va="center",
+                            fontsize=FONT_PT["small"],
+                            color="black",
+                            xytext=(3, 0),
+                            textcoords="offset points",
+                        )
+                style_axes(ax)
+                ax.set_xlabel("Allocated viral molecules")
+                ax.set_ylabel("Viral feature")
+                ax.set_title(f"{virus}", loc="left")
+                fig.savefig(f"{outputpath}/plots/{virus}_histogram.png", dpi=300)
+                plt.close(fig)
     return group_by_virus, detected_viral_genes
 
 
@@ -426,45 +446,92 @@ def super_expressor(
         else None,
     }
     Path(str(data_stem) + ".json").write_text(json.dumps(metadata, indent=2) + "\n")
+    from viralscan._internal.figure_style import (
+        FONT_PT,
+        NEUTRAL_GREY,
+        OKABE_ITO,
+        REF_GREY,
+        THRESHOLD_DARK,
+        TOL_BRIGHT,
+        figsize_mm,
+        house_rc_context,
+        palette_for,
+        style_axes,
+    )
+
     observed = np.sort(viral_umi.values)[::-1][:50_000]
     ranks = np.arange(1, len(observed) + 1)
-    figure, axis = plt.subplots(figsize=(7, 6))
-    if null is not None:
-        smooth = (
-            pd.Series(np.sort(null.values)[::-1])
-            .rolling(window=max(20, n // 300), center=True, min_periods=1)
-            .mean()
-            .iloc[:50_000]
-        )
-        axis.plot(ranks, smooth.clip(lower=0.5), color="grey", label="Host-depth null (smoothed)")
     high = observed >= se_threshold
-    axis.scatter(
-        ranks[~high], np.maximum(observed[~high], 0.5), color="firebrick", s=10, label="Observed"
-    )
-    axis.scatter(
-        ranks[high],
-        np.maximum(observed[high], 0.5),
-        color="red",
-        s=25,
-        label=f"≥ {se_threshold} allocated molecules (exploratory high-burden cutoff)",
-    )
-    axis.axhline(se_threshold, linestyle="--", color="darkblue", linewidth=1)
-    axis.set_yscale("log")
-    axis.set(
-        ylim=(0.4, max(1, float(observed.max()) * 1.2) if n else 1),
-        xlabel="Cell rank",
-        ylabel="Viral allocated molecules",
-        title=f"Viral molecule concentration across {metadata['denominator_kind'].replace('_', ' ')}\n"
-        f"{virus}; n={n}; high burden={metadata['n_high_burden']}; null={null_status}",
-    )
-    note = "values ≤ 0.5 drawn at 0.5 (log scale); exact values in the TSV"
-    if cap:
-        note += f"\nshowing ranks 1–50000 of {n}"
-    axis.text(0.5, -0.18, note, transform=axis.transAxes, ha="center", fontsize=8)
-    axis.legend(fontsize=7)
-    figure.tight_layout()
-    figure.savefig(str(stem) + ".png", dpi=200)
-    plt.close(figure)
+    se_pal = {
+        "null": REF_GREY,
+        "below": TOL_BRIGHT[0],
+        "high": OKABE_ITO[5],
+    }
+    denom_label = metadata["denominator_kind"].replace("_", " ")
+    with house_rc_context():
+        figure, axis = plt.subplots(figsize=figsize_mm(125, 95), layout="constrained")
+        if null is not None:
+            smooth = (
+                pd.Series(np.sort(null.values)[::-1])
+                .rolling(window=max(20, n // 300), center=True, min_periods=1)
+                .mean()
+                .iloc[:50_000]
+            )
+            axis.plot(
+                ranks,
+                smooth.clip(lower=0.5),
+                color=palette_for(["null"], se_pal)[0],
+                linewidth=1.1,
+                zorder=1,
+                label="Host-depth null (smoothed)",
+            )
+        axis.axhline(se_threshold, linestyle="--", color=THRESHOLD_DARK, linewidth=0.9, zorder=2)
+        axis.axhline(0.5, linestyle=":", color=NEUTRAL_GREY, linewidth=0.7, zorder=2)
+        axis.scatter(
+            ranks[~high],
+            np.maximum(observed[~high], 0.5),
+            color=palette_for(["below"], se_pal)[0],
+            marker="o",
+            s=12,
+            alpha=0.8,
+            linewidths=0,
+            zorder=3,
+            label=f"< {se_threshold:g} molecules (n = {int((~high).sum()):,})",
+        )
+        axis.scatter(
+            ranks[high],
+            np.maximum(observed[high], 0.5),
+            color=palette_for(["high"], se_pal)[0],
+            marker="^",
+            s=26,
+            linewidths=0,
+            zorder=4,
+            label=f"≥ {se_threshold:g} molecules (n = {metadata['n_high_burden']:,})",
+        )
+        axis.set_yscale("log")
+        axis.set(
+            ylim=(0.4, max(1, float(observed.max()) * 1.2) if n else 1),
+            xlabel="Barcode rank (by viral load)",
+            ylabel="Allocated viral molecules",
+            title=f"{virus} across {denom_label} (n = {n:,})",
+        )
+        note = "values ≤ 0.5 drawn at 0.5 (log scale); exact values in the TSV"
+        if cap:
+            note += f"\nshowing ranks 1–50000 of {n}"
+        axis.text(
+            0.0,
+            -0.18,
+            note,
+            transform=axis.transAxes,
+            ha="left",
+            va="top",
+            fontsize=FONT_PT["small"],
+            color=REF_GREY,
+        )
+        style_axes(axis)
+        axis.legend(frameon=False, fontsize=FONT_PT["small"], loc="upper right")
+        figure.savefig(str(stem) + ".png", dpi=300)
+        plt.close(figure)
 
 
 #: Filename patterns detection owns inside ``plots/``. The directory is shared
@@ -647,7 +714,9 @@ def _virus_summary_line(virus_name, stats) -> str:
             "minimum (sub-threshold)."
         )
     if stats.get("background_molecules"):
-        line += f" {stats['background_molecules']} molecules sit in non-called barcodes (background)."
+        line += (
+            f" {stats['background_molecules']} molecules sit in non-called barcodes (background)."
+        )
     if stats.get("ambient_assessment") in ("soup_sufficient", "soup_rejected_rho1"):
         line += (
             f" Ambient screen (rho = 1 bound, descriptive): {stats['ambient_assessment']}"
@@ -2263,7 +2332,9 @@ def generate_html_report(
         "denominator_note": next(
             (s["denominator_note"] for s in virus_stats.values() if s.get("denominator_note")), ""
         ),
-        "all_barcode_rate_na": any(s["pct_infected_barcodes"] is None for s in virus_stats.values()),
+        "all_barcode_rate_na": any(
+            s["pct_infected_barcodes"] is None for s in virus_stats.values()
+        ),
         "rates": {v: primary_rate(s) for v, s in virus_stats.items()},
         "cell_type_enrichment": cell_type_enrichment_df.to_dict("records")
         if cell_type_enrichment_df is not None and not cell_type_enrichment_df.empty
@@ -2318,6 +2389,7 @@ def main(config, kb, viral_accessions_file):
     # rate, so a failure that fell back to all barcodes would not lose a number,
     # it would silently change what the number means. Reporting over all
     # barcodes is available, but only by asking for it: --cell-calling none.
+    from viralscan._internal.outputs import intermediate_dir
     from viralscan._internal.scripts.cellcalling import (
         CellCallingError,
         HostCellSets,
@@ -2328,8 +2400,6 @@ def main(config, kb, viral_accessions_file):
         solo_raw_dir,
         write_called_cells,
     )
-
-    from viralscan._internal.outputs import intermediate_dir
 
     counts_dir = str(intermediate_dir(config.output, "kb-python") / "counts_unfiltered")
     # Two-step runs: the kb matrix has no host UMIs, so cells are called on the
@@ -2400,9 +2470,7 @@ def main(config, kb, viral_accessions_file):
         detection_threshold=config.detection_threshold,
         detection_min_cells=config.detection_min_cells,
         cell_calling_method=resolve_method(config),
-        ambient_max_molecules=float(
-            config.emptydrops_lower
-        ),
+        ambient_max_molecules=float(config.emptydrops_lower),
     )
     # virus_stats holds every candidate of the all-barcode screen (nothing disappears
     # silently); only those passing the called-cell gate are "detected" (AUD-07).

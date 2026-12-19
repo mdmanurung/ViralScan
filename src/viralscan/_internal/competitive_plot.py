@@ -28,6 +28,18 @@ from typing import Any
 
 from viralscan._internal.evidence import reference_class
 from viralscan._internal.fasta_reader import read_fasta
+from viralscan._internal.figure_style import (
+    FONT_PT,
+    NEUTRAL_GREY,
+    PAGE_MM,
+    THRESHOLD_DARK,
+    categorical_palette,
+    figsize_mm,
+    house_rc_context,
+    palette_for,
+    panel_tag,
+    style_axes,
+)
 from viralscan._internal.molecule_verdict import (
     VERDICTS,
     deduplicate_competitive_alignments,
@@ -68,6 +80,18 @@ VERDICT_COLOURS = {
     "host_best": COLOURS["host"],
     "tie": COLOURS["tie"],
     "unaligned": COLOURS["unaligned"],
+}
+VERDICT_LABELS = {
+    "virus_best": "Virus best",
+    "host_best": "Host best",
+    "tie": "Tie",
+    "unaligned": "Unaligned",
+}
+VERDICT_MARKERS = {
+    "unaligned": "X",
+    "host_best": "s",
+    "tie": "D",
+    "virus_best": "o",
 }
 _COMP = str.maketrans("ACGTN", "TGCAN")
 
@@ -386,11 +410,18 @@ def _draw_lanes(ax: Any, lanes: list[ReadLane], total: int, unit: str = "molecul
                 i,
                 f"{lane.verdict:<10} V={'-' if v is None else v:<4} H={'-' if h is None else h}",
                 va="center",
-                fontsize=6.5,
+                fontsize=FONT_PT["small"],
                 family="monospace",
             )
         if show_loci:
-            ax.text(xmax * 1.3, i, _loci_text(lane), va="center", fontsize=6.5, family="monospace")
+            ax.text(
+                xmax * 1.3,
+                i,
+                _loci_text(lane),
+                va="center",
+                fontsize=FONT_PT["small"],
+                family="monospace",
+            )
             ax.text(
                 -xmax * 0.012,
                 i,
@@ -399,23 +430,22 @@ def _draw_lanes(ax: Any, lanes: list[ReadLane], total: int, unit: str = "molecul
                 + lane.name.split("|")[0].split("_")[-1],
                 va="center",
                 ha="right",
-                fontsize=6,
+                fontsize=FONT_PT["small"],
                 color="#444444",
             )
     ax.set_yticks([])
     ax.set_xticks(range(0, xmax + 1, 10 if xmax <= 150 else 50))
-    ax.tick_params(axis="x", labelsize=7)
+    ax.tick_params(axis="x", labelsize=FONT_PT["main"])
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_bounds(0, xmax)
     ax.set_xlabel(
-        "position along the read (nt, original read orientation); top row virus, bottom row host",
-        fontsize=8,
+        "Read position (nt, original orientation; top row virus, bottom row host)",
+        fontsize=FONT_PT["main"],
     )
     note = f"{total:,} {unit}"
-    ax.set_title(
-        f"A   lanes, one per {unit[:-1]}: {note}", loc="left", fontsize=10, fontweight="bold"
-    )
+    panel_tag(ax, "a")
+    ax.set_title(f"Lanes, one per {unit[:-1]} ({note})", loc="left", fontsize=FONT_PT["main"])
 
 
 def _legend_handles() -> list[object]:
@@ -439,26 +469,33 @@ def _draw_scatter(ax: Any, lanes: list[ReadLane], unit: str = "molecules") -> No
     rng = random.Random(0)  # fixed seed: identical points are jittered the same way every run
     top = max([ln.virus_as or 0 for ln in lanes] + [ln.host_as or 0 for ln in lanes] + [60]) * 1.08
     ax.plot([0, top], [0, top], color="#666666", lw=0.8, ls="--", zorder=1)
-    ax.axhline(0, color="#BBBBBB", lw=0.6)
-    ax.axvline(0, color="#BBBBBB", lw=0.6)
+    ax.axhline(0, color="#BBBBBB", lw=0.6, zorder=1)
+    ax.axvline(0, color="#BBBBBB", lw=0.6, zorder=1)
     counts = Counter(ln.verdict for ln in lanes)
-    for verdict in VERDICTS:
+    draw_order = [v for v in ("unaligned", "host_best", "tie", "virus_best") if v in VERDICTS]
+    for verdict in draw_order:
         pts = [ln for ln in lanes if ln.verdict == verdict and (ln.virus_as or ln.host_as)]
         ax.scatter(
             [(ln.virus_as or 0) + rng.uniform(-1.2, 1.2) for ln in pts],
             [(ln.host_as or 0) + rng.uniform(-1.2, 1.2) for ln in pts],
-            s=14,
-            alpha=0.5,
+            s=16,
+            alpha=0.65,
             lw=0,
-            color=VERDICT_COLOURS[verdict],
-            label=f"{verdict} (n={counts[verdict]:,})",
-            zorder=2,
+            marker=VERDICT_MARKERS[verdict],
+            color=palette_for([verdict], VERDICT_COLOURS)[0],
+            label=f"{VERDICT_LABELS[verdict]} (n = {counts[verdict]:,})",
+            zorder=2 if verdict != "virus_best" else 3,
         )
     ax.set_xlim(-top * 0.05, top)
     ax.set_ylim(-top * 0.05, top)
-    ax.set(xlabel="virus AS (0 = no viral hit)", ylabel="host AS (0 = no host hit)")
-    ax.set_title(f"B   score per {unit[:-1]}", loc="left", fontsize=10, fontweight="bold")
-    ax.legend(frameon=False, fontsize=7, loc="upper left", bbox_to_anchor=(1.02, 1))
+    style_axes(ax)
+    ax.set(
+        xlabel="Viral alignment score (AS; 0 = unaligned)",
+        ylabel="Host alignment score (AS; 0 = unaligned)",
+    )
+    panel_tag(ax, "b")
+    ax.set_title(f"Alignment score per {unit[:-1]}", loc="left", fontsize=FONT_PT["main"])
+    ax.legend(frameon=False, fontsize=FONT_PT["small"], loc="upper left", bbox_to_anchor=(1.02, 1))
     ax.set_aspect("equal", adjustable="box")
 
 
@@ -470,10 +507,12 @@ def _bar_panel(
     title: str,
     empty: str,
     unit: str = "reads",
+    tag: str = "c",
 ) -> None:
     from matplotlib.ticker import MaxNLocator
 
-    ax.set_title(title, loc="left", fontsize=10, fontweight="bold")
+    panel_tag(ax, tag)
+    ax.set_title(title, loc="left", fontsize=FONT_PT["main"])
     if not counts:
         ax.text(0.5, 0.5, empty, ha="center", va="center", transform=ax.transAxes, color="#555555")
         ax.set_axis_off()
@@ -481,22 +520,20 @@ def _bar_panel(
     ax.barh(range(len(counts)), counts, color=colour, height=0.5)
     ax.set_ylim(max(len(counts), 3) - 0.5, -0.5)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_yticks(range(len(counts)), labels, fontsize=7, family="monospace")
+    ax.set_yticks(range(len(counts)), labels, fontsize=FONT_PT["small"], family="monospace")
     for i, c in enumerate(counts):
-        ax.text(c, i, f" {c:,}", va="center", fontsize=7)
+        ax.text(c, i, f" {c:,}", va="center", fontsize=FONT_PT["small"])
     ax.set_xlim(0, max(counts) * 1.2)
-    ax.set_xlabel(unit, fontsize=8)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
+    ax.set_xlabel(f"{unit.capitalize()} (count)", fontsize=FONT_PT["main"])
+    style_axes(ax)
 
 
 def _draw_length_hist(ax: Any, lanes: list[ReadLane], unit: str) -> None:
-    """Panel D: viral aligned length per molecule (or read), stacked by verdict, with the 60-base gate."""
+    """Panel d: viral aligned length per molecule (or read), stacked by verdict, with the 60-base gate."""
     from matplotlib.ticker import MaxNLocator
 
-    ax.set_title(
-        f"D   viral aligned length per {unit[:-1]}", loc="left", fontsize=10, fontweight="bold"
-    )
+    panel_tag(ax, "d")
+    ax.set_title(f"Viral aligned length per {unit[:-1]}", loc="left", fontsize=FONT_PT["main"])
     lengths = [ln.viral_aligned() for ln in lanes]
     top = max([*lengths, LENGTH_GATE]) + 5
     bins = list(range(0, top + 5, 5))
@@ -504,25 +541,24 @@ def _draw_length_hist(ax: Any, lanes: list[ReadLane], unit: str) -> None:
         [[v for v, ln in zip(lengths, lanes, strict=True) if ln.verdict == k] for k in VERDICTS],
         bins=bins,
         stacked=True,
-        color=[VERDICT_COLOURS[k] for k in VERDICTS],
-        label=list(VERDICTS),
+        color=palette_for(VERDICTS, VERDICT_COLOURS),
+        label=[VERDICT_LABELS[k] for k in VERDICTS],
     )
-    ax.axvline(LENGTH_GATE, color="#222222", lw=1, ls="--")
+    ax.axvline(LENGTH_GATE, color=THRESHOLD_DARK, lw=1, ls="--")
     below = sum(v < LENGTH_GATE for v in lengths)
     ax.text(
         LENGTH_GATE,
         1.0,
-        f"gate {LENGTH_GATE} bases: {below:,} of {len(lengths):,} {unit} below ",
+        f"Gate {LENGTH_GATE} bp: {below:,} of {len(lengths):,} {unit} below ",
         transform=ax.get_xaxis_transform(),
         va="top",
         ha="right",
-        fontsize=7,
+        fontsize=FONT_PT["small"],
     )
-    ax.set_xlabel("viral aligned bases (M/=/X, no clips; 0 = no viral alignment)", fontsize=8)
-    ax.set_ylabel(unit, fontsize=8)
+    ax.set_xlabel("Viral aligned length (matched bp; 0 = unaligned)", fontsize=FONT_PT["main"])
+    ax.set_ylabel(f"{unit.capitalize()} (count)", fontsize=FONT_PT["main"])
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
+    style_axes(ax)
 
 
 def plot_competitive_alignment(
@@ -550,62 +586,71 @@ def plot_competitive_alignment(
     n = len(lanes) if with_lanes else 0
     lane_h = max(0.04, min(0.32, 8 / n)) if n else 0.32
     a_h = 1.6 + max(n, 3) * lane_h
-    fig = plt.figure(figsize=(16, 0.7 + (a_h if with_lanes else 0) + 4.6), layout="constrained")
-    rows = [0.7, *([a_h] if with_lanes else []), 4.6]
-    grid = fig.add_gridspec(len(rows), 3, height_ratios=rows, width_ratios=[1, 1, 1.2])
-    ax_leg = fig.add_subplot(grid[0, :])
-    ax_a = fig.add_subplot(grid[1, :]) if with_lanes else None
-    ax_b, ax_c, ax_d = (fig.add_subplot(grid[-1, i]) for i in range(3))
-    ax_leg.axis("off")
-    ax_leg.legend(handles=_legend_handles(), loc="center", ncol=8, frameon=False, fontsize=8)
-    fig.suptitle(
-        f"Competitive alignment, human vs virus, counted as {unit}: {evidence_dir.name}",
-        fontsize=12,
-        fontweight="bold",
-    )
-    loci = Counter(
-        {key: len(names) for key, names in locus_reads(lanes).items() if key[0] == "host"}
-    )
-    if lanes:
-        if ax_a is not None:
-            _draw_lanes(ax_a, lanes, len(lanes), unit_short)
-        _draw_scatter(ax_b, lanes, unit_short)
-        _draw_length_hist(ax_d, lanes, unit_short)
-    else:
-        for ax, title in (
-            (ax_b, f"B   score per {unit_short[:-1]}"),
-            (ax_d, f"D   viral aligned length per {unit_short[:-1]}"),
-        ):
-            ax.text(
-                0.5,
-                0.5,
-                f"no {unit_short} in this evidence directory",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-                color="#555555",
-            )
-            ax.set_title(title, loc="left", fontsize=10, fontweight="bold")
-            ax.set_axis_off()
-    top_loci = sorted(loci.items(), key=lambda kv: (-kv[1], kv[0][1], kv[0][2]))[:10]
-    _bar_panel(
-        ax_c,
-        [f"{ref}:{start:,}" for (_, ref, start), _ in top_loci],
-        [c for _, c in top_loci],
-        COLOURS["host"],
-        f"C   human loci hit ({HOST_BIN // 1000} kb bins; {len(loci)} loci, top {len(top_loci)})",
-        "no host alignments",
-        unit_short,
-    )
-    out = Path(out_dir) if out_dir is not None else evidence_dir
-    out.mkdir(parents=True, exist_ok=True)
-    paths = []
-    for ext in ("png", "pdf"):
-        path = out / f"{FIGURE_STEM}.{ext}"
-        with plt.rc_context({"hatch.linewidth": 0.5}):
-            fig.savefig(path, dpi=160)
-        paths.append(str(path))
-    plt.close(fig)
+    with house_rc_context():
+        fig = plt.figure(figsize=(16, 0.7 + (a_h if with_lanes else 0) + 4.6), layout="constrained")
+        rows = [0.7, *([a_h] if with_lanes else []), 4.6]
+        grid = fig.add_gridspec(len(rows), 3, height_ratios=rows, width_ratios=[1, 1, 1.2])
+        ax_leg = fig.add_subplot(grid[0, :])
+        ax_a = fig.add_subplot(grid[1, :]) if with_lanes else None
+        ax_b, ax_c, ax_d = (fig.add_subplot(grid[-1, i]) for i in range(3))
+        ax_leg.axis("off")
+        ax_leg.legend(
+            handles=_legend_handles(),
+            loc="center",
+            ncol=8,
+            frameon=False,
+            fontsize=FONT_PT["main"],
+        )
+        fig.suptitle(
+            f"Competitive alignment ({unit}): {evidence_dir.name}",
+            fontsize=FONT_PT["large"],
+            fontweight="bold",
+        )
+        loci = Counter(
+            {key: len(names) for key, names in locus_reads(lanes).items() if key[0] == "host"}
+        )
+        if lanes:
+            if ax_a is not None:
+                _draw_lanes(ax_a, lanes, len(lanes), unit_short)
+            _draw_scatter(ax_b, lanes, unit_short)
+            _draw_length_hist(ax_d, lanes, unit_short)
+        else:
+            for ax, tag, title in (
+                (ax_b, "b", f"Alignment score per {unit_short[:-1]}"),
+                (ax_d, "d", f"Viral aligned length per {unit_short[:-1]}"),
+            ):
+                panel_tag(ax, tag)
+                ax.text(
+                    0.5,
+                    0.5,
+                    f"no {unit_short} in this evidence directory",
+                    ha="center",
+                    va="center",
+                    transform=ax.transAxes,
+                    color="#555555",
+                )
+                ax.set_title(title, loc="left", fontsize=FONT_PT["main"])
+                ax.set_axis_off()
+        top_loci = sorted(loci.items(), key=lambda kv: (-kv[1], kv[0][1], kv[0][2]))[:10]
+        _bar_panel(
+            ax_c,
+            [f"{ref}:{start:,}" for (_, ref, start), _ in top_loci],
+            [c for _, c in top_loci],
+            COLOURS["host"],
+            f"Human loci hit ({HOST_BIN // 1000} kb bins; {len(loci)} loci, top {len(top_loci)})",
+            "no host alignments",
+            unit_short,
+            tag="c",
+        )
+        out = Path(out_dir) if out_dir is not None else evidence_dir
+        out.mkdir(parents=True, exist_ok=True)
+        paths = []
+        for ext in ("png", "pdf"):
+            path = out / f"{FIGURE_STEM}.{ext}"
+            with plt.rc_context({"hatch.linewidth": 0.5}):
+                fig.savefig(path, dpi=300)
+            paths.append(str(path))
+        plt.close(fig)
     return paths
 
 
@@ -701,89 +746,112 @@ def cross_call_loci(
         writer.writerows(rows)
 
     libraries = sorted({lib for c in per_lib.values() for lib in c})
-    palette = [
-        "#0072B2",
-        "#E69F00",
-        "#009E73",
-        "#CC79A7",
-        "#56B4E9",
-        "#D55E00",
-        "#F0E442",
-        "#999999",
-    ]
-    fig, axes = plt.subplots(
-        1,
-        2,
-        figsize=(16, 0.9 + 0.3 * max(1, min(top, len(rows))) + 1.8),
-        layout="constrained",
-        squeeze=False,
-    )
-    for ax, kind, title in (
-        (axes[0][0], "host", f"Host loci ({HOST_BIN // 1000} kb bins)"),
-        (axes[0][1], "virus", f"Viral positions ({VIRUS_BIN} bp bins)"),
-    ):
-        sel = [r for r in rows if r["kind"] == kind][:top]
-        ax.set_title(
-            f"{title}: {len(dirs)} calls, {len(libraries)} libraries",
-            loc="left",
-            fontsize=10,
+    if len(libraries) <= 23:
+        plot_libs = libraries
+        lib_pal = categorical_palette(plot_libs) if plot_libs else {}
+        other_libs: set[str] = set()
+    else:
+        totals: Counter[str] = Counter()
+        for c in per_lib.values():
+            totals.update(c)
+        plot_libs = [lib for lib, _ in totals.most_common(22)]
+        other_libs = set(libraries) - set(plot_libs)
+        lib_pal = categorical_palette(plot_libs)
+        lib_pal["Other libraries"] = NEUTRAL_GREY
+        plot_libs.append("Other libraries")
+
+    with house_rc_context():
+        height_mm = max(75.0, 26.0 + 6.5 * max(1, min(top, len(rows))))
+        fig, axes = plt.subplots(
+            1,
+            2,
+            figsize=figsize_mm(PAGE_MM["double"], height_mm),
+            layout="constrained",
+            squeeze=False,
+        )
+        for ax, tag, kind, title in (
+            (axes[0][0], "a", "host", f"Host loci ({HOST_BIN // 1000} kb bins)"),
+            (axes[0][1], "b", "virus", f"Viral positions ({VIRUS_BIN} bp bins)"),
+        ):
+            sel = [r for r in rows if r["kind"] == kind][:top]
+            panel_tag(ax, tag)
+            ax.set_title(
+                f"{title}: {len(dirs)} calls, {len(libraries)} libraries",
+                loc="left",
+                fontsize=FONT_PT["main"],
+            )
+            if not sel:
+                ax.text(
+                    0.5,
+                    0.5,
+                    f"no {kind} alignments",
+                    ha="center",
+                    va="center",
+                    transform=ax.transAxes,
+                    color="#555555",
+                )
+                ax.set_axis_off()
+                continue
+            left = [0] * len(sel)
+            for lib in plot_libs:
+                if lib == "Other libraries":
+                    vals = [
+                        sum(
+                            per_lib[(kind, str(r["reference"]), int(r["bin_start"]))].get(o, 0)
+                            for o in other_libs
+                        )
+                        for r in sel
+                    ]
+                else:
+                    vals = [
+                        per_lib[(kind, str(r["reference"]), int(r["bin_start"]))].get(lib, 0)
+                        for r in sel
+                    ]
+                if any(vals):
+                    ax.barh(
+                        range(len(sel)),
+                        vals,
+                        left=left,
+                        color=palette_for([lib], lib_pal)[0],
+                        height=0.7,
+                        label=lib,
+                    )
+                    left = [a + b for a, b in zip(left, vals)]
+            ax.set_yticks(
+                range(len(sel)),
+                [f"{r['reference']}:{int(r['bin_start']):,}" for r in sel],
+                fontsize=FONT_PT["small"],
+                family="monospace",
+            )
+            ax.invert_yaxis()
+            for i, r in enumerate(sel):
+                ax.text(
+                    left[i],
+                    i,
+                    f" {r['n_reads']} {'molecules' if layer == 'umi' else 'raw reads'}, {r['n_libraries']} lib, {r['n_calls']} call",
+                    va="center",
+                    fontsize=FONT_PT["small"],
+                )
+            ax.set_xlim(0, max(left) * 1.45)
+            ax.set_xlabel(
+                f"Distinct {'molecules' if layer == 'umi' else 'raw reads'} (count, stacked by library)",
+                fontsize=FONT_PT["main"],
+            )
+            ax.legend(
+                frameon=False,
+                fontsize=FONT_PT["small"],
+                title="Library",
+                title_fontsize=FONT_PT["main"],
+                loc="lower right",
+            )
+            style_axes(ax)
+        fig.suptitle(
+            "Loci hit across calls (recurrent loci first)",
+            fontsize=FONT_PT["large"],
             fontweight="bold",
         )
-        if not sel:
-            ax.text(
-                0.5,
-                0.5,
-                f"no {kind} alignments",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-                color="#555555",
-            )
-            ax.set_axis_off()
-            continue
-        left = [0] * len(sel)
-        for j, lib in enumerate(libraries):
-            vals = [
-                per_lib[(kind, str(r["reference"]), int(r["bin_start"]))].get(lib, 0) for r in sel
-            ]
-            if any(vals):
-                ax.barh(
-                    range(len(sel)),
-                    vals,
-                    left=left,
-                    color=palette[j % len(palette)],
-                    height=0.7,
-                    label=lib,
-                )
-                left = [a + b for a, b in zip(left, vals)]
-        ax.set_yticks(
-            range(len(sel)),
-            [f"{r['reference']}:{int(r['bin_start']):,}" for r in sel],
-            fontsize=7,
-            family="monospace",
-        )
-        ax.invert_yaxis()
-        for i, r in enumerate(sel):
-            ax.text(
-                left[i],
-                i,
-                f" {r['n_reads']} {'molecules' if layer == 'umi' else 'raw reads'}, {r['n_libraries']} lib, {r['n_calls']} call",
-                va="center",
-                fontsize=7,
-            )
-        ax.set_xlim(0, max(left) * 1.45)
-        ax.set_xlabel(
-            f"distinct {'molecules' if layer == 'umi' else 'raw reads'} (stacked by library)",
-            fontsize=8,
-        )
-        ax.legend(frameon=False, fontsize=7, title="library", title_fontsize=7, loc="lower right")
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
-    fig.suptitle(
-        "Loci hit across calls (recurrent loci sort first)", fontsize=12, fontweight="bold"
-    )
-    fig.savefig(Path(f"{prefix}.png"), dpi=160)
-    plt.close(fig)
+        fig.savefig(Path(f"{prefix}.png"), dpi=300)
+        plt.close(fig)
     return rows
 
 

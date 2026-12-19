@@ -507,6 +507,10 @@ class TestViralFreeTestGraph:
             assert "viral-inclusive" in html
             assert "viral-free" in html
             assert "Does not distinguish infection from ambient" in html
+            assert "UMAP 1" in html and "UMAP 2" in html
+        cont_html = (tmp_path / "plots" / "umap_continuous.html").read_text()
+        assert "Allocated viral molecules" in cont_html
+        assert (tmp_path / "plots" / "qc_hist_total_counts.png").stat().st_size > 1000
 
     def test_report_glossary_makes_no_infection_claim(self) -> None:
         import viralscan
