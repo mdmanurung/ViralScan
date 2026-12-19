@@ -50,6 +50,10 @@ than on every run. Point `VS_FASTQ_CACHE` at a shared read-only directory to
 reuse one copy across users. CI executes only the six synthetic notebooks; the
 two `[skip-ci]` notebooks never download data in CI.
 
+These notebooks are committed pre-executed (`python scripts/prerender_vignettes.py`)
+with saved outputs and figures so Sphinx (`nbsphinx_execute = "never"`) renders
+all tables and plots directly without re-running notebooks on every Docs CI build.
+
 ```{toctree}
 :hidden:
 :maxdepth: 1
