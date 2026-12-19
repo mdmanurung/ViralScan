@@ -67,6 +67,13 @@ viralscan check env --profile pip
 docker run --rm -v "$PWD":/data ghcr.io/mdmanurung/viralscan:latest --help
 ```
 
+### Agent skill
+
+Any install also ships the `viralscan` agent skill: run
+`ViralScan-install-skills --agent {claude,codex,agents,claude-science}` (or `--dest <dir>`) to copy
+it into that framework's skills directory, so an agent can answer questions about a run directory
+and pick the right CLI subcommand.
+
 See [Installation](docs/installation.md) for barcode whitelist setup, Pixi, and
 Apptainer/Singularity instructions.
 

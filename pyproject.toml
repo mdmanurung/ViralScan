@@ -84,6 +84,7 @@ docs = [
 
 [project.scripts]
 viralscan = "viralscan.__main__:main"
+ViralScan-install-skills = "viralscan._skills.install:main"
 
 [tool.setuptools.dynamic]
 version = {attr = "viralscan.__version__"}
@@ -98,6 +99,10 @@ where = ["src"]
 "viralscan" = ["py.typed", "Snakefile", "templates/*.j2", "templates/*.html", "vendor/igv/igv.min.js", "vendor/igv/LICENSE"]
 "viralscan.data" = ["anellovirus_accessions.tsv", "anellovirus_genes.tsv", "broad_discovery_accessions.tsv", "demo/*", "gene_program_vetoes.tsv", "gene_programs.tsv", "index_exclusions.tsv", "read_support_loci.tsv", "virus_catalog.tsv", "virus_taxonomy.tsv"]
 "viralscan.schemas.v3" = ["*.json"]
+# The bundled agent skill is data, not modules: SKILL.md plus its references/ tree.
+# `include-package-data = false`, so every shipped file has to be named here or the
+# wheel silently drops the skill.
+"viralscan._skills" = ["data/SKILL.md", "data/references/*.md"]
 "viralscan._internal.scripts" = ["emptydrops.R"]
 
 [project.urls]
@@ -140,6 +145,12 @@ extend-exclude = [
     # ruff >= 0.16 also formats Markdown code blocks; prose is not package source.
     "*.md",
 ]
+
+[tool.ruff.format]
+# `_skills/install.py` is a vendored canonical installer template that ships verbatim with the
+# bundled agent skill; it is linted (`ruff check`) but not reformatted, so the shipped copy stays
+# byte-identical to upstream.
+exclude = ["src/viralscan/_skills/install.py"]
 
 [tool.ruff.lint]
 # Hardened ruleset (RR4.4): pycodestyle errors + pyflakes + isort (I),
