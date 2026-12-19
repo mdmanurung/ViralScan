@@ -240,7 +240,8 @@ def house_rc_context() -> Iterator[None]:
     """Temporarily apply :func:`house_rc_params` around matplotlib figure creation."""
     import matplotlib as mpl
 
-    with mpl.rc_context(house_rc_params()):
+    params: Any = house_rc_params()
+    with mpl.rc_context(params):
         yield
 
 
