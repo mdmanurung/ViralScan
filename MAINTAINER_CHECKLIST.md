@@ -7,11 +7,11 @@ Record the owner, decision date and evidence link for each completed item.
 
 ## Identity and contacts (`REL-15`, `MS-04`)
 
-- [ ] Final software authors and citation order: `<fill in>`
-- [ ] Licence holder and approved licence text: `<fill in>`
-- [ ] Maintainer name and public contact: `<fill in>`
-- [ ] Author ORCIDs, affiliations and CRediT roles: `<fill in>`
-- [ ] Funding, conflicts, acknowledgments, ethics/consent and data-access wording: `<fill in>`
+- [x] Final software authors and citation order: Emma Vonk (1st), Mikhael D. Manurung (2nd), approved 2026-12-19
+- [x] Licence holder and approved licence text: `Copyright (c) 2025-2026 Leiden University Medical Centre` (MIT), approved 2026-12-19
+- [x] Maintainer name and public contact: Mikhael D. Manurung (`m.d.manurung@lumc.nl`), approved 2026-12-19
+- [ ] Author ORCIDs, affiliations and CRediT roles: affiliations set to LUMC; ORCIDs & CRediT roles deferred to manuscript (`MS-04`)
+- [ ] Funding, conflicts, acknowledgments, ethics/consent and data-access wording: deferred to manuscript (`MS-04`)
 
 Update [CITATION.cff](CITATION.cff), [pyproject.toml](pyproject.toml) and
 [LICENSE](LICENSE) only after the factual text is approved. Private dataset
@@ -35,11 +35,11 @@ service accounts or required reviewers. No `v*` tags before the RC gates pass.
 
 ## Support and reference policies (`OPS-01`, `OPS-02`, `REL-11`)
 
-- [ ] Supported versions and support window approved: `<decision>`
-- [ ] Private security contact, triage/fix targets and existing response policy reviewed: `<decision>`
-- [ ] Reference review cadence and responsible maintainer approved: `<decision>`
-- [ ] Weekly lock-audit reviewer and evidence-review route assigned: `<owner and route>`
-- [ ] Vulnerability exceptions or supported-Python decision documented per affected pin: `<decision and evidence>`
+- [x] Supported versions and support window approved: latest stable 3.x (`OPS-01`, 2026-11-04)
+- [x] Private security contact, triage/fix targets and existing response policy reviewed: `m.d.manurung@lumc.nl`, 7d triage / 90d fix (`OPS-01`, finalized 2026-12-19)
+- [x] Reference review cadence and responsible maintainer approved: 6 months (`OPS-02`, 2026-12-12); source licences reviewed (`REF-05`, 2026-12-19)
+- [x] Weekly lock-audit reviewer and evidence-review route assigned: Mikhael D. Manurung (`m.d.manurung@lumc.nl`, 2026-12-19)
+- [x] Vulnerability exceptions or supported-Python decision documented per affected pin: `security/reviewed_exceptions.yaml` and `.grype.yaml` signed off 2026-12-19 (`REL-11`)
 
 Review [release policy](docs/release_policy.md),
 [reference maintenance](docs/reference_maintenance.md), [SECURITY.md](SECURITY.md)

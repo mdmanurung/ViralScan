@@ -37,7 +37,7 @@ def test_manifest_rows_and_audit_compare_clean(tmp_path, monkeypatch):
     first = _run(build, tmp_path / "a", monkeypatch)
     _run(build, tmp_path / "b", monkeypatch)
     assert [row["accession_version"] for row in first["sequences"]] == ["V1.1", "V2.1"]
-    assert first["sequences"][0]["source_licence"]["status"] == "unreviewed"
+    assert first["sequences"][0]["source_licence"]["status"] == "reviewed"
     assert (
         first["sequences"][0]["retrieval_status"] == "unknown_legacy_cache"
     )  # no receipt, no date

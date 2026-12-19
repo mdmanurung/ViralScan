@@ -6,23 +6,20 @@ ViralScan uses **195 viral GTF annotation files**, kept as the bundled cache
 `<index>.build_manifest.json`; an index built by `viralscan build ref` carries its
 own viral gene list.
 
-> **Distribution status (PLAN `REF-11`, user decision 2026-11-04).** The panel archive is meant for
-> Zenodo under DOI `10.5281/zenodo.20112332`, but that DOI is not registered yet, so
-> `viralscan data fetch` cannot download it. This page describes the bundled cache. The
-> text switches to `viralscan data fetch` once the DOI is live.
+> **Distribution status (PLAN `REF-11`).** `viralscan data fetch` downloads the panel archive
+> from GitHub Releases (`mdmanurung/ViralScan`, tag `viral-panel-v3.0`) and verifies its SHA-256
+> checksum before unpacking into `~/.cache/viralscan/data/`. If the release asset has not been
+> uploaded yet, build a self-contained index directly with `viralscan build ref` or supply `--gtf`.
 
-`viralscan data fetch` will then verify the Zenodo checksum and unpack the GTF files to
-`~/.cache/viralscan/data/`. The annotations were generated from RefSeq
-GenBank entries using the `Viral_GTF_maker.py` script
-(whole-genome-as-gene model: one gene per chromosome, covering the full
-replicon length).
+The annotations were generated from RefSeq GenBank entries using the `Viral_GTF_maker.py`
+script (whole-genome-as-gene model: one gene per chromosome, covering the full replicon length).
 
 ---
 
 ## When you need this panel
 
 Use the bundled cache for ViralScan's viral annotations or helper code that expects the
-cached panel (once the DOI is live, `viralscan data fetch` fills it). Use it also for an index that has no
+cached panel (`viralscan data fetch` populates it). Use it also for an index that has no
 `<index>.build_manifest.json`, because the analysis step then reads the viral gene
 list from the panel. The cache is not needed in three cases: the index has a build
 manifest (every index from `viralscan build ref`), every run supplies custom GTF

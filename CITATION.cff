@@ -13,7 +13,7 @@ abstract: >-
 version: 3.0.0b1
 license: MIT
 repository-code: https://github.com/mdmanurung/ViralScan
-url: https://viralscan.readthedocs.io
+url: https://mdmanurung.github.io/ViralScan/
 keywords:
   - virology
   - single-cell RNA-seq
@@ -26,6 +26,10 @@ authors:
     given-names: Emma
     email: emma.vonk@hotmail.nl
     affiliation: Leiden University Medical Centre (LUMC)
+  - family-names: Manurung
+    given-names: Mikhael D.
+    email: m.d.manurung@lumc.nl
+    affiliation: Leiden University Medical Centre (LUMC)
 identifiers:
   - type: url
     value: https://github.com/mdmanurung/ViralScan
@@ -36,6 +40,9 @@ preferred-citation:
   authors:
     - family-names: Vonk
       given-names: Emma
+      affiliation: Leiden University Medical Centre (LUMC)
+    - family-names: Manurung
+      given-names: Mikhael D.
       affiliation: Leiden University Medical Centre (LUMC)
   version: 3.0.0b1
   license: MIT

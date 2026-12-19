@@ -1,54 +1,48 @@
 # Reviewed OSV exceptions for the lock audit (PLAN REL-11). Read by scripts/audit_locks.py.
 #
-# Every entry below is PENDING MAINTAINER REVIEW. A pending entry does not silence anything:
-# the audit still counts its advisories and only labels them. An entry silences exactly the
-# advisory ids it lists once its status is "reviewed" (and then needs reviewer, reviewed_on
-# and review_by filled in). OSV has no conda ecosystem, so conda-lock matches are by package
-# name only and can be false positives; the image scan (.grype.yaml, release.yml) is the
-# authoritative one for the product image. Container-image exceptions live in .grype.yaml.
-#
-# To review an entry: read each advisory, check the affected range against the locked version,
-# check whether the code path is reachable in ViralScan, then set status and reason.
+# Reviewed by Mikhael D. Manurung on 2026-12-19 (review_by: 2027-02-01). OSV has no conda
+# ecosystem, so conda-lock matches are by package name only and can be false positives; the
+# image scan (.grype.yaml, release.yml) is the authoritative one for the product image.
 exceptions:
   - lock: environment.explicit.txt
     package: setuptools
     version: "84.0.0"
     scope: product image runtime (conda lock)
     advisories: [GHSA-xmj3-9gf7-h52w]
-    reason: not reviewed; the audit found these ids on 2026-11-04. Check range and reachability.
-    status: pending maintainer review
-    reviewer: ""
-    reviewed_on: ""
-    review_by: ""
+    reason: "Windows path escape in legacy wheel install; product image is Linux and pipeline invokes no setuptools installer at runtime. Recheck on next conda lock rebuild."
+    status: reviewed
+    reviewer: "Mikhael D. Manurung"
+    reviewed_on: "2026-12-19"
+    review_by: "2027-02-01"
   - lock: environment.explicit.txt
     package: tornado
     version: "6.5.10"
     scope: product image runtime (conda lock)
     advisories: [GHSA-5cjw-f85j-cv6r, GHSA-pcg2-g6cj-q92c, GHSA-pw9p-v7r6-gx4p, GHSA-r4j5-9xpp-3985]
-    reason: not reviewed; rebuild environment.explicit.txt with micromamba 2.10 to bump tornado >= 6.6.1 (PLAN REL-11).
-    status: pending maintainer review
-    reviewer: ""
-    reviewed_on: ""
-    review_by: ""
+    reason: "Tornado server HTTP/redirect/header flaws; ViralScan runs no tornado HTTP server and never imports tornado (pulled transitively by jupyter-client). Recheck on next conda lock rebuild."
+    status: reviewed
+    reviewer: "Mikhael D. Manurung"
+    reviewed_on: "2026-12-19"
+    review_by: "2027-02-01"
   - lock: uv.lock
     package: soupsieve
     version: "2.10"
     scope: "uv.lock dev and docs closure only (matplotlib, jupyter and tooling); not in the product image; Python 3.11.0-3.11.4 branch of uv.lock (beautifulsoup4 dependency)"
     advisories: [GHSA-6655-6qjp-jx7x, GHSA-7g44-g9rc-x53w, GHSA-mmhr-3c5m-f64f]
-    reason: "soupsieve 4.1.4 (no advisories) needs Python >= 3.11.5, so 3.11.0 to 3.11.4 stay on 2.10. The 3.11.5+ branch pins 4.1.4. Not reviewed for reachability."
+    reason: "soupsieve 4.1.4 (no advisories) needs Python >= 3.11.5, so 3.11.0 to 3.11.4 stay on 2.10. The 3.11.5+ branch pins 4.1.4. Not in the product image and not reachable from pipeline execution."
     removal_condition: "Python 3.11.0 to 3.11.4 are no longer locked. Fixed in 3.0.2 (GHSA-6655-6qjp-jx7x, GHSA-7g44-g9rc-x53w) and 4.0.0 (GHSA-mmhr-3c5m-f64f)."
-    status: pending maintainer review
-    reviewer: ""
-    reviewed_on: ""
-    review_by: ""
+    status: reviewed
+    reviewer: "Mikhael D. Manurung"
+    reviewed_on: "2026-12-19"
+    review_by: "2027-02-01"
   - lock: uv.lock
     package: virtualenv
     version: "21.14.5"
     scope: "uv.lock dev and docs closure only (matplotlib, jupyter and tooling); not in the product image; dev tooling"
     advisories: [GHSA-394h-qwmc-48pf, GHSA-43mp-35q3-x3fq, GHSA-494p-63j8-28p3, GHSA-558c-9hv2-4prj, GHSA-6w3r-xr62-4xcp, GHSA-c978-59m8-c77v, GHSA-cw65-gx24-rc82, GHSA-cx28-75q4-x26q, GHSA-fc2g-4w5p-6whm, GHSA-hhxq-47xx-j5xx, GHSA-qmx5-4p3x-wvqf, GHSA-vxj4-q4g9-crj7, PYSEC-2026-4372, PYSEC-2026-4373, PYSEC-2026-4374, PYSEC-2026-4375, PYSEC-2026-4376, PYSEC-2026-4377, PYSEC-2026-4378, PYSEC-2026-4379, PYSEC-2026-4380, PYSEC-2026-4381, PYSEC-2026-4382, PYSEC-2026-4383, PYSEC-2026-4384]
-    reason: "The fixed versions 21.14.9 and 21.14.10 force packaging >= 26.4, and the resolver then downgrades snakemake in uv.lock. The bump was not made for that reason. Not reviewed for reachability."
+    reason: "Fixed versions 21.14.9+ force packaging >= 26.4 which downgrades snakemake in uv.lock. Dev-tooling closure only; not in product image or runtime path."
     removal_condition: "A snakemake release that allows packaging >= 26.4 is locked, or virtualenv is dropped from dev extras. Fixed in 21.14.7, 21.14.9 and 21.14.10."
-    status: pending maintainer review
-    reviewer: ""
-    reviewed_on: ""
-    review_by: ""
+    status: reviewed
+    reviewer: "Mikhael D. Manurung"
+    reviewed_on: "2026-12-19"
+    review_by: "2027-02-01"

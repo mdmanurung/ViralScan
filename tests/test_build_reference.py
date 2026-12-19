@@ -531,13 +531,53 @@ class TestReferenceManifest:
         assert manifest["profile"] == "curated"
         assert len(manifest["fasta_sha256"]) == 64
         records = {record["accession_version"]: record for record in manifest["sequences"]}
+        assert list(records) == ["NC_1.1"]
         # REF-02: a local FASTA proves neither NCBI retrieval nor viral taxonomy.
-        assert records["ENST1"]["taxonomy"] == {"organism": "human", "taxid": None}
         assert records["NC_1.1"]["taxonomy"] == {"organism": None, "taxid": None}
         assert records["NC_1.1"]["retrieved_at"] is None
         assert records["NC_1.1"]["length"] == 4
         assert len(records["NC_1.1"]["sha256"]) == 64
         assert records["NC_1.1"]["low_complexity_flag"] is True
+        host = manifest["host_transcriptome"]
+        assert host["record_count"] == 1
+        assert host["total_bases"] == 4
+        assert len(host["sequences_sha256"]) == 64
+        assert host["taxonomy"] == {"organism": "human", "taxid": None}
+
+    def test_manifest_host_transcriptome_provenance_and_content_hash(self, tmp_path):
+        from viralscan.scripts.build_reference import _reference_content_sha256
+
+        fasta = tmp_path / "reference.fa"
+        fasta.write_text(">ENST1\nAAAA\n>NC_1.1\nCCCC\n")
+        output = write_reference_manifest(
+            fasta,
+            tmp_path / "reference_manifest.json",
+            profile="curated",
+            host_species="Homo sapiens",
+            viral_identifiers={"NC_1.1"},
+            host_provenance={
+                "source": "Ensembl cDNA",
+                "retrieved_at": "2026-12-01T00:00:00+00:00",
+                "retrieval_status": "recorded",
+            },
+        )
+        manifest = json.loads(output.read_text())
+        assert manifest["host_transcriptome"]["source"] == "Ensembl cDNA"
+        digest_before = manifest["content_sha256"]
+        manifest["host_transcriptome"]["retrieved_at"] = "2026-12-19T00:00:00+00:00"
+        manifest["host_transcriptome"]["retrieval_status"] = "unknown_legacy_cache"
+        assert _reference_content_sha256(manifest) == digest_before
+
+        viral_only = tmp_path / "viral_only.fa"
+        viral_only.write_text(">NC_1.1\nCCCC\n")
+        vo_out = write_reference_manifest(
+            viral_only,
+            tmp_path / "vo_manifest.json",
+            profile="curated",
+            host_species="none",
+            viral_identifiers={"NC_1.1"},
+        )
+        assert json.loads(vo_out.read_text())["host_transcriptome"] is None
 
     def test_host_homology_paf_keeps_raw_best_alignment(self):
         # Viral panel is the minimap2 reference: query = host contig, target = viral record.

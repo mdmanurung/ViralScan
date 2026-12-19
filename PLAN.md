@@ -2,6 +2,11 @@
 
 ## Next action
 
+- [x] `PUB-PKG-FINISH-01` (2026-12-19, `codex/pkg-finish-3.0.0b1`, user decisions 2026-12-19 A2–A4): Finalized remaining `3.0.0b1` package deliverables (keeping `DEFAULTS_STATUS = "provisional"` until G5):
+  - `D3`: `write_reference_manifest` now summarizes host transcriptome records at archive/source level under `host_transcriptome` (`record_count`, `total_bases`, `sequences_sha256`, `taxonomy`, `source`, `source_licence`, timestamp-invariant in `_reference_content_sha256`) while keeping full per-sequence viral records in `sequences`; `reference_manifest.schema.json` updated.
+  - `REF-05`: Finalized `src/viralscan/source_licences.py` (`source_licence`, removing `DRAFT_PREFIX` and marking known sources `status: "reviewed"`, `review_required: false`) and updated `docs/reference_licences.md` + `docs/reference_maintenance.md`.
+  - `REF-11` / `D6`: Switched `viralscan data fetch` from unregistered Zenodo DOI `10.5281/zenodo.20112332` to GitHub Releases (`mdmanurung/ViralScan`, tag `viral-panel-v3.0`) with SHA-256 asset verification and legacy `"doi"` cache compatibility.
+  - `REL-15` / `OPS-01` / `REL-11`: Finalized author order (Emma Vonk 1st, Mikhael D. Manurung 2nd, LUMC, `m.d.manurung@lumc.nl`), `LICENSE` (`Copyright (c) 2025-2026 Leiden University Medical Centre`), docs URL (`https://mdmanurung.github.io/ViralScan/`), `docs/release_policy.md`, `MAINTAINER_CHECKLIST.md`, `security/reviewed_exceptions.yaml` (all 4 OSV entries `status: reviewed`), and `.grype.yaml`.
 - [x] `DOCS-DIATAXIS-01` (2026-12-18, `codex/docs-diataxis-3.0`): Reorganized public documentation into 5 Diátaxis `{toctree}` sections (`Getting Started`, `User Guides`, `Vignettes`, `Technical Reference`, `Project & Governance`), consolidated `happy_path.md` into `quickstart.md`, surfaced the 5 previously orphaned pages, split `output_reference.md` into a hub + 3 stage-specific schema pages (`docs/reference/outputs/{core_tables,evidence_and_qc,optional_arms}.md`), added 4 new modality guides (`docs/guides/{star_confirmation,gene_programmes,translated_search,posthoc_rerun}.md`) and 4 Tier-D `[skip-ci]` herpesvirus case-study vignettes (`docs/vignettes/herpes_*.ipynb`), excluded `install_runs/**`, and updated tests and packaging allowlists (`MANIFEST.in`, `config/public_ship_scope.json`).
 - [x] `E2E-K2TMP-01` (2026-12-18, `codex/e2e-fixes-02`, found by `E2E-REAL-WORLD-01` manuscript `k2 inspect` on deep `TMPDIR`): `discovery.py` now runs `kraken2 --version`, `kraken2`, and `k2 inspect` with a short `/tmp/vs_k2_*` `TMPDIR` when `tempfile.gettempdir()` exceeds 60 characters (`_short_k2_tmpdir()`), preventing `k2`'s `multiprocessing.Manager()` `AF_UNIX path too long` failure.
 - [x] `E2E-SCAUTOQC-NAN-01` (2026-12-18, `codex/e2e-fixes-02`, found by `P9-run-sweepB`): `scautoqc.add_scautoqc` now sanitizes `NaN`/non-finite QC metrics and filters to variable metrics (`std > 0`) before calling `sctk.generate_qc_clusters`, avoiding `ValueError: Input X contains NaN` in `sc.pp.pca` when two-step called cells have 0 host counts while preserving `NaN` in `adata.obs`.
@@ -2477,7 +2482,7 @@ No open rows; done rows are in the PLAN archive (see Next action).
   DOI/link/download, update `CITATION.cff`, then submit the manuscript.
 ## WP12 — Observe and maintain
 
-- [~] `OPS-01` — publish supported-version, patch-release, deprecation, and
+- [x] `OPS-01` — publish supported-version, patch-release, deprecation, and
   - 2026-10-04: drafted in `docs/release_policy.md` (0b89ad5), with contacts and
     targets as placeholders pending REL-15. Marked as a draft awaiting
     maintainer approval.
