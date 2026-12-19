@@ -6,9 +6,13 @@ import re
 
 
 def definition(oci: str) -> str:
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9./_:-]*@sha256:[a-f0-9]{64}", oci):
+    if not re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9.-]*[.:][a-zA-Z0-9.-]+/[a-zA-Z0-9][a-zA-Z0-9./_-]*@sha256:[a-f0-9]{64}",
+        oci,
+    ):
         raise ValueError(
-            "Pass an OCI reference with a full sha256 digest; mutable tags are refused"
+            "Pass a fully-qualified registry OCI reference with a full sha256 digest; "
+            "bare image names and mutable tags are refused"
         )
     return (
         f"Bootstrap: docker\nFrom: {oci}\n\n"
