@@ -214,3 +214,38 @@ def test_run_in_group_captures_and_raises_like_subprocess_run() -> None:
     assert err.value.returncode == 3
     assert err.value.stdout == b"out\n"
     assert run_in_group([sys.executable, "-c", code], check=False).returncode == 3
+
+
+def test_run_in_group_forwards_env() -> None:
+    from viralscan._internal.run_safety import run_in_group
+
+    res = run_in_group(
+        [sys.executable, "-c", "import os; print(os.environ['VIRALSCAN_TEST_ENV'])"],
+        capture_output=True,
+        env={"VIRALSCAN_TEST_ENV": "ok"},
+    )
+    assert res.stdout.decode().strip() == "ok"
+
+
+def test_snakemake_env_sets_fallback_user_for_unmapped_uid(monkeypatch: pytest.MonkeyPatch) -> None:
+    import getpass
+    import os
+
+    from viralscan._internal.menu import _snakemake_env
+
+    for key in ("LOGNAME", "USER", "LNAME", "USERNAME"):
+        monkeypatch.delenv(key, raising=False)
+
+    def _boom() -> str:
+        raise KeyError("getpwuid(): uid not found")
+
+    monkeypatch.setattr(getpass, "getuser", _boom)
+    env = _snakemake_env()
+    expected = f"uid{os.getuid()}" if hasattr(os, "getuid") else "viralscan"
+    assert env["USER"] == expected
+    assert env["LOGNAME"] == expected
+
+    monkeypatch.setenv("USER", "alice")
+    env_existing = _snakemake_env()
+    assert env_existing["USER"] == "alice"
+    assert "LOGNAME" not in env_existing
