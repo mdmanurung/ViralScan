@@ -1,7 +1,7 @@
 """Source-licence records for the reference manifest (PLAN REF-02 / REF-05).
 
-Reviewed maintainer summaries of each source's published terms. Keep in step with the
-table in ``docs/reference_licences.md``.
+Reviewed maintainer summaries of each source's published terms. Keep in step with
+``SOURCE_LICENCES`` below.
 """
 
 from typing import Any

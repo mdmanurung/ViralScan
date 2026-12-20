@@ -103,7 +103,7 @@ def obtain_gtf(config: RunConfig) -> set[str]:
     manifest = manifest_path_for_index(config.index) if (config.index or "").strip() else None
     if manifest is not None and manifest.is_file():
         # The index records its own viral genes (PLAN CAT-06): no bundled panel
-        # (and no Zenodo fetch) is needed, and a custom GTF is added, not dropped.
+        # (and no panel download) is needed, and a custom GTF is added, not dropped.
         viral_accessions |= manifest_viral_gene_ids(manifest)
         log.info("Viral gene IDs from the index build manifest %s.", manifest)
     else:

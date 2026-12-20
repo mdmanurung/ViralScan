@@ -17,6 +17,7 @@ build:
   script: {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
   entry_points:
     - viralscan = viralscan.__main__:main
+    - ViralScan-install-skills = viralscan._skills.install:main
 
 requirements:
   host:

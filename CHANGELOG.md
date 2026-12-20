@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
 ## [1.0.0rc1] - 2026-12-19
 
 First release candidate of the ViralScan 1.0 series.
@@ -17,6 +19,8 @@ First release candidate of the ViralScan 1.0 series.
 - **393-annotation viral panel (`viral-panel-v3.0`):** `viralscan data fetch` downloads and SHA-256-verifies the 393-GTF viral panel from GitHub Releases.
 - **Simplified core documentation:** Consolidated user documentation to core guides and refreshed all 12 vignettes.
 - **Bundled agent skill:** Added the benchmarked `viralscan` agent skill and `ViralScan-install-skills` console script (`--agent {claude,codex,agents,claude-science}` or `--dest`).
+- **Run readers and multi-sample helpers (#331):** `open_runs()` and `list_samples()` open every sample of a run root; `Run` gains `sensitivity()`, `multimap_evidence()`, `count_audit()`, `virus_identity()`, `called_cells()`, `programs()`, `host_response()`, `discovery()`, `translated()` and `evidence()`. `open_run()` raises `RunOpenError` (a `ValueError`) for a missing, incomplete or ambiguous directory. The Kraken2 discovery defaults (`--confidence` 0.05, `--minimum-hit-groups` 4) now live in `DEFAULTS` as `discover_confidence` and `discover_minimum_hit_groups`.
+- **Pre-rendered vignettes (#334, #335):** all 12 `docs/vignettes/*.ipynb` notebooks ship with executed 300-dpi outputs (`scripts/prerender_vignettes.py`), and the package plots (`detection`, `umap`, `evidence`, `competitive_plot`) share one figure style (`viralscan._internal.figure_style`).
 
 ## 3.0.0b1 (beta for outside laboratories on TestPyPI; date set when tagged)
 

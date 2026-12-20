@@ -33,9 +33,9 @@ institutional paths to any public route.
 
 ## Supported versions
 
-Stated in `SECURITY.md`: 3.0 development receives security fixes during the release-candidate
-period, the latest stable 3.x line receives security and correctness fixes once 3.0 is stable,
-and pre-v3 scientific output formats are unsupported. The finer split below is accepted.
+Stated in `SECURITY.md`: 1.0 development receives security fixes during the release-candidate
+period, the latest stable 1.x line receives security and correctness fixes once 1.0 is stable,
+and scientific output from 2.x and earlier is unsupported. The finer split below is accepted.
 
 | Release line | Status | Receives |
 |---|---|---|
@@ -83,7 +83,7 @@ The mapping of change types to version parts below is accepted. Releases use
 the same options and inputs. The version is part of the run fingerprint, so a patch release also
 refuses a resume, with a message that names both versions. Start the run again in a new output
 directory, or finish it with the version that began it. `check run` reads output written by any
-3.x version, because the layout and schema versions above do not change within a MAJOR line.
+1.x version, because the layout and schema versions above do not change within a MAJOR line.
 
 An unset option takes its documented default, so `--detection-min-cells 1` and leaving the flag out
 are the same run. Changing a default is a MINOR change and therefore also a different run.

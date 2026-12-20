@@ -4,7 +4,7 @@ The page lets a reader look at the alignments that sit under the tables of ``vir
 igv.js 2.15.11 (``vendor/igv/igv.min.js``, MIT, licence in the page and in the wheel), the viral genome, a BAM
 of reads, an optional BAM of splice reads and a BED12 gene track. Nothing is fetched at view time.
 
-The population is the unit of ``docs/evidence_unit.md``: the member reads of counted virus-best molecules. A page
+The population is the unit of ``docs/read_level_evidence.md``: the member reads of counted virus-best molecules. A page
 draws at most ``MAX_READS`` of them per viral contig, chosen with a fixed seed, and at most ``MAX_SPLICED``
 splice reads per contig from ``splice/splice.bam``. The page states the rule, the population sizes and the genes
 left out. **No number on the page is computed from the drawn sample**: counts, junctions and verdicts live in the

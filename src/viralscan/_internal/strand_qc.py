@@ -6,7 +6,7 @@ reference. That number says nothing about genes. A 10x 3' library puts R2 reads 
 does to genes that are known to be unambiguous. This module writes ``strand_qc.tsv`` and leaves every other
 evidence output untouched.
 
-Unit (``docs/evidence_unit.md``): the member reads of ``counted_virus_best`` molecules, found by joining each BAM
+Unit (``docs/read_level_evidence.md``): the member reads of ``counted_virus_best`` molecules, found by joining each BAM
 read to ``read_lineage.tsv.gz`` on ``read_number``. Never the representative read. A read's alignment is its best
 viral record (highest ``AS``, secondary records included; ties go to the smallest reference and position). An
 aligned block is a stretch of the alignment between ``N`` gaps, so spliced reads give several blocks. Each block is

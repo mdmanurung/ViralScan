@@ -2,8 +2,8 @@
 
 | Release line | Status | Scope |
 |---|---|---|
-| 3.0 development | Active | Correctness, security, installation, and documentation |
-| Latest stable 3.x | Supported | Security and correctness patches |
+| 1.0 release candidates | Active | Correctness, security, installation, and documentation |
+| Latest stable 1.x | Supported | Security and correctness patches |
 | 2.x and earlier | Scientific-output unsupported | Source remains archived; corrected counts must be rebuilt |
 
 Use GitHub Issues for reproducible bugs and feature requests. Include

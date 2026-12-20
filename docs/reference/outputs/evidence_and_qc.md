@@ -38,7 +38,7 @@ neg_lib	runs/neg_lib/out	flowcell_A_lane1	10x-3M-february-2018
 One row per ordered (recipient, donor, virus) with at least one non-called viral barcode in the
 recipient. With `S` the recipient's non-called barcodes carrying the virus, `D` the donor's barcodes
 carrying it (called or not) and `U` every barcode the recipient observed that is not a called cell
-(`kb-python/counts_unfiltered/cells_x_genes.barcodes.txt` minus `results/called_cells.tsv`; `-1`
+(`intermediate/kb-python/counts_unfiltered/cells_x_genes.barcodes.txt` minus `results/called_cells.tsv`; `-1`
 suffixes stripped on both sides):
 
 | Column | Description | Kind |
@@ -476,8 +476,8 @@ PYTHONPATH=src python scripts/swap_check.py pool_manifest.tsv --tier2 --out fing
 ```
 
 Only distinct libraries with matching declared `pool_id` and `whitelist` are
-compared. The script prefers `kb-python/output.resolved.sorted.bus`, falls back
-to `kb-python/output.corrected.bus`, and resolves corrected CB–UMI compatibility
+compared. The script prefers `intermediate/kb-python/output.resolved.sorted.bus`, falls back
+to `intermediate/kb-python/output.corrected.bus`, and resolves corrected CB–UMI compatibility
 using the run's EC map, transcript mapping, and Virus Identity table. A shared key
 must have the same viral target. This is a descriptive shared-origin diagnostic,
 not a definitive swapping label.

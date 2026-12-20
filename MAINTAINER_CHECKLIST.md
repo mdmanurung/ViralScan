@@ -42,7 +42,7 @@ service accounts or required reviewers. No `v[0-9]*` tags before the RC gates pa
 - [x] Vulnerability exceptions or supported-Python decision documented per affected pin: `security/reviewed_exceptions.yaml` and `.grype.yaml` signed off 2026-12-19 (`REL-11`)
 
 Review [release policy](docs/release_policy.md),
-[reference maintenance](docs/reference_maintenance.md), [SECURITY.md](SECURITY.md)
+[SECURITY.md](SECURITY.md)
 and [SUPPORT.md](SUPPORT.md) together. Their draft placeholders remain unresolved
 until approval. The [weekly audit](.github/workflows/lock-audit.yml) reports findings
 without blocking CI or release; failed/skipped scans require review and are not
