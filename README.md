@@ -46,6 +46,7 @@ Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurun
 ### Conda (recommended — full workflow)
 
 ```bash
+git clone https://github.com/mdmanurung/ViralScan && cd ViralScan
 conda env create -f environment.yml
 conda activate viralscan
 python -m pip install .

@@ -161,7 +161,7 @@ stops too: it has no host transcriptome, so use two-step mode (`--host-filter st
 seeds inside R's range are used unchanged, and the receipt records `seed` and `effective_seed`).
 
 For two-step runs (`--host-filter starsolo`), EmptyDrops uses
-`host_filtered/star_tmp/Solo.out/GeneFull/raw`, including cells with no surviving
+`intermediate/host_filtered/star_tmp/Solo.out/GeneFull/raw`, including cells with no surviving
 viral reads. A missing or incomplete matrix is an error; the exon-only `Gene/raw`
 matrix and the virus-only `kb` matrix do not replace it. Supply an external list
 with `--called-cells-file` and `--cell-calling auto` or `external` to override
@@ -546,7 +546,7 @@ viralscan run \
 **What happens internally**
 
 1. A Snakemake rule (`host_filter`) runs before `kb_count`.
-2. Filtered FASTQ files are written to `{output}/{sample}/host_filtered/`;
+2. Filtered FASTQ files are written to `{output}/{sample}/intermediate/host_filtered/`;
    `kb_count` uses them automatically, and the originals are never modified.
 3. Pair synchronization is validated before and after filtering. Retained read
    IDs are written to `fragment_lineage.tsv.gz`, with aggregate counts in

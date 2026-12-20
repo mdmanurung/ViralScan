@@ -1,9 +1,9 @@
 # Security policy
 
-During the release-candidate period, ViralScan 3.0 development receives security
-fixes. After 3.0 is stable, the latest stable 3.x line will receive security and
-correctness fixes. Pre-v3 scientific output formats are unsupported because their
-corrected counts are incompatible with the molecule-counting contract.
+During the release-candidate period, ViralScan 1.0 development receives security
+fixes. After 1.0 is stable, the latest stable 1.x line will receive security and
+correctness fixes. Scientific output from 2.x and earlier is unsupported because its
+counts are incompatible with the molecule-counting contract.
 
 Report suspected vulnerabilities privately through GitHub Security Advisories.
 Do not attach human-subject FASTQs, H5AD files, clinical metadata, credentials, or

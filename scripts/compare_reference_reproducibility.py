@@ -4,7 +4,7 @@
 Exit 0 when the deterministic content is identical (``content_sha256`` and every
 per-file digest), 1 with one line per differing field otherwise. The binary
 kallisto ``.idx`` is deliberately not part of this audit; see
-``docs/reference_maintenance.md``.
+the repro repo's reference maintenance notes.
 
     python scripts/compare_reference_reproducibility.py rebuild_a.json rebuild_b.json
 """

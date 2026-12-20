@@ -12,16 +12,17 @@ ViralScan installs in two tiers.
   tools: `kb`, kallisto, bustools and STAR always come from conda. `evidence plot` coverage
   tracks also need `pyBigWig` (included in `environment.yml`, or `pip install "ViralScan[coverage]"`).
 - **Python versions:** 3.11 and 3.12 are tested in CI (Python 3.10 is end-of-life and
-  unsupported from 3.0). Python 3.13 is not tested and not declared in the package
-  classifiers, so it is unsupported for 3.0. Optional `--scautoqc` (`sctk==0.2.0`)
+  unsupported from 1.0). Python 3.13 is not tested and not declared in the package
+  classifiers, so it is unsupported for 1.0. Optional `--scautoqc` (`sctk==0.2.0`)
   requires Python 3.11 only.
 
 ## Conda (recommended)
 
 ```bash
+git clone https://github.com/mdmanurung/ViralScan && cd ViralScan
 conda env create -f environment.yml
 conda activate viralscan
-python -m pip install -e .
+python -m pip install .
 viralscan check env --profile full
 ```
 

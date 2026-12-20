@@ -3,7 +3,7 @@
 ``viralscan evidence`` aligns with ``minimap2 -ax sr``, which never splits a read, so its BAMs hold no
 junctions. This module realigns the **member reads of counted virus-best molecules** to the viral genome alone
 with ``minimap2 -ax splice:sr`` and tallies every intron (an ``N`` in a CIGAR). The unit is fixed in
-``docs/evidence_unit.md``: a molecule is a corrected (CB, UMI) of ``molecule_verdicts.tsv.gz``; its member
+``docs/read_level_evidence.md``: a molecule is a corrected (CB, UMI) of ``molecule_verdicts.tsv.gz``; its member
 reads are the ``read_lineage.tsv.gz`` rows with that CB and UB, joined to the competitive BAM on
 ``read_number``. ``viral_reads.umi_dedup.fasta`` is never an input: its representative read favours the virus.
 
@@ -286,7 +286,7 @@ def motif_of(genome: str, start: int, end: int) -> tuple[str, bool, str]:
 
 
 def _molecule_categories(path: Path) -> tuple[Counter[str], set[tuple[str, str]]]:
-    """Counts of the five categories of ``docs/evidence_unit.md`` and the counted virus-best molecules."""
+    """Counts of the five categories of ``docs/read_level_evidence.md`` and the counted virus-best molecules."""
     counts: Counter[str] = Counter()
     members: set[tuple[str, str]] = set()
     seen: set[tuple[str, str]] = set()
@@ -484,7 +484,7 @@ def run_splice(
     manifest: dict[str, Any] = {
         "schema_version": "1",
         "check": "evid_02_splice",
-        "unit": "docs/evidence_unit.md: counted virus-best molecules, all member reads",
+        "unit": "docs/read_level_evidence.md: counted virus-best molecules, all member reads",
         "constants": {
             "MIN_MINIMAP2_VERSION": list(MIN_MINIMAP2_VERSION),
             "MAX_INTRON_LENGTH": MAX_INTRON_LENGTH,

@@ -475,7 +475,7 @@ The AnnData objects can be loaded with [scanpy](https://scanpy.readthedocs.io/):
 ```python
 import scanpy as sc
 
-adata = sc.read_h5ad("output/sample/kb-python/counts_unfiltered/adata_multimap.h5ad")
+adata = sc.read_h5ad("output/sample/intermediate/kb-python/counts_unfiltered/adata_multimap.h5ad")
 print(adata)
 # Layers: counts_unique, counts_ambiguous_allocated, plus diagnostic layers
 ```

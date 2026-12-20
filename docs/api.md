@@ -6,7 +6,7 @@ ViralScan runs and references.
 
 Internal modules — including `viralscan.scripts.*`, `viralscan.compute`,
 `viralscan.enrichment`, `viralscan.reads`, and any name starting with `_` — are
-workflow implementation details, not part of the stable 3.x Python API.
+workflow implementation details, not part of the stable 1.x Python API.
 
 ---
 
@@ -50,8 +50,8 @@ def open_run(path: str | os.PathLike[str], sample: str | None = None) -> Run: ..
 ```
 
 Opens a finished ViralScan run root (the `-o` directory) or a single sample directory.
-When a run root contains multiple samples, pass `sample="name"`. Raises `ValueError`
-if the directory is missing, incomplete, or ambiguous.
+When a run root contains multiple samples, pass `sample="name"`. Raises `RunOpenError`
+(a `ValueError`) if the directory is missing, incomplete, or ambiguous.
 
 ```python
 from viralscan import open_run
@@ -156,7 +156,7 @@ def fetch_viral_data(
 ) -> pathlib.Path: ...
 ```
 
-Downloads the bundled viral GTF archive from Zenodo (equivalent to `viralscan data fetch`)
+Downloads the bundled viral GTF archive from GitHub Releases (`viral-panel-v3.0`) (equivalent to `viralscan data fetch`)
 and returns the unpacked cache directory.
 
 ### `ensure_viral_data`
@@ -294,6 +294,8 @@ examples.
 
 ```{eval-rst}
 .. autofunction:: viralscan.open_run
+.. autofunction:: viralscan.open_runs
+.. autofunction:: viralscan.list_samples
 .. autoclass:: viralscan.Run
    :members:
 ```

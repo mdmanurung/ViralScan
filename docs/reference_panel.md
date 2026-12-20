@@ -12,7 +12,10 @@ self-contained combined host + virus index directly with `viralscan build ref`
 or supply `--gtf` when working with custom annotations.
 
 The annotations were generated from RefSeq GenBank entries using the `Viral_GTF_maker.py`
-script (whole-genome-as-gene model: one gene per chromosome, covering the full replicon length).
+script. Gene models differ by entry: some carry one whole-genome feature per replicon, others
+carry named ORFs (the HPV entries below). `curation/panel/gtf_corpus_manifest.tsv` lists the
+393 files with their SHA-256. `virus_catalog.tsv` (4,437 rows) lists reference accessions with
+their role and risk class; it is not the same list as the 393 panel annotations.
 
 ---
 
@@ -58,7 +61,7 @@ The panel covers the following virus families and genera (non-exhaustive):
 - **Adenoviridae** — Human adenovirus
 - **Anelloviridae** — *Alphatorquevirus*, *Betatorquevirus*, *Gammatorquevirus*,
   *Memtorquevirus*, *Samektorquevirus* (Torque teno virus spp.); ~2,000 accessions
-  via `viralscan build ref --anellovirus`; 20 RefSeq genomes in the Zenodo panel
+  via `viralscan build ref --anellovirus`; 20 RefSeq genomes in the GitHub Release panel
 - **Arenaviridae** — Lassa virus, Lymphocytic choriomeningitis virus
 - **Bunyaviridae / Hantaviridae** — Hantaan virus, Seoul virus, Bunyamwera virus, La Crosse virus
 - **Caliciviridae** — Norwalk virus, Sapporo virus
@@ -67,7 +70,7 @@ The panel covers the following virus families and genera (non-exhaustive):
 - **Flaviviridae** — Dengue virus, Hepatitis C virus, West Nile virus, Yellow fever virus, Zika virus
 - **Herpesviridae** — EBV, CMV, HSV-1/2, HHV-6/7/8, VZV
 - **Orthomyxoviridae** — Influenza A, B, C
-- **Papillomaviridae** — Human papillomavirus 1, 2, 16, 18
+- **Papillomaviridae** — Human papillomavirus (110 of the 393 GTFs)
 - **Paramyxoviridae** — Measles virus, Mumps virus, Nipah virus, Hendra virus
 - **Parvoviridae** — Human parvovirus B19
 - **Picornaviridae** — Poliovirus, Rhinovirus, Coxsackievirus, Echovirus, Enterovirus 68/70
@@ -267,7 +270,7 @@ curated full virus name.
 The general panel above is enough to start. The rest of this page is an optional
 reference for anellovirus screening; you do not need it for a routine run.
 
-The Zenodo panel's Anelloviridae coverage is intentionally minimal (20 RefSeq
+The GitHub Release panel's Anelloviridae coverage is intentionally minimal (20 RefSeq
 genomes). ViralScan ships a **~2,000-accession Anelloviridae reference** derived
 from the complete set of human anellovirus genomes available in NCBI GenBank,
 reconciled with the accession list of the Clareau lab's
@@ -331,7 +334,7 @@ conda install -c bioconda blast cd-hit
 Detected genes (e.g. `NC_002076.2_gene1`) are resolved to genus-level labels
 (*Alphatorquevirus*, *Betatorquevirus*, *Gammatorquevirus*, …) via the packaged
 `anellovirus_accessions.tsv` + `merged_name_map()`. The legacy `TTV`-prefix
-gene_ids from the Zenodo panel still resolve correctly.
+gene_ids from the GitHub Release panel still resolve correctly.
 
 ### Citation / provenance
 

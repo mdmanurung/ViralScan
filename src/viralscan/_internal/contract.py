@@ -1,7 +1,7 @@
 """Version constants of ViralScan's public contract, in one place.
 
 Each is part of what a run writes or what a reader accepts. A change here is a contract
-change: bump it deliberately and add a migration note (docs/migration.md, docs/release_policy.md).
+change: bump it deliberately and add a CHANGELOG entry and update docs/release_policy.md.
 """
 
 # schema_version of every JSON document ViralScan writes (run_manifest.json, run_complete.json,

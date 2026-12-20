@@ -2780,7 +2780,7 @@ def build_ref_main(args: argparse.Namespace) -> None:
 
         try:
             bundled_fasta = bundled_anellovirus_fasta(getattr(args, "cache_dir", None))
-            log.info("Using bundled anellovirus FASTA from Zenodo cache: %s", bundled_fasta)
+            log.info("Using bundled anellovirus FASTA from the panel cache: %s", bundled_fasta)
         except _DataError as exc:
             log.info("Bundled FASTA not available (%s); falling back to NCBI download.", exc)
         try:

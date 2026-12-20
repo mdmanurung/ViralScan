@@ -1,6 +1,6 @@
 """Kraken2 cell-resolved taxonomic discovery on a completed run (PLAN DISC).
 
-Design and contracts: ``docs/plans/2026-10-21-kraken2-discovery-plan.md``. Discovery is a
+Discovery is a
 post-hoc layer: it reads a completed run and writes only into its own output directory, so it
 cannot change primary inputs, count matrices, ``detected``, tiers or the run fingerprint. A
 Kraken2 assignment is a taxonomic observation, never an infection call.

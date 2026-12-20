@@ -68,7 +68,7 @@ Reference modes are mutually exclusive:
 
 `--reference`, `--visual` and `--multimapping` take no value: use the `--no-` form to turn
 one off. The original single-dash and value forms (`-ref True`, `-v False`, `-mm False`) were
-removed in 3.0 and now fail with the replacement named; see {ref}`release policy <upgrading-2x>`.
+removed in 1.0 and now fail with the replacement named; see {ref}`release policy <upgrading-2x>`.
 
 ### Analysis parameters
 
@@ -1092,7 +1092,7 @@ removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 
 Kraken2 taxonomic discovery on a completed run's STAR
 host-unmapped reads. It never modifies the source run; its results are candidate taxonomic observations, not
-infection calls. Design: `docs/plans/2026-10-21-kraken2-discovery-plan.md`.
+infection calls.
 
 <!-- BEGIN GENERATED: discover run -->
 
