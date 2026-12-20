@@ -36,6 +36,7 @@ from viralscan._internal.gene_programs import (
     catalogue_virus_facts,
     effective_veto,
     load_catalogue,
+    load_gene_symbols,
     load_veto_settings,
     resolve_markers,
     summarise_programs,
@@ -182,12 +183,15 @@ def run_one(
     veto_settings: dict[str, VetoSetting] | None = None,
     mixed_veto_override: str = "catalogue",
     mixed_veto_alpha: float = 0.01,
+    gene_symbols: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Build the per-cell call table for the detected ``viruses``.
 
     ``veto_settings`` (default: the packaged ``gene_program_vetoes.tsv``) and
     ``mixed_veto_override`` choose each virus's ``mixed`` veto (PLAN PROG-MIXED-VETO-01);
-    under the default every virus uses ``any``, the earlier rule.
+    under the default every virus uses ``any``, the earlier rule. ``gene_symbols`` (``gene_id`` to
+    index symbol) lets a marker be found by its ``refseq_gene`` when no catalogue ID form matches
+    (PLAN PROG-SYMBOL-01); it needs ``identity``.
     """
     facts = catalogue_virus_facts(catalogue)
     if veto_settings is None:
@@ -221,7 +225,12 @@ def run_one(
             continue
 
         resolved, unresolved = resolve_markers(
-            virus, adata.var_names, form, catalogue=catalogue, identity=identity
+            virus,
+            adata.var_names,
+            form,
+            catalogue=catalogue,
+            identity=identity,
+            gene_symbols=gene_symbols,
         )
         # An unresolved productive marker makes the absence-based states (reactivating,
         # latent) unassessable on this index (audit D-02).
@@ -372,13 +381,21 @@ def main(
     adata = adata[called].copy()
     veto_settings = load_veto_settings()
     veto_override = str(config.programme_mixed_veto)
+    identity = load_run_identity(output)
+    # Index gene symbols, for catalogue markers named by symbol (PLAN PROG-SYMBOL-01).
+    gene_symbols = (
+        load_gene_symbols(config.transcripts, identity.viral_gene_ids())
+        if identity is not None and config.transcripts
+        else {}
+    )
     cells = run_one(
         adata,
         viruses,
         catalogue,
         min_breadth=int(config.programme_min_breadth),
         form=_panel_form(config),
-        identity=load_run_identity(output),
+        identity=identity,
+        gene_symbols=gene_symbols,
         latent_min_breadth=int(config.programme_latent_min_breadth),
         min_umi=float(config.programme_min_umi),
         productive_min_molecules=int(config.programme_productive_min_molecules),

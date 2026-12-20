@@ -86,7 +86,7 @@ import csv
 import importlib.resources
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -158,6 +158,28 @@ def _default_tsv_path() -> Path:
     the same way regardless of how the package was installed.
     """
     return Path(str(importlib.resources.files(_PACKAGE_DATA).joinpath(_TSV_FILENAME)))
+
+
+def load_gene_symbols(t2g: str | Path, gene_ids: Iterable[str]) -> dict[str, str]:
+    """``gene_id -> symbol`` from an index ``t2g.txt`` (column 3), for the given gene IDs only.
+
+    Returns ``{}`` when the file is missing, so an old run whose index moved keeps its earlier
+    marker resolution (PLAN ``PROG-SYMBOL-01``). A row with no symbol, or one equal to the gene ID,
+    is skipped.
+    """
+    path = Path(t2g)
+    wanted = set(gene_ids)
+    if not wanted or not path.is_file():
+        return {}
+    symbols: dict[str, str] = {}
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 3 or parts[1] not in wanted:
+                continue
+            if parts[2] and parts[2] != parts[1]:
+                symbols[parts[1]] = parts[2]
+    return symbols
 
 
 def load_catalogue(path: str | Path | None = None) -> list[Row]:
@@ -445,6 +467,7 @@ def resolve_markers(
     panel_form: str = "bundled",
     catalogue: list[Row] | None = None,
     identity: Any = None,
+    gene_symbols: Mapping[str, str] | None = None,
 ) -> tuple[list[Marker], list[UnresolvedMarker]]:
     """Resolve ``virus``'s catalogue rows to columns of the count matrix.
 
@@ -470,6 +493,12 @@ def resolve_markers(
         than exclusive.
     catalogue:
         Override for tests; defaults to the packaged catalogue.
+    gene_symbols:
+        ``gene_id -> gene symbol`` of the index (``t2g.txt`` column 3, see
+        :func:`load_gene_symbols`). A last-resort form (PLAN ``PROG-SYMBOL-01``): when no
+        catalogue ID form matches, the catalogue's ``refseq_gene`` is compared with the symbol of
+        the requested virus's own genes. It needs ``identity`` (so a symbol such as ``U94`` is
+        never taken from another virus) and is used only when exactly one gene carries the symbol.
 
     Returns
     -------
@@ -508,6 +537,10 @@ def resolve_markers(
         key_to_name = identity.virus_names()
         key_of_name = {name: key for key, name in key_to_name.items()}
         wanted_key = virus if virus in key_to_name else key_of_name.get(virus)
+    # The requested virus's own genes: the only candidates for the symbol fallback.
+    virus_genes: set[str] = set()
+    if identity is not None and wanted_key is not None and gene_symbols:
+        virus_genes = set(identity.groups().get(wanted_key, [])) & available
 
     # Try the requested form first, then the others as a fallback.
     order = [panel_form] + [f for f in PANEL_FORM_COLUMN if f != panel_form]
@@ -551,19 +584,33 @@ def resolve_markers(
                 hit = found[0]
             elif found:
                 ambiguous = sorted(found)
+        symbol_hits: list[str] = []
+        symbol = row.get("refseq_gene", "")
+        if hit is None and not ambiguous and virus_genes and symbol:
+            symbol_hits = sorted(g for g in virus_genes if (gene_symbols or {}).get(g) == symbol)
+            if len(symbol_hits) == 1:
+                hit = symbol_hits[0]
         if hit is None:
+            if ambiguous:
+                reason = (
+                    f"the gene ID is on {len(ambiguous)} accessions ({', '.join(ambiguous)}); "
+                    "not guessing which one"
+                )
+            elif symbol_hits:
+                reason = (
+                    f"the gene symbol {symbol!r} is on {len(symbol_hits)} genes of this virus "
+                    f"({', '.join(symbol_hits)}); not guessing which one"
+                )
+            else:
+                reason = (
+                    "no catalogue gene-ID form for this panel matches a column of the count matrix"
+                )
             unresolved.append(
                 UnresolvedMarker(
                     refseq_gene=row.get("refseq_gene", ""),
                     programme=row.get("programme", ""),
                     gene_id=row.get(PANEL_FORM_COLUMN[panel_form], ""),
-                    reason=(
-                        f"the gene ID is on {len(ambiguous)} accessions ({', '.join(ambiguous)}); "
-                        "not guessing which one"
-                        if ambiguous
-                        else "no catalogue gene-ID form for this panel matches a column "
-                        "of the count matrix"
-                    ),
+                    reason=reason,
                 )
             )
             continue
