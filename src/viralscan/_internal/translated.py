@@ -563,9 +563,12 @@ def run_translated_index(args: argparse.Namespace) -> Path:
 
 def _sample_config(run_dir: Path, sample: str | None) -> tuple[Path, Any]:
     from viralscan._internal.discovery import resolve_sample_dir
+    from viralscan._internal.rundir import is_sample_dir
     from viralscan._internal.runconfig import RunConfig
 
-    sample_dir = resolve_sample_dir(run_dir, sample)
+    # The CLI has already replaced --run-dir by the sample directory (rundir.use_sample_dir,
+    # `translated` is a SAMPLE_VERB); a direct call may still pass the run root.
+    sample_dir = run_dir if is_sample_dir(run_dir) else resolve_sample_dir(run_dir, sample)
     return sample_dir, RunConfig.load_here(sample_dir / "config.yaml")
 
 
