@@ -118,3 +118,21 @@ def test_the_default_flag_is_on() -> None:
 @pytest.mark.parametrize("name", sorted(TECHNICAL_SEQUENCES))
 def test_technical_sequences_are_dna(name: str) -> None:
     assert set(TECHNICAL_SEQUENCES[name]) <= set("ACGT")
+
+
+def test_every_member_dropped_raises_a_clear_error(tmp_path: Path) -> None:
+    bad = "MKV" + _ADAPTER_AA + "LLLL"
+    ann, palm = _inputs(tmp_path, {"u1": bad, "u2": bad, "u3": bad})
+    with pytest.raises(translated.TranslatedError, match="No PalmDB member is left"):
+        translated.combine_palmdb(ann, palm, tmp_path / "out")
+
+
+def test_a_lowercase_adapter_stretch_is_still_found() -> None:
+    seqs = {"low": "MKV" + _ADAPTER_AA.lower() + "LLLL"}
+    assert adapter_members(seqs) == {"low": ["truseq_read2"]}
+
+
+def test_a_non_positive_k_is_refused(tmp_path: Path) -> None:
+    ann, palm = _inputs(tmp_path, {"u1": _CLEAN, "u2": _CLEAN, "u3": _CLEAN[::-1]})
+    with pytest.raises(translated.TranslatedError, match="adapter_k"):
+        translated.combine_palmdb(ann, palm, tmp_path / "out", adapter_k=0)

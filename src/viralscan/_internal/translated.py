@@ -318,7 +318,8 @@ def fetch_palmdb(dest: Path) -> dict[str, Path]:
 # Sequencing adapters and 10x primers that PalmDB assemblies can carry (PLAN PALMDB-ADAPTER-01).
 # Read-through of these in R2 matched PalmDB member u226460 in 93,056 of 4 M reads of HHV-6B
 # SRR20710641 and gave a "Picornaviridae" hit in 92% of barcodes. Poly-dT/poly-A is left out on
-# purpose: its translation (poly-F, poly-K) occurs in genuine proteins.
+# purpose. Oligos under 27 nt (tenx_read1_primer, nextera_me) give no 9-aa word, so they add
+# nothing at ADAPTER_KMER_AA; they stay listed for a shorter k.
 TECHNICAL_SEQUENCES = {
     "truseq_read1": "AGATCGGAAGAGCACACGTCTGAACTCCAGTCAC",
     "truseq_read2": "AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGTAGATCTCGGTGGTCGCCGTATCATT",
@@ -331,7 +332,9 @@ TECHNICAL_SEQUENCES = {
 }
 # A PalmDB member is dropped when it shares this many consecutive amino acids with the six-frame
 # translation of any sequence above. On the 296,561 PalmDB members, 19 match at 9 aa where chance
-# predicts 0.01 (23 at 8 aa against 0.15; 174 at 6 aa against 87), so a hit is a technical sequence.
+# predicts about 0.02 from PalmDB's own composition (23 at 8 aa against 0.4; 48 at 7 aa against
+# 9.5), so a hit is a technical sequence. Exact matching misses short terminal fragments (about 20
+# more members at 7 aa) and mutated copies.
 ADAPTER_KMER_AA = 9
 _CODONS = {
     a + b + c: aa
@@ -365,7 +368,8 @@ def adapter_members(seqs: dict[str, str], k: int = ADAPTER_KMER_AA) -> dict[str,
     """``id -> sorted technical-sequence names`` for the members sharing a *k*-aa word with one."""
     words = technical_kmers(k)
     hits: dict[str, set[str]] = {}
-    for sid, seq in seqs.items():
+    for sid, raw in seqs.items():
+        seq = raw.upper()
         for i in range(len(seq) - k + 1):
             sources = words.get(seq[i : i + k])
             if sources:
@@ -407,9 +411,18 @@ def combine_palmdb(
     tax_rows = _read_tsv(palm["ID_to_taxonomy_mapping.csv"], ",")
     if any(pal_rep.get(r["ID"]) != r["rep_ID"] for r in tax_rows) or len(tax_rows) != len(pal_rep):
         raise TranslatedError("ID_to_taxonomy_mapping.csv disagrees with palmdb_clustered_t2g.txt")
-    dropped = adapter_members(pal_seqs, adapter_k) if adapter_k else {}
+    if adapter_k is not None and adapter_k < 1:
+        raise TranslatedError(
+            f"adapter_k must be a positive number of amino acids, got {adapter_k}"
+        )
+    dropped = adapter_members(pal_seqs, adapter_k) if adapter_k is not None else {}
     all_pal_seqs = pal_seqs
     pal_seqs = {i: s for i, s in pal_seqs.items() if i not in dropped}
+    if not pal_seqs:
+        raise TranslatedError(
+            "No PalmDB member is left to index "
+            f"({len(dropped)} dropped by the adapter filter of {len(all_pal_seqs)})"
+        )
     pal_id = {i: (f"palmdb_{i}" if i in ann_seqs else i) for i in pal_seqs}
     final_ids = [*ann_seqs, *pal_id.values()]
     if len(set(final_ids)) != len(final_ids):
@@ -446,7 +459,9 @@ def combine_palmdb(
         "palmdb": {
             "sequences": len(pal_seqs),
             "clusters": len(gene_rows),
-            "clusters_without_species": sum(1 for r in tax.values() if r["species"] == "."),
+            "clusters_without_species": sum(
+                1 for rep, r in tax.items() if kept_sizes[rep] and r["species"] == "."
+            ),
             "id_collisions_prefixed": sum(1 for i in pal_seqs if pal_id[i] != i),
         },
         "annotated_proteins_identical_to_a_palmdb_sequence": sum(
@@ -490,7 +505,7 @@ def combine_palmdb(
             "created_utc": datetime.now(timezone.utc).isoformat(),
             "adapter_filter": {
                 "k_aa": adapter_k,
-                "technical_sequences": sorted(TECHNICAL_SEQUENCES) if adapter_k else [],
+                "technical_sequences": sorted(TECHNICAL_SEQUENCES) if adapter_k is not None else [],
                 "members_before": len(all_pal_seqs),
                 "members_dropped": len(dropped),
                 "dropped": dropped,
