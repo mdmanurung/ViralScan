@@ -323,7 +323,7 @@ refuses a kallisto below 0.51.1, which does not translate the D-list.
 | `--host-mask FASTA` | *required* | Host cDNA/DNA FASTA for the D-list. |
 | `--output, -o DIR` | `viralscan_translated_ref` | Output directory (writes <output>/index/). Default: viralscan_translated_ref/. |
 | `--palmdb, --no-palmdb` | `True` | Add the PalmDB RdRP proteins (downloaded, sha256-pinned). Default: on. |
-| `--palmdb-adapter-filter, --no-palmdb-adapter-filter` | `True` | Leave out PalmDB members that share 9 amino acids with a translated sequencing adapter or 10x primer (they give hits in nearly every barcode of a library with adapter read-through). The dropped members are listed in reference/reference.json. Default: on. |
+| `--palmdb-adapter-filter, --no-palmdb-adapter-filter` | `True` | Leave out PalmDB members that share 9 amino acids with a translated sequencing adapter or 10x primer, or 7 amino acids within their first or last 10 residues (they give hits in nearly every barcode of a library with adapter read-through). The dropped members are listed in reference/reference.json. Default: on. |
 | `--cores, -c N` | `4` | kb ref threads. Default: 4. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |

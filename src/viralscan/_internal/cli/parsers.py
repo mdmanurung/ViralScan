@@ -466,9 +466,9 @@ def _build_translated_index_parser(subparsers: Any) -> None:
         default=True,
         help=(
             "Leave out PalmDB members that share 9 amino acids with a translated sequencing "
-            "adapter or 10x primer (they give hits in nearly every barcode of a library with "
-            "adapter read-through). The dropped members are listed in reference/reference.json. "
-            "Default: on."
+            "adapter or 10x primer, or 7 amino acids within their first or last 10 residues "
+            "(they give hits in nearly every barcode of a library with adapter read-through). "
+            "The dropped members are listed in reference/reference.json. Default: on."
         ),
     )
     p.add_argument(
