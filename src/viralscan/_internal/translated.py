@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import itertools
 import json
 import logging
 import re
@@ -314,12 +315,82 @@ def fetch_palmdb(dest: Path) -> dict[str, Path]:
     return out
 
 
-def combine_palmdb(annotated_dir: Path, palmdb_dir: Path, output: Path) -> dict[str, Any]:
+# Sequencing adapters and 10x primers that PalmDB assemblies can carry (PLAN PALMDB-ADAPTER-01).
+# Read-through of these in R2 matched PalmDB member u226460 in 93,056 of 4 M reads of HHV-6B
+# SRR20710641 and gave a "Picornaviridae" hit in 92% of barcodes. Poly-dT/poly-A is left out on
+# purpose. Oligos under 27 nt (tenx_read1_primer, nextera_me) give no 9-aa word, so they add
+# nothing at ADAPTER_KMER_AA; they stay listed for a shorter k.
+TECHNICAL_SEQUENCES = {
+    "truseq_read1": "AGATCGGAAGAGCACACGTCTGAACTCCAGTCAC",
+    "truseq_read2": "AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGTAGATCTCGGTGGTCGCCGTATCATT",
+    "tenx_read1_primer": "CTACACGACGCTCTTCCGATCT",
+    "tenx_read2_primer": "GTGACTGGAGTTCAGACGTGTGCTCTTCCGATCT",
+    "tenx_tso": "AAGCAGTGGTATCAACGCAGAGTACATGGG",
+    "nextera_me": "CTGTCTCTTATACACATCT",
+    "nextera_read1": "TCGTCGGCAGCGTCAGATGTGTATAAGAGACAG",
+    "nextera_read2": "GTCTCGTGGGCTCGGAGATGTGTATAAGAGACAG",
+}
+# A PalmDB member is dropped when it shares this many consecutive amino acids with the six-frame
+# translation of any sequence above. On the 296,561 PalmDB members, 19 match at 9 aa where chance
+# predicts about 0.02 from PalmDB's own composition (23 at 8 aa against 0.4; 48 at 7 aa against
+# 9.5), so a hit is a technical sequence. Exact matching misses short terminal fragments (about 20
+# more members at 7 aa) and mutated copies.
+ADAPTER_KMER_AA = 9
+_CODONS = {
+    a + b + c: aa
+    for (a, b, c), aa in zip(
+        itertools.product("TCAG", repeat=3),
+        "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG",
+        strict=True,
+    )
+}
+
+
+def _revcomp(nt: str) -> str:
+    return nt[::-1].translate(str.maketrans("ACGT", "TGCA"))
+
+
+def technical_kmers(k: int = ADAPTER_KMER_AA) -> dict[str, set[str]]:
+    """Every *k*-mer of the six-frame translation of :data:`TECHNICAL_SEQUENCES` -> source names."""
+    out: dict[str, set[str]] = defaultdict(set)
+    for name, nt in TECHNICAL_SEQUENCES.items():
+        for strand in (nt, _revcomp(nt)):
+            for frame in range(3):
+                prot = "".join(_CODONS[strand[i : i + 3]] for i in range(frame, len(strand) - 2, 3))
+                for i in range(len(prot) - k + 1):
+                    word = prot[i : i + k]
+                    if "*" not in word:
+                        out[word].add(name)
+    return dict(out)
+
+
+def adapter_members(seqs: dict[str, str], k: int = ADAPTER_KMER_AA) -> dict[str, list[str]]:
+    """``id -> sorted technical-sequence names`` for the members sharing a *k*-aa word with one."""
+    words = technical_kmers(k)
+    hits: dict[str, set[str]] = {}
+    for sid, raw in seqs.items():
+        seq = raw.upper()
+        for i in range(len(seq) - k + 1):
+            sources = words.get(seq[i : i + k])
+            if sources:
+                hits.setdefault(sid, set()).update(sources)
+    return {sid: sorted(v) for sid, v in sorted(hits.items())}
+
+
+def combine_palmdb(
+    annotated_dir: Path,
+    palmdb_dir: Path,
+    output: Path,
+    adapter_k: int | None = ADAPTER_KMER_AA,
+) -> dict[str, Any]:
     """Annotated proteins + PalmDB RdRP in one FASTA/t2g/proteins.tsv under *output*; returns the receipt.
 
     Gene names: annotated proteins keep ``taxon_<taxid>``; PalmDB sequences map to ``palmdb_<rep_ID>``.
     No sequence is altered. A PalmDB identifier colliding with an annotated one gets the prefix
-    ``palmdb_``; any other duplicate is fatal.
+    ``palmdb_``; any other duplicate is fatal. With *adapter_k* (default
+    :data:`ADAPTER_KMER_AA`; ``None`` keeps everything) PalmDB members that share *adapter_k*
+    amino acids with a translated sequencing adapter are left out and listed in the receipt
+    (PLAN ``PALMDB-ADAPTER-01``).
     """
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise TranslatedError(f"Output already exists; use a new directory: {output}")
@@ -340,6 +411,18 @@ def combine_palmdb(annotated_dir: Path, palmdb_dir: Path, output: Path) -> dict[
     tax_rows = _read_tsv(palm["ID_to_taxonomy_mapping.csv"], ",")
     if any(pal_rep.get(r["ID"]) != r["rep_ID"] for r in tax_rows) or len(tax_rows) != len(pal_rep):
         raise TranslatedError("ID_to_taxonomy_mapping.csv disagrees with palmdb_clustered_t2g.txt")
+    if adapter_k is not None and adapter_k < 1:
+        raise TranslatedError(
+            f"adapter_k must be a positive number of amino acids, got {adapter_k}"
+        )
+    dropped = adapter_members(pal_seqs, adapter_k) if adapter_k is not None else {}
+    all_pal_seqs = pal_seqs
+    pal_seqs = {i: s for i, s in pal_seqs.items() if i not in dropped}
+    if not pal_seqs:
+        raise TranslatedError(
+            "No PalmDB member is left to index "
+            f"({len(dropped)} dropped by the adapter filter of {len(all_pal_seqs)})"
+        )
     pal_id = {i: (f"palmdb_{i}" if i in ann_seqs else i) for i in pal_seqs}
     final_ids = [*ann_seqs, *pal_id.values()]
     if len(set(final_ids)) != len(final_ids):
@@ -350,6 +433,9 @@ def combine_palmdb(annotated_dir: Path, palmdb_dir: Path, output: Path) -> dict[
         sizes[r["rep_ID"]] += 1
         if r["ID"] == r["rep_ID"]:
             tax[r["rep_ID"]] = r
+    kept_sizes: dict[str, int] = defaultdict(int)
+    for i in pal_seqs:
+        kept_sizes[pal_rep[i]] += 1
     if set(tax) != set(sizes):
         raise TranslatedError("A PalmDB cluster representative is missing from its own mapping")
     for r in tax_rows:
@@ -361,18 +447,21 @@ def combine_palmdb(annotated_dir: Path, palmdb_dir: Path, output: Path) -> dict[
         {
             "gene": f"palmdb_{rep}",
             "rep_ID": rep,
-            "n_sequences": sizes[rep],
+            "n_sequences": kept_sizes[rep],
             **{k: tax[rep][k] for k in RANKS},
             "strandedness": tax[rep]["strandedness"],
         }
         for rep in sorted(tax, key=lambda x: (len(x), x))
+        if kept_sizes[rep]
     ]
     overlap = {
         "annotated": {"sequences": len(ann_seqs), "virus_genes": len({t[1] for t in ann_t2g})},
         "palmdb": {
             "sequences": len(pal_seqs),
-            "clusters": len(tax),
-            "clusters_without_species": sum(1 for r in tax.values() if r["species"] == "."),
+            "clusters": len(gene_rows),
+            "clusters_without_species": sum(
+                1 for rep, r in tax.items() if kept_sizes[rep] and r["species"] == "."
+            ),
             "id_collisions_prefixed": sum(1 for i in pal_seqs if pal_id[i] != i),
         },
         "annotated_proteins_identical_to_a_palmdb_sequence": sum(
@@ -414,6 +503,13 @@ def combine_palmdb(annotated_dir: Path, palmdb_dir: Path, output: Path) -> dict[
         )
         receipt: dict[str, Any] = {
             "created_utc": datetime.now(timezone.utc).isoformat(),
+            "adapter_filter": {
+                "k_aa": adapter_k,
+                "technical_sequences": sorted(TECHNICAL_SEQUENCES) if adapter_k is not None else [],
+                "members_before": len(all_pal_seqs),
+                "members_dropped": len(dropped),
+                "dropped": dropped,
+            },
             "palmdb_files": {
                 n: {"url": PALMDB_RAW + n, "sha256": sha256_file(p)} for n, p in palm.items()
             },
@@ -529,9 +625,18 @@ def run_translated_index(args: argparse.Namespace) -> Path:
         raise TranslatedError(f"--host-mask {args.host_mask} is not a file.")
     require_fasta(args.host_mask, "--host-mask")
     reference = proteins_dir
+    adapter_filter: dict[str, Any] = {}
     if args.palmdb:
         palm = fetch_palmdb(out / "palmdb")
-        combine_palmdb(proteins_dir, palm["palmdb_rdrp_seqs.fa"].parent, out / "reference")
+        receipt = combine_palmdb(
+            proteins_dir,
+            palm["palmdb_rdrp_seqs.fa"].parent,
+            out / "reference",
+            adapter_k=ADAPTER_KMER_AA if getattr(args, "palmdb_adapter_filter", True) else None,
+        )
+        adapter_filter = {
+            k: receipt["adapter_filter"][k] for k in ("k_aa", "members_before", "members_dropped")
+        }
         reference = out / "reference"
         fasta, t2g = reference / "combined_proteins.faa", reference / "combined.t2g"
     else:
@@ -553,6 +658,7 @@ def run_translated_index(args: argparse.Namespace) -> Path:
             "sha256": sha256_file(args.host_mask),
         },
         "palmdb": bool(args.palmdb),
+        "palmdb_adapter_filter": adapter_filter,
         "inputs_sha256": {"proteins": sha256_file(fasta), "t2g": sha256_file(t2g)},
         "index_sha256": sha256_file(index),
         "created_utc": datetime.now(timezone.utc).isoformat(),
