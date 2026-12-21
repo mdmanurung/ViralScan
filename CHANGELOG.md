@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`viralscan discover translated --run-dir <run root>` works again (PLAN `E2E-TRRUNDIR-01`).** `translated` is a sample verb, so the command line replaces `--run-dir` by the sample directory before `run_translated` runs, and `run_translated` then looked for `run_manifest.json` inside that sample directory and stopped with "is not a completed ViralScan run". `_sample_config` now accepts a sample directory as well as a run root. Found by the showcase re-run of HHV-6B (`SRR20710641`).
 - **Gene-programme markers named by symbol now resolve on a `build ref` index (PLAN `PROG-SYMBOL-01`), output-changing.** The catalogue names the HHV-6B markers `HUM_HERP6B_U94` while a `build ref` index names the same genes `NC_000898.1_HhV6Bgp094`, so none of the 7 HHV-6B markers resolved and every HHV-6B cell had no programme evidence. When no catalogue ID form matches, `refseq_gene` is now compared with the index gene symbol (`t2g.txt` column 3) among the requested virus's own genes, and only when exactly one gene carries the symbol. It needs the Virus Identity table and the index `t2g.txt` named in the run config; with either missing, resolution is as before. On HHV-6B `SRR20710641`, 6 of 347 called cells now have marker evidence (2 productive, 4 indeterminate; before: 0).
 
 ## [1.0.0rc1] - 2026-12-19
