@@ -333,9 +333,14 @@ TECHNICAL_SEQUENCES = {
 # A PalmDB member is dropped when it shares this many consecutive amino acids with the six-frame
 # translation of any sequence above. On the 296,561 PalmDB members, 19 match at 9 aa where chance
 # predicts about 0.02 from PalmDB's own composition (23 at 8 aa against 0.4; 48 at 7 aa against
-# 9.5), so a hit is a technical sequence. Exact matching misses short terminal fragments (about 20
-# more members at 7 aa) and mutated copies.
+# 9.5), so a hit is a technical sequence. Exact matching misses mutated copies.
 ADAPTER_KMER_AA = 9
+# Short adapter fragments sit at a member's ends (read-through stops where the assembly stops).
+# Within the first or last ADAPTER_TERMINAL_WINDOW_AA residues a 7-aa word is rare by chance: 21
+# members match where PalmDB's composition predicts 0.7 (20 of them are not caught at 9 aa). At
+# 8 aa the same window adds only 2 members, and anywhere in the sequence 7 aa predicts 9.5.
+ADAPTER_TERMINAL_KMER_AA = 7
+ADAPTER_TERMINAL_WINDOW_AA = 10
 _CODONS = {
     a + b + c: aa
     for (a, b, c), aa in zip(
@@ -377,11 +382,32 @@ def adapter_members(seqs: dict[str, str], k: int = ADAPTER_KMER_AA) -> dict[str,
     return {sid: sorted(v) for sid, v in sorted(hits.items())}
 
 
+def terminal_adapter_members(
+    seqs: dict[str, str],
+    k: int = ADAPTER_TERMINAL_KMER_AA,
+    window: int = ADAPTER_TERMINAL_WINDOW_AA,
+) -> dict[str, list[str]]:
+    """``id -> sorted technical-sequence names`` for members with a *k*-aa technical word that lies
+    wholly inside their first or last *window* residues."""
+    words = technical_kmers(k)
+    hits: dict[str, set[str]] = {}
+    for sid, raw in seqs.items():
+        seq = raw.upper()
+        for end in (seq[:window], seq[-window:]):
+            for i in range(len(end) - k + 1):
+                sources = words.get(end[i : i + k])
+                if sources:
+                    hits.setdefault(sid, set()).update(sources)
+    return {sid: sorted(v) for sid, v in sorted(hits.items())}
+
+
 def combine_palmdb(
     annotated_dir: Path,
     palmdb_dir: Path,
     output: Path,
     adapter_k: int | None = ADAPTER_KMER_AA,
+    terminal_k: int | None = ADAPTER_TERMINAL_KMER_AA,
+    terminal_window: int = ADAPTER_TERMINAL_WINDOW_AA,
 ) -> dict[str, Any]:
     """Annotated proteins + PalmDB RdRP in one FASTA/t2g/proteins.tsv under *output*; returns the receipt.
 
@@ -390,7 +416,9 @@ def combine_palmdb(
     ``palmdb_``; any other duplicate is fatal. With *adapter_k* (default
     :data:`ADAPTER_KMER_AA`; ``None`` keeps everything) PalmDB members that share *adapter_k*
     amino acids with a translated sequencing adapter are left out and listed in the receipt
-    (PLAN ``PALMDB-ADAPTER-01``).
+    (PLAN ``PALMDB-ADAPTER-01``). With *terminal_k* (default :data:`ADAPTER_TERMINAL_KMER_AA`;
+    ``None`` switches it off) a member is also left out when a *terminal_k*-aa technical word lies
+    in its first or last *terminal_window* residues. Both rules are off when *adapter_k* is ``None``.
     """
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise TranslatedError(f"Output already exists; use a new directory: {output}")
@@ -415,7 +443,24 @@ def combine_palmdb(
         raise TranslatedError(
             f"adapter_k must be a positive number of amino acids, got {adapter_k}"
         )
+    if adapter_k is not None and terminal_k is not None:
+        if terminal_k < 1 or terminal_window < terminal_k:
+            raise TranslatedError(
+                "terminal_k must be positive and terminal_window at least terminal_k, "
+                f"got {terminal_k} and {terminal_window}"
+            )
+    else:
+        terminal_k = None
     dropped = adapter_members(pal_seqs, adapter_k) if adapter_k is not None else {}
+    terminal = (
+        terminal_adapter_members(pal_seqs, terminal_k, terminal_window)
+        if terminal_k is not None
+        else {}
+    )
+    terminal_only = sorted(set(terminal) - set(dropped))
+    for sid in terminal_only:
+        dropped[sid] = terminal[sid]
+    dropped = dict(sorted(dropped.items()))
     all_pal_seqs = pal_seqs
     pal_seqs = {i: s for i, s in pal_seqs.items() if i not in dropped}
     if not pal_seqs:
@@ -505,6 +550,9 @@ def combine_palmdb(
             "created_utc": datetime.now(timezone.utc).isoformat(),
             "adapter_filter": {
                 "k_aa": adapter_k,
+                "terminal_k_aa": terminal_k,
+                "terminal_window_aa": terminal_window if terminal_k is not None else None,
+                "dropped_terminal_only": terminal_only,
                 "technical_sequences": sorted(TECHNICAL_SEQUENCES) if adapter_k is not None else [],
                 "members_before": len(all_pal_seqs),
                 "members_dropped": len(dropped),
@@ -635,7 +683,14 @@ def run_translated_index(args: argparse.Namespace) -> Path:
             adapter_k=ADAPTER_KMER_AA if getattr(args, "palmdb_adapter_filter", True) else None,
         )
         adapter_filter = {
-            k: receipt["adapter_filter"][k] for k in ("k_aa", "members_before", "members_dropped")
+            k: receipt["adapter_filter"][k]
+            for k in (
+                "k_aa",
+                "terminal_k_aa",
+                "terminal_window_aa",
+                "members_before",
+                "members_dropped",
+            )
         }
         reference = out / "reference"
         fasta, t2g = reference / "combined_proteins.faa", reference / "combined.t2g"

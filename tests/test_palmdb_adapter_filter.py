@@ -9,9 +9,12 @@ import pytest
 from viralscan._internal import translated
 from viralscan._internal.translated import (
     ADAPTER_KMER_AA,
+    ADAPTER_TERMINAL_KMER_AA,
+    ADAPTER_TERMINAL_WINDOW_AA,
     TECHNICAL_SEQUENCES,
     adapter_members,
     technical_kmers,
+    terminal_adapter_members,
 )
 
 # Frame 0 of the TruSeq read 2 adapter: RSEERRVGKECRSRWSPYH (the stretch found in PalmDB u226460).
@@ -136,3 +139,63 @@ def test_a_non_positive_k_is_refused(tmp_path: Path) -> None:
     ann, palm = _inputs(tmp_path, {"u1": _CLEAN, "u2": _CLEAN, "u3": _CLEAN[::-1]})
     with pytest.raises(translated.TranslatedError, match="adapter_k"):
         translated.combine_palmdb(ann, palm, tmp_path / "out", adapter_k=0)
+
+
+# A 7-aa stretch of the adapter translation: too short for the 9-aa rule, found only at an end.
+_FRAG = _ADAPTER_AA[:ADAPTER_TERMINAL_KMER_AA]
+# The word is shared by TruSeq read 2 and the 10x read 1 primer.
+_SRC = sorted(technical_kmers(ADAPTER_TERMINAL_KMER_AA)[_FRAG])
+_MIDDLE = _CLEAN[:30] + _FRAG + _CLEAN[:30]
+
+
+def test_a_short_fragment_at_either_end_is_found_but_not_in_the_middle() -> None:
+    seqs = {
+        "start": "M" + _FRAG + _CLEAN,
+        "end": _CLEAN + _FRAG + "L",
+        "middle": _MIDDLE,
+        "clean": _CLEAN,
+    }
+    assert adapter_members(seqs) == {}
+    assert terminal_adapter_members(seqs) == {"end": _SRC, "start": _SRC}
+
+
+def test_the_terminal_window_is_a_hard_edge() -> None:
+    inside = "L" * (ADAPTER_TERMINAL_WINDOW_AA - ADAPTER_TERMINAL_KMER_AA) + _FRAG + _CLEAN
+    outside = "L" * (ADAPTER_TERMINAL_WINDOW_AA - ADAPTER_TERMINAL_KMER_AA + 1) + _FRAG + _CLEAN
+    assert terminal_adapter_members({"in": inside, "out": outside}) == {"in": _SRC}
+
+
+def test_a_member_shorter_than_the_window_is_checked_once() -> None:
+    assert terminal_adapter_members({"tiny": _FRAG}) == {"tiny": _SRC}
+    assert terminal_adapter_members({"tiny": _FRAG[:-1]}) == {}
+
+
+def test_combine_palmdb_drops_a_terminal_fragment_and_records_it(tmp_path: Path) -> None:
+    seqs = {"u1": _CLEAN, "u2": "M" + _FRAG + _CLEAN, "u3": _CLEAN[::-1]}
+    ann, palm = _inputs(tmp_path, seqs)
+    af = translated.combine_palmdb(ann, palm, tmp_path / "out")["adapter_filter"]
+    assert ">u2\n" not in (tmp_path / "out" / "combined_proteins.faa").read_text()
+    assert af["dropped"] == {"u2": _SRC} and af["dropped_terminal_only"] == ["u2"]
+    assert af["terminal_k_aa"] == ADAPTER_TERMINAL_KMER_AA
+    assert af["terminal_window_aa"] == ADAPTER_TERMINAL_WINDOW_AA
+
+
+def test_the_terminal_rule_can_be_turned_off_alone(tmp_path: Path) -> None:
+    seqs = {"u1": _CLEAN, "u2": "M" + _FRAG + _CLEAN, "u3": _CLEAN[::-1]}
+    ann, palm = _inputs(tmp_path, seqs)
+    af = translated.combine_palmdb(ann, palm, tmp_path / "out", terminal_k=None)["adapter_filter"]
+    assert ">u2\n" in (tmp_path / "out" / "combined_proteins.faa").read_text()
+    assert af["members_dropped"] == 0 and af["terminal_k_aa"] is None
+
+
+def test_a_member_caught_by_both_rules_is_not_terminal_only(tmp_path: Path) -> None:
+    seqs = {"u1": _CLEAN, "u2": "MKV" + _ADAPTER_AA + "LLLL", "u3": _CLEAN[::-1]}
+    ann, palm = _inputs(tmp_path, seqs)
+    af = translated.combine_palmdb(ann, palm, tmp_path / "out")["adapter_filter"]
+    assert af["dropped_terminal_only"] == [] and list(af["dropped"]) == ["u2"]
+
+
+def test_a_window_shorter_than_the_word_is_refused(tmp_path: Path) -> None:
+    ann, palm = _inputs(tmp_path, {"u1": _CLEAN, "u2": _CLEAN, "u3": _CLEAN})
+    with pytest.raises(translated.TranslatedError, match="terminal_window"):
+        translated.combine_palmdb(ann, palm, tmp_path / "out", terminal_window=3)
