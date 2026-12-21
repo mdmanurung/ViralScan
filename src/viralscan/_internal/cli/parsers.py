@@ -461,6 +461,17 @@ def _build_translated_index_parser(subparsers: Any) -> None:
         help="Add the PalmDB RdRP proteins (downloaded, sha256-pinned). Default: on.",
     )
     p.add_argument(
+        "--palmdb-adapter-filter",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "Leave out PalmDB members that share 9 amino acids with a translated sequencing "
+            "adapter or 10x primer (they give hits in nearly every barcode of a library with "
+            "adapter read-through). The dropped members are listed in reference/reference.json. "
+            "Default: on."
+        ),
+    )
+    p.add_argument(
         "--cores",
         "-c",
         dest="threads",
