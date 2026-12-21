@@ -49,3 +49,28 @@ def test_the_cli_path_run_root_to_sample_dir_to_config(tmp_path: Path) -> None:
     rundir.use_sample_dir(args)
     assert Path(args.run_dir) == sample
     assert translated._sample_config(Path(args.run_dir), None) == (sample, "cfg")
+
+
+def test_the_cli_reaches_the_counts_stage_from_a_run_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """menu.main -> use_sample_dir -> run_translated: no "not a completed ViralScan run" error."""
+    from viralscan._internal import menu
+
+    root = tmp_path / "run"
+    _fake_run(root)
+    index = tmp_path / "idx"
+    index.mkdir()
+    (index / translated.INDEX_MANIFEST).write_text("{}")
+    counts = tmp_path / "counts"
+    counts.mkdir()  # empty: the run stops at the missing adata.h5ad, after the run-dir stage
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "viralscan", "discover", "translated", "--run-dir", str(root),
+            "--index", str(index), "--counts-dir", str(counts), "-o", str(tmp_path / "out"),
+        ],
+    )  # fmt: skip
+    with pytest.raises(SystemExit):
+        menu.main()
+    assert "is not a completed ViralScan run" not in capsys.readouterr().err
