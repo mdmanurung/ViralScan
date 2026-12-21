@@ -230,14 +230,13 @@ jobs:
           # crashes on a bed6 score), so =3.9 keeps the version main ran with.
           micromamba-version: '2.10.0-0'
           environment-name: viralscan-it
-          # kallisto, bustools and cd-hit put the binaries the full-profile and discovery tests
-          # need on PATH (CI-TOOLS-01). Unpinned like the rest of this env: the environment.yml
-          # pins (kallisto 0.52.0, bustools 0.45.1) did not solve next to python 3.11,
-          # matplotlib and pygenometracks (2026-11-30). R goes in its own env below.
+          # Python tools only. The native tools (kallisto, bustools, minimap2, samtools, blast,
+          # kraken2, star, cd-hit, bedops) go in their own env below: solved together with these
+          # pins the unpinned solve hangs past the 20 min step limit (CI-SOLVER-02, 2026-12-21),
+          # while each half solves alone in about 3 min. Unpinned like the rest of this env.
           create-args: >-
-            python=3.11 kb-python kallisto bustools
-            snakemake-minimal minimap2 samtools blast kraken2 star cd-hit
-            deeptools pygenometracks=3.9 bedops
+            python=3.11 kb-python snakemake-minimal
+            deeptools pygenometracks=3.9
             pytest responses numpy pandas scipy scikit-learn anndata scanpy
             matplotlib plotly jinja2 pyyaml requests
           condarc: |
@@ -246,6 +245,16 @@ jobs:
               - bioconda
       - name: Install ViralScan package into integration environment
         run: python -m pip install --no-deps -e .
+
+      # The native tools in a separate env (CI-SOLVER-02). Its bin goes on PATH first, then the
+      # python env's bin goes on PATH ahead of it, so python, pip and snakemake come from the
+      # python env even though a tool pulls in its own python.
+      - name: Install native tools (separate env)
+        run: |
+          micromamba create -y -n viralscan-tools -c conda-forge -c bioconda \
+            kallisto bustools minimap2 samtools blast kraken2 star cd-hit bedops
+          echo "$MAMBA_ROOT_PREFIX/envs/viralscan-tools/bin" >> "$GITHUB_PATH"
+          echo "$MAMBA_ROOT_PREFIX/envs/viralscan-it/bin" >> "$GITHUB_PATH"
 
       # emptyDrops (the default cell caller) needs Rscript + DropletUtils. A separate env
       # avoids the solve conflict; only R and Rscript go on PATH, so this env's Python wins.
