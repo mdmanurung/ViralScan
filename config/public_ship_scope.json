@@ -176,6 +176,7 @@
       "docs/release_policy.md",
       "docs/requirements.txt",
       "docs/results.md",
+      "docs/scope.md",
       "environment.coverage.yml",
       "environment.explicit.txt",
       "environment.yml",
@@ -353,7 +354,8 @@
     "docs/reference/outputs/optional_arms.md",
     "docs/reference_panel.md",
     "docs/release_policy.md",
-    "docs/results.md"
+    "docs/results.md",
+    "docs/scope.md"
   ],
   "claim_bearing": [
     "README.md",
