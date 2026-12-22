@@ -613,7 +613,9 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     from viralscan._internal.anellovirus import gtf_text_for as _anello_gtf_text  # noqa: E402
-    from viralscan._internal.anellovirus import load_accession_table as _load_anello_table  # noqa: E402
+    from viralscan._internal.anellovirus import (
+        load_accession_table as _load_anello_table,  # noqa: E402
+    )
     from viralscan._internal.gtf_normalise import normalise_gtf_file  # noqa: E402
     from viralscan._internal.scripts.build_reference import (  # noqa: E402
         fetch_host_cdna,
@@ -631,7 +633,10 @@ def main() -> None:
     print(f"Step 1/8  Downloading {args.host_species} cDNA + GTF from Ensembl …")
     host_cache = Path.home() / ".cache" / "viralscan" / "ensembl" / args.host_species
     host_fasta_gz, host_gtf_gz = fetch_host_cdna(
-        args.host_species, out / "host", host_cache, ensembl_release=args.ensembl_release
+        args.host_species,
+        out / "host",
+        cache_dir=host_cache,
+        ensembl_release=args.ensembl_release,
     )
     print(f"  cDNA  : {host_fasta_gz}")
     print(f"  GTF   : {host_gtf_gz}")
