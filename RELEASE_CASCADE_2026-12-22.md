@@ -26,8 +26,8 @@ Status values: done / partial / missing / cannot tell. R = required, r = recomme
 | ID | Step | Why (goal) | Dep | Acceptance | Evidence | Status | R/r |
 |---|---|---|---|---|---|---|---|
 | A1 | Settle release name and version across all files (1.0.0rc1 vs 3.0.0 text) | friendly | none | `scripts/check_versions.py` passes; `rg "3\.0\.0"` finds only history | CI log, grep output | partial: `PLAN.md` rows `RENAME-1.0-01`, `DOCS-RECONCILE-1.0-01` are `[~]`; `MAINTAINER_CHECKLIST.md` still says 3.x | R |
-| A2 | One "scope and non-use" page: question answered, assumptions, supported chemistries, depth, donor and cell counts, 3'/5', missing modalities, when not to use | scientific, friendly | A1 | each limit traces to a test or a validation row; linked from README | `docs/scope.md` (new), docs-check CI | partial: `docs/reference_panel.md` L190 limitations; `docs/installation.md` chemistry rules | R |
-| A3 | State the unit of replication (donor) and what cell-level percentages mean | statistical | A2 | `pct_infected_called` doc says it is cell-level, not donor-level | `docs/results.md` | cannot tell: not found in the pages read | R |
+| A2 | One "scope and non-use" page: question answered, assumptions, supported chemistries, depth, donor and cell counts, 3'/5', missing modalities, when not to use | scientific, friendly | A1 | each limit traces to a test or a validation row; linked from README | `docs/scope.md` (new), docs-check CI | done 2026-12-22 as `docs/scope.md` (unreviewed by the user) | R |
+| A3 | State the unit of replication (donor) and what cell-level percentages mean | statistical | A2 | `pct_infected_called` doc says it is cell-level, not donor-level | `docs/results.md` | partial: `docs/results.md` defines `pct_infected_called` as a per-cell rate over this run's called cells; the donor-level caveat was missing and is now in `docs/scope.md` (2026-12-22) | R |
 
 Gate A: scope page merged, version strings agree.
 
