@@ -47,6 +47,14 @@ disjoint and sum to `adata.X`. `viral_molecules_per_10k_est` is
 molecule estimates; in a two-step (`--host-filter starsolo`) run it is NA, with
 the reason in `denominator_note`.
 
+### When the EM allocation stops at the iteration limit
+
+With an EM multimapping method, a cell model can stop at `--multimap-em-max-iter` (default 100) before it reaches the
+tolerance. The last iterate is used, so the counts are valid but not at the tolerance asked for. `summary.txt` then
+carries a `Warning:` line that says how many cell models stopped, and the log repeats it. Raise
+`--multimap-em-max-iter` or loosen `--multimap-em-tol` and compare the allocation. In one EBV library (192,901 cell
+models) 2,510 stopped at the limit; the effect on the counts was not measured.
+
 ## `detected` is a configured threshold result
 
 `detected = true` means the virus passed the gate configured for this run:

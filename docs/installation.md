@@ -38,6 +38,19 @@ queries Ensembl and caches the annotations in the sample's
 `viralscan rerun hostresponse --enrichment`). Standard quantification and host-response
 analysis need neither.
 
+## Resources (one measured example)
+
+These are two measured runs, not requirements. Time and memory depend on the host genome, the panel size and the
+library, and only these two points are measured so far. Both ran on 8 cores with the code at commit `552df863`.
+
+| Step | Input | Wall time | Peak memory |
+|---|---|---|---|
+| `viralscan build ref` | human Ensembl 116 plus 393 viral annotations | 9 h 50 min | 45.8 GiB |
+| `viralscan run --kb-params auto` | one 10x 3′ v2 library (EBV, `SRR12682296`; 68.4 M BUS records, 2,720 called cells) | 1 h 0 min | 10.5 GiB |
+
+In the reference build, about 6.5 h went to writing the reference manifest (a pure-Python k-mer screen over the
+host transcripts) and about 3.2 h to `kb ref`. The resulting index was 482 MB.
+
 ## tchem (chemistry second opinion)
 
 [tchem](https://github.com/Tussl-Co/TusslChemistry) (Apache-2.0, a Rust binary) reads the first reads
