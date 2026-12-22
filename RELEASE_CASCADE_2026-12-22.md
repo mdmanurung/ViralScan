@@ -35,8 +35,8 @@ Gate A: scope page merged, version strings agree.
 
 | ID | Step | Why | Dep | Acceptance | Evidence | Status | R/r |
 |---|---|---|---|---|---|---|---|
-| B1 | Full suite on the release SHA, with native tools | scientific | A1 | 0 failed; skips only from `local_only` | pytest chunk log | done for b1 SHA `0bd82c46` (6446 passed, 14 skipped, `PLAN.md` `VERIFY-MERGED`); must repeat on the release SHA | R |
-| B2 | Integration CI green after the solver split | scientific | none | `integration` job green on `main` | Actions run | partial: `CI-SOLVER-02` merged (#340); `tests/integration/` exists; result on current `main` cannot tell | R |
+| B1 | Full suite on the release SHA, with native tools | scientific | A1 | 0 failed; skips only from `local_only` | pytest chunk log | partial 2026-12-22 on `6b9b376e` (code identical to `origin/main` `251c3fe5`): 6662 passed, 6 failed, 9 skipped, 62 deselected in 3 chunks; all 6 failures read the gitignored GTF corpus, whose 393 symlinks in `src/viralscan/data/` point to a deleted repro path (`ViralScan-reproducibility/data/references/gtf/data/`). A copy sits in `benchmark_ref_2026-12-21/_panel_cache/data/`. Not rerun after relinking; repeat on the release SHA | R |
+| B2 | Integration CI green after the solver split | scientific | none | `integration` job green on `main` | Actions run | done 2026-12-22: CI run on `main` `251c3fe5` shows `Integration tests (real bioinformatics tools)` success, all 11 jobs success | R |
 | B3 | Frozen-output regression tests for counts, allocation and tables | scientific | B1 | golden diff empty | `tests/integration/test_golden_outputs.py`, `tests/_frozen_oracles/` | done | R |
 | B4 | Report and cap EM non-convergence | statistical | B1 | note emitted; rate stated in docs | `tests/test_em_nonconvergence_note.py`; 2,510/192,901 cells hit `--multimap-em-max-iter` on EBV (`PLAN.md` `FIRSTRUN-KB`) | partial: note exists; effect of the cap on counts not measured | R |
 | B5 | Raise coverage floor from 60% to a measured level | scientific | B1 | `--cov-fail-under` = current minus 2 points | `.github/workflows/ci.yml` L114 | partial | r (cheap guard) |
