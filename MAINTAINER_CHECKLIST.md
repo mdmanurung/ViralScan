@@ -35,7 +35,7 @@ service accounts or required reviewers. No `v[0-9]*` tags before the RC gates pa
 
 ## Support and reference policies (`OPS-01`, `OPS-02`, `REL-11`)
 
-- [x] Supported versions and support window approved: latest stable 3.x (`OPS-01`, 2026-11-04)
+- [x] Supported versions and support window approved: latest stable 1.x (`OPS-01`, approved 2026-11-04 as "latest stable 3.x"; line renamed to 1.0, `RENAME-1.0-01`)
 - [x] Private security contact, triage/fix targets and existing response policy reviewed: `m.d.manurung@lumc.nl`, 7d triage / 90d fix (`OPS-01`, finalized 2026-12-19)
 - [x] Reference review cadence and responsible maintainer approved: 6 months (`OPS-02`, 2026-12-12); source licences reviewed (`REF-05`, 2026-12-19)
 - [x] Weekly lock-audit reviewer and evidence-review route assigned: Mikhael D. Manurung (`m.d.manurung@lumc.nl`, 2026-12-19)
