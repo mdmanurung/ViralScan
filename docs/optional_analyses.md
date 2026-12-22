@@ -65,6 +65,8 @@ with a donor-leakage warning.
 
 ## Unbiased discovery (`viralscan discover`)
 
+The discovery arms are experimental: their thresholds are not yet calibrated against held-out ground truth ([Scope and limits](scope.md#experimental-arms)).
+
 ### Kraken2 taxonomic screening (`discover run`, `collapse`, `states`)
 
 Screen host-unmapped reads from a `--host-filter starsolo` run against a local

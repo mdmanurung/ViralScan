@@ -52,6 +52,7 @@ security reporting are in
 installation
 quickstart
 results
+scope
 ```
 
 ```{toctree}

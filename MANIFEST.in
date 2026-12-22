@@ -30,6 +30,7 @@ include docs/reference/outputs/optional_arms.md
 include docs/reference_panel.md
 include docs/release_policy.md
 include docs/results.md
+include docs/scope.md
 include docs/requirements.txt
 include scripts/check_data_governance.py
 include scripts/check_ship_scope.py
