@@ -196,9 +196,11 @@ def annotated_introns(
         found: dict[tuple[int, int], list[str]] = defaultdict(list)
         for transcript, rows in by_transcript.items():
             rows.sort()
-            for (_, left_end), (right_start, _) in zip(rows[:-1], rows[1:], strict=True):
-                if right_start - left_end > 1:
-                    found[left_end + 1, right_start - 1].append(transcript)
+            reach = rows[0][1]  # furthest exon end so far: overlapping exons merge
+            for start, end in rows[1:]:
+                if start - reach > 1:
+                    found[reach + 1, start - 1].append(transcript)
+                reach = max(reach, end)
         introns[contig] = {k: sorted(v) for k, v in found.items()}
     return introns, set(exons)
 
