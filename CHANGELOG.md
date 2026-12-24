@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`sensitivity.tsv` labels the LOD95 as a floor and blocks the informative negative when the cell rule is stricter (PLAN `LOD95-FLOOR-01`, review findings detection-1, science-1, science-2), output-changing.** The LOD95 is a pooled Poisson depth floor (about 3 expected observed molecules in the whole library), but a call needs `detection_min_cells` called cells that each hold `infected_min_molecules` molecules (default 2.0). New column `lod95_is_floor` is `true` when `infected_min_molecules` is above 1 or `detection_min_cells` is above 1. Then `informative_negative` is `false` and `negative_blockers` gains `lod95-is-floor`; `summary.txt` and `report.html` say the limit is a floor. No LOD95 number changes, and nothing else in the table changes for a run with one molecule in one cell. With the default gate, no row is an informative negative until the LOD models the cell rule.
+- **`sensitivity.tsv` gains `capture_lo` and `capture_hi` (PLAN `CAPTURE-CI-01`, review finding science-4).** The exact (Clopper-Pearson) 95 % interval of the measured capture, read as `observed` of `expected` planted molecules; empty when capture is not measured or the counts are not whole. Reported only: the LOD95 still uses the point estimate.
+- **The masking stage counts the bases it masked (PLAN `MASKED-GUARD-01`, review finding reference-1).** `scripts/build_bundled_panel_ref.py` counts the N added by the whole masking stage (N after minus N before), prints it, and stops with an error when it is 0; it also prints the count for the dustmasker pass alone and warns when that is 0. `build_reference.mask_low_complexity` logs the count and warns when it is 0. No merge behaviour or output byte changes. Measured with the installed dustmasker: its `-outfmt fasta` output is lowercase and the pass alone adds 0 N, so the pass-alone count is reported, not enforced.
+
 ### Fixed
 
 - **`viralscan discover translated --run-dir <run root>` works again (PLAN `E2E-TRRUNDIR-01`).** `translated` is a sample verb, so the command line replaces `--run-dir` by the sample directory before `run_translated` runs, and `run_translated` then looked for `run_manifest.json` inside that sample directory and stopped with "is not a completed ViralScan run". `_sample_config` now accepts a sample directory as well as a run root. Found by the showcase re-run of HHV-6B (`SRR20710641`).
