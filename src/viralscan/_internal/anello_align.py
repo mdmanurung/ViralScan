@@ -299,6 +299,11 @@ def align_cmd(
     threads: int,
 ) -> list[str]:
     """STARsolo alignment command; cDNA read first, barcode read second (pure)."""
+    if cdna.endswith(".gz") != barcode.endswith(".gz"):
+        raise ValueError(
+            f"Both mates must be compressed the same way (one --readFilesCommand): "
+            f"{cdna} / {barcode}"
+        )
     read_cmd = "zcat" if cdna.endswith(".gz") else "-"
     return [
         star,
