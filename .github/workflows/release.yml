@@ -194,19 +194,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Image tag from git tag
-        id: meta
+      - name: Staging image tag from the commit
+        # PKG-1: only a sha tag is pushed here. The version tag and latest are applied by
+        # the promote job after parity and the PyPI upload pass.
+        id: stage
         run: |
-          version="${GITHUB_REF##*/}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tags=ghcr.io/mdmanurung/viralscan:$version" >> "$GITHUB_OUTPUT"
-          # Only a stable MAJOR.MINOR.PATCH tag may advance latest.
-          if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "tags=ghcr.io/mdmanurung/viralscan:$version,ghcr.io/mdmanurung/viralscan:latest" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Publish the scanned image and prepare digest-derived SIF definition
+          echo "tags=ghcr.io/mdmanurung/viralscan:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - name: Push the scanned image under the staging tag and prepare digest-derived SIF definition
         env:
-          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE_TAGS: ${{ steps.stage.outputs.tags }}
         run: |
           IFS=',' read -ra tags <<< "$IMAGE_TAGS"
           for tag in "${tags[@]}"; do
@@ -378,6 +374,44 @@ jobs:
         uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33  # v1.14.2
         with:
           repository-url: https://test.pypi.org/legacy/
+
+  promote:
+    name: Apply the version tag and latest after parity and PyPI publish
+    needs: [build, container, parity, publish]
+    runs-on: ubuntu-latest
+    environment: ${{ needs.build.outputs.publish_environment }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: container-release-assets
+          path: release-assets/
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tag from git tag
+        id: meta
+        run: |
+          version="${GITHUB_REF##*/}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=ghcr.io/mdmanurung/viralscan:$version" >> "$GITHUB_OUTPUT"
+          # Only a stable MAJOR.MINOR.PATCH tag may advance latest.
+          if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tags=ghcr.io/mdmanurung/viralscan:$version,ghcr.io/mdmanurung/viralscan:latest" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Tag the tested digest
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          oci="$(cat release-assets/OCI_DIGEST)"
+          IFS=',' read -ra tags <<< "$IMAGE_TAGS"
+          args=()
+          for tag in "${tags[@]}"; do args+=(--tag "$tag"); done
+          docker buildx imagetools create "${args[@]}" "$oci"
 
   release-assets:
     name: Attach the tested artifacts and release receipts
