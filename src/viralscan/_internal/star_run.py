@@ -62,6 +62,15 @@ def plain_whitelist(
     return str(plain)
 
 
+def clear_star_leftovers(work: Path) -> None:
+    """Remove the scratch STAR leaves when killed; it aborts if ``_STARtmp`` exists.
+
+    ``Solo.out`` stays: STAR overwrites it, and the cell caller reads it after a run.
+    """
+    for leftover in ("_STARtmp", "_STARgenome", "_STARpass1"):
+        shutil.rmtree(work / leftover, ignore_errors=True)
+
+
 def run_star(cmd: list[str], work: Path, cb_len: int = 12) -> None:
     """Run STAR; recover from its Solo crash on a no-whitelist run that mapped nothing.
 
@@ -72,6 +81,7 @@ def run_star(cmd: list[str], work: Path, cb_len: int = 12) -> None:
     retry is recorded in ``star139_fallback.txt``. *work* is the ``--outFileNamePrefix``
     directory.
     """
+    clear_star_leftovers(work)
     try:
         subprocess.run(cmd, check=True)
         return

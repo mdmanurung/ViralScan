@@ -124,6 +124,8 @@ def check_numeric_ranges(
     hostresponse_n_stab_iter: int = DEFAULTS["hostresponse_n_stab_iter"],
     hostresponse_top_n_genes: int = DEFAULTS["hostresponse_top_n_genes"],
     knee_min_umi: float = DEFAULTS["knee_min_umi"],
+    emptydrops_lower: int = DEFAULTS["emptydrops_lower"],
+    hostresponse_stab_min_prob: float = DEFAULTS["hostresponse_stab_min_prob"],
 ) -> None:
     """Reject numeric options that snakemake/scanpy would accept and then misbehave on (C-10)."""
     for name, value, floor in (
@@ -135,6 +137,7 @@ def check_numeric_ranges(
         ("detection_min_cells", detection_min_cells, 1),
         ("hostresponse_min_umi", hostresponse_min_umi, 1),
         ("emptydrops_niters", emptydrops_niters, 1),
+        ("emptydrops_lower", emptydrops_lower, 1),
         ("hostresponse_n_stab_iter", hostresponse_n_stab_iter, 1),
         ("hostresponse_top_n_genes", hostresponse_top_n_genes, 1),
     ):
@@ -145,6 +148,11 @@ def check_numeric_ranges(
         raise ValueError(f"infected_min_molecules must be > 0, got {infected_min_molecules}.")
     if not 0 < emptydrops_fdr < 1:
         raise ValueError(f"emptydrops_fdr must be in (0, 1), got {emptydrops_fdr}.")
+    # A selection probability outside [0, 1] flags every gene or none (NaN fails the test).
+    if not 0 <= hostresponse_stab_min_prob <= 1:
+        raise ValueError(
+            f"hostresponse_stab_min_prob must be in [0, 1], got {hostresponse_stab_min_prob}."
+        )
     # knee_cells takes log10 of every barcode at or above the floor, so 0 would hit log10(0).
     if not knee_min_umi > 0:
         raise ValueError(f"knee_min_umi must be > 0, got {knee_min_umi}.")
@@ -575,6 +583,8 @@ class RunConfig:
         emptydrops_fdr = _num(cfg_in, "emptydrops_fdr", float)
         emptydrops_niters = _num(cfg_in, "emptydrops_niters", int)
         knee_min_umi = _num(cfg_in, "knee_min_umi", float)
+        emptydrops_lower = _num(cfg_in, "emptydrops_lower", int)
+        hostresponse_stab_min_prob = _num(cfg_in, "hostresponse_stab_min_prob", float)
         check_numeric_ranges(
             cores=cores,
             se_threshold=se_threshold,
@@ -591,6 +601,8 @@ class RunConfig:
             hostresponse_n_stab_iter=hostresponse_n_stab_iter,
             hostresponse_top_n_genes=hostresponse_top_n_genes,
             knee_min_umi=knee_min_umi,
+            emptydrops_lower=emptydrops_lower,
+            hostresponse_stab_min_prob=hostresponse_stab_min_prob,
         )
 
         return {
