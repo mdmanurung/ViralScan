@@ -238,6 +238,14 @@ def test_write_star_reference_selects_anellovirus_records(tmp_path: Path):
         aa.write_star_reference(fa, {"NOPE"}, tmp_path / "idx2")
 
 
+def test_align_cmd_refuses_one_gzipped_mate():
+    """ARMS-14: one --readFilesCommand serves both mates, so a mix cannot work."""
+    with pytest.raises(ValueError, match="compress"):
+        aa.align_cmd("STAR", "/idx", "R2.fastq.gz", "R1.fastq", ["--x"], "p/", 2)
+    with pytest.raises(ValueError, match="compress"):
+        aa.align_cmd("STAR", "/idx", "R2.fastq", "R1.fastq.gz", ["--x"], "p/", 2)
+
+
 def test_align_cmd_reads_cdna_first_and_caps_match():
     cmd = aa.align_cmd("STAR", "/idx", "R2.fastq.gz", "R1.fastq.gz", ["--soloType", "X"], "p/", 2)
     i = cmd.index("--readFilesIn")

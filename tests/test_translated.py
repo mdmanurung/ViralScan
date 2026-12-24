@@ -325,6 +325,7 @@ def test_translated_verb_aborts_on_barcode_format_mismatch(tmp_path, monkeypatch
     with pytest.raises(TranslatedError, match="formats match") as err:
         translated.run_translated(args)
     assert "barcode formats differ" not in str(err.value)
+    assert "--counts-dir" in str(err.value)  # ARMS-7: the abort says how to reuse the counts
     assert (run / "S1" / "posthoc" / "translated" / "barcode_check.json").is_file()
 
 

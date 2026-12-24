@@ -27,7 +27,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from viralscan._internal import validation
 from viralscan._internal.run_safety import RunSafetyError, require_fresh_output, sha256_file
@@ -499,6 +499,7 @@ def combine_palmdb(
         for rep in sorted(tax, key=lambda x: (len(x), x))
         if kept_sizes[rep]
     ]
+    pal_values = set(pal_seqs.values())
     overlap = {
         "annotated": {"sequences": len(ann_seqs), "virus_genes": len({t[1] for t in ann_t2g})},
         "palmdb": {
@@ -510,7 +511,7 @@ def combine_palmdb(
             "id_collisions_prefixed": sum(1 for i in pal_seqs if pal_id[i] != i),
         },
         "annotated_proteins_identical_to_a_palmdb_sequence": sum(
-            1 for s in ann_seqs.values() if s in set(pal_seqs.values())
+            1 for s in ann_seqs.values() if s in pal_values
         ),
     }
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -849,6 +850,13 @@ def run_translated(args: argparse.Namespace) -> Path:
     frozen = [b for b in read_barcodes(cells_file) if b.lower() != "barcode"]  # header row
     check = compare(observed, frozen)
 
+    def _abort(message: str) -> NoReturn:
+        # The counts took the longest step; say how to reuse them (the output is not forceable).
+        raise TranslatedError(
+            f"{message} The counts are kept in {counts}; rerun into a new --output "
+            f"with --counts-dir {counts}."
+        )
+
     primary_barcodes = _primary_or_host_barcodes(sample_dir)
     if primary_barcodes is not None:
         primary_check = compare(observed, primary_barcodes)
@@ -869,7 +877,7 @@ def run_translated(args: argparse.Namespace) -> Path:
             f"appear in the primary run ({len(primary_barcodes)} barcodes), "
             "and the barcode formats match"
         )
-        raise TranslatedError(
+        _abort(
             f"only {cells_check['observed_in_frozen_fraction']:.1%} of called cells appear "
             f"in the primary run (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
             "(see barcode_check.json)."
@@ -892,7 +900,7 @@ def run_translated(args: argparse.Namespace) -> Path:
                     f"{check['normalized_overlap']}/{len(frozen)} called cells appear in translated, "
                     "and the barcode formats match"
                 )
-                raise TranslatedError(
+                _abort(
                     f"only {primary_check['observed_in_frozen_fraction']:.1%} of translated barcodes "
                     f"appear in the primary run (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
                     "(see barcode_check.json)."
@@ -903,7 +911,7 @@ def run_translated(args: argparse.Namespace) -> Path:
                 else f"only {check['normalized_overlap']}/{len(observed)} translated barcodes "
                 f"appear in the {len(frozen)} called cells, and the barcode formats match"
             )
-            raise TranslatedError(
+            _abort(
                 f"only {check['observed_in_frozen_fraction']:.1%} of translated barcodes appear in "
                 f"called cells (threshold {BARCODE_ABORT_BELOW:.0%}); {reason} "
                 "(see barcode_check.json)."

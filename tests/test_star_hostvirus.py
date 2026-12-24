@@ -416,6 +416,17 @@ def test_star_index_force_spares_foreign_dir(monkeypatch, tmp_path):
     assert (foreign / "precious.txt").exists()
 
 
+def test_star_index_force_rebuilds_an_unfinished_build(monkeypatch, tmp_path):
+    """ARMS-6: STAR files with no manifest are a crashed build, not a foreign dir."""
+    _fake_build(monkeypatch)
+    partial = tmp_path / "out" / "index"
+    partial.mkdir(parents=True)
+    for name in ("Genome", "SA", "genomeParameters.txt"):
+        (partial / name).write_text("partial")
+    _run_verb(monkeypatch, tmp_path, "--force")
+    assert star_hostvirus.validate_index_manifest(partial) == []
+
+
 def test_validate_index_manifest_reports_problems(monkeypatch, tmp_path):
     assert "missing" in star_hostvirus.validate_index_manifest(tmp_path)[0]
     _fake_build(monkeypatch)

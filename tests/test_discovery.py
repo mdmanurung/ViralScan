@@ -380,6 +380,63 @@ def test_force_refuses_a_marker_naming_paths_outside_the_output(published, tmp_p
     assert victim.read_text() == "keep"
 
 
+def test_force_also_removes_the_post_hoc_files(tmp_path):
+    """ARMS-2: discover-states files are not in the marker but go stale on --force."""
+    (tmp_path / "candidates.tsv").write_text("x")
+    stale = [
+        "candidate_states.tsv",
+        "candidate_states.provenance.json",
+        "evidence.tsv",
+        "evidence_star.tsv",
+        "evidence_kb.tsv",
+        "evidence_read_support.tsv",
+        "cell_taxon_genus.h5ad",
+    ]
+    for name in stale:
+        (tmp_path / name).write_text("old")
+    (tmp_path / "unrelated.txt").write_text("keep")
+    marker = {"outputs": {"candidates.tsv": "0" * 64}}
+    (tmp_path / discovery.COMPLETE_JSON).write_text(json.dumps(marker))
+    discovery._forget_published(tmp_path, marker)
+    assert [n for n in stale if (tmp_path / n).exists()] == []
+    assert (tmp_path / "unrelated.txt").exists()
+
+
+def _called_cells_fixture(tmp_path):
+    sample, disc, other = tmp_path / "S1", tmp_path / "disc", tmp_path / "other"
+    for d in (sample / "results", disc, other):
+        d.mkdir(parents=True)
+    (sample / "results" / "called_cells.tsv").write_text("barcode\nAAAA\nCCCC\n")
+    override = other / "called_cells.tsv"
+    override.write_text("barcode\nGGGG\nTTTT\n")
+    return sample, disc, override
+
+
+def test_evidence_uses_the_discoverys_called_cells_override(tmp_path):
+    """ARMS-1: evidence joins the same cell set as the discovery, not the sample's own."""
+    sample, disc, override = _called_cells_fixture(tmp_path)
+    prov = {
+        "called_cells_path": str(override),
+        "called_cells_sha256": discovery.sha256_file(override),
+    }
+    (disc / discovery.PROVENANCE_JSON).write_text(json.dumps(prov))
+    called, _ = discovery._discovery_called_cells(disc, sample)
+    assert called == ["GGGG", "TTTT"]
+    # no override recorded: the sample's own file, as before
+    (disc / discovery.PROVENANCE_JSON).write_text("{}")
+    assert discovery._discovery_called_cells(disc, sample)[0] == ["AAAA", "CCCC"]
+
+
+def test_evidence_refuses_called_cells_that_changed_since_the_discovery(tmp_path):
+    sample, disc, override = _called_cells_fixture(tmp_path)
+    prov = {"called_cells_path": str(override), "called_cells_sha256": "0" * 64}
+    (disc / discovery.PROVENANCE_JSON).write_text(json.dumps(prov))
+    with pytest.raises(DiscoveryError, match="differ from those the discovery used"):
+        discovery.build_star_evidence(disc, sample)
+    with pytest.raises(DiscoveryError, match="differ from those the discovery used"):
+        discovery.build_kb_evidence(disc, sample)
+
+
 def test_kb_input_check(tmp_path):
     hf = tmp_path / "a" / "host_filtered"
     _host_filtered(hf, 2)

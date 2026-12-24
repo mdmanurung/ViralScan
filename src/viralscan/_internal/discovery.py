@@ -1016,6 +1016,27 @@ def load_called_cells(
     return called, info
 
 
+def _discovery_called_cells(
+    discovery_dir: Path, sample_dir: Path
+) -> tuple[list[str], dict[str, Any]]:
+    """The called cells the discovery used: its ``--called-cells`` file when it had one.
+
+    The sha256 recorded in ``provenance.json`` must match the file read now, so evidence is never
+    joined to a different cell set than the one behind ``cell_taxon.h5ad``.
+    """
+    prov_path = discovery_dir / PROVENANCE_JSON
+    prov = json.loads(prov_path.read_text(encoding="utf-8")) if prov_path.is_file() else {}
+    recorded = prov.get("called_cells_path")
+    called, info = load_called_cells(sample_dir, Path(recorded) if recorded else None)
+    want = prov.get("called_cells_sha256")
+    if want and want != info["called_cells_sha256"]:
+        raise DiscoveryError(
+            f"the called cells now on disk differ from those the discovery used "
+            f"(sha256 {info['called_cells_sha256']} vs {want}); rerun discover run."
+        )
+    return called, info
+
+
 def build_cell_matrix(
     out_dir: Path, tree: dict[int, tuple[int, str, str]], called: list[str]
 ) -> dict[str, int]:
@@ -1266,7 +1287,7 @@ def build_kb_evidence(discovery_dir: Path, sample_dir: Path, output: Path | None
     """
     from viralscan._internal.virus_identity import TABLE_FILENAME, VirusIdentityTable
 
-    called, info = load_called_cells(sample_dir)
+    called, info = _discovery_called_cells(discovery_dir, sample_dir)
     if info["called_cells_barcode_space"] != "kb":
         raise DiscoveryError(
             f"called cells are in {info['called_cells_barcode_space']!r} barcode space, not kb; "
@@ -1398,7 +1419,7 @@ def build_star_evidence(
     from viralscan._internal.utils import strip_gem_group
     from viralscan._internal.virus_identity import TABLE_FILENAME, VirusIdentityTable
 
-    called, _ = load_called_cells(sample_dir)
+    called, _ = _discovery_called_cells(discovery_dir, sample_dir)
     bam = intermediate_dir(sample_dir, "star_hostvirus") / "viral.bam"
     ident = sample_dir / "results" / TABLE_FILENAME
     for path in (bam, ident, discovery_dir / TAXONOMY_TSV, discovery_dir / CANDIDATES_TSV):
@@ -1544,7 +1565,7 @@ def build_read_support_evidence(
         raise DiscoveryError(
             f"{len(candidate_fastas)} candidates exceed max_candidates={max_candidates}."
         )
-    called, info = load_called_cells(sample_dir)
+    called, info = _discovery_called_cells(discovery_dir, sample_dir)
     if info["called_cells_barcode_space"] != "kb":
         raise DiscoveryError(
             f"called cells are in {info['called_cells_barcode_space']!r} barcode space, not kb."
@@ -2024,6 +2045,10 @@ def _forget_published(output: Path, complete: dict[str, Any]) -> None:
         if path.is_dir():
             shutil.rmtree(path)
         elif path.exists():
+            path.unlink()
+    # discover-states writes these after the marker is sealed, so they are not listed in it.
+    for pattern in ("candidate_states*", "evidence*.tsv", "cell_taxon_*.h5ad"):
+        for path in output.glob(pattern):
             path.unlink()
     (output / COMPLETE_JSON).unlink()
 
