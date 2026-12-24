@@ -46,3 +46,15 @@ def test_a_missing_file_entry_is_a_difference():
     other = {"content_sha256": "x", "content_files": {"fasta": "1"}}
     assert cmp.compare_reproducibility(base, other) == ["content_files.gtf: 2 != None"]
     assert cmp.compare_reproducibility(base, json.loads(json.dumps(base))) == []
+
+
+def test_inputs_without_the_compared_fields_are_an_error_not_identical(tmp_path, capsys):
+    empty = tmp_path / "empty.json"
+    empty.write_text("{}")
+    other = tmp_path / "other.json"
+    other.write_text('{"content_sha256": "", "content_files": {}}')
+    listy = tmp_path / "list.json"
+    listy.write_text("[]")
+    for a, b in [(empty, empty), (other, other), (listy, listy)]:
+        assert cmp.main([str(a), str(b)]) == 2
+    assert "identical" not in capsys.readouterr().out

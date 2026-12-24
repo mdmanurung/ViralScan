@@ -267,6 +267,20 @@ class TestFetchViralData:
             data_fetch.fetch_viral_data(
                 cache_dir=tmp_path / "cache",
                 url="https://example.org/panel.zip",
+                sha256="0" * 64,
+            )
+
+    def test_custom_url_without_sha256_is_refused_before_download(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        def fail_download(url: str, destination: Path) -> None:
+            raise AssertionError("an unverified archive must not be downloaded")
+
+        monkeypatch.setattr(data_fetch, "_download", fail_download)
+
+        with pytest.raises(data_fetch.ViralScanDataError, match="--sha256"):
+            data_fetch.fetch_viral_data(
+                cache_dir=tmp_path / "cache", url="https://example.org/panel.zip"
             )
 
 

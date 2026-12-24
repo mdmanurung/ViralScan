@@ -250,12 +250,14 @@ def _build_data_fetch_parser(subparsers: Any) -> None:
     fetch.add_argument(
         "--url",
         default=None,
-        help="Override archive URL. Intended for tests or mirrors; defaults to GitHub Releases.",
+        help=(
+            "Override archive URL (mirrors, tests). Requires --sha256; defaults to GitHub Releases."
+        ),
     )
     fetch.add_argument(
         "--sha256",
         default=None,
-        help="Optional expected SHA-256 digest for the downloaded archive.",
+        help="Expected SHA-256 digest of the archive. Required with --url.",
     )
     fetch.add_argument(
         "--force",

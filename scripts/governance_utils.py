@@ -55,8 +55,8 @@ def relative_path_error(value: Any) -> str:
     path = PurePosixPath(value)
     if path.is_absolute():
         return "path must be repository-relative"
-    if any(part in {"", ".", ".."} for part in path.parts):
-        return "path must be normalized and cannot contain '.' or '..'"
+    if value != path.as_posix() or any(part in {"", ".", ".."} for part in path.parts):
+        return "path must be normalized and cannot contain '.', '..', '//' or a trailing '/'"
     return ""
 
 
@@ -101,6 +101,10 @@ def git_snapshot_errors(
     context: str,
 ) -> list[str]:
     """Validate that an exact commit contains a regular blob with the expected bytes."""
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", git_sha):
+        return [f"{context}: git_sha must be a full 40 or 64 character lowercase hex id"]
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+        return [f"{context}: expected sha256 must be 64 lowercase hex characters"]
     path_problem = relative_path_error(path_value)
     if path_problem:
         return [f"{context}: unsafe git path {path_value!r}: {path_problem}"]

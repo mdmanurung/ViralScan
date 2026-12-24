@@ -2028,6 +2028,7 @@ def build_combined_reference(
         our_viral_gtf,
         anello_accessions=anello_accessions,
         real_gtf_blocks=real_gtf_blocks,
+        ncbi_cache=ncbi_cache,
     )
 
     total_blocks = sum(annotation_sources.values())
@@ -2448,6 +2449,7 @@ def _emit_viral_gtf(
     catalogue_only: bool = False,
     anello_accessions: Optional[set[str]] = None,
     real_gtf_blocks: Optional[dict[str, list[str]]] = None,
+    ncbi_cache: Optional[str | Path] = None,
 ) -> tuple[Counter[str], list[str]]:
     """Emit viral annotations through one boundary, retaining each adapter's format.
 
@@ -2487,7 +2489,7 @@ def _emit_viral_gtf(
     # REF-13: kb ignores CDS rows, so give CDS-only genes exon/transcript rows (build-time).
     from viralscan._internal.gtf_normalise import normalise_gtf_file
 
-    lines = normalise_gtf_file(gtf_path)
+    lines = normalise_gtf_file(gtf_path, ncbi_cache)
     gtf_path.write_text("\n".join(lines) + "\n" if lines else "")
     return sources, placeholders
 

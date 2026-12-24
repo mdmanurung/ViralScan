@@ -294,6 +294,10 @@ def _fetch_viral_data(
     archive_name = "viralscan-data.zip"
     if url is None:
         url, release_checksum, archive_name = _github_release_archive()
+    if custom_url and not sha256:
+        raise ViralScanDataError(
+            "--url installs an archive you chose, so --sha256 is required to verify it."
+        )
     if not custom_url and not release_checksum and not sha256:
         raise ViralScanDataError(
             "GitHub Release asset has no SHA-256 digest; pass --sha256 explicitly."
