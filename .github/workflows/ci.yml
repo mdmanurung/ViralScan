@@ -268,8 +268,16 @@ jobs:
           echo "$HOME/rbin" >> "$GITHUB_PATH"
           "$HOME/rbin/Rscript" -e 'suppressMessages(library(DropletUtils)); cat("DropletUtils", as.character(packageVersion("DropletUtils")), "\n")'
 
+      # CI-SKIP-01: every integration module self-skips when a tool is off PATH, and pytest
+      # exits 0 when everything skips. Check the tools first, then fail on tool-missing skips.
+      - name: Check the native tools are on PATH
+        run: command -v kb kallisto bustools STAR samtools minimap2 snakemake Rscript
+
       - name: Run integration tests (offline subset)
-        run: pytest -m "integration and not network" -v -rs
+        run: |
+          set -o pipefail
+          pytest -m "integration and not network" -v -rs | tee "$RUNNER_TEMP/integration.log"
+          python scripts/check_integration_skips.py "$RUNNER_TEMP/integration.log"
 
       # The unit job has no samtools, minimap2, STAR, R or ngs_tools, so the unit tests
       # gated on them skip there; this env has them (CI-TOOLS-01). -rs lists what still skips.
