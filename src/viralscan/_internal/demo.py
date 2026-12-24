@@ -127,12 +127,21 @@ def run_demo(output: Path, *, cores: int = 2, keep: bool = False, force: bool = 
         print(f"viralscan demo: {exc}", file=sys.stderr)
         return EXIT_TOOLS
     inputs, run = output / "inputs", output / "run"
+    made_by_demo = (output / REPORT).is_file() or (output / "demo.log").is_file()
+    if force and any(output.iterdir() if output.is_dir() else ()) and not made_by_demo:
+        print(
+            f"viralscan demo: {output} holds files not made by `viralscan demo` "
+            f"(no {REPORT} or demo.log). Use a new --output.",
+            file=sys.stderr,
+        )
+        return EXIT_TOOLS
     for stale in (inputs, run, output / REPORT):  # only reached with --force
         if stale.is_dir():
             shutil.rmtree(stale)
         else:
             stale.unlink(missing_ok=True)
     inputs.mkdir(parents=True)
+    (output / "demo.log").touch()  # marks the folder as the demo's, for a later --force
     for name in DEMO_INPUTS:
         shutil.copyfile(demo_data() / name, inputs / name)
     log = output / "demo.log"
