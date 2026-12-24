@@ -499,6 +499,7 @@ def combine_palmdb(
         for rep in sorted(tax, key=lambda x: (len(x), x))
         if kept_sizes[rep]
     ]
+    pal_values = set(pal_seqs.values())
     overlap = {
         "annotated": {"sequences": len(ann_seqs), "virus_genes": len({t[1] for t in ann_t2g})},
         "palmdb": {
@@ -510,7 +511,7 @@ def combine_palmdb(
             "id_collisions_prefixed": sum(1 for i in pal_seqs if pal_id[i] != i),
         },
         "annotated_proteins_identical_to_a_palmdb_sequence": sum(
-            1 for s in ann_seqs.values() if s in set(pal_seqs.values())
+            1 for s in ann_seqs.values() if s in pal_values
         ),
     }
     output.parent.mkdir(parents=True, exist_ok=True)

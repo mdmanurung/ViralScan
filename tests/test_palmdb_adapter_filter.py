@@ -199,3 +199,30 @@ def test_a_window_shorter_than_the_word_is_refused(tmp_path: Path) -> None:
     ann, palm = _inputs(tmp_path, {"u1": _CLEAN, "u2": _CLEAN, "u3": _CLEAN})
     with pytest.raises(translated.TranslatedError, match="terminal_window"):
         translated.combine_palmdb(ann, palm, tmp_path / "out", terminal_window=3)
+
+
+def test_overlap_count_builds_the_palmdb_set_once(tmp_path: Path, monkeypatch) -> None:
+    """ARMS-3: the identical-sequence counter must not rebuild a set per protein."""
+    ann, palm = _inputs(tmp_path, {"u1": _CLEAN, "u2": _CLEAN[::-1], "u3": "MKV"})
+    (ann / "proteins.faa").write_text(">A\nMKV\n>B\n" + _CLEAN + "\n>C\nQQQ\n")
+    (ann / "viruses.t2g").write_text("A\ttaxon_10\tV\nB\ttaxon_10\tV\nC\ttaxon_10\tV\n")
+    calls = {"n": 0}
+
+    class Counted(str):
+        def __hash__(self) -> int:
+            calls["n"] += 1
+            return super().__hash__()
+
+    real = translated.read_fasta
+    monkeypatch.setattr(
+        translated,
+        "read_fasta",
+        lambda p: (
+            {k: Counted(v) for k, v in real(p).items()}
+            if p.name == "palmdb_rdrp_seqs.fa"
+            else real(p)
+        ),
+    )
+    receipt = translated.combine_palmdb(ann, palm, tmp_path / "out", adapter_k=None)
+    assert receipt["overlap"]["annotated_proteins_identical_to_a_palmdb_sequence"] == 2
+    assert calls["n"] <= 4  # one set build hashes each of the 3 PalmDB values once
