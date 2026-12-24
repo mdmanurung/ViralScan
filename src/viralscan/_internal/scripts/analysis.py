@@ -20,7 +20,7 @@ from typing import Any
 
 from viralscan._internal.anellovirus import candidate_gene_ids
 from viralscan._internal.data_fetch import ViralScanDataError, ensure_viral_data, viral_data_dir
-from viralscan._internal.gtf_reader import gene_ids
+from viralscan._internal.gtf_reader import gene_ids, gtf_gene_ids
 from viralscan._internal.run_context import RunContext
 from viralscan._internal.runconfig import RunConfig
 from viralscan._internal.utils import setup_script_logging, split_comma_paths
@@ -72,8 +72,7 @@ def _bundled_panel_gene_ids(config: RunConfig, custom_gtf_paths: list[str]) -> s
     # Serratus viruses (bundled panel)
     accessions: set[str] = set()
     for file in gtf_files:
-        with open(file) as f:
-            accessions |= extract_gene_ids(f)
+        accessions |= gtf_gene_ids(file)
     return accessions
 
 
@@ -114,8 +113,7 @@ def obtain_gtf(config: RunConfig) -> set[str]:
         gtf_path = Path(custom_file)
         if not gtf_path.exists():
             raise FileNotFoundError(f"Custom GTF path does not exist: {gtf_path}")
-        with open(gtf_path) as f:
-            viral_accessions |= extract_gene_ids(f)
+        viral_accessions |= gtf_gene_ids(gtf_path)  # plain or .gz, utf-8
 
     # Expanded anellovirus panel, derived from the authoritative accession table.
     n_before = len(viral_accessions)
