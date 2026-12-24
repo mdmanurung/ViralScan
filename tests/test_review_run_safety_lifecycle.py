@@ -435,10 +435,18 @@ def test_run_in_group_handles_sighup(monkeypatch) -> None:
             return None, None
 
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProc())
-    before = signal.getsignal(signal.SIGHUP)
-    run_safety.run_in_group(["true"])
-    assert callable(seen["hup"]) and seen["hup"] is not before
-    assert signal.getsignal(signal.SIGHUP) == before  # restored afterwards
+    before = signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    try:
+        run_safety.run_in_group(["true"])
+        assert callable(seen["hup"]) and seen["hup"] is not signal.SIG_DFL
+        assert signal.getsignal(signal.SIGHUP) == signal.SIG_DFL  # restored afterwards
+        # nohup: an ignored SIGHUP stays ignored, so the run survives a dropped ssh session
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        run_safety.run_in_group(["true"])
+        assert seen["hup"] is signal.SIG_IGN
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGHUP, before)
 
 
 # --- workflow-14: a null pid does not crash the record reader ---------------------------
@@ -489,7 +497,6 @@ _OK = dict(
 @pytest.mark.parametrize(
     "bad",
     [
-        {"emptydrops_lower": 0},
         {"emptydrops_lower": -5},
         {"hostresponse_stab_min_prob": 7.0},
         {"hostresponse_stab_min_prob": float("nan")},

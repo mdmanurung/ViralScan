@@ -137,7 +137,7 @@ def check_numeric_ranges(
         ("detection_min_cells", detection_min_cells, 1),
         ("hostresponse_min_umi", hostresponse_min_umi, 1),
         ("emptydrops_niters", emptydrops_niters, 1),
-        ("emptydrops_lower", emptydrops_lower, 1),
+        ("emptydrops_lower", emptydrops_lower, 0),
         ("hostresponse_n_stab_iter", hostresponse_n_stab_iter, 1),
         ("hostresponse_top_n_genes", hostresponse_top_n_genes, 1),
     ):

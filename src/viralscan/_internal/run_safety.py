@@ -67,7 +67,10 @@ def run_in_group(
 
     previous = signal.signal(signal.SIGTERM, _on_sigterm)
     # A dropped ssh session sends SIGHUP; the child has its own session and would be orphaned.
-    previous_hup = signal.signal(signal.SIGHUP, _on_sighup)
+    # Under nohup SIGHUP is ignored; keep it ignored so the run survives the drop.
+    previous_hup = signal.getsignal(signal.SIGHUP)
+    if previous_hup is not signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, _on_sighup)
     try:
         stdout, stderr = proc.communicate()
     except (KeyboardInterrupt, SystemExit) as exc:
@@ -83,7 +86,8 @@ def run_in_group(
         raise
     finally:
         signal.signal(signal.SIGTERM, previous)
-        signal.signal(signal.SIGHUP, previous_hup)
+        if previous_hup is not signal.SIG_IGN:
+            signal.signal(signal.SIGHUP, previous_hup)
     if check and proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, command, stdout, stderr)
     return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
