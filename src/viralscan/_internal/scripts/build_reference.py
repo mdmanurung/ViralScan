@@ -907,23 +907,25 @@ def prepare_reference_inputs(
     viral_genes_seen: set[str] = set()
     whole_genome_ids: set[str] = set()
     annotated_ids: set[str] = set()
-    for line in gtf.read_text().splitlines():
-        if not line or line.startswith("#"):
-            continue
-        fields = line.split("\t")
-        if len(fields) != 9:
-            raise ValueError(f"Malformed GTF row in {gtf}: expected nine columns")
-        gene = re.search(r'gene_id "([^"]+)"', fields[8])
-        tx = re.search(r'transcript_id "([^"]+)"', fields[8])
-        if not gene:
-            continue
-        if tx and fields[0] == tx.group(1) and fields[0] != gene.group(1):
-            host_ids.add(fields[0])
-        elif gene.group(1) in viral_gene_ids:
-            viral_ids.add(fields[0])
-            viral_genes_seen.add(gene.group(1))
-            whole = 'gene_biotype "whole_genome"' in fields[8]
-            (whole_genome_ids if whole else annotated_ids).add(fields[0])
+    with gtf.open() as gtf_handle:  # streamed: the host GTF is large
+        for line in gtf_handle:
+            line = line.rstrip("\r\n")
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) != 9:
+                raise ValueError(f"Malformed GTF row in {gtf}: expected nine columns")
+            gene = re.search(r'gene_id "([^"]+)"', fields[8])
+            tx = re.search(r'transcript_id "([^"]+)"', fields[8])
+            if not gene:
+                continue
+            if tx and fields[0] == tx.group(1) and fields[0] != gene.group(1):
+                host_ids.add(fields[0])
+            elif gene.group(1) in viral_gene_ids:
+                viral_ids.add(fields[0])
+                viral_genes_seen.add(gene.group(1))
+                whole = 'gene_biotype "whole_genome"' in fields[8]
+                (whole_genome_ids if whole else annotated_ids).add(fields[0])
     _warn_if_host_like(gtf, viral_ids, len(viral_genes_seen))
     _warn_whole_genome_only(whole_genome_ids, annotated_ids)
     if host_ids & viral_ids:
@@ -957,7 +959,7 @@ def prepare_reference_inputs(
     with open_maybe_gzip(fasta) as fasta_handle:  # --fasta may be .fa.gz
         headers = {
             line[1:].split()[0]: line[1:]
-            for line in fasta_handle.read().splitlines()
+            for line in (raw.rstrip("\r\n") for raw in fasta_handle)
             if line.startswith(">")
         }
     _write_fasta(prepared, [(headers[name], replacement.get(name, seq)) for name, seq in records])

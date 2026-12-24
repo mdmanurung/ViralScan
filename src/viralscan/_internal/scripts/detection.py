@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import os
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple, Optional
@@ -188,7 +189,7 @@ def detect_genes(var_names, matrix, viral_accessions, threshold=1, groups=None):
     """
     names = list(var_names)
     if len(set(names)) != len(names):
-        dupes = sorted({n for n in names if names.count(n) > 1})
+        dupes = sorted(n for n, k in Counter(names).items() if k > 1)
         raise ValueError(f"detect_genes: duplicate var_names {dupes[:5]!r}; make them unique first")
     pos = {gene_id: i for i, gene_id in enumerate(names)}
     column_matrix, column_of = _requested_column_view(matrix, names, viral_accessions, pos)
@@ -1078,6 +1079,7 @@ def compute_stats(
         ambient_max_molecules,
     )
 
+    comparable_cache = None
     for virus, gene_list in group_by_virus.items():
         valid_genes = [g for g in gene_list if g in adata.var_names]
         if not valid_genes:
@@ -1125,7 +1127,10 @@ def compute_stats(
             comparable = None
             n_comparable = None
         else:
-            comparable = _comparable_called_cells(adata, called_mask)
+            if comparable_cache is None:
+                # virus-independent: computed once, not per virus
+                comparable_cache = (_comparable_called_cells(adata, called_mask),)
+            comparable = comparable_cache[0]
             n_comparable = int(comparable.sum()) if comparable is not None else None
         infected_comparable = (
             int((infected_mask & comparable).sum()) if comparable is not None else None
