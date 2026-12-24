@@ -1317,3 +1317,22 @@ def test_fetch_host_cdna_unknown_species_is_viralscan_and_value_error(tmp_path):
     with pytest.raises(ViralScanError, match="Unknown host species") as exc:
         fetch_host_cdna("martian_species", tmp_path)
     assert isinstance(exc.value, ValueError)
+
+
+def test_emitted_viral_gtf_reads_flatfiles_from_the_custom_ncbi_cache(tmp_path, monkeypatch):
+    """reference-3: --cache-dir moves the NCBI flatfiles, so normalisation must look there."""
+    from viralscan._internal import gtf_normalise
+    from viralscan._internal.scripts.build_reference import _emit_viral_gtf
+
+    seen = []
+    real = gtf_normalise.normalise_gtf_file
+
+    def spy(path, cache_dir=None):
+        seen.append(cache_dir)
+        return real(path, cache_dir)
+
+    monkeypatch.setattr(gtf_normalise, "normalise_gtf_file", spy)
+    fasta = tmp_path / "v.fa"
+    fasta.write_text(">NC_X.1\n" + "ACGT" * 50 + "\n")
+    _emit_viral_gtf(fasta, tmp_path / "v.gtf", ncbi_cache=tmp_path / "ncbi")
+    assert seen == [tmp_path / "ncbi"]
