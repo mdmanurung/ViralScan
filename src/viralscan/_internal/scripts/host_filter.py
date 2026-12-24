@@ -128,7 +128,7 @@ def _write_filter_audit(
     star_args = STAR_FILTER_PARAM_SETS[param_set]
     removed_pairs = original_pairs - retained_pairs
     with (out_dir / "host_filter_audit.tsv").open("w", newline="") as handle:
-        writer = csv.writer(handle, delimiter="\t")
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
         writer.writerow(["category", "fragments", "interpretation"])
         writer.writerow(["input", original_pairs, "paired fragments presented to STAR"])
         writer.writerow(["retained_host_unmapped", retained_pairs, "STAR unmapped mate pair"])
@@ -167,7 +167,7 @@ def _write_filter_audit(
             )
 
     with gzip.open(out_dir / "fragment_lineage.tsv.gz", "wt", newline="") as handle:
-        writer = csv.writer(handle, delimiter="\t")
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
         writer.writerow(["read_id", "filter_decision", "reason"])
         # STAR runs with --outSAMtype None, so removed = input IDs - retained IDs.
         # Only the retained side (the small one in practice) is held in memory;
