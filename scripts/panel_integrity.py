@@ -206,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     gtfs = sorted(args.data_dir.glob("*.gtf"))
     seq_genes, whole, errors = inspect_gtfs(gtfs, normalise=not args.raw)
-    raw_errors = errors if args.raw else inspect_gtfs(gtfs)[2]
+    raw_errors = list(errors) if args.raw else inspect_gtfs(gtfs)[2]
     # The builder emits these real gene-table exons at assembly, not as bundled GTFs.
     gene_table = args.data_dir / "anellovirus_genes.tsv"
     if gene_table.is_file():
@@ -218,7 +218,8 @@ def main(argv: list[str] | None = None) -> int:
 
     excluded = set(load_index_exclusions(exclusions))
     matrix = catalogue_matrix(load_catalogue(args.catalogue), seq_genes, excluded)
-    with args.output.open("w") as handle:
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle,
             fieldnames=[
@@ -231,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
                 "errors",
             ],
             delimiter="\t",
+            lineterminator="\n",
         )
         writer.writeheader()
         writer.writerows(matrix)
