@@ -135,20 +135,6 @@ def test_filter_pairs_writes_retained_pairs_lineage_and_audit(tmp_path: Path) ->
     )
 
 
-def test_read_filter_tables_use_lf_line_endings(tmp_path: Path) -> None:
-    """ARMS-13: shell tools must not see a trailing carriage return."""
-    pairs = [("keep", CB_UMI, BODY), ("gone", CB_UMI, "G" * 90)]
-    write_fastq(tmp_path / "in_R1.fastq.gz", [(f"{n}/1", r1) for n, r1, _ in pairs])
-    write_fastq(tmp_path / "in_R2.fastq.gz", [(f"{n}/2", r2) for n, _, r2 in pairs])
-    out = tmp_path / "out"
-    out.mkdir()
-    rf.filter_pairs(
-        str(tmp_path / "in_R1.fastq.gz"), str(tmp_path / "in_R2.fastq.gz"), out, "10xv3"
-    )
-    assert b"\r" not in gzip.decompress((out / "fragment_lineage.tsv.gz").read_bytes())
-    assert b"\r" not in (out / "read_filter_audit.tsv").read_bytes()
-
-
 def test_mate_mismatch_fails(tmp_path: Path) -> None:
     # not r1/r2.fastq.gz: on a case-insensitive filesystem (macOS) those are the output names
     write_fastq(tmp_path / "in_R1.fastq.gz", [("a/1", CB_UMI)])

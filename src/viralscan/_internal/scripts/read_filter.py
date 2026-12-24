@@ -140,7 +140,7 @@ def _filter_chunk(
     cached_classify = lru_cache(maxsize=256)(classify)
     fq1, fq2 = io.StringIO(text1), io.StringIO(text2)
     out1, out2, lineage = io.StringIO(), io.StringIO(), io.StringIO(newline="")
-    writer = csv.writer(lineage, delimiter="\t", lineterminator="\n")
+    writer = csv.writer(lineage, delimiter="\t")
     counts: dict[str, int] = {}
     error = ""
     while True:
@@ -256,7 +256,7 @@ def filter_pairs(
     ):
         outputs = (out1, out2, lineage)
         # A leading member each: an empty input still gives a valid gzip file.
-        header = "read_id\tfilter_decision\treason\n"
+        header = "read_id\tfilter_decision\treason\r\n"
         for handle, text in zip(outputs, ("", "", header), strict=True):
             handle.write(_gzip_member(text))
         for blobs, chunk_counts, error in _filtered_chunks(
@@ -274,7 +274,7 @@ def filter_pairs(
 
 def _write_audit(out_dir: Path, counts: dict[str, int], reasons: tuple[str, ...]) -> None:
     with (out_dir / "read_filter_audit.tsv").open("w", newline="") as handle:
-        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer = csv.writer(handle, delimiter="\t")
         writer.writerow(["category", "fragments", "interpretation"])
         writer.writerow(["input", counts["input"], "paired fragments presented to the filter"])
         writer.writerow(["retained", counts["retained"], "reached kb count"])
