@@ -36,6 +36,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Optional
+from xml.sax.saxutils import quoteattr
 
 from viralscan._internal import coverage_gene_track as gene_track
 from viralscan._internal.anello_align import (
@@ -640,7 +641,9 @@ def write_competitive_fasta(host_fasta: str, viral_fasta: str, output: str) -> s
             with _open_maybe_gzip(source) as handle:
                 for line in handle:
                     if line.startswith(">"):
-                        name, *description = line[1:].rstrip().split(maxsplit=1)
+                        name, *description = line[1:].rstrip().split(maxsplit=1) or [""]
+                        if not name:
+                            raise ValueError(f"empty FASTA header ('>') in {source}")
                         if name in seen:
                             raise ValueError(
                                 f"duplicate FASTA ID {name!r} in {source}; samtools faidx "
@@ -873,6 +876,8 @@ def write_competitor_fasta(
             with _open_maybe_gzip(source) as handle:
                 for line in handle:
                     if line.startswith(">"):
+                        if not line[1:].split():
+                            raise ValueError(f"empty FASTA header ('>') in {source}")
                         name = line[1:].split()[0]
                         target.write(f">{COMPETITOR_PREFIXES[records[name]['class']]}|{name}\n")
                     else:
@@ -1141,9 +1146,11 @@ def molecule_competition_rows(
 
 def write_igv_session(reference_fasta: str, bam_paths: Iterable[str], output: str) -> str:
     """Write a minimal portable IGV session referencing indexed BAM resources."""
-    resources = "".join(f'<Resource path="{Path(path).resolve()}"/>' for path in bam_paths)
+    resources = "".join(
+        f"<Resource path={quoteattr(str(Path(path).resolve()))}/>" for path in bam_paths
+    )
     Path(output).write_text(
-        f'<Session genome="{Path(reference_fasta).resolve()}" version="8">'
+        f'<Session genome={quoteattr(str(Path(reference_fasta).resolve()))} version="8">'
         f"<Resources>{resources}</Resources></Session>\n"
     )
     return output
@@ -1402,11 +1409,15 @@ def per_cell_alignment_qc(bam: str) -> list[dict[str, object]]:
     return _per_cell_qc_from_text(sam)
 
 
-def coverage_depth_points(bam: str) -> list[dict[str, object]]:
-    """Return covered depth points for plotting without manufacturing zero depth."""
-    text = _run(["samtools", "depth", *_SAMTOOLS_DEPTH_POLICY, bam], capture=True).decode(
-        errors="replace"
-    )
+def coverage_depth_points(bam: str, region: str | None = None) -> list[dict[str, object]]:
+    """Return covered depth points for plotting without manufacturing zero depth.
+
+    ``region`` limits the scan to one reference when the BAM is indexed.
+    """
+    command = ["samtools", "depth", *_SAMTOOLS_DEPTH_POLICY]
+    if region and ":" not in region and any(Path(bam + ext).is_file() for ext in (".bai", ".csi")):
+        command += ["-r", region]
+    text = _run([*command, bam], capture=True).decode(errors="replace")
     rows: list[dict[str, object]] = []
     for line in text.splitlines():
         fields = line.split("\t")
@@ -1446,11 +1457,14 @@ COVERAGE_CATEGORIES = {
 }
 
 
-def _read_category(sa_tag: str | None) -> str:
-    """Category of one alignment from its ``SA:Z:`` chimeric-partner list."""
+def _read_category(sa_tag: str | None, reference: str | None = None) -> str:
+    """Category of one alignment from its ``SA:Z:`` chimeric-partner list.
+
+    Segments on ``reference`` (the contig being mapped) are not competition.
+    """
     if not sa_tag:
         return "unique"
-    others = {seg.split(",", 1)[0] for seg in sa_tag.split(";") if seg}
+    others = {seg.split(",", 1)[0] for seg in sa_tag.split(";") if seg} - {reference}
     if any(o.startswith("HOST|") or not is_viral_reference(o) for o in others):
         return "host_competing"
     return "other_virus" if others else "unique"
@@ -1518,7 +1532,7 @@ def _split_by_category(bam: str, reference: str, work: Path) -> dict[str, Path]:
                     cat = star_cat.get((f[0], bool(int(f[1]) & 0x80)), "unique")
                 else:
                     sa = next((t[5:] for t in line.split("\t")[11:] if t.startswith("SA:Z:")), None)
-                    cat = _read_category(sa)
+                    cat = _read_category(sa, reference)
                 handles[cat].write(line)
                 counts[cat] += 1
     paths: dict[str, Path] = {}
@@ -1933,12 +1947,13 @@ def coverage_map_figure(
 
     directory = Path(evidence_dir)
     raw = directory / "competitive_reads.raw.bam"
-    dedup_options = sorted(directory.glob("competitive_reads.*_dedup.bam"))
-    if len(dedup_options) != 1:
+    # The UMI layer is the "deduplicated" one for every mode (evidence_run.dedup_layers).
+    dedup = directory / "competitive_reads.umi_dedup.bam"
+    if not dedup.is_file():
         raise CoverageMapError(
-            "Expected exactly one competitive_reads.<mode>_dedup.bam", "annotation_mismatch"
+            f"Missing {dedup.name} in {directory}; rerun viralscan evidence to write it",
+            "dedup_bam_missing",
         )
-    dedup = dedup_options[0]
     raw_lengths, dedup_lengths = reference_lengths(str(raw)), reference_lengths(str(dedup))
     viral = sorted(r for r in raw_lengths if is_viral_reference(r))
     if target is None:
@@ -2018,7 +2033,7 @@ def coverage_map_figure(
     tracks = []
     for bam in (raw, dedup):
         totals = np.zeros(len(starts), dtype=float)
-        for row in coverage_depth_points(str(bam)):
+        for row in coverage_depth_points(str(bam), region=target):
             if row["reference"] != target:
                 continue
             position, depth = to_int(row["position"]), to_int(row["depth"])

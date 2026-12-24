@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import sys
 from pathlib import Path
 
@@ -22,6 +23,23 @@ DEFAULT_CATALOGUE = (
     Path(__file__).resolve().parents[1] / "src" / "viralscan" / "data" / "virus_catalog.tsv"
 )
 OVERLAYS = ("panel", "sibling_group", "role")
+REQUIRED_COLUMNS = ("accession", "curation_id", "panel", "decided_by")
+PANELS = {"shipped", "max", "broad", "legacy"}
+
+
+def check_promotions(fieldnames: list[str] | None, promotions: list[dict[str, str]]) -> None:
+    """Exit unless the table has the required columns, known panels and unique accessions."""
+    absent = [c for c in REQUIRED_COLUMNS if c not in (fieldnames or [])]
+    if absent:
+        sys.exit(f"promotions table is missing required columns: {', '.join(absent)}")
+    unknown = sorted({p["panel"] for p in promotions if p["panel"]} - PANELS)
+    if unknown:
+        sys.exit(f"unknown panel values: {', '.join(unknown)}")
+    seen: set[str] = set()
+    for p in promotions:
+        if p["accession"] in seen:
+            sys.exit(f"duplicate accession in promotions table: {p['accession']}")
+        seen.add(p["accession"])
 
 
 def apply(
@@ -64,14 +82,20 @@ def main(argv: list[str] | None = None) -> int:
         reader = csv.DictReader(handle, delimiter="\t")
         fields, rows = reader.fieldnames, list(reader)
     with args.promotions.open(newline="") as handle:
-        promotions = list(csv.DictReader(handle, delimiter="\t"))
+        promotion_reader = csv.DictReader(handle, delimiter="\t")
+        promotions = list(promotion_reader)
+    check_promotions(promotion_reader.fieldnames, promotions)
+    if len({r["accession"] for r in rows}) != len(rows):
+        sys.exit("duplicate accessions in the catalogue")
     changes = apply(rows, promotions)
     print(f"{len(changes)} changes in {len({c[0] for c in changes})} accessions", file=sys.stderr)
     if not args.check:
-        with args.catalogue.open("w", newline="", encoding="utf-8") as handle:
+        tmp = args.catalogue.with_name(args.catalogue.name + ".tmp")
+        with tmp.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=fields, delimiter="\t", lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
+        os.replace(tmp, args.catalogue)
     return 0
 
 

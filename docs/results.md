@@ -175,7 +175,7 @@ a number:
 - `input_fingerprints` / `input_paths`: the exact FASTQ, index, `t2g`, GTF and
   external-list bytes.
 - `options`: the run's configured thresholds and methods.
-- `defaults_status`: `provisional` on every pre-release build (`devN`, `bN`, `rcN`), because the
+- `defaults_status`: `provisional` whatever the version string, including release candidates, because the
   defaults, including the multimap method, are not yet validated against the
   truth panel. Numbers from such a run are provisional; the field becomes
   `final` once G5 has closed and the defaults are approved (`DEF-FREEZE-01`).

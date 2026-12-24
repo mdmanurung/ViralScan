@@ -626,3 +626,77 @@ def test_bad_run_id_is_refused() -> None:
     tsv = "run_accession\texperiment_accession\nSRR1; rm -rf x\tSRX1\n"
     with pytest.raises(sra.SraError, match="unexpected run"):
         sra.parse_ena_filereport(tsv)
+
+
+# -- review fixes (REVIEW 2026-12-24: gap-sra-download) -------------------------------
+
+
+def test_fetch_does_not_delete_unrelated_files_without_force(tmp_path: Path, monkeypatch) -> None:
+    run = _rec(run="SRR1", read_count=4)
+    texts = {run.urls[0]: _fastq(4, 26), run.urls[1]: _fastq(4, 90, "C")}
+    mine = tmp_path / "out" / "SRR1" / "fastq" / "mine.fastq"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("keep me")
+    with pytest.raises(sra.SraError, match="--force"):
+        _fetch_many(tmp_path, monkeypatch, [run], texts)
+    assert mine.read_text() == "keep me"
+
+
+def test_bad_old_manifest_is_one_sra_error(tmp_path: Path, monkeypatch) -> None:
+    run = _rec(run="SRR1", read_count=4)
+    texts = {run.urls[0]: _fastq(4, 26), run.urls[1]: _fastq(4, 90, "C")}
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / sra.MANIFEST).write_text("")
+    with pytest.raises(sra.SraError, match="fetch_manifest"):
+        _fetch_many(tmp_path, monkeypatch, [run], texts)
+    with pytest.raises(sra.SraError, match="fetch_manifest"):
+        _fetch_many(tmp_path, monkeypatch, [run], texts, force=True)
+
+
+def test_download_file_md5_case_and_http_error_message(tmp_path: Path) -> None:
+    body = b"hello"
+
+    class Resp:
+        def __init__(self, status: int) -> None:
+            self.status_code = status
+
+        def __enter__(self) -> Resp:
+            return self
+
+        def __exit__(self, *a: object) -> None:
+            return None
+
+        def iter_content(self, size: int):  # noqa: ANN201
+            yield body
+
+    dest = tmp_path / "f.gz"
+    upper = hashlib.md5(body).hexdigest().upper()
+    sra._download_file(
+        "https://h/f", dest, upper, get=lambda u, **_: Resp(200), sleep=lambda s: None
+    )
+    assert dest.read_bytes() == body
+    with pytest.raises(sra.SraError) as err:
+        sra._download_file(
+            "https://h/f",
+            tmp_path / "g.gz",
+            upper,
+            get=lambda u, **_: Resp(404),
+            sleep=lambda s: None,
+        )
+    assert "HTTP 404" in str(err.value) and "retries" not in str(err.value)
+
+
+def test_relative_outdir_gives_absolute_manifest_paths(tmp_path: Path, monkeypatch) -> None:
+    run = _rec(run="SRR1", read_count=4)
+    texts = {run.urls[0]: _fastq(4, 26), run.urls[1]: _fastq(4, 90, "C")}
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sra, "advise", lambda *a, **k: (_accepted(), True))
+
+    def downloader(r, roles, run_dir, tmp_root):
+        return sra.download_run(r, roles, run_dir, tmp_root, download=_fake_download_factory(texts))
+
+    manifest = sra.fetch_sra(
+        "SRR1", Path("rel_out"), index="i.idx", t2g="t2g.txt", tmp_dir=tmp_path / "tmp",
+        resolver=lambda acc: [run], subsetter=_subsetter(tmp_path), downloader=downloader,
+    )  # fmt: skip
+    assert all(Path(f["path"]).is_absolute() for f in manifest["files"])

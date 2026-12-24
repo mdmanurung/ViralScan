@@ -281,3 +281,20 @@ def test_cli_ec_summary_over_budget_fails_the_run(tmp_path):
     args += ["--ec-summary", str(summary), "--max-discarded-ecs", "0"]
     assert panel.main([*args, "--max-ec-size", "9"]) == 0
     assert panel.main([*args, "--max-ec-size", "8"]) == 1
+
+
+def test_matrix_tsv_uses_lf_and_creates_its_parent_directory(tmp_path):
+    data, catalogue = _fixture_data_dir(tmp_path, _gtf())
+    out = tmp_path / "new" / "dir" / "m.tsv"
+    args = ["--data-dir", str(data), "--catalogue", str(catalogue), "--output", str(out)]
+    assert panel.main(args) == 0
+    assert b"\r" not in out.read_bytes()
+
+
+def test_raw_error_count_excludes_the_ec_budget_error(tmp_path, capsys):
+    data, catalogue = _fixture_data_dir(tmp_path, _gtf())
+    ec = tmp_path / "ec.json"
+    ec.write_text("{}")
+    args = ["--data-dir", str(data), "--catalogue", str(catalogue), "--output", str(tmp_path / "m")]
+    panel.main([*args, "--raw", "--ec-summary", str(ec), "--max-ec-size", "1"])
+    assert "shipped files as they are: 0 errors" in capsys.readouterr().out

@@ -76,7 +76,8 @@ def run(ctx: RunContext, identity_tsv: str, done_path: str) -> None:
     work = out / "anello_align"
     work.mkdir(parents=True, exist_ok=True)
     index = config.anello_index
-    assert index, "anello_align runs only when an anello_star index was resolved"
+    if not index:
+        raise RuntimeError("anello_align runs only when an anello_star index was resolved")
 
     # Correct barcodes against the list kb uses, so molecules line up with the
     # kallisto matrix. With no list (SW-21 chemistries) STARsolo keeps raw CBs.

@@ -88,8 +88,13 @@ class Run:
         df = self.summary(core=core)
         if "detected" not in df.columns:
             return df.iloc[0:0].copy()
-        flag = df["detected"].astype(str).str.lower() == "true"
-        return df[flag].reset_index(drop=True)
+        value = df["detected"].fillna("").astype(str).str.strip().str.lower()
+        # A blank cell marks an alignment-only row (anello_align); the CLI counts it as
+        # detected. The core view has no detection_source, and only those rows are blank.
+        blank = value == ""
+        if "detection_source" in df.columns:
+            blank &= df["detection_source"].astype(str) == "alignment_only"
+        return df[(value == "true") | blank].reset_index(drop=True)
 
     def status(self) -> list[dict[str, Any]]:
         """Recorded post-hoc step attempts for this sample (oldest first)."""
@@ -324,7 +329,7 @@ class Run:
             wanted = {viruses} if isinstance(viruses, str) else set(viruses)
             groups = {v: genes for v, genes in groups.items() if v in wanted}
         elif group_by_virus is None:
-            summary = self.summary().astype(str).to_dict("records")
+            summary = self.summary().fillna("").astype(str).to_dict("records")
             detected = {row["virus_name"] for row in detected_summary_rows(summary)}
             groups = {v: genes for v, genes in groups.items() if v in detected}
 

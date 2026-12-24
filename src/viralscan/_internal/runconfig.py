@@ -16,6 +16,7 @@ See ``CONTEXT.md`` ("Run Config") for the vocabulary.
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields, replace
@@ -124,6 +125,8 @@ def check_numeric_ranges(
     hostresponse_n_stab_iter: int = DEFAULTS["hostresponse_n_stab_iter"],
     hostresponse_top_n_genes: int = DEFAULTS["hostresponse_top_n_genes"],
     knee_min_umi: float = DEFAULTS["knee_min_umi"],
+    emptydrops_lower: int = DEFAULTS["emptydrops_lower"],
+    hostresponse_stab_min_prob: float = DEFAULTS["hostresponse_stab_min_prob"],
 ) -> None:
     """Reject numeric options that snakemake/scanpy would accept and then misbehave on (C-10)."""
     for name, value, floor in (
@@ -135,6 +138,7 @@ def check_numeric_ranges(
         ("detection_min_cells", detection_min_cells, 1),
         ("hostresponse_min_umi", hostresponse_min_umi, 1),
         ("emptydrops_niters", emptydrops_niters, 1),
+        ("emptydrops_lower", emptydrops_lower, 0),
         ("hostresponse_n_stab_iter", hostresponse_n_stab_iter, 1),
         ("hostresponse_top_n_genes", hostresponse_top_n_genes, 1),
     ):
@@ -145,6 +149,11 @@ def check_numeric_ranges(
         raise ValueError(f"infected_min_molecules must be > 0, got {infected_min_molecules}.")
     if not 0 < emptydrops_fdr < 1:
         raise ValueError(f"emptydrops_fdr must be in (0, 1), got {emptydrops_fdr}.")
+    # A selection probability outside [0, 1] flags every gene or none (NaN fails the test).
+    if not 0 <= hostresponse_stab_min_prob <= 1:
+        raise ValueError(
+            f"hostresponse_stab_min_prob must be in [0, 1], got {hostresponse_stab_min_prob}."
+        )
     # knee_cells takes log10 of every barcode at or above the floor, so 0 would hit log10(0).
     if not knee_min_umi > 0:
         raise ValueError(f"knee_min_umi must be > 0, got {knee_min_umi}.")
@@ -357,8 +366,10 @@ class RunConfig:
         multimap_pseudocount = float(
             cfg_in.get("multimap_pseudocount", DEFAULTS["multimap_pseudocount"])
         )
-        if multimap_pseudocount <= 0:
-            raise ValueError(f"multimap_pseudocount must be > 0, got {multimap_pseudocount}.")
+        if not (math.isfinite(multimap_pseudocount) and multimap_pseudocount > 0):
+            raise ValueError(
+                f"multimap_pseudocount must be > 0 and finite, got {multimap_pseudocount}."
+            )
         # An EM iteration budget of zero makes `range(1, max_iter + 1)` empty, so
         # em_gene_abundances/em_cell_abundances return their unconverged seed
         # weights while the H5AD still records multimap_method as an EM method.
@@ -372,8 +383,8 @@ class RunConfig:
                 "A budget below one returns unconverged seed weights labelled as an EM result."
             )
         multimap_em_tol = float(cfg_in.get("multimap_em_tol", DEFAULTS["multimap_em_tol"]))
-        if not multimap_em_tol > 0:
-            raise ValueError(f"multimap_em_tol must be > 0, got {multimap_em_tol}.")
+        if not (math.isfinite(multimap_em_tol) and multimap_em_tol > 0):
+            raise ValueError(f"multimap_em_tol must be > 0 and finite, got {multimap_em_tol}.")
         multimap_af_small_thresh = cfg_in.get("multimap_af_small_thresh")
         if multimap_af_small_thresh is not None:
             multimap_af_small_thresh = int(multimap_af_small_thresh)
@@ -575,6 +586,8 @@ class RunConfig:
         emptydrops_fdr = _num(cfg_in, "emptydrops_fdr", float)
         emptydrops_niters = _num(cfg_in, "emptydrops_niters", int)
         knee_min_umi = _num(cfg_in, "knee_min_umi", float)
+        emptydrops_lower = _num(cfg_in, "emptydrops_lower", int)
+        hostresponse_stab_min_prob = _num(cfg_in, "hostresponse_stab_min_prob", float)
         check_numeric_ranges(
             cores=cores,
             se_threshold=se_threshold,
@@ -591,6 +604,8 @@ class RunConfig:
             hostresponse_n_stab_iter=hostresponse_n_stab_iter,
             hostresponse_top_n_genes=hostresponse_top_n_genes,
             knee_min_umi=knee_min_umi,
+            emptydrops_lower=emptydrops_lower,
+            hostresponse_stab_min_prob=hostresponse_stab_min_prob,
         )
 
         return {

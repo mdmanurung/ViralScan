@@ -245,6 +245,12 @@ def rule1(by_config: dict, k: int, fp_counts) -> dict:
         if any(a["status"] != "ok" for a in arms):
             return {"result": "not_assessed", "reason": f"arm {conf}/{hits} missing or failed"}
         negs = [a["library"] for a in base if a["role"].startswith("negative")]
+        absent = (set(negs) | set(recovery)) - {a["library"] for a in arms}
+        if absent:
+            return {
+                "result": "not_assessed",
+                "reason": f"arm {conf}/{hits} lacks libraries {sorted(absent)}",
+            }
         if any(fp_counts(lib(arms, n), k) > fp_counts(lib(base, n), k) for n in negs):
             continue
         if all(
@@ -295,7 +301,8 @@ def main(argv: list[str] | None = None) -> None:
         if (a.run / "out" / c["cond_id"] / "discovery_complete.json").is_file():
             for r in tsv(cand):
                 n_c, n_o = int(r["groups_called"]), int(r["groups_offcell"])
-                offcell.append([c["cond_id"], r["taxid"], n_c, n_o, n_c / (n_c + n_o)])
+                share = n_c / (n_c + n_o) if n_c + n_o else ""
+                offcell.append([c["cond_id"], r["taxid"], n_c, n_o, share])
 
     def eligible_fp(arm: dict, k: int) -> int:
         """Prioritized(k) false-positive taxa of one negative arm."""

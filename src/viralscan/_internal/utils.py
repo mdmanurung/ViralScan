@@ -224,12 +224,23 @@ def open_maybe_gzip(path: str | os.PathLike[str], mode: str = "rt", **kwargs: An
 
 def to_int(value: object, default: int = 0) -> int:
     """``int(value)`` for the number-or-numeric-string cells of a result row."""
-    return int(value) if isinstance(value, (int, float, str)) else default
+    if not isinstance(value, (int, float, str)):
+        return default
+    try:
+        return int(value)
+    except (ValueError, OverflowError):  # '', 'NA', NaN, inf
+        return default
 
 
 def to_float(value: object, default: float = 0.0) -> float:
     """``float(value)`` for the number-or-numeric-string cells of a result row."""
-    return float(value) if isinstance(value, (int, float, str)) else default
+    if not isinstance(value, (int, float, str)):
+        return default
+    try:
+        result = float(value)
+    except ValueError:  # '', 'NA'
+        return default
+    return default if result != result else result  # NaN
 
 
 def host_gene_mask(var: Any) -> np.ndarray | None:

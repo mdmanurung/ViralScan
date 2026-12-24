@@ -374,7 +374,11 @@ def _matrix_issues(
         # The audit record is the document count_audit.schema.json governs. Until
         # this was wired up the schema shipped without ever validating anything,
         # so two of its seven required fields had no reader at all.
-        issues.extend(validate_json_schema(_plain(dict(audit)), audit_schema))
+        schema_issues = validate_json_schema(_plain(dict(audit)), audit_schema)
+        issues.extend(schema_issues)
+        if schema_issues:
+            # The numeric checks below would raise on the malformed field.
+            return issues
         total = int(audit.get("input_molecules", -1))
         partition = sum(
             int(audit.get(name, -1))

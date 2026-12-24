@@ -170,8 +170,8 @@ reads kallisto never placed.
 
 It runs when all three hold: `--anello-align` (off by default; pass it to opt in), `--host-filter
 starsolo`, and an `anello_star/` index next to the kb index (built by
-`scripts/build_bundled_panel_ref.py`, or `--anello-star-only` for an existing
-build). Otherwise `alignment_status` in `viral_summary.tsv` says which was
+`scripts/build_bundled_panel_ref.py`, which ships only in a git checkout and not in the
+sdist or wheel, or `--anello-star-only` for an existing build). Otherwise `alignment_status` in `viral_summary.tsv` says which was
 missing.
 
 STAR settings (`viralscan.anello_align.ALIGN_ARGS`):

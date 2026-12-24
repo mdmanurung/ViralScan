@@ -51,6 +51,7 @@ from typing import Any, Optional
 import requests
 
 from viralscan._internal import kbparams, strand
+from viralscan._internal.contract import SCHEMA_VERSION
 from viralscan.errors import ViralScanError
 
 log = logging.getLogger("viralscan")
@@ -68,7 +69,6 @@ RETRIES = 3
 #: Free space must reach this multiple of the expected download before temp files are written.
 SPACE_FACTOR = 3
 MANIFEST = "fetch_manifest.json"
-SCHEMA_VERSION = "3.0.0"
 
 _ENA_ACCESSION = re.compile(r"^([SED]R[RXPS]\d{6,}|PRJ[EDN][A-Z]\d+|SAM[NED]A?\d+)$")
 _GEO_ACCESSION = re.compile(r"^(GSM|GSE)\d+$")
@@ -568,12 +568,13 @@ def _download_file(
                 if resp.status_code != 200:
                     last = f"HTTP {resp.status_code}"
                     if resp.status_code not in (429, 500, 502, 503, 504):
-                        break
+                        part.unlink(missing_ok=True)
+                        raise SraError(f"download of {url} failed: {last} (not retried)")
                 else:
                     for chunk in resp.iter_content(1 << 20):
                         digest.update(chunk)
                         out.write(chunk)
-                    if digest.hexdigest() == md5:
+                    if digest.hexdigest() == md5.strip().lower():
                         part.replace(dest)
                         return
                     last = f"md5 {digest.hexdigest()} differs from ENA {md5}"
@@ -826,6 +827,19 @@ def run_command(
     return "\n".join(lines)
 
 
+def _old_status(manifest: Path) -> Optional[str]:
+    """Status recorded in an earlier ``fetch_manifest.json``; None if there is none."""
+    if not manifest.exists():
+        return None
+    try:
+        status: Optional[str] = json.loads(manifest.read_text(encoding="utf-8")).get("status")
+    except (ValueError, AttributeError, OSError) as exc:
+        raise SraError(
+            f"{manifest} cannot be read ({type(exc).__name__}); delete it or use another --output"
+        ) from exc
+    return status
+
+
 def _set_aside(outdir: Path, runs: list[RunRecord], stash: Path) -> list[str]:
     """Move each run's existing ``fastq`` dir into ``stash``; return the runs moved."""
     moved = []
@@ -874,7 +888,7 @@ def fetch_sra(
     from viralscan import __version__
     from viralscan._internal.validation import missing_tools, require_schema_valid
 
-    outdir = Path(outdir)
+    outdir = Path(outdir).resolve()
     tmp_root = Path(tmp_dir or os.environ.get("TMPDIR") or tempfile.gettempdir())
     runs = resolver(accession)
     expected = check_size_cap(runs, max_sra_gb)
@@ -885,7 +899,8 @@ def fetch_sra(
         )
     outdir.mkdir(parents=True, exist_ok=True)
     old = outdir / MANIFEST
-    if old.exists() and not force and json.loads(old.read_text()).get("status") == "complete":
+    old_status = _old_status(old)
+    if old_status == "complete" and not force:
         raise SraError(f"{old} records a finished fetch; pass --force to fetch again")
     check_free_space(outdir, expected, label="output directory", force=force)
     if needs_sra:
@@ -919,7 +934,7 @@ def fetch_sra(
         manifest["experiments"].setdefault(r.experiment or r.run, []).append(r.run)
 
     # A refusal must not overwrite the manifest of an earlier finished fetch (--force).
-    kept_old = old.exists() and json.loads(old.read_text()).get("status") == "complete"
+    kept_old = old_status == "complete"
 
     def write(name: str = MANIFEST) -> None:
         require_schema_valid(manifest, "fetch_manifest.schema.json", outdir / name)
@@ -964,6 +979,13 @@ def fetch_sra(
         raise SraError(
             f"{stash} is left from an interrupted fetch; move its contents back or delete it"
         )
+    if not force:
+        held = [r.run for r in runs if any((outdir / r.run / "fastq").glob("*"))]
+        if held:
+            raise SraError(
+                f"{outdir}/{held[0]}/fastq already holds files; "
+                "use a new --output or pass --force to replace them"
+            )
     moved = _set_aside(outdir, runs, stash)
     done: list[Path] = []
     try:

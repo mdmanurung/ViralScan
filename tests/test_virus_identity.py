@@ -514,3 +514,32 @@ class TestGoldenIndexes:
         assert sum(segments["taxid:211044"].values()) == 8  # PR8
         assert {k: c for k, c in segments.items() if max(c.values()) > 1} == {}
         assert len(set(table.virus_names().values())) == len(table.groups())
+
+
+def test_self_named_genes_without_a_prefix_name_are_warned(tmp_path, caplog):
+    # gap-virus-identity-and-small-helpers-3: each such gene becomes its own virus.
+    t2g = _write_t2g(
+        tmp_path / "t2g.txt",
+        [
+            "EBV_tx1\tNC_007605.1_gene1\t\t\tNC_007605.1\t10\t900\t+",
+            "ZZ_tx1\tZZQ_UNKNOWN_g1\t\t\t\t1\t500\t+",
+        ],
+    )
+    with caplog.at_level(logging.WARNING, logger="viralscan._internal.virus_identity"):
+        build_identity_table(
+            t2g,
+            ("ZZQ_UNKNOWN_g1",),
+            catalogue_rows=CATALOGUE,
+            anello_genus=ANELLO_GENUS,
+        )
+    assert "named by their own gene ID" in caplog.text
+    assert "ZZQ_UNKNOWN_g1" in caplog.text
+
+
+def test_resolve_genes_without_a_catalogue_raises_a_value_error(tmp_path):
+    # gap-virus-identity-and-small-helpers-16: an assert vanishes under python -O.
+    from viralscan._internal.virus_identity import _resolve_genes
+
+    t2g = read_t2g(_combined_t2g(tmp_path))
+    with pytest.raises(ValueError, match="catalogue"):
+        _resolve_genes(t2g, set(), None, tmp_path / "t2g.txt")

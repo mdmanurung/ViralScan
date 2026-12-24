@@ -179,6 +179,7 @@
       "docs/scope.md",
       "environment.coverage.yml",
       "environment.explicit.txt",
+      "environment.image.yml",
       "environment.yml",
       "pyproject.toml",
       "scripts/check_data_governance.py",

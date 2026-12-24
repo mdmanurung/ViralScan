@@ -84,3 +84,14 @@ def test_main_passes_technology_barcode_length(tmp_path, monkeypatch):
     with pytest.raises(ZeroDivisionError):
         anello_align.run(RunContext.from_config(cfg), "id.tsv", "done")
     assert seen["cb_len"] == 16
+
+
+@pytest.mark.parametrize("module", ["anello_align", "star_confirm"])
+def test_missing_index_is_a_runtime_error_not_an_assert(tmp_path, module):
+    """GLUE-10: an invariant check must survive ``python -O``."""
+    import importlib
+
+    rule = importlib.import_module(f"viralscan._internal.scripts.{module}")
+    ctx = RunContext.from_config(RunConfig(output=f"{tmp_path}/"))
+    with pytest.raises(RuntimeError, match="index"):
+        rule.run(ctx, str(tmp_path / "identity.tsv"), str(tmp_path / "done"))

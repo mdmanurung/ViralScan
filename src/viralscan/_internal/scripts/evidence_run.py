@@ -446,6 +446,10 @@ def run_evidence(args: argparse.Namespace) -> None:
             _usage_die(
                 "--html draws the molecules of counted virus-best verdicts, which competitor mode does not produce."
             )
+        if getattr(args, "blast", False):  # fail before the replay, like --splice below
+            blast_missing = have_tools(["blastn", "makeblastdb"])
+            if blast_missing:
+                _die(f"--blast requires {', '.join(blast_missing)} on PATH (install blast+).")
         if getattr(args, "splice", False) and not competitor_fasta:
             try:  # fail before the replay, which is the expensive step
                 require_splice_minimap2()

@@ -14,6 +14,8 @@ import hashlib
 import json
 import logging
 import os
+import re
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple, Optional
@@ -188,7 +190,7 @@ def detect_genes(var_names, matrix, viral_accessions, threshold=1, groups=None):
     """
     names = list(var_names)
     if len(set(names)) != len(names):
-        dupes = sorted({n for n in names if names.count(n) > 1})
+        dupes = sorted(n for n, k in Counter(names).items() if k > 1)
         raise ValueError(f"detect_genes: duplicate var_names {dupes[:5]!r}; make them unique first")
     pos = {gene_id: i for i, gene_id in enumerate(names)}
     column_matrix, column_of = _requested_column_view(matrix, names, viral_accessions, pos)
@@ -274,6 +276,11 @@ def preprocessing(config, kb, file):
     return adata, found_genes, output, viral_accessions, detection_matrix, index_groups, identity
 
 
+def _file_safe(name):
+    """``name`` with path separators and reserved characters replaced by ``_``."""
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", str(name))
+
+
 def histogram(adata, found_genes, identity_table, outputpath, config, viral_count_matrix=None):
     """
     This function creates a histogram showing the gene IDs found sorted
@@ -349,7 +356,7 @@ def histogram(adata, found_genes, identity_table, outputpath, config, viral_coun
                 ax.set_xlabel("Allocated viral molecules")
                 ax.set_ylabel("Viral feature")
                 ax.set_title(f"{virus}", loc="left")
-                fig.savefig(f"{outputpath}/plots/{virus}_histogram.png", dpi=300)
+                fig.savefig(f"{outputpath}/plots/{_file_safe(virus)}_histogram.png", dpi=300)
                 plt.close(fig)
     return group_by_virus, detected_viral_genes
 
@@ -411,7 +418,7 @@ def super_expressor(
     )
     folder = Path(outputpath) / "plots"
     folder.mkdir(parents=True, exist_ok=True)
-    stem = folder / f"SuperExpressor_{virus}"
+    stem = folder / f"SuperExpressor_{_file_safe(virus)}"
     # Layout v3: the data files live in results/superexpressor/, only the PNG stays in plots/.
     data_stem = Path(outputpath) / "results" / "superexpressor" / stem.name
     data_stem.parent.mkdir(parents=True, exist_ok=True)
@@ -1078,6 +1085,7 @@ def compute_stats(
         ambient_max_molecules,
     )
 
+    comparable_cache = None
     for virus, gene_list in group_by_virus.items():
         valid_genes = [g for g in gene_list if g in adata.var_names]
         if not valid_genes:
@@ -1125,7 +1133,10 @@ def compute_stats(
             comparable = None
             n_comparable = None
         else:
-            comparable = _comparable_called_cells(adata, called_mask)
+            if comparable_cache is None:
+                # virus-independent: computed once, not per virus
+                comparable_cache = (_comparable_called_cells(adata, called_mask),)
+            comparable = comparable_cache[0]
             n_comparable = int(comparable.sum()) if comparable is not None else None
         infected_comparable = (
             int((infected_mask & comparable).sum()) if comparable is not None else None
@@ -2597,7 +2608,7 @@ def main(config, kb, viral_accessions_file):
     write_group_summaries(rollup, outputpath)
     write_sensitivity_table(sensitivity_df, outputpath)
     write_cell_type_enrichment(cell_type_df, outputpath)
-    write_reference_provenance(config, viral_accessions, list(virus_stats.keys()), outputpath)
+    write_reference_provenance(config, viral_accessions, detected_names, outputpath)
     if should_write_multimap_evidence(config):
         write_multimap_evidence(multimap_evidence_df, outputpath)
 

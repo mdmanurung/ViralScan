@@ -38,7 +38,11 @@ from typing import Optional
 
 from viralscan._internal.run_context import RunContext
 from viralscan._internal.star_hostvirus import resolve_whitelist
-from viralscan._internal.star_run import plain_whitelist, starsolo_barcode_args  # noqa: F401  (re-exported)
+from viralscan._internal.star_run import (  # noqa: F401  (re-exported)
+    clear_star_leftovers,
+    plain_whitelist,
+    starsolo_barcode_args,
+)
 from viralscan._internal.utils import open_maybe_gzip, setup_script_logging
 from viralscan._internal.validation import missing_tools
 
@@ -368,6 +372,7 @@ def _starsolo_filter(
     original_pairs = validate_paired_fastq_ids(r1, r2)
     star_tmp = out_dir / "star_tmp"
     star_tmp.mkdir(exist_ok=True)
+    clear_star_leftovers(star_tmp)  # a killed STAR leaves _STARtmp, and STAR aborts on it
 
     read_files_cmd = "zcat" if r1.endswith(".gz") or r2.endswith(".gz") else "-"
 

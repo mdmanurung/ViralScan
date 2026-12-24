@@ -270,7 +270,12 @@ def host_only_pca(adata, viral_gene_ids, hvg_min_mean, hvg_max_mean, hvg_min_dis
             len(hvgs),
         )
         return None, hvgs
-    sc.pp.pca(host, n_comps=min(n_comps, len(hvgs) - 1), mask_var="highly_variable", random_state=0)
+    sc.pp.pca(
+        host,
+        n_comps=min(n_comps, len(hvgs) - 1, host.n_obs - 1),
+        mask_var="highly_variable",
+        random_state=0,
+    )
     return host.obsm["X_pca"], hvgs
 
 

@@ -86,6 +86,7 @@ def _verify_checksum(path: Path, expected: str) -> None:
         algorithm, digest = "sha256", expected
     actual = _checksum(path, algorithm.lower())
     if actual.lower() != digest.lower():
+        path.unlink(missing_ok=True)  # a rejected archive must not stay in the cache
         raise ViralScanDataError(
             f"Checksum mismatch for {path.name}: expected {algorithm}:{digest}, "
             f"got {algorithm}:{actual}."
@@ -294,11 +295,15 @@ def _fetch_viral_data(
     archive_name = "viralscan-data.zip"
     if url is None:
         url, release_checksum, archive_name = _github_release_archive()
+    if custom_url and not sha256:
+        raise ViralScanDataError(
+            "--url installs an archive you chose, so --sha256 is required to verify it."
+        )
     if not custom_url and not release_checksum and not sha256:
         raise ViralScanDataError(
             "GitHub Release asset has no SHA-256 digest; pass --sha256 explicitly."
         )
-    archive_path = root / archive_name
+    archive_path = root / Path(archive_name).name  # the API supplies the name
     _download(url, archive_path)
 
     if release_checksum:

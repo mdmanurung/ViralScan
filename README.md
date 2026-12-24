@@ -32,12 +32,16 @@ Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurun
   transcriptome, comparable host-depth denominators, and per-virus LOD95
   sensitivity estimates (`results/viral_summary_core.tsv`, `results/sensitivity.tsv`).
 - **Read-level evidence & optional arms** — competitive read alignment &
-  igv.js inspection (`viralscan evidence`), gene-programme scoring
+  igv.js inspection (`viralscan evidence run`), gene-programme scoring
   (`--gene-programs` / `viralscan rerun programs`), host-response modelling
   (`viralscan rerun hostresponse`), and Kraken2 / translated discovery
   (`viralscan discover`).
 - **Clean Python API (`viralscan`)** — `open_run()`, `Run`, and
   `viralscan.references` for downstream analysis in notebooks and pipelines.
+
+**Validation status:** the detection defaults are provisional (`defaults_status` in
+`run_manifest.json`) until the planted-truth validation (gate G5) closes. See
+[Scope and limits](docs/scope.md).
 
 ---
 
@@ -57,16 +61,24 @@ viralscan check env --profile full
 
 ### pip (reference building, validation & read-level evidence)
 
+The 1.0.0rc1 release candidate is on TestPyPI only. A stable `MAJOR.MINOR.PATCH` tag
+publishes to PyPI, so `pip install ViralScan` works only after the first stable release.
+
 ```bash
-pip install ViralScan
+pip install --pre -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ ViralScan
 viralscan check env --profile pip
 ```
 
+The pip tier has no native tools. `viralscan build ref` needs `kb` and `dustmasker`
+unless you pass `--no-kb-ref --no-mask` (it then writes the FASTA and GTF but no index).
+`viralscan evidence run` needs `minimap2` and `samtools`; see
+[Installation](docs/installation.md).
+
 ### Container
 
-```bash
-docker run --rm -v "$PWD":/data ghcr.io/mdmanurung/viralscan:latest --help
-```
+The `:latest` tag moves only on a stable `MAJOR.MINOR.PATCH` release tag, so it does not
+exist for the release candidate. Use the versioned tag from the release notes, for example
+`ghcr.io/mdmanurung/viralscan:v1.0.0rc1` (check the tag exists first), or the conda install above.
 
 ### Agent skill
 
@@ -145,9 +157,12 @@ error types.
 - [Quickstart](docs/quickstart.md)
 - [Reading Results](docs/results.md)
 - [Reference Panel](docs/reference_panel.md)
+- [Scope and limits](docs/scope.md)
+- [FAQ](docs/faq.md)
 - [Read-Level Evidence](docs/read_level_evidence.md)
 - [Optional & Post-Hoc Analyses](docs/optional_analyses.md)
 - [Examples & Vignettes](docs/vignettes/README.md)
+- [Release policy](docs/release_policy.md)
 - [CLI Reference](docs/cli_reference.md) · [Output Reference](docs/output_reference.md) · [API Reference](docs/api.md)
 
 ---
