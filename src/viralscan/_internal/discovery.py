@@ -2025,6 +2025,10 @@ def _forget_published(output: Path, complete: dict[str, Any]) -> None:
             shutil.rmtree(path)
         elif path.exists():
             path.unlink()
+    # discover-states writes these after the marker is sealed, so they are not listed in it.
+    for pattern in ("candidate_states*", "evidence*.tsv", "cell_taxon_*.h5ad"):
+        for path in output.glob(pattern):
+            path.unlink()
     (output / COMPLETE_JSON).unlink()
 
 

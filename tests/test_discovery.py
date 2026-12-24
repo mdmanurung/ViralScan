@@ -380,6 +380,28 @@ def test_force_refuses_a_marker_naming_paths_outside_the_output(published, tmp_p
     assert victim.read_text() == "keep"
 
 
+def test_force_also_removes_the_post_hoc_files(tmp_path):
+    """ARMS-2: discover-states files are not in the marker but go stale on --force."""
+    (tmp_path / "candidates.tsv").write_text("x")
+    stale = [
+        "candidate_states.tsv",
+        "candidate_states.provenance.json",
+        "evidence.tsv",
+        "evidence_star.tsv",
+        "evidence_kb.tsv",
+        "evidence_read_support.tsv",
+        "cell_taxon_genus.h5ad",
+    ]
+    for name in stale:
+        (tmp_path / name).write_text("old")
+    (tmp_path / "unrelated.txt").write_text("keep")
+    marker = {"outputs": {"candidates.tsv": "0" * 64}}
+    (tmp_path / discovery.COMPLETE_JSON).write_text(json.dumps(marker))
+    discovery._forget_published(tmp_path, marker)
+    assert [n for n in stale if (tmp_path / n).exists()] == []
+    assert (tmp_path / "unrelated.txt").exists()
+
+
 def test_kb_input_check(tmp_path):
     hf = tmp_path / "a" / "host_filtered"
     _host_filtered(hf, 2)
