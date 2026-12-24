@@ -77,7 +77,9 @@ def _scoped(tmp_path, monkeypatch, virus=TARGET) -> dict:
 
 
 def _cfg(**kw) -> RunConfig:
-    base = {"detection_threshold": 1}
+    # One molecule in one cell: these tests exercise capture and depth, not the cell rule
+    # (the floor label for a stricter gate is tested in test_lod95_floor_capture_ci.py).
+    base = {"detection_threshold": 1, "infected_min_molecules": 1.0}
     if kw.pop("control", True):
         base |= {"positive_control_gene": SPIKE, "positive_control_expected_molecules": 100.0}
     return RunConfig(**(base | kw))

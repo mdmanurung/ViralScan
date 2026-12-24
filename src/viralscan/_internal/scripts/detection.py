@@ -47,6 +47,7 @@ from viralscan._internal.sensitivity import (
     CaptureScope,
     PositiveControl,
     SensitivityRecord,
+    capture_interval,
     scoped_capture,
     sensitivity_record,
     sensitivity_statement,
@@ -1588,6 +1589,15 @@ def build_sensitivity_records(
                 f"with pinned sequence SHA-256 {control_detail['sequence_sha256']}; "
                 "it does not cover any other virus or untested genome in this group",
             )
+        interval = (
+            capture_interval(
+                control_detail.get("observed_molecules", np.nan),
+                control_detail.get("expected_molecules", np.nan),
+            )
+            if capture is not None
+            else None
+        )
+        capture_lo, capture_hi = interval if interval else (None, None)
         records.append(
             sensitivity_record(
                 virus,
@@ -1600,6 +1610,10 @@ def build_sensitivity_records(
                 detected=detected,
                 capture_status=None if capture is not None else out_of_scope,
                 depth_na_reason=depth_na_reason,
+                infected_min_molecules=float(config.infected_min_molecules),
+                detection_min_cells=int(config.detection_min_cells),
+                capture_lo=capture_lo,
+                capture_hi=capture_hi,
             )
         )
     return records

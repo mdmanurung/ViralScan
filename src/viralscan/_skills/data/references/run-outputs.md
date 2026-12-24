@@ -99,12 +99,17 @@ Columns: `virus_name`, `observed_molecules`, `detection_threshold`, `detected`, 
 `capture_measured`, `capture_status`, `lod95_per_10k`, `lod95_molecules`,
 `lod95_expected_observed_molecules`, `lod_interpretation`, `depth_only_sufficient`,
 `depth_sufficient`, `sensitivity_eligible`, `informative_negative`, `negative_blockers`,
-`expected_molecules_at_1_per_10k`, `p_detect_at_1_per_10k`, `p_zero_at_lod95`, `notes`.
+`expected_molecules_at_1_per_10k`, `p_detect_at_1_per_10k`, `p_zero_at_lod95`, `notes`,
+`lod95_is_floor`, `capture_lo`, `capture_hi`.
 
 `informative_negative` is the column that matters and it is false unless depth is adequate,
 a positive control measured capture in scope, and the virus is undetected. `lod95_molecules`
 is required *true* molecules; `lod95_expected_observed_molecules` is how many survive capture.
 They coincide only at capture 1. Depth here is the sum of the count matrix, not raw reads.
+`lod95_is_floor` is true when the gate needs more than one molecule in one cell or more than
+one cell (the default needs 2 molecules): the LOD95 is then a pooled-library floor and
+`informative_negative` is false (blocker `lod95-is-floor`). `capture_lo` / `capture_hi` are the
+exact 95 % interval of `capture`.
 
 ## `cell_type_enrichment.tsv`
 

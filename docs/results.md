@@ -345,9 +345,12 @@ swapping stays `not_assessed`.
 on depth. Start with `results/sensitivity.tsv`:
 
 - `informative_negative` is true only when the virus was not detected, depth is
-  sufficient **and** a capture term was measured for that row. It is false on
-  almost every run, deliberately; `negative_blockers` says which condition
-  failed.
+  sufficient, a capture term was measured for that row **and** `lod95_is_floor`
+  is false. It is false on almost every run, deliberately; `negative_blockers`
+  says which condition failed. `lod95_is_floor` is true when the gate needs more
+  than one molecule in one cell or more than one cell (the default needs 2
+  molecules): the LOD95 is then a pooled-library floor, not the detection limit.
+  `capture_lo` and `capture_hi` give the exact 95 % interval of `capture`.
 - `capture` is measured only by a valid positive control whose scope covers the
   row. Without one, `capture` stays empty and `capture_status` says why; the
   depth-only floor in `lod95_per_10k` is not a capture measurement.

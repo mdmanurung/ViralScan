@@ -223,7 +223,16 @@ Read `informative_negative` in `results/sensitivity.tsv`. It is `false` unless
 the virus was not detected, depth is sufficient **and** a k-mer capture term was
 *measured* for that row (`negative_blockers` says which condition failed). Since
 capture cannot be measured without a control, that column is `false` on almost
-every run — deliberately. To make a negative certifiable:
+every run — deliberately.
+
+The LOD95 above is a **pooled-library floor**. It counts molecules anywhere in
+the library, but a call needs `--detection-min-cells` called cells that each hold
+`infected_min_molecules` molecules (default 2.0). When either setting is above 1,
+`lod95_is_floor` is `true`, a virus at the limit is not guaranteed the stated
+95 % probability of being reported, and `informative_negative` is `false` with
+the blocker `lod95-is-floor`. With the default gate that holds on every run; set
+the cell rule to one molecule in one cell to lift it. The measured capture also
+carries an exact 95 % interval (`capture_lo`, `capture_hi`). To make a negative certifiable:
 
 ```bash
 # plant a spike-in at a known abundance, then require it

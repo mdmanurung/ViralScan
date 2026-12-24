@@ -236,7 +236,10 @@
       <em>Depth OK</em> means the capture-adjusted LOD95 is inside the
       "informative" band. <em>Informative negative</em> is stricter and applies
       to undetected rows only: adequate adjusted depth <strong>and</strong> a
-      capture term measured on a positive control whose scope covers that row.
+      capture term measured on a positive control whose scope covers that row
+      <strong>and</strong> a detection gate of one molecule in one cell: when the
+      gate needs more (<code>lod95_is_floor</code>), the LOD95 is a pooled-library
+      floor, not the detection limit, and no row is an informative negative.
       Detected rows are calls and never informative negatives. An uninformative
       negative is not evidence of absence.
     </p>

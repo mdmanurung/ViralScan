@@ -420,6 +420,9 @@ BLOCKER_DETECTED = "detected"  # a call, not a negative
 BLOCKER_NO_CAPTURE = "capture-not-measured"
 BLOCKER_DEPTH = "depth-insufficient"
 BLOCKER_DEPTH_NA = "depth-not-certifiable"  # no host depth to express the limit against
+#: The LOD95 is a pooled depth floor, but detection needs ``detection_min_cells`` cells that
+#: each hold ``infected_min_molecules`` (> 1) molecules, so the floor is not the detection limit.
+BLOCKER_LOD_FLOOR = "lod95-is-floor"
 #: Text written in place of a depth-derived field that cannot be certified (LOD95-DEPTH-01).
 DEPTH_NA = "NA"
 
@@ -498,6 +501,17 @@ class SensitivityRecord:
         with no capture term established does not certify an absence.
     negative_blockers:
         Codes explaining why ``informative`` is false (empty when it is true).
+    lod95_is_floor:
+        True when the detection gate asks for more than one molecule in one cell
+        (``infected_min_molecules`` > 1) or for more than one cell
+        (``detection_min_cells`` > 1). The LOD95 is a pooled-library Poisson depth
+        floor that ignores that cell rule, so it is not the detection limit and the
+        row is never an informative negative (blocker ``lod95-is-floor``). No LOD95
+        number changes.
+    capture_lo, capture_hi:
+        Exact (Clopper-Pearson) 95 % interval of the measured capture, treated as
+        ``observed`` of ``expected`` planted molecules. None when capture is not
+        measured or the counts are not whole numbers.
     depth_na_reason:
         Set when the run has no host depth to express the limit against (virus-only
         index, or host and viral columns not separable). Then ``lod95_per_10k`` is
@@ -529,6 +543,9 @@ class SensitivityRecord:
     negative_blockers: tuple[str, ...] = field(default_factory=tuple)
     notes: tuple[str, ...] = field(default_factory=tuple)
     depth_na_reason: str | None = None
+    lod95_is_floor: bool = False
+    capture_lo: float | None = None
+    capture_hi: float | None = None
 
     def as_row(self) -> dict[str, Any]:
         """Flatten to a TSV row (finite floats, or None where nothing was measured).
@@ -561,6 +578,9 @@ class SensitivityRecord:
             "p_detect_at_1_per_10k": DEPTH_NA if na else self.p_detect_if_present_at_1_per_10k,
             "p_zero_at_lod95": self.p_zero_at_lod95,
             "notes": "; ".join(self.notes),
+            "lod95_is_floor": self.lod95_is_floor,
+            "capture_lo": self.capture_lo if self.capture_measured else None,
+            "capture_hi": self.capture_hi if self.capture_measured else None,
         }
 
 
@@ -585,6 +605,9 @@ SENSITIVITY_COLUMNS: tuple[str, ...] = (
     "p_detect_at_1_per_10k",
     "p_zero_at_lod95",
     "notes",
+    "lod95_is_floor",
+    "capture_lo",
+    "capture_hi",
 )
 
 
@@ -604,6 +627,10 @@ def sensitivity_record(
     detected: bool | None = None,
     capture_status: str | None = None,
     depth_na_reason: str | None = None,
+    infected_min_molecules: float = 1.0,
+    detection_min_cells: int = 1,
+    capture_lo: float | None = None,
+    capture_hi: float | None = None,
 ) -> SensitivityRecord:
     """Build a :class:`SensitivityRecord` for one virus in one run.
 
@@ -621,6 +648,11 @@ def sensitivity_record(
     virus-only index, or host columns that cannot be told apart). The depth-derived
     fields are then not certifiable and the record can never be an informative
     negative (LOD95-DEPTH-01).
+
+    ``infected_min_molecules`` and ``detection_min_cells`` are the run's cell-level
+    gate. When either exceeds 1 the LOD95 (a pooled Poisson depth floor) is labelled
+    ``lod95_is_floor`` and the row cannot be an informative negative; no LOD95 number
+    changes. ``capture_lo`` / ``capture_hi`` are passed through to the row.
     """
     if detection_threshold < 1:
         raise ValueError(f"detection_threshold must be >= 1, got {detection_threshold!r}")
@@ -651,7 +683,8 @@ def sensitivity_record(
         lod_10k = expected_at_yardstick = math.nan
         depth_sufficient = depth_only_sufficient = None
     eligible = bool(depth_sufficient) and capture_measured
-    informative = eligible and not detected
+    lod_is_floor = infected_min_molecules > 1 or detection_min_cells > 1
+    informative = eligible and not detected and not lod_is_floor
     blockers = tuple(
         code
         for code, active in (
@@ -659,6 +692,7 @@ def sensitivity_record(
             (BLOCKER_NO_CAPTURE, not capture_measured),
             (BLOCKER_DEPTH, depth_sufficient is False),
             (BLOCKER_DEPTH_NA, depth_na),
+            (BLOCKER_LOD_FLOOR, lod_is_floor),
         )
         if active
     )
@@ -694,7 +728,13 @@ def sensitivity_record(
                 f"{observed_molecules:g} molecule(s) observed but below the detection "
                 "gate: not called, and not a true absence either"
             )
-        if depth_na:
+        if lod_is_floor:
+            tail = (
+                "the LOD95 is a pooled-library floor that ignores the cell rule "
+                f"(infected_min_molecules {infected_min_molecules:g}, detection_min_cells "
+                f"{detection_min_cells}), so this negative is not certifiable"
+            )
+        elif depth_na:
             tail = "depth is not certifiable for this run, so this negative is not certifiable"
         elif capture_measured and depth_sufficient:
             tail = (
@@ -737,7 +777,27 @@ def sensitivity_record(
         negative_blockers=blockers,
         notes=tuple(all_notes),
         depth_na_reason=depth_na_reason,
+        lod95_is_floor=lod_is_floor,
+        capture_lo=capture_lo,
+        capture_hi=capture_hi,
     )
+
+
+def capture_interval(observed: float, expected: float) -> tuple[float, float] | None:
+    """Exact (Clopper-Pearson) 95 % interval of ``observed`` of ``expected`` planted molecules.
+
+    None unless both counts are whole numbers with ``0 <= observed <= expected``: a
+    fractional or over-recovered count is not a binomial k of n.
+    """
+    from scipy.stats import binomtest
+
+    if not (math.isfinite(observed) and math.isfinite(expected)):
+        return None
+    k, n = round(observed), round(expected)
+    if abs(observed - k) > 1e-9 or abs(expected - n) > 1e-9 or n < 1 or not 0 <= k <= n:
+        return None
+    ci = binomtest(k, n).proportion_ci(confidence_level=0.95, method="exact")
+    return float(ci.low), float(ci.high)
 
 
 _NOT_ESTIMABLE = (
@@ -884,6 +944,14 @@ def sensitivity_statement(
             )
         )
 
+    if any(r.lod95_is_floor for r in records):
+        parts.append(
+            "The LOD95 is a pooled-library floor: it counts molecules anywhere in the "
+            "library, but the detection gate needs infected_min_molecules molecules in "
+            "each of detection_min_cells called cells. A virus at the limit is therefore "
+            "not guaranteed the stated 95 % probability of being reported, and no row is "
+            "an informative negative."
+        )
     called = sorted(r.virus_name for r in records if r.detected)
     if called:
         parts.append(
@@ -905,12 +973,16 @@ def sensitivity_statement(
     if other:
         reasons: dict[str, int] = {}
         for r in other:
-            key = r.capture_status + (
-                ", depth-NA"
-                if r.depth_sufficient is None
-                else ", depth-insufficient"
-                if not r.depth_sufficient
-                else ""
+            key = (
+                r.capture_status
+                + (
+                    ", depth-NA"
+                    if r.depth_sufficient is None
+                    else ", depth-insufficient"
+                    if not r.depth_sufficient
+                    else ""
+                )
+                + (", lod95-is-floor" if r.lod95_is_floor else "")
             )
             reasons[key] = reasons.get(key, 0) + 1
         listing = "; ".join(f"{n} x {k}" for k, n in sorted(reasons.items()))
