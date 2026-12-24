@@ -2447,7 +2447,7 @@ def _emit_viral_gtf(
     catalogue_only: bool = False,
     anello_accessions: Optional[set[str]] = None,
     real_gtf_blocks: Optional[dict[str, list[str]]] = None,
-    ncbi_cache: Optional[os.PathLike[str] | str] = None,
+    ncbi_cache: Optional[str | Path] = None,
 ) -> tuple[Counter[str], list[str]]:
     """Emit viral annotations through one boundary, retaining each adapter's format.
 
