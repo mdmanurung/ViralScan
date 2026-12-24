@@ -6,6 +6,7 @@ include SECURITY.md
 include SUPPORT.md
 include environment.yml
 include environment.coverage.yml
+include environment.image.yml
 include environment.explicit.txt
 include Dockerfile
 include .dockerignore
