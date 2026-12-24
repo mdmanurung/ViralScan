@@ -52,3 +52,18 @@ def test_url_path_parts_are_not_institutional_paths() -> None:
     url = "https://www.ncbi.nlm.nih.gov/home/about/policies/"
     assert institutional_path_errors(url, "doc") == []
     assert institutional_path_errors(f"see {url} and /home/someone/x", "doc") != []
+
+
+def test_git_snapshot_requires_a_full_commit_sha_and_a_hex_digest() -> None:
+    from scripts.governance_utils import git_snapshot_errors, relative_path_error
+
+    digest = "0" * 64
+    for rev in ("HEAD", "main", "-h", "abc1234"):
+        errors = git_snapshot_errors(ROOT, rev, "README.md", digest, context="t")
+        assert errors and "40" in errors[0], rev
+    full = "a" * 40
+    errors = git_snapshot_errors(ROOT, full, "README.md", "XYZ", context="t")
+    assert errors and "sha256" in errors[0]
+    for path in ("a//b", "./a", "a/./b", "a/b/"):
+        assert relative_path_error(path), path
+    assert relative_path_error("a/b") == ""
