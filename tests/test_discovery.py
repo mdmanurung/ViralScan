@@ -402,6 +402,41 @@ def test_force_also_removes_the_post_hoc_files(tmp_path):
     assert (tmp_path / "unrelated.txt").exists()
 
 
+def _called_cells_fixture(tmp_path):
+    sample, disc, other = tmp_path / "S1", tmp_path / "disc", tmp_path / "other"
+    for d in (sample / "results", disc, other):
+        d.mkdir(parents=True)
+    (sample / "results" / "called_cells.tsv").write_text("barcode\nAAAA\nCCCC\n")
+    override = other / "called_cells.tsv"
+    override.write_text("barcode\nGGGG\nTTTT\n")
+    return sample, disc, override
+
+
+def test_evidence_uses_the_discoverys_called_cells_override(tmp_path):
+    """ARMS-1: evidence joins the same cell set as the discovery, not the sample's own."""
+    sample, disc, override = _called_cells_fixture(tmp_path)
+    prov = {
+        "called_cells_path": str(override),
+        "called_cells_sha256": discovery.sha256_file(override),
+    }
+    (disc / discovery.PROVENANCE_JSON).write_text(json.dumps(prov))
+    called, _ = discovery._discovery_called_cells(disc, sample)
+    assert called == ["GGGG", "TTTT"]
+    # no override recorded: the sample's own file, as before
+    (disc / discovery.PROVENANCE_JSON).write_text("{}")
+    assert discovery._discovery_called_cells(disc, sample)[0] == ["AAAA", "CCCC"]
+
+
+def test_evidence_refuses_called_cells_that_changed_since_the_discovery(tmp_path):
+    sample, disc, override = _called_cells_fixture(tmp_path)
+    prov = {"called_cells_path": str(override), "called_cells_sha256": "0" * 64}
+    (disc / discovery.PROVENANCE_JSON).write_text(json.dumps(prov))
+    with pytest.raises(DiscoveryError, match="differ from those the discovery used"):
+        discovery.build_star_evidence(disc, sample)
+    with pytest.raises(DiscoveryError, match="differ from those the discovery used"):
+        discovery.build_kb_evidence(disc, sample)
+
+
 def test_kb_input_check(tmp_path):
     hf = tmp_path / "a" / "host_filtered"
     _host_filtered(hf, 2)
