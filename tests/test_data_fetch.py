@@ -267,6 +267,7 @@ class TestFetchViralData:
             data_fetch.fetch_viral_data(
                 cache_dir=tmp_path / "cache",
                 url="https://example.org/panel.zip",
+                sha256="0" * 64,
             )
 
 

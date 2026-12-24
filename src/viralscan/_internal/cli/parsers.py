@@ -255,7 +255,7 @@ def _build_data_fetch_parser(subparsers: Any) -> None:
     fetch.add_argument(
         "--sha256",
         default=None,
-        help="Optional expected SHA-256 digest for the downloaded archive.",
+        help="Expected SHA-256 digest for the downloaded archive. Required with --url.",
     )
     fetch.add_argument(
         "--force",

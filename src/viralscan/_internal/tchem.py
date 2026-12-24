@@ -410,15 +410,17 @@ def install_tchem(
         got = hashlib.sha256(archive.read_bytes()).hexdigest()
         if got != expected:
             raise ViralScanError(f"{asset}: sha256 {got} does not match pinned {expected}.")
+        if not hasattr(tarfile, "data_filter"):
+            # Python 3.11.0-3.11.3 extract without path or link checks; do not fall back.
+            raise ViralScanError(
+                "Installing tchem needs tarfile.data_filter (Python 3.11.4 or newer)."
+            )
         dest.mkdir(parents=True, exist_ok=True)
         with tarfile.open(archive) as tar:
             for member in tar.getmembers():
                 member.name = member.name.split("/", 1)[1] if "/" in member.name else ""
                 if member.name:
-                    if hasattr(tarfile, "data_filter"):  # Python >= 3.10.12 / 3.11.4
-                        tar.extract(member, dest, filter="data")
-                    else:
-                        tar.extract(member, dest)
+                    tar.extract(member, dest, filter="data")
     link = resolved_prefix / "bin" / "tchem"
     link.parent.mkdir(parents=True, exist_ok=True)
     link.unlink(missing_ok=True)

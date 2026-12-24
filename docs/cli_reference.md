@@ -291,7 +291,7 @@ not built by `viralscan build ref`); with a manifest the viral gene list comes f
 |------|---------|-------------|
 | `--cache-dir PATH` | `~/.cache/viralscan/` | Cache root. GTF files are written to `PATH/data/`. |
 | `--url URL` | GitHub Releases archive URL | Override archive URL, mainly for tests or mirrors. |
-| `--sha256 DIGEST` | *(none)* | Optional expected SHA-256 digest for the downloaded archive. |
+| `--sha256 DIGEST` | *(none)* | Expected SHA-256 digest for the downloaded archive. Required with `--url`. |
 | `--force` | off | Re-download and replace cached GTF files. |
 | `--verbose` | off | DEBUG-level logging. |
 | `--quiet` | off | Warnings + errors only. |
