@@ -2597,6 +2597,8 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=DEFAULTS["multimap_pseudocount"],
         help=(
             "Positive pseudocount for weighted multimap allocation. "
+            "em-cell spreads it as one prior of this total mass over the cell; "
+            "the other weighted methods add it to each gene; em-cell-af ignores it. "
             f"Default: {DEFAULTS['multimap_pseudocount']}."
         ),
     )

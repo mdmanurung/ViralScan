@@ -302,8 +302,11 @@ def load_genes(genes_file, gene_names_file, n_genes):
         gene_ids = [line.strip() for line in f]
     with open(gene_names_file) as f:
         gene_names = [line.strip() for line in f]
-    assert len(gene_ids) == n_genes
-    assert len(gene_names) == n_genes
+    if len(gene_ids) != n_genes or len(gene_names) != n_genes:
+        raise ValueError(
+            f"Expected {n_genes} genes, found {len(gene_ids)} gene ids and "
+            f"{len(gene_names)} gene names."
+        )
     return gene_ids, gene_names
 
 
@@ -326,6 +329,13 @@ def load_transcripts(transcript_file, t2g_file):
     t2g = pd.read_csv(
         t2g_file, sep=r"\s+", header=None, usecols=[0, 1], names=["transcript", "gene"]
     )
+    n_genes_per_transcript = t2g.groupby("transcript")["gene"].nunique()
+    conflicts = n_genes_per_transcript[n_genes_per_transcript > 1]
+    if len(conflicts):
+        raise ValueError(
+            f"t2g maps {len(conflicts)} transcripts to more than one gene, "
+            f"for example {conflicts.index[0]}."
+        )
     t2g_map = dict(zip(t2g["transcript"], t2g["gene"]))
     return transcripts, t2g_map
 

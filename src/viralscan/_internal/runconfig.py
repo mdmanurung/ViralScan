@@ -16,6 +16,7 @@ See ``CONTEXT.md`` ("Run Config") for the vocabulary.
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields, replace
@@ -357,8 +358,10 @@ class RunConfig:
         multimap_pseudocount = float(
             cfg_in.get("multimap_pseudocount", DEFAULTS["multimap_pseudocount"])
         )
-        if multimap_pseudocount <= 0:
-            raise ValueError(f"multimap_pseudocount must be > 0, got {multimap_pseudocount}.")
+        if not (math.isfinite(multimap_pseudocount) and multimap_pseudocount > 0):
+            raise ValueError(
+                f"multimap_pseudocount must be > 0 and finite, got {multimap_pseudocount}."
+            )
         # An EM iteration budget of zero makes `range(1, max_iter + 1)` empty, so
         # em_gene_abundances/em_cell_abundances return their unconverged seed
         # weights while the H5AD still records multimap_method as an EM method.
@@ -372,8 +375,10 @@ class RunConfig:
                 "A budget below one returns unconverged seed weights labelled as an EM result."
             )
         multimap_em_tol = float(cfg_in.get("multimap_em_tol", DEFAULTS["multimap_em_tol"]))
-        if not multimap_em_tol > 0:
-            raise ValueError(f"multimap_em_tol must be > 0, got {multimap_em_tol}.")
+        if not (math.isfinite(multimap_em_tol) and multimap_em_tol > 0):
+            raise ValueError(
+                f"multimap_em_tol must be > 0 and finite, got {multimap_em_tol}."
+            )
         multimap_af_small_thresh = cfg_in.get("multimap_af_small_thresh")
         if multimap_af_small_thresh is not None:
             multimap_af_small_thresh = int(multimap_af_small_thresh)

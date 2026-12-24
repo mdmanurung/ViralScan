@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import math
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -668,8 +669,12 @@ def build_multimap_layers(
             "(a merged molecule has no single CB-UMI row)."
         )
     # --- EMAF-PARSIMONY-01 (end) ---
-    if pseudocount <= 0:
-        raise ValueError(f"multimap_pseudocount must be > 0, got {pseudocount}.")
+    if not (math.isfinite(pseudocount) and pseudocount > 0):
+        raise ValueError(
+            f"multimap_pseudocount must be > 0 and finite, got {pseudocount}."
+        )
+    if not (math.isfinite(em_tol) and em_tol > 0):
+        raise ValueError(f"multimap_em_tol must be > 0 and finite, got {em_tol}.")
     if method == "sibling-weighted" and sibling_groups is None:
         raise ValueError("sibling-weighted requires the run Virus Identity table.")
     sibling_identity_available = sibling_groups is not None
