@@ -51,6 +51,7 @@ from typing import Any, Optional
 import requests
 
 from viralscan._internal import kbparams, strand
+from viralscan._internal.contract import SCHEMA_VERSION
 from viralscan.errors import ViralScanError
 
 log = logging.getLogger("viralscan")
@@ -68,7 +69,6 @@ RETRIES = 3
 #: Free space must reach this multiple of the expected download before temp files are written.
 SPACE_FACTOR = 3
 MANIFEST = "fetch_manifest.json"
-SCHEMA_VERSION = "3.0.0"
 
 _ENA_ACCESSION = re.compile(r"^([SED]R[RXPS]\d{6,}|PRJ[EDN][A-Z]\d+|SAM[NED]A?\d+)$")
 _GEO_ACCESSION = re.compile(r"^(GSM|GSE)\d+$")

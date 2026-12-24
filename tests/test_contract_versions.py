@@ -5,6 +5,8 @@ import re
 from importlib import resources
 from pathlib import Path
 
+import pytest
+
 from viralscan._internal import contract, outputs
 
 SRC = Path(contract.__file__).resolve().parents[1]
@@ -16,7 +18,8 @@ def _schema(name: str) -> dict:
 
 def test_no_other_module_hard_codes_a_schema_version() -> None:
     pattern = re.compile(
-        r"""(schema_version|count_schema_version)["']?\]?\s*(=|!=|:)\s*["']3\.0\.0["']"""
+        r"""(schema_version|count_schema_version)["']?\]?\s*(=|!=|:)\s*["']3\.0\.0["']""",
+        re.IGNORECASE,
     )
     offenders = [
         str(path.relative_to(SRC))
@@ -41,6 +44,21 @@ def test_schemas_pin_the_contract_version() -> None:
     )
     layouts = _schema("run_manifest.schema.json")["properties"]["layout_version"]["enum"]
     assert tuple(layouts) == contract.SUPPORTED_LAYOUT_VERSIONS
+
+
+PINNED_SCHEMAS = (
+    "run_manifest.schema.json",
+    "run_complete.schema.json",
+    "evidence_manifest.schema.json",
+    "fetch_manifest.schema.json",
+    "positive_control_receipt.schema.json",
+    "positive_control_report.schema.json",
+)
+
+
+@pytest.mark.parametrize("name", PINNED_SCHEMAS)
+def test_every_pinned_schema_matches_the_contract_version(name: str) -> None:
+    assert _schema(name)["properties"]["schema_version"]["const"] == contract.SCHEMA_VERSION
 
 
 def test_run_manifest_schema_requires_the_fingerprint_and_options() -> None:
