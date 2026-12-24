@@ -165,10 +165,10 @@ def _run_host_loss(args: argparse.Namespace) -> None:
         _die(f"{lineage} is missing: the run was not made with --host-filter starsolo.")
     if not Path(args.truth).is_file():
         _die(f"--truth file does not exist: {args.truth}")
-    counts = lost_truth_counts(args.truth, str(lineage), args.viral_label, args.mixed_manifest)
     out = Path(args.output).resolve() if args.output else posthoc_dir(run_dir, "host_loss")
     args._posthoc_output = out
-    _require_fresh(out, args)
+    _require_fresh(out, args)  # before the heavy read: a refusal must not cost minutes
+    counts = lost_truth_counts(args.truth, str(lineage), args.viral_label, args.mixed_manifest)
     out.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": 1,
@@ -311,6 +311,9 @@ def _snakemake_run_command(snakefile_path: str, cores: int, config_file: str | P
         "--snakefile",
         snakefile_path,
         "all",
+        # A job killed mid-write (OOM, walltime) leaves an incomplete marker; without this
+        # flag the next --resume stops with IncompleteFilesException.
+        "--rerun-incomplete",
         "--cores",
         str(cores),
         "--quiet",
@@ -381,11 +384,18 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
             "(only <run-dir>/posthoc/... may be inside it)."
         )
 
-    source_config_rels = sorted(
-        path.relative_to(source_dir)
-        for path in source_dir.glob("*/config.yaml")
-        if (path.parent / "log" / "multimap.done").exists()
-    )
+    all_configs = sorted(path.relative_to(source_dir) for path in source_dir.glob("*/config.yaml"))
+    source_config_rels = [
+        rel for rel in all_configs if (source_dir / rel.parent / "log" / "multimap.done").exists()
+    ]
+    unfinished = [rel.parent.name for rel in all_configs if rel not in source_config_rels]
+    if source_config_rels and unfinished:
+        # The copy would carry these samples unchanged, with a config that points at the
+        # source, and the new run_complete.json would list them as finished.
+        _die(
+            f"Source run {source_dir} has samples without a completed multimap step: "
+            f"{', '.join(unfinished)}. Finish them with --resume first."
+        )
     if not source_config_rels:
         _die(
             f"No samples with a completed multimap step found under {source_dir}. "
@@ -396,9 +406,17 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
     # leave a half-built result tree that refuses a retry.
     for rel in source_config_rels:
         try:
-            RunConfig.load(source_dir / rel).with_overrides(**_rerun_overrides(args))
+            checked = RunConfig.load(source_dir / rel).with_overrides(**_rerun_overrides(args))
         except ValueError as exc:
             _die(f"Invalid rerun-multimap options for {rel.parent.name}: {exc}", 2)
+        # Detection reruns with the same fail-closed cell caller (REVIEW cli-5).
+        _check_cell_caller_tools(
+            _resolve_cell_calling(
+                str(checked.cell_calling or DEFAULTS["cell_calling"]).lower(),
+                checked.called_cells_file,
+            ),
+            checked.cell_caller_rscript or DEFAULTS["cell_caller_rscript"],
+        )
 
     if output_dir.exists():
         output_dir.rmdir()
@@ -437,17 +455,6 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
         log.info("[%s] Re-running multimap …", rel)
 
         cfg = RunConfig.load(config_yaml_path)
-
-        # Rerun re-runs detection, which calls the same fail-closed cell caller,
-        # so it needs the same preflight the quant path gets. The method comes
-        # from the source run's config rather than from argv.
-        _check_cell_caller_tools(
-            _resolve_cell_calling(
-                str(cfg.cell_calling or DEFAULTS["cell_calling"]).lower(),
-                cfg.called_cells_file,
-            ),
-            cfg.cell_caller_rscript or DEFAULTS["cell_caller_rscript"],
-        )
 
         # Update multimap parameters in the working copy. The trailing separator
         # matters: the Snakefile builds paths as f"{config['output']}log/...".
@@ -538,6 +545,8 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
         new_method=new_method,
         af_small_thresh=getattr(args, "multimap_af_small_thresh", None),
         af_resolution=_rerun_overrides(args).get("multimap_af_resolution"),
+        em_max_iter=args.multimap_em_max_iter,
+        em_tol=args.multimap_em_tol,
     ):
         log.warning(
             "no %s at %s to re-stamp; provenance still names the source run's allocation method",
@@ -625,6 +634,8 @@ def _rewrite_run_manifest(
     new_method: str,
     af_small_thresh: int | None = None,
     af_resolution: str | None = None,
+    em_max_iter: int | None = None,
+    em_tol: float | None = None,
 ) -> bool:
     """Re-stamp the run manifest for the method the rerun just applied.
 
@@ -659,6 +670,12 @@ def _rewrite_run_manifest(
             manifest["options"]["multimap_af_small_thresh"] = af_small_thresh
         else:
             manifest["options"].pop("multimap_af_small_thresh", None)
+    # REVIEW cli-4: a rerun --multimap-em-max-iter / --multimap-em-tol replaces the source's value.
+    if isinstance(manifest.get("options"), dict):
+        if em_max_iter is not None:
+            manifest["options"]["multimap_em_max_iter"] = em_max_iter
+        if em_tol is not None:
+            manifest["options"]["multimap_em_tol"] = em_tol
     if af_resolution is not None and isinstance(manifest.get("options"), dict):
         # EMAF-PARSIMONY-01: the default resolution is recorded as no key, like an unset flag.
         if af_resolution == DEFAULT_AF_RESOLUTION:
@@ -811,9 +828,12 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
             shutil.rmtree(out_dir, ignore_errors=True)
             backup.rename(out_dir)
         raise
-    shutil.rmtree(backup, ignore_errors=True)
     if provenance and provenance.get("status") == "too_few_shared_barcodes":
+        if backup.is_dir():  # the run cleared the old results before it gave up
+            shutil.rmtree(out_dir, ignore_errors=True)
+            backup.rename(out_dir)
         _die(f"hostresponse did not run: too few shared barcodes (see {out_dir}).")
+    shutil.rmtree(backup, ignore_errors=True)
     log.info("hostresponse complete. Results in %s", out_dir)
 
 
@@ -1848,16 +1868,26 @@ def _sample_id(s1_path: str) -> str:
     return Path(s1_path).name.split("_")[0]
 
 
+# Run-level folders: ``index`` is built by --reference. (An id never holds "_", so the
+# ``ncbi_reference`` folder cannot collide.)
+_RESERVED_SAMPLE_IDS = (POSTHOC_DIRNAME, "index")
+
+
 def _check_sample_ids(samples1: list[str]) -> None:
-    """Fail fast on a duplicate or reserved derived sample ID, before anything runs."""
+    """Fail fast on a duplicate, empty or reserved derived sample ID, before anything runs."""
     seen_ids: set[str] = set()
     for s1 in samples1:
         sid = _sample_id(s1)
-        if sid == POSTHOC_DIRNAME:
+        if not sid or sid.startswith("."):
             _die(
-                f"Derived sample ID '{sid}' is reserved for post-hoc outputs "
-                f"(<run-dir>/{POSTHOC_DIRNAME}/). Rename {Path(s1).name} so its prefix "
-                f"before the first '_' is not '{POSTHOC_DIRNAME}'."
+                f"Cannot derive a sample ID from {Path(s1).name}: the name before the "
+                "first '_' is empty or starts with '.'. Rename the file."
+            )
+        if sid in _RESERVED_SAMPLE_IDS:
+            _die(
+                f"Derived sample ID '{sid}' is reserved for run-level folders "
+                f"({', '.join(_RESERVED_SAMPLE_IDS)}). Rename {Path(s1).name} so its prefix "
+                f"before the first '_' is not '{sid}'."
             )
         if sid in seen_ids:
             _die(
@@ -1967,7 +1997,10 @@ def _build_kb_ref(
         str(prepared),
         str(kb_gtf),
     ]
-    resources = _run_kb_ref(command, index_dir)
+    try:
+        resources = _run_kb_ref(command, index_dir)
+    except subprocess.CalledProcessError as exc:
+        _die(f"kb ref failed (exit {exc.returncode}): {' '.join(command)}")
     record_reference_build(
         sequence_manifest,
         fasta=prepared,
@@ -2378,7 +2411,9 @@ def _run_subcommand(args: argparse.Namespace) -> None:
         run_config = _build_run_config(
             sample_args, outs, index, transcripts, s1, s2, checked=checked_options
         )
-        config_file = _write_run_config(run_config)
+        # A resume must not touch config.yaml's mtime: it is an input of kb_count, so a
+        # changed --cores (informational, not fingerprinted) would rerun every rule.
+        config_file = _write_run_config(run_config, keep_mtime=bool(args.resume))
         if args.resume:
             _migrate_gene_list(Path(outs))
             _migrate_intermediate_dirs(Path(outs))
