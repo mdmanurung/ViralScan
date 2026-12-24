@@ -161,6 +161,15 @@ def test_force_replaces_a_previous_demo(fake_pipeline) -> None:
     assert demo.run_demo(out, force=True) == 0
 
 
+def test_force_refuses_a_folder_the_demo_did_not_make(fake_pipeline, capsys) -> None:
+    _, out = fake_pipeline
+    (out / "inputs").mkdir(parents=True)
+    (out / "inputs" / "mine.fastq").write_text("keep me")
+    assert demo.run_demo(out, force=True) == 2
+    assert "not made by `viralscan demo`" in capsys.readouterr().err
+    assert (out / "inputs" / "mine.fastq").read_text() == "keep me"
+
+
 def test_cores_below_one_exits_2(monkeypatch) -> None:
     from viralscan._internal import menu
 

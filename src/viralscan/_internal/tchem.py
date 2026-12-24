@@ -106,7 +106,7 @@ def find_binary(explicit: Optional[str] = None) -> Optional[str]:
     """The ``tchem`` executable: ``--tchem-bin``, then ``$VIRALSCAN_TCHEM``, then ``PATH``."""
     for cand in (explicit, os.environ.get(ENV_BIN)):
         if cand:
-            return cand if os.access(cand, os.X_OK) else None
+            return cand if Path(cand).is_file() and os.access(cand, os.X_OK) else None
     return shutil.which("tchem")
 
 
@@ -239,6 +239,8 @@ def call(r1: str, r2: Optional[str], *, binary: str, whitelists: Optional[str]) 
         report = json.loads(proc.stdout)
     except ValueError as exc:
         raise TchemError(f"tchem did not write JSON: {exc}") from exc
+    if not isinstance(report, dict):
+        raise TchemError("tchem did not write a JSON object")
     emit = None
     if report.get("verdict") == "match":
         proc = _run(base + ["--emit", "kb"])
@@ -344,6 +346,12 @@ def second_opinion(
         return Opinion("unavailable", "tchem check is off")
     exe = find_binary(binary)
     if exe is None:
+        given = binary or os.environ.get(ENV_BIN)
+        if given:  # an explicit path that is not an executable file is a typo, not "absent"
+            reason = f"tchem binary {given!r} is not an executable file"
+            if mode == "require":
+                raise TchemError(reason)
+            return Opinion("unavailable", reason)
         if mode == "require":
             raise TchemError(
                 f"--tchem require but no tchem binary was found (--tchem-bin, ${ENV_BIN}, PATH)"
@@ -410,15 +418,17 @@ def install_tchem(
         got = hashlib.sha256(archive.read_bytes()).hexdigest()
         if got != expected:
             raise ViralScanError(f"{asset}: sha256 {got} does not match pinned {expected}.")
+        if not hasattr(tarfile, "data_filter"):
+            # Python 3.11.0-3.11.3 extract without path or link checks; do not fall back.
+            raise ViralScanError(
+                "Installing tchem needs tarfile.data_filter (Python 3.11.4 or newer)."
+            )
         dest.mkdir(parents=True, exist_ok=True)
         with tarfile.open(archive) as tar:
             for member in tar.getmembers():
                 member.name = member.name.split("/", 1)[1] if "/" in member.name else ""
                 if member.name:
-                    if hasattr(tarfile, "data_filter"):  # Python >= 3.10.12 / 3.11.4
-                        tar.extract(member, dest, filter="data")
-                    else:
-                        tar.extract(member, dest)
+                    tar.extract(member, dest, filter="data")
     link = resolved_prefix / "bin" / "tchem"
     link.parent.mkdir(parents=True, exist_ok=True)
     link.unlink(missing_ok=True)

@@ -290,8 +290,8 @@ not built by `viralscan build ref`); with a manifest the viral gene list comes f
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--cache-dir PATH` | `~/.cache/viralscan/` | Cache root. GTF files are written to `PATH/data/`. |
-| `--url URL` | GitHub Releases archive URL | Override archive URL, mainly for tests or mirrors. |
-| `--sha256 DIGEST` | *(none)* | Optional expected SHA-256 digest for the downloaded archive. |
+| `--url URL` | GitHub Releases archive URL | Override archive URL (mirrors, tests). Requires `--sha256`. |
+| `--sha256 DIGEST` | *(none)* | Expected SHA-256 digest of the archive. Required with `--url`. |
 | `--force` | off | Re-download and replace cached GTF files. |
 | `--verbose` | off | DEBUG-level logging. |
 | `--quiet` | off | Warnings + errors only. |
@@ -872,7 +872,7 @@ removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 | `--ncbi-api-key NCBI_API_KEY` | *(none)* | NCBI API key for higher E-utilities request rates with --ncbi-accession. Falls back to $NCBI_API_KEY. |
 | `--cache-dir PATH` | *(none)* | Root cache directory for ViralScan's fetched viral annotation panel. Default: $VIRALSCAN_CACHE or ~/.cache/viralscan/. |
 | `--detection-threshold DETECTION_THRESHOLD` | `1` | Minimum selected-method viral molecule estimate, summed over the called cells, required for a virus to pass the called-cell detection gate (see --detection-min-cells). Molecules in non-called barcodes (empty droplets) do not count and are reported as background_molecules. Default: 1. |
-| `--detection-min-cells N` | *(none)* | Minimum number of distinct called cells that must be infected (see --infected-min-molecules) for a virus to pass the detection gate. A virus seen only in the all-barcode screen is listed as a candidate, never dropped. With --cell-calling none every barcode counts as a called cell. Default: 1. |
+| `--detection-min-cells N` | `1` | Minimum number of distinct called cells that must be infected (see --infected-min-molecules) for a virus to pass the detection gate. A virus seen only in the all-barcode screen is listed as a candidate, never dropped. With --cell-calling none every barcode counts as a called cell. Default: 1. |
 | `--infected-min-molecules X` | `2.0` | A cell is infected for a virus when its summed allocated molecules across that virus's genes reach X. One rule for detection, cell-type enrichment and the UMAP. Cells with 0 < weight < X are counted as sub-threshold (infected_subthreshold_cells), not dropped. Fractional EM or multimapper weights make a bare 'greater than 0' rule too permissive. Default: 2.0. |
 | `--positive-control-gene GENE_ID` | *(none)* | Gene ID of a spike-in planted at a known molecule count. It is the only way to measure the k-mer capture term, and therefore the only way to turn 'no virus detected' into a certifiable negative rather than a sampling statement. Must be given together with --positive-control-molecules. |
 | `--positive-control-molecules N` | *(none)* | Molecules of --positive-control-gene planted in the library. Capture is measured as observed/N and reported in results/positive_control.json; capture=1.0 means no loss was measurable and implies nothing about sequence divergence. |
@@ -887,15 +887,15 @@ removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 | `--star-hostvirus-index PATH` | *(none)* | Directory of a finished `viralscan build star-index` index (must hold star_hostvirus_index.json). Required by --star-confirm. |
 | `--discover` | `False` | After the run completes, run `viralscan discover run` on every sample (Kraken2 on the host-unmapped reads, defaults --confidence 0.05 --minimum-hit-groups 4 --polya-trim), writing <output>/<sample>/posthoc/discovery/. Requires --host-filter and --kraken2-db; kraken2 and k2 on PATH. Never changes the primary results. |
 | `--kraken2-db DIR` | *(none)* | Kraken2 database directory for --discover (hash.k2d, opts.k2d, taxo.k2d). |
-| `--auto-evidence, --no-auto-evidence` | *(none)* | After detection, run `viralscan evidence` with host confirmation (minimap2 against host + viral) for every detected Anelloviridae genus, writing results/evidence/<genus>/. Needs --host-fasta, a viral-only FASTA (--viral-fasta, or viral.fa next to the index, as written by scripts/build_bundled_panel_ref.py), minimap2 and samtools, and multimapping. Re-reads the FASTQs once per genus. Opt-in, and stays so until ANELLO-PRIOR.3 closes. Default: off. |
+| `--auto-evidence, --no-auto-evidence` | `off` | After detection, run `viralscan evidence` with host confirmation (minimap2 against host + viral) for every detected Anelloviridae genus, writing results/evidence/<genus>/. Needs --host-fasta, a viral-only FASTA (--viral-fasta, or viral.fa next to the index, as written by scripts/build_bundled_panel_ref.py), minimap2 and samtools, and multimapping. Re-reads the FASTQs once per genus. Opt-in, and stays so until ANELLO-PRIOR.3 closes. Default: off. |
 | `--host-fasta FASTA` | *(none)* | Full host-genome FASTA for --auto-evidence's competitive alignment. |
 | `--viral-fasta FASTA` | *(none)* | Viral-only FASTA for --auto-evidence. Default: viral.fa next to the kb index. |
 | `--program-min-breadth N` | `2` | Distinct non-overlapping overlap groups required before a program is called. Counted in overlap groups rather than genes because EBV's latent and lytic ORFs share exonic sequence: on the EBV LCL run a naive per-gene comparison gives a latent:lytic ratio of 1.15 in a cell line defined by latency. Must be >= 1. Default: 2. |
 | `--program-latent-min-breadth N` | `1` | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: 1. |
 | `--program-min-molecules X` | `0.0` | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: 0.0. |
 | `--program-productive-min-molecules N` | `1` | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: 1. |
-| `--program-mixed-veto PROGRAMME_MIXED_VETO` | *(none)* | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule, today any for every virus), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: catalogue. |
-| `--program-mixed-veto-alpha A` | *(none)* | Per-cell significance level of the beta-binomial mixed veto, in (0, 1). Default: 0.01. |
+| `--program-mixed-veto PROGRAMME_MIXED_VETO` | `catalogue` | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule, today any for every virus), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: catalogue. |
+| `--program-mixed-veto-alpha A` | `0.01` | Per-cell significance level of the beta-binomial mixed veto, in (0, 1). Default: 0.01. |
 | `--min-counts MIN_COUNTS` | `1000` | Minimum total molecule count per cell (for UMAP QC). Default: 1000. |
 | `--min-genes MIN_GENES` | `200` | Minimum detected genes per cell (for UMAP QC filter). Default: 200. |
 | `--hvg-min-mean HVG_MIN_MEAN` | `0.0125` | Scanpy highly-variable-gene min_mean parameter. Default: 0.0125. |
@@ -911,7 +911,7 @@ removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 | `--knee-min-umi KNEE_MIN_UMI` | `10.0` | Lowest total UMI count a barcode needs to enter the barcode-rank knee estimate. Must be > 0. Only used with --cell-calling knee, which is sensitivity-only. Default: 10.0. |
 | `--cell-caller-rscript CELL_CALLER_RSCRIPT` | `Rscript` | Rscript executable that runs emptyDrops (needs R and DropletUtils). Only used with emptyDrops cell calling. Default: Rscript. |
 | `--multimap-method {conservative-em,conservative,em,equal}` | `host-conservative-em-cell-af` | How to allocate multi-gene EC counts. 'conservative-em' excludes host-virus ambiguous EC mass from viral genes and shares virus-virus and host-host ambiguous mass by a per-cell EM that follows each gene's unique support (recommended for combined host+virus references); 'conservative' excludes host-virus ambiguous EC mass from viral genes and splits the rest equally (the default before 2026-12-01); 'em' iterates the allocation using cell-local evidence; 'equal' splits reads equally (fast, unbiased first pass). Use 'viralscan rerun multimap' to switch methods after the run without redoing the pseudoalignment. Default: conservative-em. |
-| `--multimap-pseudocount MULTIMAP_PSEUDOCOUNT` | `1.0` | Positive pseudocount for weighted multimap allocation. Default: 1.0. |
+| `--multimap-pseudocount MULTIMAP_PSEUDOCOUNT` | `1.0` | Positive pseudocount for weighted multimap allocation. em-cell spreads it as one prior of this total mass over the cell; the other weighted methods add it to each gene; em-cell-af ignores it. Default: 1.0. |
 | `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for the EM methods (conservative-em, em). Default: 100. |
 | `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for the EM methods (conservative-em, em). Default: 1e-06. |
 | `--multimap-af-small-thresh N` | *(none)* | (conservative-em) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally, as alevin-fry resolves cells below its --small-thresh (default 100) without EM. Default: off (every cell is fitted). |
@@ -923,23 +923,23 @@ removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 | `--host-filter-star-params HOST_FILTER_STAR_PARAMS` | *(none)* | STAR filter parameter set for --host-filter starsolo. 'pinned' (the default) removes only near-identical, near-full-length host alignments (at most 4 mismatches, 90% of the read aligned, up to 20 loci). 'star-default' uses STAR's own defaults (10 mismatches, 66% aligned, up to 10 loci). Both are passed explicitly and recorded in host_filter_audit.tsv. |
 | `--host-index PATH` | *(none)* | Path to the STAR host-genome directory required by --host-filter, built with STAR --runMode genomeGenerate. |
 | `--host-h5ad PATH` | *(none)* | Path to a host gene-expression h5ad file (cells × host genes, log-normalised or raw). When provided, ViralScan trains per-virus logistic regression models predicting virus presence from host gene expression (Luebbert et al. 2025 approach) and writes results to <output>/results/hostresponse/. Only the run's called cells (results/called_cells.tsv) are used. |
-| `--hostresponse-cv HOSTRESPONSE_CV` | *(none)* | CV scheme (default: auto). auto = group-disjoint CV on --groups, or on the one donor/sample-like obs column if there is exactly one, else cell-level CV with a leakage warning (also if group CV cannot run on that auto-selected column); cell = legacy cell-level CV (a donor can span train and test); group = group-disjoint CV, requires --groups, fails closed. |
+| `--hostresponse-cv HOSTRESPONSE_CV` | `auto` | CV scheme (default: auto). auto = group-disjoint CV on --groups, or on the one donor/sample-like obs column if there is exactly one, else cell-level CV with a leakage warning (also if group CV cannot run on that auto-selected column); cell = legacy cell-level CV (a donor can span train and test); group = group-disjoint CV, requires --groups, fails closed. |
 | `--hostresponse-groups HOSTRESPONSE_GROUPS` | *(none)* | obs column declaring donor/sample groups; used by --cv group and --cv auto (ignored, with a warning, under --cv cell). |
-| `--hostresponse-cv-folds HOSTRESPONSE_CV_FOLDS` | *(none)* | Number of group-disjoint folds (default: 5). |
+| `--hostresponse-cv-folds HOSTRESPONSE_CV_FOLDS` | `5` | Number of group-disjoint folds (default: 5). |
 | `--hostresponse-cell-type-column HOSTRESPONSE_CELL_TYPE_COLUMN` | *(none)* | obs column used for cell-type baselines and strata. |
 | `--hostresponse-cell-types HOSTRESPONSE_CELL_TYPES` | *(none)* | Declared cell types to analyze separately (space- or comma-separated). |
 | `--hostresponse-panel-in-fold, --no-hostresponse-panel-in-fold` | *(none)* | Fit the selection-frequency panel within each training fold. |
-| `--hostresponse-permutations HOSTRESPONSE_PERMUTATIONS` | *(none)* | Structured-null replicates (default: 0). |
+| `--hostresponse-permutations HOSTRESPONSE_PERMUTATIONS` | `0` | Structured-null replicates (default: 0). |
 | `--hostresponse-permutation-unit HOSTRESPONSE_PERMUTATION_UNIT` | *(none)* | Explicit exchangeability unit for the null. |
 | `--hostresponse-permutation-block HOSTRESPONSE_PERMUTATION_BLOCK` | *(none)* | obs column restricting label exchangeability. |
-| `--hostresponse-min-negative-cells HOSTRESPONSE_MIN_NEGATIVE_CELLS` | *(none)* | Minimum negative cells per stratum (default: 10). |
-| `--hostresponse-min-groups HOSTRESPONSE_MIN_GROUPS` | *(none)* | Minimum groups per stratum (default: 2). |
-| `--hostresponse-n-seeds N` | *(none)* | Number of random seeds for the multi-seed L2 logistic regression, 1-6 (default: 6). |
-| `--hostresponse-n-stab-iter N` | *(none)* | Iterations for randomized Lasso selection frequency (uncalibrated; default: 100). |
-| `--hostresponse-min-molecules N` | *(none)* | Per-cell positive label for host-response: a cell is virus-positive when its viral molecule estimate is >= N. Separate from --detection-threshold, which is the sample-level gate (default: 10). |
+| `--hostresponse-min-negative-cells HOSTRESPONSE_MIN_NEGATIVE_CELLS` | `10` | Minimum negative cells per stratum (default: 10). |
+| `--hostresponse-min-groups HOSTRESPONSE_MIN_GROUPS` | `2` | Minimum groups per stratum (default: 2). |
+| `--hostresponse-n-seeds N` | `6` | Number of random seeds for the multi-seed L2 logistic regression, 1-6 (default: 6). |
+| `--hostresponse-n-stab-iter N` | `100` | Iterations for randomized Lasso selection frequency (uncalibrated; default: 100). |
+| `--hostresponse-min-molecules N` | `10` | Per-cell positive label for host-response: a cell is virus-positive when its viral molecule estimate is >= N. Separate from --detection-threshold, which is the sample-level gate (default: 10). |
 | `--hostresponse-use-hvg, --no-hostresponse-use-hvg` | `True` | Use highly variable genes as features (default: on). --no-hostresponse-use-hvg uses all genes. |
-| `--hostresponse-stab-min-prob PROB` | *(none)* | Minimum uncalibrated selection frequency to flag a gene; a ranking threshold, not an error rate (default: 0.6). |
-| `--hostresponse-top-n-genes N` | *(none)* | Top N above-threshold genes to pass to pathway enrichment (default: 50). |
+| `--hostresponse-stab-min-prob PROB` | `0.6` | Minimum uncalibrated selection frequency to flag a gene; a ranking threshold, not an error rate (default: 0.6). |
+| `--hostresponse-top-n-genes N` | `50` | Top N above-threshold genes to pass to pathway enrichment (default: 50). |
 | `--hostresponse-label HOSTRESPONSE_LABEL` | *(none)* | Virus-support labeling strategy for hostresponse (default: raw = selected-method molecule estimate >= detection_threshold). 'cpm'/'fraction' normalize by measured host molecule depth but do not remove all depth confounding. |
 | `--hostresponse-depth-match` | `False` | Restrict hostresponse to a depth-matched cohort (removes depth as a design-level confounder). Recommended when depth_alone_auc is close to model_auc. |
 | `--hostresponse-mito-control, --no-hostresponse-mito-control` | `True` | Include %mito as a covariate in hostresponse depth-adjusted E-values (default: on). Disable with --no-hostresponse-mito-control if the host h5ad has no mitochondrial genes. |
@@ -1224,8 +1224,8 @@ the row not estimable.
 | `--n-seeds N` | *(none)* | Random seeds for multi-seed L2 regression, 1-6 (default: from config or 6). |
 | `--n-stab-iter N` | *(none)* | Selection-frequency (randomized-Lasso) iterations (default: from config or 100). |
 | `--use-hvg, --no-use-hvg` | `True` | Use highly variable genes as features (default: on). --no-use-hvg uses all genes. |
-| `--stab-min-prob P` | *(none)* | Min uncalibrated selection frequency to flag a gene; a ranking threshold, not an error rate (default: 0.6). |
-| `--top-n-genes N` | *(none)* | Top N above-threshold genes to pass to pathway enrichment (default: 50). |
+| `--stab-min-prob P` | `0.6` | Min uncalibrated selection frequency to flag a gene; a ranking threshold, not an error rate (default: 0.6). |
+| `--top-n-genes N` | `50` | Top N above-threshold genes to pass to pathway enrichment (default: 50). |
 | `--min-molecules N` | *(none)* | Minimum selected-method viral molecule estimate for the per-cell positive label (default: from config or 10). |
 | `--label LABEL` | `raw` | Candidate-support label: 'raw' (default, depth-confounded estimate>=threshold) or depth-normalized 'cpm'/'fraction' (prevalence-matched burden per host molecule). |
 | `--depth-match` | `False` | Restrict analysis to a coarsened-exact depth-matched cohort; this reduces measured total-depth imbalance but does not establish independence from depth confounding. |
@@ -1237,17 +1237,17 @@ the row not estimable.
 | `--force` | `False` | Write into --output although it already holds files (same-named files are replaced; nothing is deleted). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
-| `--cv CV` | *(none)* | CV scheme (default: auto). auto = group-disjoint CV on --groups, or on the one donor/sample-like obs column if there is exactly one, else cell-level CV with a leakage warning (also if group CV cannot run on that auto-selected column); cell = legacy cell-level CV (a donor can span train and test); group = group-disjoint CV, requires --groups, fails closed. |
+| `--cv CV` | `auto` | CV scheme (default: auto). auto = group-disjoint CV on --groups, or on the one donor/sample-like obs column if there is exactly one, else cell-level CV with a leakage warning (also if group CV cannot run on that auto-selected column); cell = legacy cell-level CV (a donor can span train and test); group = group-disjoint CV, requires --groups, fails closed. |
 | `--groups GROUPS` | *(none)* | obs column declaring donor/sample groups; used by --cv group and --cv auto (ignored, with a warning, under --cv cell). |
-| `--cv-folds CV_FOLDS` | *(none)* | Number of group-disjoint folds (default: 5). |
+| `--cv-folds CV_FOLDS` | `5` | Number of group-disjoint folds (default: 5). |
 | `--cell-type-column CELL_TYPE_COLUMN` | *(none)* | obs column used for cell-type baselines and strata. |
 | `--cell-types CELL_TYPES` | *(none)* | Declared cell types to analyze separately (space- or comma-separated). |
 | `--panel-in-fold, --no-panel-in-fold` | *(none)* | Fit the selection-frequency panel within each training fold. |
-| `--permutations PERMUTATIONS` | *(none)* | Structured-null replicates (default: 0). |
+| `--permutations PERMUTATIONS` | `0` | Structured-null replicates (default: 0). |
 | `--permutation-unit PERMUTATION_UNIT` | *(none)* | Explicit exchangeability unit for the null. |
 | `--permutation-block PERMUTATION_BLOCK` | *(none)* | obs column restricting label exchangeability. |
-| `--min-negative-cells MIN_NEGATIVE_CELLS` | *(none)* | Minimum negative cells per stratum (default: 10). |
-| `--min-groups MIN_GROUPS` | *(none)* | Minimum groups per stratum (default: 2). |
+| `--min-negative-cells MIN_NEGATIVE_CELLS` | `10` | Minimum negative cells per stratum (default: 10). |
+| `--min-groups MIN_GROUPS` | `2` | Minimum groups per stratum (default: 2). |
 
 <!-- END GENERATED -->
 

@@ -567,7 +567,10 @@ def test_star139_retry_clears_the_crashed_runs_leftovers(tmp_path, monkeypatch):
 
     monkeypatch.setattr(star_run.subprocess, "run", run)
     star_run.run_star(["STAR", "--soloCBwhitelist", "None"], tmp_path)
-    assert seen == [[True, True], [False, False]]  # gone before the retry started
+    assert seen == [
+        [False, True],
+        [False, False],
+    ]  # scratch gone before each start, Solo.out only before the retry
 
 
 @needs_samtools

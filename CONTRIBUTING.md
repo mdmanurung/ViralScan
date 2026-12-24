@@ -65,6 +65,18 @@ mypy src/viralscan
 3. Update `CHANGELOG.md` and any affected docs (`README.md`, `docs/`).
 4. Open the PR against `main`; CI runs lint + the test matrix.
 
+## Docs and generated files
+
+- `docs/cli_reference.md` flag tables are generated from the argparse parser. After you
+  change a flag or its help, run `PYTHONPATH=src python scripts/gen_cli_reference.py`
+  and commit the result; `--check` fails when the file is stale.
+- After a version bump run `python scripts/check_versions.py`, which checks that the
+  version strings agree.
+- Build the site with `pixi run -e docs docs`.
+- Maintainers track in-flight work in `PLAN.md` and update it in the same commit as the
+  change. Outside contributors may leave it to the maintainer, who resolves conflicts
+  there.
+
 ## Reporting issues
 
 Use the GitHub issue tracker:

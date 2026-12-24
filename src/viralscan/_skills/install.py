@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         "--dest",
         type=Path,
         default=None,
-        help="exact skills directory to install into (overrides --agent)",
+        help="exact skill directory to install into, for example .../skills/viralscan (overrides --agent)",
     )
     parser.add_argument(
         "--force",
@@ -167,10 +167,15 @@ def main(argv: list[str] | None = None) -> int:
             if not args.force:
                 print(f"{dest} already exists and differs; pass --force to overwrite", file=sys.stderr)
                 return 1
-            if dest.is_dir():
-                shutil.rmtree(dest)
-            else:
-                dest.unlink()
+            if not (dest.is_dir() and (dest / "SKILL.md").is_file()):
+                print(
+                    f"{dest} has no SKILL.md, so it is not an installed skill; "
+                    "refusing to delete it. Pass the skill directory itself "
+                    f"(for example .../skills/{SKILL_NAME}) or use --agent",
+                    file=sys.stderr,
+                )
+                return 1
+            shutil.rmtree(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source, dest)
     except (OSError, RuntimeError, ValueError) as error:

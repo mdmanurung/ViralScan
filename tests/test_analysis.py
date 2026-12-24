@@ -535,6 +535,19 @@ class TestAnalysisReadsTheBuildManifest:
         result = analysis.obtain_gtf(self._config(tmp_path, gtf=str(user_gtf)))
         assert result == {"NC_A.1_gene1", "NC_USER"}
 
+    def test_gzipped_custom_gtf_is_read(self, tmp_path: Path, no_panel) -> None:
+        import gzip
+
+        from viralscan._internal.scripts import analysis
+        from viralscan._internal.virus_identity import write_build_manifest
+
+        write_build_manifest(tmp_path / "index.idx", ["ENSG1.1"], ["NC_A.1_gene1"])
+        user_gtf = tmp_path / "custom.gtf.gz"
+        with gzip.open(user_gtf, "wt", encoding="utf-8") as handle:
+            handle.write('NC_USER\t.\tgene\t1\t100\t.\t+\t.\tgene_id "NC_USER";\n')
+        result = analysis.obtain_gtf(self._config(tmp_path, gtf=str(user_gtf)))
+        assert result == {"NC_A.1_gene1", "NC_USER"}
+
     def test_no_manifest_keeps_the_panel_path(self, tmp_path: Path, monkeypatch) -> None:
         from viralscan._internal.scripts import analysis
 

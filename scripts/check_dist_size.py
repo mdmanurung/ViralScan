@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CAT-13: fail if any built wheel/sdist exceeds the size limit (default 60 MB)."""
+"""CAT-13: fail if any built wheel/sdist exceeds the size limit (default 60 MB policy cap)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-DEFAULT_LIMIT_MB = 60.0  # PLAN CAT-13: PyPI's 60 MB project limit
+DEFAULT_LIMIT_MB = 60.0  # PLAN CAT-13: policy cap, below PyPI's 100 MiB per-file default
 
 
 def oversized(dist_dir: Path, limit_mb: float) -> list[tuple[Path, float]]:

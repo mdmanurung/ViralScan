@@ -61,3 +61,17 @@ def test_agent_claude_and_codex_destinations(
 
 def test_no_args_returns_nonzero() -> None:
     assert skill_install.main([]) == 1
+
+
+def test_force_refuses_to_wipe_a_directory_that_is_not_a_skill(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A skills directory holds other skills and has no SKILL.md of its own.
+    skills = tmp_path / "skills"
+    (skills / "other-skill").mkdir(parents=True)
+    keep = skills / "other-skill" / "SKILL.md"
+    keep.write_text("keep me", encoding="utf-8")
+
+    assert skill_install.main(["--force", "--dest", str(skills)]) == 1
+    assert keep.read_text(encoding="utf-8") == "keep me"
+    assert "SKILL.md" in capsys.readouterr().err

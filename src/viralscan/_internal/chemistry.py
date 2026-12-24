@@ -101,11 +101,16 @@ def _explicit_geometry(technology: str) -> tuple[int, int, int, int, int, int]:
             bc, umi, _seq = technology.split(":")[:3]
             cb_file, bcs, bce = (int(x) for x in bc.split(","))
             umi_file, umis, umie = (int(x) for x in umi.split(","))
-            return bce - bcs, umie - umis, cb_file, bcs, umi_file, umis
         except (ValueError, IndexError) as exc:
             raise ValueError(
                 f"Cannot parse barcode geometry from -x {technology!r}: {exc}"
             ) from exc
+        if bce <= bcs or umie <= umis or min(bcs, umis) < 0:
+            raise ChemistryError(
+                f"-x {technology!r}: each start must be >= 0 and each end greater than its "
+                "start (an open-ended end of 0 is not supported by the read-level paths)"
+            )
+        return bce - bcs, umie - umis, cb_file, bcs, umi_file, umis
     raise ValueError(
         f"Unknown technology {technology!r}; add it to CHEMISTRIES or pass an "
         "explicit 'bc:umi:seq' geometry string."

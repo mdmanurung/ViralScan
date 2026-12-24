@@ -49,7 +49,8 @@ def run(ctx: RunContext, identity_tsv: str, done_path: str) -> None:
     out = Path(config.output)
     work = out / "intermediate" / "star_hostvirus"
     index = config.star_hostvirus_index
-    assert index, "star_confirm runs only with a star_hostvirus_index"
+    if not index:
+        raise RuntimeError("star_confirm runs only with a star_hostvirus_index")
     from viralscan._internal.star_hostvirus import resolve_index_dir
 
     index = str(resolve_index_dir(index))

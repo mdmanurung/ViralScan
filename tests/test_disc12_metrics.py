@@ -58,7 +58,7 @@ def arm(run, cid, cands, cells):
     )
 
 
-def build(tmp_path, better_recovery=True, neg_fp_groups=2, fail=None):
+def build(tmp_path, better_recovery=True, neg_fp_groups=2, fail=None, neg_extra=None):
     run = tmp_path / "run"
     run.mkdir(parents=True)
     conds = []
@@ -70,7 +70,12 @@ def build(tmp_path, better_recovery=True, neg_fp_groups=2, fail=None):
             if cid == fail:
                 continue
             if lib == "NEG":
-                arm(run, cid, {201: (neg_fp_groups, 0), 9606: (9, 1)}, {"N1": {201: 1}})
+                arm(
+                    run,
+                    cid,
+                    {201: (neg_fp_groups, 0), 9606: (9, 1), **(neg_extra or {})},
+                    {"N1": {201: 1}},
+                )
             else:
                 boost = 2 if (conf == 0.1 and better_recovery) else 1
                 arm(run, cid, {200: (3 * boost, 1), 300: (1, 0), 10239: (1, 0), 201: (1, 0)},
@@ -129,3 +134,19 @@ def test_positive_without_truth_exits(tmp_path):
         m.main(
             ["--run", str(tmp_path / "run"), "--manifest", str(manifest), "--out", str(tmp_path)]
         )
+
+
+def test_candidate_with_no_groups_does_not_crash_the_run(tmp_path):
+    rows, dec = build(tmp_path, neg_extra={4999: (0, 0)})
+    assert "rule1" in dec and rows
+
+
+def test_rule1_is_not_assessed_when_a_grid_arm_lacks_a_library():
+    def a(lib, role, **kw):
+        return {"library": lib, "role": role, "status": "ok", **kw}
+
+    base = [a("POS", "positive_x", n_truth_called=3), a("NEG", "negative_x")]
+    partial = [a("POS", "positive_x", n_truth_called=3)]
+    by_config = {(0.05, 4, 1): base, (0.1, 4, 1): partial}
+    out = m.rule1(by_config, 3, lambda arm, k: 0)
+    assert out["result"] == "not_assessed"

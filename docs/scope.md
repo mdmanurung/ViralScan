@@ -69,7 +69,9 @@ The planted-truth validation of detection, specificity and limit of detection fo
 release line is not finished. This documentation describes how each output is
 computed and gives illustrative values. It does not report measured sensitivity or
 specificity on a validated benchmark. No minimum number of cells, donors or
-reads per cell has been validated, so the docs set none.
+reads per cell has been validated, so the docs set none. The detection defaults are
+provisional: `defaults_status` in `run_manifest.json` stays `provisional` until that
+validation closes and the defaults are approved, whatever the version string.
 
 ## Where to go next
 

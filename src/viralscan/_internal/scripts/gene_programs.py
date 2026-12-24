@@ -139,7 +139,7 @@ def _marker_matrix(
     def subset(layer: Any) -> Optional[sparse.csr_matrix]:
         if layer is None:
             return None
-        picked = layer[:, sources].tocoo()
+        picked = sparse.csr_matrix(layer[:, sources]).tocoo()
         cols = np.fromiter(
             (target_of_position[j] for j in picked.col),
             dtype=np.intp,
@@ -282,6 +282,12 @@ def run_one(
             cols = cols[cols >= 0]
             if len(cols) == 0:
                 raise ValueError(f"{virus}: no genes of this virus in the matrix for the veto's N")
+            outside = sorted({m.var_name for m in resolved} - set(genes_of_virus.get(virus, [])))
+            if outside:
+                raise ValueError(
+                    f"{virus}: marker(s) {outside[:3]} are not in the virus gene group "
+                    "that sets the veto's N, so molecules could exceed it"
+                )
             totals = np.asarray(adata.layers[EVIDENCE_LAYER][:, cols].sum(axis=1)).ravel()
             sel_totals = np.asarray(adata.X[:, cols].sum(axis=1)).ravel()
         # Call in bounded row blocks so only one block's call dicts are alive at a

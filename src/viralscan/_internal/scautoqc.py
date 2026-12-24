@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 import warnings
 from importlib.metadata import version
@@ -143,6 +144,10 @@ def _patch_sctk_gmm() -> None:
             # ponytail: accept after one warm-started round; sctk's `while not converged_`
             # loop never ends on a fit that cannot converge. Upgrade: raise max_iter per retry.
             self.converged_ = True
+            logging.getLogger("viralscan").warning(
+                "scAutoQC: a GMM did not converge and was accepted after one "
+                "warm-started round; the QC thresholds come from that fit."
+            )
             return self
 
     _pipeline.GaussianMixture = _WarmStartGMM

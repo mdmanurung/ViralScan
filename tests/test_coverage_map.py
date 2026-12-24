@@ -125,7 +125,7 @@ def test_transcript_map_suppresses_genome_overlay(evidence_dir, monkeypatch):
     monkeypatch.setattr(
         ev,
         "coverage_depth_points",
-        lambda bam: [dict(r, reference="NM_123.1") for r in original_depth(bam)],
+        lambda bam, region=None: [dict(r, reference="NM_123.1") for r in original_depth(bam)],
     )
     metadata = coverage_map_figure(evidence_dir, "NM_123.1", gtf)
     assert metadata["status"] == metadata["annotation_status"] == "transcript_reference"

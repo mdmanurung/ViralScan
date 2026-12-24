@@ -66,6 +66,7 @@ NOT_VIRALSCAN_FLAGS = {
     "--bind": "apptainer",
     "--build-context": "docker buildx",
     "--extra-index-url": "pip",
+    "--pre": "pip",
     "--rm": "docker run",
     "--cellranger": "tchem fetch_whitelists.sh",
     "--raw": "scripts/panel_integrity.py",

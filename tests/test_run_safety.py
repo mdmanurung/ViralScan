@@ -191,6 +191,7 @@ def test_overwrite_is_explicit_and_scoped(tmp_path: Path) -> None:
     args = _args(tmp_path)
     out = Path(args.output)
     out.mkdir()
+    (out / "run_manifest.json").write_text("{}")
     (out / "old").write_text("old")
     outside = tmp_path / "outside"
     outside.write_text("safe")
@@ -207,6 +208,7 @@ def test_overwrite_cancel_is_non_destructive(tmp_path: Path) -> None:
     args = _args(tmp_path)
     out = Path(args.output)
     out.mkdir()
+    (out / "run_manifest.json").write_text("{}")
     marker = out / "keep"
     marker.write_text("safe")
     with pytest.raises(RunSafetyError, match="cancelled"):

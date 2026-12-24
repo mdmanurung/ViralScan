@@ -37,6 +37,7 @@ from viralscan._internal.manifest_io import (
 )
 from viralscan._internal.manifest_io import write_manifest_atomic as _write_manifest_atomic
 from viralscan._internal.outputs import POSTHOC_DIRNAME, V3Outputs
+from viralscan._internal.utils import split_comma_paths
 from viralscan.errors import ViralScanError
 
 log = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ def run_in_group(
 
     SIGINT/SIGTERM reaching viralscan is forwarded to that whole process group (the
     tool and every child it started, e.g. kallisto under kb), so none is orphaned.
-    SIGTERM exits 143. Call from the main thread only (``signal.signal``).
+    SIGTERM exits 143 and SIGHUP exits 129. Call from the main thread only (``signal.signal``).
     """
     pipe = subprocess.PIPE if capture_output else None
     proc = subprocess.Popen(command, start_new_session=True, stdout=pipe, stderr=pipe, env=env)
@@ -61,7 +62,15 @@ def run_in_group(
     def _on_sigterm(_signum: int, _frame: Any) -> None:
         sys.exit(143)
 
+    def _on_sighup(_signum: int, _frame: Any) -> None:
+        sys.exit(129)
+
     previous = signal.signal(signal.SIGTERM, _on_sigterm)
+    # A dropped ssh session sends SIGHUP; the child has its own session and would be orphaned.
+    # Under nohup SIGHUP is ignored; keep it ignored so the run survives the drop.
+    previous_hup = signal.getsignal(signal.SIGHUP)
+    if previous_hup is not signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, _on_sighup)
     try:
         stdout, stderr = proc.communicate()
     except (KeyboardInterrupt, SystemExit) as exc:
@@ -77,6 +86,8 @@ def run_in_group(
         raise
     finally:
         signal.signal(signal.SIGTERM, previous)
+        if previous_hup is not signal.SIG_IGN:
+            signal.signal(signal.SIGHUP, previous_hup)
     if check and proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, command, stdout, stderr)
     return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
@@ -105,7 +116,7 @@ class RunSafetyError(ViralScanError, RuntimeError):
     """Raised when output reuse would be unsafe or irreproducible."""
 
 
-#: "provisional" until G5 validates the detection defaults; "final" from rc (DEF-09).
+#: "provisional" until G5 closes and the defaults are approved (DEF-FREEZE-01), whatever the version.
 DEFAULTS_STATUS = "provisional"
 
 
@@ -220,7 +231,8 @@ def build_run_manifest(args: Any) -> dict[str, Any]:
         raw = getattr(args, field, None)
         if not raw:
             continue
-        for i, value in enumerate(str(raw).split(",")):
+        # Same split as validation (strip, drop empties), so every sample is hashed.
+        for i, value in enumerate(split_comma_paths(str(raw))):
             path = Path(value).expanduser().resolve()
             if path.is_file() or (field == "host_index" and path.is_dir()):
                 input_fingerprints[f"{field}:{i}"] = sha256_path(path)
@@ -546,6 +558,26 @@ def _release_run_lock(lock: Path, pid: int) -> None:
             lock.unlink()
 
 
+def _refuse_unsafe_overwrite(output_dir: Path, manifest: dict[str, Any]) -> None:
+    """Refuse a ``--force`` wipe of a directory that is not a run or holds its inputs."""
+    if not (output_dir / RUN_MANIFEST).is_file():
+        raise RunSafetyError(
+            f"Refusing --force: {output_dir} has no {RUN_MANIFEST}, so it is not a "
+            "ViralScan run and its contents would be lost. Choose another --output "
+            "or empty the directory by hand."
+        )
+    inside = sorted(
+        f"{key} ({value})"
+        for key, value in (manifest.get("input_paths") or {}).items()
+        if Path(value).resolve().is_relative_to(output_dir)
+    )
+    if inside:
+        raise RunSafetyError(
+            f"Refusing --force: input files lie inside {output_dir} and would be "
+            f"deleted: {', '.join(inside)}. Move them out or choose another --output."
+        )
+
+
 def prepare_output_directory(
     output_dir: Path,
     manifest: dict[str, Any],
@@ -640,6 +672,7 @@ def prepare_output_directory(
             "Output directory is non-empty. Use --resume for an identical run or "
             "--force to replace it."
         )
+    _refuse_unsafe_overwrite(output_dir, manifest)
     if not yes:
         answer = (
             confirm(f"Overwrite all contents of {output_dir}? Type 'yes' to continue: ")

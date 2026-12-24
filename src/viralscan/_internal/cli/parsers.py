@@ -250,12 +250,14 @@ def _build_data_fetch_parser(subparsers: Any) -> None:
     fetch.add_argument(
         "--url",
         default=None,
-        help="Override archive URL. Intended for tests or mirrors; defaults to GitHub Releases.",
+        help=(
+            "Override archive URL (mirrors, tests). Requires --sha256; defaults to GitHub Releases."
+        ),
     )
     fetch.add_argument(
         "--sha256",
         default=None,
-        help="Optional expected SHA-256 digest for the downloaded archive.",
+        help="Expected SHA-256 digest of the archive. Required with --url.",
     )
     fetch.add_argument(
         "--force",
@@ -2597,6 +2599,8 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=DEFAULTS["multimap_pseudocount"],
         help=(
             "Positive pseudocount for weighted multimap allocation. "
+            "em-cell spreads it as one prior of this total mass over the cell; "
+            "the other weighted methods add it to each gene; em-cell-af ignores it. "
             f"Default: {DEFAULTS['multimap_pseudocount']}."
         ),
     )

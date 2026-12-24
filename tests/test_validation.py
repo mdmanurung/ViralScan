@@ -526,3 +526,19 @@ def test_doctor_discovery_profile_checks_kraken_tools_only() -> None:
         assert doctor_report("discovery")["ok"] is True
     with pytest.raises(ValueError):
         doctor_report("bogus")
+
+
+def test_validate_run_reports_a_malformed_audit_value_instead_of_raising(tmp_path: Path) -> None:
+    """api-7: a non-numeric audit count escaped as ValueError and lost the report."""
+    run = _valid_run(tmp_path)
+    path = next(run.rglob("adata_multimap.h5ad"))
+    adata = ad.read_h5ad(path)
+    audit = dict(adata.uns["molecule_audit"])
+    audit["input_molecules"] = "not-a-number"
+    adata.uns["molecule_audit"] = audit
+    adata.write_h5ad(path)
+
+    report = validate_run(run)
+
+    assert report["ok"] is False
+    assert "schema_validation" in {issue["code"] for issue in report["issues"]}

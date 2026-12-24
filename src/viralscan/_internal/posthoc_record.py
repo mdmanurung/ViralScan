@@ -180,7 +180,11 @@ def effective_state(record: dict[str, Any]) -> str:
     state = str(record.get("state"))
     if state != "started":
         return state
-    if record.get("host") == socket.gethostname() and not _pid_alive(int(record.get("pid", -1))):
+    pid = record.get("pid")
+    # A missing, null or non-positive pid cannot be probed (kill(-1, 0) hits every process).
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return "unfinished"
+    if record.get("host") == socket.gethostname() and not _pid_alive(pid):
         return "interrupted"
     return "unfinished"
 

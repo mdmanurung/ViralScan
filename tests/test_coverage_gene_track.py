@@ -85,3 +85,23 @@ def test_mean_block_depth_binned_matches_unbinned():
     depth = [1.0, 1.0, 3.0, 3.0]  # bin_size 2 over 8 bp
     assert gt.mean_block_depth(depth, 2, [(1, 8)]) == pytest.approx(2.0)
     assert gt.mean_block_depth(depth, 2, [(4, 5)]) == pytest.approx(2.0)
+
+
+def test_mean_block_depth_clips_blocks_past_the_reference():
+    # gap-virus-identity-and-small-helpers-12: a GTF gene end beyond the reference
+    # length must not index past the depth array.
+    depth = [4.0, 4.0, 4.0]  # 3 bins of 10 bases
+    assert gt.mean_block_depth(depth, 10, [(1, 50)]) == pytest.approx(4.0)
+    assert gt.mean_block_depth(depth, 10, [(41, 50)]) == 0.0
+
+
+def test_read_gtf_rows_reads_gzip(tmp_path):
+    # gap-virus-identity-and-small-helpers-11: .gtf.gz is accepted elsewhere.
+    import gzip
+
+    path = tmp_path / "v.gtf.gz"
+    line = 'V1\tsrc\tgene\t1\t90\t.\t+\t.\tgene_id "g1";\n'
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        fh.write(line)
+    rows = gt.read_gtf_rows(path, ["V1"])
+    assert [(r.feature, r.start, r.end) for r in rows] == [("gene", 1, 90)]

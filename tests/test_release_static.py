@@ -131,7 +131,7 @@ def test_action_pin_check_rejects_mutable_tags_and_preserves_local_actions():
 )
 def test_actual_release_tag_step_preserves_latest_for_prereleases(tmp_path, tag, latest):
     workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
-    step = next(s for s in workflow["jobs"]["container"]["steps"] if s.get("id") == "meta")
+    step = next(s for s in workflow["jobs"]["promote"]["steps"] if s.get("id") == "meta")
     output = tmp_path / "output"
     subprocess.run(
         ["bash", "-eu", "-c", step["run"]],
@@ -318,10 +318,11 @@ def test_container_records_digest_and_tool_manifest_and_latest_is_stable_only():
     text = _steps_text(container)
     assert "release-assets/OCI_DIGEST" in text
     assert "release_parity.py versions" in text and "release-assets/tool-manifest.json" in text
-    meta = next(s for s in container["steps"] if s.get("id") == "meta")["run"]
+    promote = _release_jobs()["promote"]
+    meta = next(s for s in promote["steps"] if s.get("id") == "meta")["run"]
     assert meta.count(":latest") == 1 and "^v[0-9]+\\.[0-9]+\\.[0-9]+$" in meta
-    # the only push loop iterates the tags built from `meta`; nothing else names latest
-    assert text.count(":latest") == 1
+    # the container job only stages a sha tag; it never names latest or the version tag
+    assert ":latest" not in text and "steps.meta" not in text
     from scripts.release_parity import TOOL_VERSION_COMMANDS
 
     assert set(TOOL_VERSION_COMMANDS) == {
@@ -368,4 +369,17 @@ def test_container_audits_the_locked_product_environment_without_gating():
     assert step["continue-on-error"] is True
     assert "scripts/audit_locks.py --conda-lock environment.explicit.txt" in step["run"]
     assert "release-assets/lock-audit.txt" in step["run"]
-    assert "environment.full.explicit.txt" in step["run"]
+    # PKG-9: the dev lock is not replay-verified, so it is not attached to a release.
+    assert "environment.full.explicit.txt" not in step["run"]
+
+
+def test_public_tags_move_only_after_parity_and_pypi_publish():
+    # PKG-1: the container job pushes a staging sha tag; version and latest tags
+    # are applied by a final job that waits for parity and the PyPI upload.
+    jobs = _release_jobs()
+    assert {"parity", "publish"} <= set(jobs["promote"]["needs"])
+    assert jobs["promote"]["environment"] == "${{ needs.build.outputs.publish_environment }}"
+    assert jobs["promote"]["permissions"]["packages"] == "write"
+    staged = _steps_text(jobs["container"])
+    assert "sha-" in staged and "docker push" in staged
+    assert "steps.meta.outputs.tags" not in staged

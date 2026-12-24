@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare two ``reference_reproducibility.json`` files (PLAN REF-04).
 
-Exit 0 when the deterministic content is identical (``content_sha256`` and every
+Exit 2 when an input lacks ``content_sha256`` or ``content_files``. Exit 0 when the deterministic content is identical (``content_sha256`` and every
 per-file digest), 1 with one line per differing field otherwise. The binary
 kallisto ``.idx`` is deliberately not part of this audit; see
 the repro repo's reference maintenance notes.
@@ -33,14 +33,34 @@ def compare_reproducibility(first: dict[str, Any], second: dict[str, Any]) -> li
     return diffs
 
 
+def input_error(name: Path, audit: Any) -> str:
+    """Why *audit* cannot be compared, or an empty string when it can."""
+    if not isinstance(audit, dict):
+        return f"{name}: not a JSON object"
+    digest, files = audit.get("content_sha256"), audit.get("content_files")
+    if not isinstance(digest, str) or not digest:
+        return f"{name}: missing content_sha256"
+    if not isinstance(files, dict) or not files:
+        return f"{name}: missing or empty content_files"
+    return ""
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path)
     args = parser.parse_args(argv)
-    diffs = compare_reproducibility(
-        json.loads(args.first.read_text()), json.loads(args.second.read_text())
-    )
+    audits = [json.loads(path.read_text()) for path in (args.first, args.second)]
+    problems = [
+        input_error(path, audit)
+        for path, audit in zip((args.first, args.second), audits, strict=True)
+    ]
+    if any(problems):
+        for line in problems:
+            if line:
+                print(line, file=sys.stderr)
+        return 2
+    diffs = compare_reproducibility(*audits)
     for line in diffs:
         print(line)
     if not diffs:

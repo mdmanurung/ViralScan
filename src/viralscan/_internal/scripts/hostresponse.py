@@ -86,7 +86,11 @@ from viralscan._internal.run_safety import software_identity
 from viralscan._internal.scripts.cellcalling import CALLED_CELLS_TSV
 from viralscan._internal.utils import _sparse_row_block, setup_script_logging
 from viralscan._internal.virus_catalog import merged_name_map
-from viralscan._internal.virus_grouping import group_genes_by_identity, group_genes_by_virus, identity_path
+from viralscan._internal.virus_grouping import (
+    group_genes_by_identity,
+    group_genes_by_virus,
+    identity_path,
+)
 from viralscan._internal.virus_identity import TABLE_FILENAME, VirusIdentityTable
 
 #: Full host-called set written by detection for two-step and external-host runs.
@@ -362,6 +366,12 @@ def _detect_and_normalize(host_adata) -> None:
     raw_depth, depth_source = _resolve_raw_depth(host_adata)
     host_adata.obs["_raw_depth"] = raw_depth
     host_adata.uns["_raw_depth_source"] = depth_source
+    if depth_source == "X_log1p_not_raw":
+        log.warning(
+            "Host X is log1p-normalised and has no counts layer (X_log1p_not_raw): the "
+            "row sums are not library size, so depth filters, the depth baseline, the "
+            "depth covariates and %mito are not raw-count based. Add layers['counts']."
+        )
 
     if "log1p" in host_adata.uns:
         log.info(
@@ -487,6 +497,12 @@ def _balanced_split(pos_idx, neg_idx, depth, X, seed: int, top_depth_frac: float
     return X_train, y_train, X[pos_test], X[neg_test]
 
 
+_HVG_FALLBACK_MSG = (
+    "HVG selection failed in a training fold: this fold uses all genes, so folds "
+    "are not comparable."
+)
+
+
 def _hvg_mask(x_train: np.ndarray) -> np.ndarray:
     """Seurat highly-variable-gene mask computed on TRAINING cells only.
 
@@ -503,9 +519,11 @@ def _hvg_mask(x_train: np.ndarray) -> np.ndarray:
     except ValueError:
         # Degenerate training fold (e.g. an empty dispersion bin) — fall back to
         # using every gene for this fold rather than dropping the fold entirely.
+        log.warning(_HVG_FALLBACK_MSG)
         return np.ones(x_train.shape[1], dtype=bool)
     mask = tmp.var["highly_variable"].to_numpy()
     if not mask.any():
+        log.warning(_HVG_FALLBACK_MSG)
         return np.ones(x_train.shape[1], dtype=bool)
     return np.asarray(mask)
 
@@ -2793,6 +2811,11 @@ def _run_cohort(
                 diff_csv,
             )
             if do_enrichment:
+                log.warning(
+                    "[%s] Differential enrichment uses cell-level p-values with no donor "
+                    "term (donor_adjusted=False); donor or batch genes can dominate it.",
+                    virus,
+                )
                 sig_genes = diff_df.loc[diff_df["fdr"] < 0.05, "gene"].tolist()
                 # Enrichr needs symbols; map when a symbol table is available.
                 if symbol_map:
