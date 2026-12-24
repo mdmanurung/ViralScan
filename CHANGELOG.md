@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING for `sensitivity.tsv` readers: `informative_negative` is `false` on every run with the default gate (PLAN `LOD95-FLOOR-01`).** With `infected_min_molecules` 2.0 or `--detection-min-cells` above 1 the LOD95 is a pooled floor, so `lod95_is_floor` is `true` and `negative_blockers` carries `lod95-is-floor`. LOD95 values are unchanged. The tiny-run golden digest of `results/sensitivity.tsv` and `demo/expected_digests.json` changed with the new columns.
+
 ### Added
 
 - **`sensitivity.tsv` labels the LOD95 as a floor and blocks the informative negative when the cell rule is stricter (PLAN `LOD95-FLOOR-01`, review findings detection-1, science-1, science-2), output-changing.** The LOD95 is a pooled Poisson depth floor (about 3 expected observed molecules in the whole library), but a call needs `detection_min_cells` called cells that each hold `infected_min_molecules` molecules (default 2.0). New column `lod95_is_floor` is `true` when `infected_min_molecules` is above 1 or `detection_min_cells` is above 1. Then `informative_negative` is `false` and `negative_blockers` gains `lod95-is-floor`; `summary.txt` and `report.html` say the limit is a floor. No LOD95 number changes, and nothing else in the table changes for a run with one molecule in one cell. With the default gate, no row is an informative negative until the LOD models the cell rule.

@@ -232,7 +232,9 @@ the library, but a call needs `--detection-min-cells` called cells that each hol
 95 % probability of being reported, and `informative_negative` is `false` with
 the blocker `lod95-is-floor`. With the default gate that holds on every run; set
 the cell rule to one molecule in one cell to lift it. The measured capture also
-carries an exact 95 % interval (`capture_lo`, `capture_hi`). To make a negative certifiable:
+carries an exact 95 % interval (`capture_lo`, `capture_hi`).
+
+To make a negative certifiable:
 
 ```bash
 # plant a spike-in at a known abundance, then require it
