@@ -142,8 +142,10 @@ def test_read_filter_tables_use_lf_line_endings(tmp_path: Path) -> None:
     write_fastq(tmp_path / "in_R2.fastq.gz", [(f"{n}/2", r2) for n, _, r2 in pairs])
     out = tmp_path / "out"
     out.mkdir()
-    rf.filter_pairs(str(tmp_path / "in_R1.fastq.gz"), str(tmp_path / "in_R2.fastq.gz"), out, "10xv3")
-    assert b"\r" not in gzip.open(out / "fragment_lineage.tsv.gz").read()
+    rf.filter_pairs(
+        str(tmp_path / "in_R1.fastq.gz"), str(tmp_path / "in_R2.fastq.gz"), out, "10xv3"
+    )
+    assert b"\r" not in gzip.decompress((out / "fragment_lineage.tsv.gz").read_bytes())
     assert b"\r" not in (out / "read_filter_audit.tsv").read_bytes()
 
 
