@@ -105,7 +105,7 @@ class RunSafetyError(ViralScanError, RuntimeError):
     """Raised when output reuse would be unsafe or irreproducible."""
 
 
-#: "provisional" until G5 validates the detection defaults; "final" from rc (DEF-09).
+#: "provisional" until G5 closes and the defaults are approved (DEF-FREEZE-01), whatever the version.
 DEFAULTS_STATUS = "provisional"
 
 

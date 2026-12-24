@@ -121,6 +121,29 @@ versions and which output tables are affected.
 (upgrading-2x)=
 ## Upgrading from ViralScan 2.x
 
+These flat command names are removed. Each exits 2 and names its replacement
+(`REMOVED_COMMANDS` in `viralscan/_internal/cli/parsers.py`).
+
+| Removed | Use |
+|---------|-----|
+| `check-chemistry` | `check chemistry` |
+| `detect-chemistry` | `check chemistry` |
+| `check-whitelist` | `check whitelist` |
+| `validate-run` | `check run` |
+| `doctor` | `check env` |
+| `fetch-sra` | `data fetch-sra` |
+| `evidence-plot` | `evidence plot` |
+| `discover-collapse` | `discover collapse` |
+| `discover-states` | `discover states` |
+| `rerun-multimap` | `rerun multimap` |
+| `rerun-programs` | `rerun programs` |
+| `hostresponse` | `rerun hostresponse` |
+| `build-ref` | `build ref` |
+| `star-index` | `build star-index` |
+| `translated-index` | `build translated-index` |
+| `translated` | `discover translated` |
+| `host-loss` | `dev host-loss` |
+
 ViralScan 1.0 does **not** migrate legacy 2.x outputs in place. Pre-1.0 H5AD
 matrices and summary tables used incompatible read/UMI counting rules; rebuild
 references with `viralscan build ref` and re-run quantification from FASTQ.
