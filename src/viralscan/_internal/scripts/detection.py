@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple, Optional
@@ -274,6 +275,11 @@ def preprocessing(config, kb, file):
     return adata, found_genes, output, viral_accessions, detection_matrix, index_groups, identity
 
 
+def _file_safe(name):
+    """``name`` with path separators and reserved characters replaced by ``_``."""
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", str(name))
+
+
 def histogram(adata, found_genes, identity_table, outputpath, config, viral_count_matrix=None):
     """
     This function creates a histogram showing the gene IDs found sorted
@@ -349,7 +355,7 @@ def histogram(adata, found_genes, identity_table, outputpath, config, viral_coun
                 ax.set_xlabel("Allocated viral molecules")
                 ax.set_ylabel("Viral feature")
                 ax.set_title(f"{virus}", loc="left")
-                fig.savefig(f"{outputpath}/plots/{virus}_histogram.png", dpi=300)
+                fig.savefig(f"{outputpath}/plots/{_file_safe(virus)}_histogram.png", dpi=300)
                 plt.close(fig)
     return group_by_virus, detected_viral_genes
 
@@ -411,7 +417,7 @@ def super_expressor(
     )
     folder = Path(outputpath) / "plots"
     folder.mkdir(parents=True, exist_ok=True)
-    stem = folder / f"SuperExpressor_{virus}"
+    stem = folder / f"SuperExpressor_{_file_safe(virus)}"
     # Layout v3: the data files live in results/superexpressor/, only the PNG stays in plots/.
     data_stem = Path(outputpath) / "results" / "superexpressor" / stem.name
     data_stem.parent.mkdir(parents=True, exist_ok=True)
@@ -2597,7 +2603,7 @@ def main(config, kb, viral_accessions_file):
     write_group_summaries(rollup, outputpath)
     write_sensitivity_table(sensitivity_df, outputpath)
     write_cell_type_enrichment(cell_type_df, outputpath)
-    write_reference_provenance(config, viral_accessions, list(virus_stats.keys()), outputpath)
+    write_reference_provenance(config, viral_accessions, detected_names, outputpath)
     if should_write_multimap_evidence(config):
         write_multimap_evidence(multimap_evidence_df, outputpath)
 
