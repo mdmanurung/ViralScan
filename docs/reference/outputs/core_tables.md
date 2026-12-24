@@ -224,12 +224,14 @@ a zero otherwise cannot: *is there nothing there, or did we not look hard enough
 | `depth_only_sufficient` | The LOD95 at capture 1.0 (depth alone) is in the `informative` band (at most 0.01 per 10k). `NA` in the same runs | diagnostic flag |
 | `depth_sufficient` | The capture-adjusted `lod95_per_10k` is in the `informative` band. Legacy column, defined this way: it equals `depth_only_sufficient` for every row without a measured capture, and is stricter where capture costs depth. `NA` in the same runs | diagnostic flag |
 | `sensitivity_eligible` | `depth_sufficient` **and** `capture_measured`: an adequate, measured sensitivity estimate exists for the row. Says nothing about the result | diagnostic flag |
-| `informative_negative` | `sensitivity_eligible` **and not** `detected`. Always `false` for a called virus. Always `false` in the same runs | diagnostic flag |
-| `negative_blockers` | `;`-joined reasons `informative_negative` is false: `detected`, `capture-not-measured`, `depth-insufficient`, `depth-not-certifiable` (depth fields `NA`). Empty when it is true | diagnostic flag |
+| `informative_negative` | `sensitivity_eligible` **and not** `detected` **and not** `lod95_is_floor`. Always `false` for a called virus. Always `false` in the same runs | diagnostic flag |
+| `negative_blockers` | `;`-joined reasons `informative_negative` is false: `detected`, `capture-not-measured`, `depth-insufficient`, `depth-not-certifiable` (depth fields `NA`), `lod95-is-floor` (see `lod95_is_floor`). Empty when it is true | diagnostic flag |
 | `expected_molecules_at_1_per_10k` | Expected observed molecules for a virus at 1 estimated molecule per 10k host molecules (cf. `viral_molecules_per_10k_est`). `NA` in the same runs (virus-only index or unavailable gene identity) | model estimate |
 | `p_detect_at_1_per_10k` | Probability of clearing the threshold at that abundance. `NA` in the same runs | model estimate |
 | `p_zero_at_lod95` | ≈ 0.05 by construction; reported so the arithmetic is checkable | model estimate |
 | `notes` | Why the LOD is a bound rather than an estimate, when a row is zero, etc. | diagnostic flag |
+| `lod95_is_floor` | `true` when the run's detection gate asks for more than one molecule in one cell (`infected_min_molecules` above 1, the default is 2.0) or for more than one cell (`detection_min_cells` above 1). The LOD95 is then a pooled-library Poisson depth floor: it ignores that cell rule, so a virus at the limit is not guaranteed the stated 95 % probability of being reported. No LOD95 number changes; `informative_negative` is `false` and `negative_blockers` gains `lod95-is-floor`. `false` when both settings are 1 | diagnostic flag |
+| `capture_lo`, `capture_hi` | Exact (Clopper-Pearson) 95 % interval of `capture`, read as `observed` of `expected` planted molecules (`scipy.stats.binomtest(...).proportion_ci(method="exact")`). **Empty** when `capture` is empty, or when the recovered or planted count is not a whole number or the control over-recovered. Reported only: the LOD95 still uses the point estimate `capture` | model estimate |
 
 Two molecule counts, deliberately separate: **required true molecules**
 (`lod95_molecules`) is how many viral molecules must be present, **expected observed

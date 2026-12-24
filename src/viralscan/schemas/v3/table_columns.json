@@ -81,7 +81,10 @@
       "expected_molecules_at_1_per_10k",
       "p_detect_at_1_per_10k",
       "p_zero_at_lod95",
-      "notes"
+      "notes",
+      "lod95_is_floor",
+      "capture_lo",
+      "capture_hi"
     ],
     "viral_loci.tsv": [
       "gene_id",

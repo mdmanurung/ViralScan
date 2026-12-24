@@ -48,7 +48,10 @@ def _adata(index_kind, viral=VIRAL_MOLECULES, identity_source=None):
 def _record(index_kind, viral=VIRAL_MOLECULES, identity_source=None, detected=True):
     stats = {"V": {"viral_molecules_total_est": viral}} if detected else {}
     (rec,) = build_sensitivity_records(
-        _adata(index_kind, viral, identity_source), stats, RunConfig(), index_viruses=["V"]
+        _adata(index_kind, viral, identity_source),
+        stats,
+        RunConfig(infected_min_molecules=1.0),  # the cell rule is tested elsewhere
+        index_viruses=["V"],
     )
     return rec
 

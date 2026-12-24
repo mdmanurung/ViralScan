@@ -45,7 +45,13 @@ def _adata(spikein_molecules: float = 0.0, n_cells: int = 400, seed: int = 1) ->
 
 def _config(**kwargs) -> RunConfig:
     """A legacy control: no scope, so it maps to panel_mechanics and certifies no virus."""
-    base = {"positive_control_gene": SPIKEIN, "positive_control_expected_molecules": 100.0}
+    # the cell rule is tested in tests/test_lod95_floor_capture_ci.py; here a single molecule in a
+    # single cell keeps the LOD95 an exact limit so these tests can certify a negative
+    base = {
+        "positive_control_gene": SPIKEIN,
+        "positive_control_expected_molecules": 100.0,
+        "infected_min_molecules": 1.0,
+    }
     base.update(kwargs)
     return RunConfig(**base)
 

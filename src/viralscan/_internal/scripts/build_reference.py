@@ -2224,6 +2224,7 @@ def mask_low_complexity(fasta_in: Path, fasta_out: Path) -> bool:
             soft.append(dict(_fasta_records(out, upper=False)))
     masked: list[tuple[str, str]] = []
     dust_bp = targeted_bp = 0
+    n_before = sum(sequence.count("N") for _, sequence in raw)
     for identifier, sequence in raw:
         layers = [layer[identifier] for layer in soft]
         if any(len(layer) != len(sequence) for layer in layers):
@@ -2251,6 +2252,15 @@ def mask_low_complexity(fasta_in: Path, fasta_out: Path) -> bool:
         dust_bp,
         targeted_bp,
     )
+    n_masked = sum(sequence.count("N") for _, sequence in masked) - n_before
+    log.info("Masking stage: %d bases masked (N after minus N before).", n_masked)
+    if n_masked == 0:
+        # A small reference may have nothing to mask, so this is not an error here.
+        log.warning(
+            "Masking stage masked 0 bases of %d records. Expected for a small reference; "
+            "on a full panel it means the dustmasker pass did not run.",
+            len(masked),
+        )
     return True
 
 

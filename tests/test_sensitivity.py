@@ -347,6 +347,10 @@ class TestSensitivityRecord:
             "p_detect_at_1_per_10k",
             "p_zero_at_lod95",
             "notes",
+            # LOD95-FLOOR-01 and CAPTURE-CI-01 appended these three, after notes.
+            "lod95_is_floor",
+            "capture_lo",
+            "capture_hi",
         }
         assert tuple(row) == SENSITIVITY_COLUMNS
 
