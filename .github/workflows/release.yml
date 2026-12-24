@@ -184,7 +184,7 @@ jobs:
         # never gates; reviewed exceptions are in security/reviewed_exceptions.yaml.
         continue-on-error: true
         run: |
-          cp uv.lock environment.explicit.txt environment.full.explicit.txt security/reviewed_exceptions.yaml release-assets/
+          cp uv.lock environment.explicit.txt security/reviewed_exceptions.yaml release-assets/
           python scripts/audit_locks.py --conda-lock environment.explicit.txt 2>&1 | tee release-assets/lock-audit.txt
       - name: Record installed Python licence metadata
         run: |

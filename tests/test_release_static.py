@@ -369,7 +369,8 @@ def test_container_audits_the_locked_product_environment_without_gating():
     assert step["continue-on-error"] is True
     assert "scripts/audit_locks.py --conda-lock environment.explicit.txt" in step["run"]
     assert "release-assets/lock-audit.txt" in step["run"]
-    assert "environment.full.explicit.txt" in step["run"]
+    # PKG-9: the dev lock is not replay-verified, so it is not attached to a release.
+    assert "environment.full.explicit.txt" not in step["run"]
 
 
 def test_public_tags_move_only_after_parity_and_pypi_publish():
