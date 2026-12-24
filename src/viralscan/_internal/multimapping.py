@@ -670,9 +670,7 @@ def build_multimap_layers(
         )
     # --- EMAF-PARSIMONY-01 (end) ---
     if not (math.isfinite(pseudocount) and pseudocount > 0):
-        raise ValueError(
-            f"multimap_pseudocount must be > 0 and finite, got {pseudocount}."
-        )
+        raise ValueError(f"multimap_pseudocount must be > 0 and finite, got {pseudocount}.")
     if not (math.isfinite(em_tol) and em_tol > 0):
         raise ValueError(f"multimap_em_tol must be > 0 and finite, got {em_tol}.")
     if method == "sibling-weighted" and sibling_groups is None:

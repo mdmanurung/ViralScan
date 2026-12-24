@@ -376,9 +376,7 @@ class RunConfig:
             )
         multimap_em_tol = float(cfg_in.get("multimap_em_tol", DEFAULTS["multimap_em_tol"]))
         if not (math.isfinite(multimap_em_tol) and multimap_em_tol > 0):
-            raise ValueError(
-                f"multimap_em_tol must be > 0 and finite, got {multimap_em_tol}."
-            )
+            raise ValueError(f"multimap_em_tol must be > 0 and finite, got {multimap_em_tol}.")
         multimap_af_small_thresh = cfg_in.get("multimap_af_small_thresh")
         if multimap_af_small_thresh is not None:
             multimap_af_small_thresh = int(multimap_af_small_thresh)
