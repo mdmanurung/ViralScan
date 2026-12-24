@@ -443,14 +443,16 @@ def star_index(
 
     The manifest is written last, so a missing manifest means an unfinished build. An existing
     ``out_dir/index`` raises ``FileExistsError`` unless *force*, which removes it (and
-    ``out_dir/reference``) only if it holds one of our manifests.
+    ``out_dir/reference``) only if it holds one of our manifests or the STAR files of an
+    unfinished build (``Genome``, ``SA`` and ``genomeParameters.txt`` without a manifest).
     """
     out = Path(out_dir)
     index, ref = out / "index", out / "reference"
     if not prepare_only and index.exists() and any(index.iterdir()):
         if not force:
             raise FileExistsError(f"{index} is not empty; pass --force to rebuild it")
-        if not (index / INDEX_MANIFEST).exists():
+        unfinished = all((index / n).exists() for n in ("Genome", "SA", "genomeParameters.txt"))
+        if not (index / INDEX_MANIFEST).exists() and not unfinished:
             raise FileExistsError(f"{index} has no {INDEX_MANIFEST}; refusing to delete it")
         shutil.rmtree(index)
         shutil.rmtree(ref, ignore_errors=True)
