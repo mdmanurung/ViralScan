@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from viralscan._internal.gtf_reader import iter_gtf_fields, parse_attributes
+from viralscan._internal.utils import open_maybe_gzip
 
 #: Transcripts or genes longer than this are left out and counted. EBV latency transcripts
 #: span most of the genome and would hide every other box; 20 kb keeps all lytic genes.
@@ -75,7 +76,7 @@ def read_gtf_rows(path: str | Path, seqids: Iterable[str]) -> list[GtfRow]:
     """GTF rows of the given seqids with a feature type the gene track uses."""
     wanted = set(seqids)
     rows: list[GtfRow] = []
-    with open(path, encoding="utf-8") as handle:
+    with open_maybe_gzip(path, encoding="utf-8") as handle:
         for fields in iter_gtf_fields(handle, exact=True):
             if fields[0] not in wanted:
                 continue
@@ -171,8 +172,11 @@ def build_gene_models(
 def mean_block_depth(depth: Any, bin_size: int, blocks: Iterable[tuple[int, int]]) -> float:
     """Mean of binned depth over the bases of the blocks (1-based, inclusive)."""
     total = bases = 0.0
+    n_bins = len(depth)
     for start, end in blocks:
-        for position_bin in range((start - 1) // bin_size, (end - 1) // bin_size + 1):
+        # A gene end past the reference (GTF/FASTA version mismatch) is clipped.
+        last_bin = min((end - 1) // bin_size, n_bins - 1)
+        for position_bin in range((start - 1) // bin_size, last_bin + 1):
             low = max(start, position_bin * bin_size + 1)
             high = min(end, (position_bin + 1) * bin_size)
             total += depth[position_bin] * (high - low + 1)
