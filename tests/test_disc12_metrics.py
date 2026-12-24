@@ -70,8 +70,12 @@ def build(tmp_path, better_recovery=True, neg_fp_groups=2, fail=None, neg_extra=
             if cid == fail:
                 continue
             if lib == "NEG":
-                arm(run, cid, {201: (neg_fp_groups, 0), 9606: (9, 1), **(neg_extra or {})},
-                    {"N1": {201: 1}})
+                arm(
+                    run,
+                    cid,
+                    {201: (neg_fp_groups, 0), 9606: (9, 1), **(neg_extra or {})},
+                    {"N1": {201: 1}},
+                )
             else:
                 boost = 2 if (conf == 0.1 and better_recovery) else 1
                 arm(run, cid, {200: (3 * boost, 1), 300: (1, 0), 10239: (1, 0), 201: (1, 0)},
