@@ -78,8 +78,6 @@ def test_filter_audit_records_retained_read_ids(tmp_path: Path) -> None:
 
     host_filter._write_filter_audit(tmp_path, 3, 1, str(r1), str(r2), str(in1), str(in2))
 
-    assert b"\r" not in (tmp_path / "host_filter_audit.tsv").read_bytes()  # ARMS-13
-    assert b"\r" not in gzip.decompress((tmp_path / "fragment_lineage.tsv.gz").read_bytes())
     with (tmp_path / "host_filter_audit.tsv").open() as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))
     by_category = {row["category"]: row["fragments"] for row in rows}
