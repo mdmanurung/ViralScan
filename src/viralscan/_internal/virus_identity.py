@@ -747,7 +747,8 @@ def _resolve_genes(
                 t2g_path,
             )
     else:
-        assert cat is not None
+        if cat is None:
+            raise ValueError("A v3 t2g needs the virus catalogue to resolve its genes.")
         for gene_id, accession in t2g.accession.items():
             hit = cat.lookup(accession) if accession else None
             if hit is not None:
@@ -873,6 +874,16 @@ def build_identity_table(
         raise ValueError(
             f"No viral gene in the index {t2g_path}: none of its {len(genes)} genes has a "
             f"catalogued genome accession or appears in the viral GTF gene set.{detail}"
+        )
+    self_named = sorted(
+        g.gene_id for g in genes if g.status == LEGACY_PREFIX and g.virus_name == g.gene_id
+    )
+    if self_named and not t2g.legacy:
+        log.warning(
+            "%d viral gene(s) match no legacy prefix and are named by their own gene ID, "
+            "so each counts as its own virus (e.g. %s).",
+            len(self_named),
+            ", ".join(self_named[:5]),
         )
     if counts[UNCATALOGUED]:
         examples = sorted({g.genome_accession for g in genes if g.status == UNCATALOGUED})

@@ -382,3 +382,23 @@ def test_discover_defaults_centralized_and_match_parser() -> None:
     args = build_parser().parse_args(["discover", "run", "--run-dir", "r", "--kraken2-db", "db"])
     assert args.confidence == DEFAULTS["discover_confidence"]
     assert args.minimum_hit_groups == DEFAULTS["discover_minimum_hit_groups"]
+
+
+def test_alignment_only_rows_blank_detected_cell(tmp_path: Path) -> None:
+    # api-1: anello_align writes a blank `detected` for alignment-only rows.
+    sample_dir = _make_run(tmp_path)
+    (sample_dir / "results" / "viral_summary.tsv").write_text(
+        "virus_name\tdetected\tdetection_source\nEBV_g\tTrue\tkallisto\n"
+        "TTV_g\t\talignment_only\nHHV\tFalse\tkallisto\n"
+    )
+    (sample_dir / "results" / "viral_summary_core.tsv").write_text(
+        "virus_name\tdetected\nEBV_g\tTrue\nTTV_g\t\nHHV\tFalse\n"
+    )
+    ct_csv = tmp_path / "cell_types.csv"
+    pd.DataFrame({"barcode": ["AAAC", "AAAG", "AAAT"], "cell_type": ["B", "T", "T"]}).to_csv(
+        ct_csv, index=False
+    )
+    run = open_run(tmp_path)
+    assert list(run.detected()["virus_name"]) == ["EBV_g", "TTV_g"]
+    assert list(run.detected(core=False)["virus_name"]) == ["EBV_g", "TTV_g"]
+    run.enrichment(ct_csv)  # raised ValueError("Invalid detected value 'nan'")
