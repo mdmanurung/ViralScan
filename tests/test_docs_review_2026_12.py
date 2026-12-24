@@ -86,6 +86,7 @@ def test_multimapping_vignette_does_not_teach_em_global_as_the_example():
     cells = {i: "".join(c["source"]) for i, c in enumerate(nb["cells"])}
     how_to = next(s for s in cells.values() if "choosing the method" in s)
     assert "--multimap-method em-global" not in how_to
+    assert "--multimap-method em-cell" in how_to
     assert "stop-rule" in how_to
 
 
