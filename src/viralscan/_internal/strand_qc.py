@@ -296,6 +296,10 @@ def strand_qc_rows(
     reason, expected = "", ""
     if host_features is None:
         reason = "host_gtf_missing"
+    elif host_best and not any(
+        hit.ref.removeprefix("HOST|") in host_features for hit in host_best.values()
+    ):
+        reason = "host_gtf_contigs_not_in_bam"  # seqid style differs, e.g. 1 vs chr1
     elif used < MIN_HOST_BLOCKS:
         reason = "too_few_host_blocks"
     elif max(host["sense"], host["antisense"]) / used < MIN_ORIENTATION_FRACTION:
