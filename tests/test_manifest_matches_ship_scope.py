@@ -23,3 +23,13 @@ def test_docs_members_are_included_by_the_manifest() -> None:
     assert not missing, (
         f"in config/public_ship_scope.json sdist.members but not in MANIFEST.in: {missing}"
     )
+
+
+def test_sdist_ships_the_spec_the_image_lock_was_solved_from() -> None:
+    # environment.explicit.txt says it was solved from environment.image.yml.
+    members = json.loads((ROOT / "config" / "public_ship_scope.json").read_text())["sdist"][
+        "members"
+    ]
+    lines = (ROOT / "MANIFEST.in").read_text().splitlines()
+    assert "environment.image.yml" in members
+    assert "include environment.image.yml" in lines
