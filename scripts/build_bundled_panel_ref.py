@@ -83,7 +83,12 @@ def _dustmask_dir() -> str | None:
     return None
 
 
-def _dustmask_fasta_file(target: Path, level: int, windows: tuple[int, ...]) -> None:
+def _count_n(path: Path) -> int:
+    """Number of N bases in the sequence lines of a FASTA (headers are not counted)."""
+    return sum(seq.upper().count("N") for _, seq in _read_fasta(path))
+
+
+def _dustmask_fasta_file(target: Path, level: int, windows: tuple[int, ...]) -> int:
     """Hardmask a FASTA in place via NCBI dustmasker, merging several windows.
 
     The CAT-17 gate requires a masked panel: the deployed reference was 99.99%
@@ -97,6 +102,12 @@ def _dustmask_fasta_file(target: Path, level: int, windows: tuple[int, ...]) -> 
     identical bases.  Masking therefore runs at each window in *windows* and the
     results are merged as a union of masked positions, which is what the gate's
     own failure message prescribes ("windows 64 and 30, merged, masked to N").
+
+    Returns the N this pass added (N after minus N before). It is reported, not
+    enforced: dustmasker writes lowercase (soft) bases and only an ``N`` from a pass
+    survives the merge, so this count can be 0 while the later passes still mask
+    (review reference-1; merge behaviour is unchanged here). The build as a whole is
+    guarded by :func:`_require_masked_bases`.
     """
     binary = _dustmask_dir()
     if binary is None:
@@ -136,7 +147,22 @@ def _dustmask_fasta_file(target: Path, level: int, windows: tuple[int, ...]) -> 
         _merge_masked_fastas(original, passes, target)
         for p in passes:
             p.unlink()
+    n_masked = _count_n(target) - _count_n(original)
     original.unlink()
+    return n_masked
+
+
+def _require_masked_bases(n_masked: int) -> int:
+    """Raise when the whole masking stage of the panel build masked 0 bases (MASKED-GUARD-01).
+
+    On the full 393-GTF panel 0 masked bases means no masking pass ran. Returns *n_masked*.
+    """
+    if n_masked == 0:
+        raise RuntimeError(
+            "The masking stage masked 0 bases of the viral panel (N after minus N before): "
+            "no masking pass ran. The CAT-17 low-complexity gate needs a masked panel."
+        )
+    return n_masked
 
 
 def _mask_homopolymer_runs(target: Path, run_length: int) -> int:
@@ -788,8 +814,14 @@ def main() -> None:
             f"(level {args.dustmask_level}, windows {'+'.join(map(str, args.dustmask_windows))}) …",
             flush=True,
         )
-        _dustmask_fasta_file(viral_fa, args.dustmask_level, tuple(args.dustmask_windows))
-        print("  dustmask complete")
+        n_before = _count_n(viral_fa)
+        n_dust = _dustmask_fasta_file(viral_fa, args.dustmask_level, tuple(args.dustmask_windows))
+        print(f"  dustmask complete: {n_dust:,} base(s) masked to N")
+        if n_dust == 0:
+            print(
+                "  WARNING: the dustmasker pass added 0 N (its lowercase soft mask is not "
+                "merged as N); only the later passes mask this panel"
+            )
         n_masked = _mask_homopolymer_runs(viral_fa, args.homopolymer_run_length)
         print(
             f"  homopolymer runs >= {args.homopolymer_run_length} masked to N: {n_masked:,} base(s)"
@@ -804,6 +836,8 @@ def main() -> None:
                 f"  low-complexity 31-nt windows masked to N (Anelloviridae): "
                 f"{sum(lc.values()):,} base(s) in {len(lc)} record(s)"
             )
+        n_stage = _require_masked_bases(_count_n(viral_fa) - n_before)
+        print(f"  masking stage: {n_stage:,} base(s) masked to N in all (N after minus N before)")
     else:
         print("  WARNING: --no-dustmask; the CAT-17 gate will evaluate unmasked sequence")
     print(f"  viral.fa     → {viral_fa}")
