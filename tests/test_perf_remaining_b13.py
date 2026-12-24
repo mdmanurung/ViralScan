@@ -21,9 +21,7 @@ BODY = "ACGT" * 6
 def _content(path):
     # Gzip framing differs since READFILTER-SPEED-01 (one member per chunk); content must not.
     data = path.read_bytes()
-    data = gzip.decompress(data) if path.suffix == ".gz" else data
-    # arms-13: the candidate writes TSV tables with LF; the frozen oracle wrote CRLF.
-    return data.replace(b"\r\n", b"\n")
+    return gzip.decompress(data) if path.suffix == ".gz" else data
 
 
 def _run(fn, root, r1, r2, technology, mode):
