@@ -2,10 +2,10 @@
 
 One resolver (:func:`resolve_sample`) turns that pair into the sample directory. It reuses
 ``discovery.resolve_sample_dir``, the rule ``open_run`` uses: the run must be complete, and a
-run with several samples needs ``--sample``. Before 3.0.0b1 four verbs (``evidence``,
+run with several samples needs ``--sample``. Before 1.0.0rc1 four verbs (``evidence``,
 ``rerun-programs``, ``hostresponse``, ``host-loss``) took the sample directory itself as
 ``--run-dir``. That form still works, with a deprecation warning that names the replacement
-(``utils.deprecation_message``, removal 3.1.0).
+(``utils.deprecation_message``, removal 1.1.0).
 
 The freshness guard is ``run_safety.require_fresh_output`` (with ``refuse_primary_tree``). It
 is not repeated here: every verb writes under ``<sample>/posthoc/`` by default, and an
@@ -39,7 +39,7 @@ def resolve_sample(
     """The sample directory for ``--run-dir`` and ``--sample``; raises ``DiscoveryError``.
 
     ``run_dir`` is the run root. With ``sample_dir_ok`` it may also be one sample directory
-    (the form before 3.0.0b1): that prints a deprecation warning and returns it unchanged.
+    (the form before 1.0.0rc1): that prints a deprecation warning and returns it unchanged.
     """
     path = Path(run_dir).resolve()
     if sample_dir_ok and is_sample_dir(path):

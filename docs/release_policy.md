@@ -157,8 +157,8 @@ readers automatically fall back to the legacy paths, and `--resume` /
 The whole section is accepted, including the minimum of one MINOR release
 before removal. The mechanism is `viralscan.utils.deprecation_message` (the CLI prints it as a `viralscan: warning:`
 line) and `viralscan.utils.warn_deprecated` (a `FutureWarning` for a Python name). Both name the
-replacement and the first release that may remove the interface, `DEPRECATION_REMOVAL` (3.1.0 for
-anything deprecated in 3.0). `tests/test_deprecation.py` pins the wording.
+replacement and the first release that may remove the interface, `DEPRECATION_REMOVAL` (1.1.0 for
+anything deprecated in 1.0). `tests/test_deprecation.py` pins the wording.
 
 - A CLI flag, output column, config key or Python API name is deprecated
   by (a) emitting a warning that names the replacement and the first release in

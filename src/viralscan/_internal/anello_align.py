@@ -845,14 +845,26 @@ def merge_summary_rows(
     """Add ``SUMMARY_COLUMNS`` to every row, and rows for alignment-only viruses.
 
     * Non-anellovirus rows: ``detection_source = kallisto``, other columns NA.
-    * Anellovirus rows: evidence columns filled (0 when the branch ran and saw
-      nothing); ``kallisto+alignment`` when it holds >= 1 unique molecule.
+    * Anellovirus rows: count columns filled (0 when the branch ran and saw
+      nothing), ratio/identity/coverage/breadth columns ``""`` when nothing
+      aligned; ``kallisto+alignment`` when it holds >= 1 unique molecule.
     * An anellovirus with >= 1 unique alignment molecule but no kallisto row gets
       a new row, ``detection_source = alignment_only``, with *row_template*
       supplying the run-level fields (denominators) and kallisto counts at 0.
     """
     ran = status == STATUS_OK
-    zero = {c: 0 for c in SUMMARY_COLUMNS[2:]}
+    count_cols = frozenset(
+        {
+            "alignment_reads",
+            "alignment_unique_reads",
+            "alignment_molecules_unique",
+            "alignment_cells_unique",
+            "alignment_accessions",
+            "alignment_start_sites",
+            "alignment_splice_reads",
+        }
+    )
+    zero: dict[str, object] = {c: (0 if c in count_cols else "") for c in SUMMARY_COLUMNS[2:]}
     seen = set()
     out = []
     for row in rows:

@@ -116,7 +116,7 @@ REMOVED_OPTIONS = {
     "check-whitelist": _READS,
     "check-chemistry": _READS,
 }
-# Options removed in 3.0.0b1 because they changed nothing (PLAN FLAGS-01): subcommand -> {option: why}.
+# Options removed in 1.0.0rc1 because they changed nothing (PLAN FLAGS-01): subcommand -> {option: why}.
 # There is no alias; the message says what to do instead of argparse's "unrecognized arguments".
 _F1_WHY = (
     "it had no effect: `--reference` writes its own cdna.fa into <output>/index and a prebuilt "

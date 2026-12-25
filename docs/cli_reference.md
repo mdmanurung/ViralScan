@@ -808,9 +808,9 @@ Every post-hoc command takes `--run-dir RUN`, the run root (the `-o` directory o
 must be finished. `rerun multimap`, `check run` and `status` act on the whole run and take no
 `--sample`. `evidence plot` and `discover collapse` read published post-hoc directories, not a run.
 
-Before 3.0.0b1, `evidence`, `rerun programs`, `rerun hostresponse`, `dev host-loss` and `status` accepted a sample
+Before 1.0.0rc1, `evidence`, `rerun programs`, `rerun hostresponse`, `dev host-loss` and `status` accepted a sample
 directory as `--run-dir`. That form still works, prints `viralscan: warning: ... is deprecated; use
---run-dir RUN --sample NAME ...` on stderr, and is removed in 3.1.0. A post-hoc `--output` inside the
+--run-dir RUN --sample NAME ...` on stderr, and is removed in 1.1.0. A post-hoc `--output` inside the
 run's own tree, outside `posthoc/`, is refused with exit 1, `--force` included.
 
 ## Exit codes
