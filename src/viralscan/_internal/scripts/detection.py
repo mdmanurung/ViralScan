@@ -708,7 +708,7 @@ def _virus_summary_line(virus_name, stats) -> str:
     line = (
         f"{virus_name}: {stats['viral_molecules_total_est']} viral molecules estimated, "
         f"{stats['infected_called_cells']}/{stats['n_called_cells']} called cells with viral reads "
-        f"({stats['pct_infected_called']:.2f}%), "
+        f"({_na(stats['pct_infected_called'], '%')}), "
         f"{stats['infected_barcodes']}/{stats['n_barcodes']} {barcodes} "
         f"({_na(stats['pct_infected_barcodes'], '%')}), "
         f"{_na(stats['viral_molecules_per_10k_est'])} viral molecules/10k estimated."
@@ -1117,7 +1117,8 @@ def compute_stats(
         # Same stats restricted to called cells (real, non-empty droplets) — the
         # primary denominator. Empty droplets otherwise dilute pct_infected_barcodes.
         infected_called = int((infected_mask & called_mask).sum())
-        pct_infected_called = round(infected_called / n_called * 100, 4) if n_called else 0.0
+        # no called cell: the percentage is undefined, not 0 (a 0 reads as "none infected")
+        pct_infected_called = round(infected_called / n_called * 100, 4) if n_called else None
         # Called-cell gate (AUD-07): empty-droplet molecules are background, not evidence.
         called_umi = float(viral_umi_per_cell[called_mask].sum())
         background_umi = max(total_umi_raw - called_umi, 0.0)

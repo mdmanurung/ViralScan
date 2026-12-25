@@ -22,9 +22,9 @@ OLD_LAYER_NAMES = {
 }
 
 
-#: Earliest release that may remove an interface deprecated in 3.0 (docs/release_policy.md: one
+#: Earliest release that may remove an interface deprecated in 1.0 (docs/release_policy.md: one
 #: MINOR release after the one that deprecates it).
-DEPRECATION_REMOVAL = "3.1.0"
+DEPRECATION_REMOVAL = "1.1.0"
 
 
 def deprecation_message(old: str, new: str, removal: str = DEPRECATION_REMOVAL) -> str:

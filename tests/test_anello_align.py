@@ -210,6 +210,8 @@ def test_merge_ran_but_no_evidence_reports_zero():
         [_row("Alphatorquevirus")], {}, {"Alphatorquevirus"}, aa.STATUS_OK, {}
     )
     assert out[0]["alignment_reads"] == 0
+    assert out[0]["alignment_median_identity"] == ""
+    assert out[0]["alignment_breadth"] == ""
     assert out[0]["alignment_status"] == "ok"
 
 

@@ -21,11 +21,11 @@ build:
 
 requirements:
   host:
-    - python >=3.11
+    - python >=3.11,<3.13
     - pip
     - setuptools >=77.0
   run:
-    - python >=3.11
+    - python >=3.11,<3.13
     # external bioinformatics tools (provide the `kb`/`kallisto`/`bustools`/`STAR` and evidence/cell-calling binaries)
     - kb-python >=0.30.2
     - kallisto >=0.52.0
