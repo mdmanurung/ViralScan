@@ -61,7 +61,7 @@ def test_legacy_sample_dir_works_with_a_deprecation_warning(tmp_path, capsys):
     sample = (root / "S1").resolve()
     assert rundir.resolve_sample(sample, sample_dir_ok=True) == sample
     err = capsys.readouterr().err
-    assert "deprecated" in err and "3.1.0" in err
+    assert "deprecated" in err and "1.1.0" in err
     assert f"--run-dir {root.resolve()} --sample S1" in err
 
 
