@@ -25,7 +25,27 @@ def test_readme_evidence_is_a_group_and_scope_pages_are_linked():
     text = _read("README.md")
     assert "`viralscan evidence`" not in text
     for page in ("docs/scope.md", "docs/faq.md", "docs/release_policy.md"):
-        assert f"({page})" in text, page
+        assert f"https://github.com/mdmanurung/ViralScan/blob/main/{page})" in text, page
+
+
+def test_readme_has_no_relative_links_for_pypi_rendering():
+    text = _read("README.md")
+    # Strip fenced code blocks before scanning markdown link targets.
+    body = re.sub(r"```.*?```", "", text, flags=re.S)
+    targets = re.findall(r"\]\(([^)]+)\)", body)
+    assert targets
+    bad = [t for t in targets if not t.startswith(("https://", "http://", "#"))]
+    assert not bad, f"README.md has relative links that break on PyPI: {bad}"
+
+
+def test_current_docs_do_not_use_stale_3x_release_line_wording():
+    opt = _read("docs/reference/outputs/optional_arms.md")
+    assert "Before 3.0.0b1" not in opt
+    assert "until 3.1.0" not in opt
+    ev = _read("docs/reference/outputs/evidence_and_qc.md")
+    assert "tier in 3.0" not in ev
+    policy = _read("docs/release_policy.md")
+    assert "`>=3.11,<3.13`" in policy
 
 
 def test_pip_tier_names_the_native_tools_build_ref_and_evidence_need():

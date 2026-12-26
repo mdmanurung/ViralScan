@@ -159,6 +159,7 @@ analysis/**/*.bus
 .living/archive/
 /biomni_bundle/
 /HANDOFF*.md
+/REVIEW_*.md
 /SESSION_RESUME.md
 /Rplots.pdf
 /viralscan-analysis

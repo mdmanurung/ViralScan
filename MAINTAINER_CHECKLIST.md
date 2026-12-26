@@ -51,7 +51,7 @@ release OCI scanning remains a separate gate.
 
 ## Candidate and archives (`RC-01`–`RC-05`, `STB-02`)
 
-- [ ] Exact reviewed main SHA and RC-gate receipts: `<SHA and evidence>`
+- [ ] Exact reviewed main SHA and RC-gate receipts: `<SHA and evidence>` (pre-merge 2026-12-26 RC1 verification receipts recorded in `PLAN.md` `RC1-CLEAN-REPO-01`: 6,829 unit tests, 1 golden, 6/6 GTF corpus tests, 0 dangling symlinks, wheel 1.384 MB / sdist 1.547 MB, fresh-venv smoke + `viralscan demo` 16/16 digests, 91.45% unit coverage, CI floor raised to 80%; final candidate SHA sign-off remains owner-only)
 - [ ] External laboratories, contacts and tester-packet owner: `<fill in>`
 - [ ] Testers receive a pinned-commit installation reference before release artifacts exist: `<SHA and packet>`
 - [ ] Reference archive DOI/publication status verified (`REF-11`): `<evidence>`
