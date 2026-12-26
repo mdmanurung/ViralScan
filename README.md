@@ -3,7 +3,7 @@
 [![CI](https://github.com/mdmanurung/ViralScan/actions/workflows/ci.yml/badge.svg)](https://github.com/mdmanurung/ViralScan/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/mdmanurung/ViralScan/branch/main/graph/badge.svg)](https://app.codecov.io/gh/mdmanurung/ViralScan)
 [![PyPI](https://img.shields.io/pypi/v/ViralScan)](https://pypi.org/project/ViralScan/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/mdmanurung/ViralScan/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.11-blue)](https://pypi.org/project/ViralScan/)
 
 **ViralScan** quantifies viral RNA at single-cell resolution from paired-end
@@ -41,7 +41,7 @@ Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurun
 
 **Validation status:** the detection defaults are provisional (`defaults_status` in
 `run_manifest.json`) until the planted-truth validation (gate G5) closes. See
-[Scope and limits](docs/scope.md).
+[Scope and limits](https://github.com/mdmanurung/ViralScan/blob/main/docs/scope.md).
 
 ---
 
@@ -72,7 +72,7 @@ viralscan check env --profile pip
 The pip tier has no native tools. `viralscan build ref` needs `kb` and `dustmasker`
 unless you pass `--no-kb-ref --no-mask` (it then writes the FASTA and GTF but no index).
 `viralscan evidence run` needs `minimap2` and `samtools`; see
-[Installation](docs/installation.md).
+[Installation](https://github.com/mdmanurung/ViralScan/blob/main/docs/installation.md).
 
 ### Container
 
@@ -87,14 +87,14 @@ Any install also ships the `viralscan` agent skill: run
 it into that framework's skills directory, so an agent can answer questions about a run directory
 and pick the right CLI subcommand.
 
-See [Installation](docs/installation.md) for barcode whitelist setup, Pixi, and
+See [Installation](https://github.com/mdmanurung/ViralScan/blob/main/docs/installation.md) for barcode whitelist setup, Pixi, and
 Apptainer/Singularity instructions.
 
 ---
 
 ## Quickstart
 
-See [Run ViralScan](docs/quickstart.md) for the complete step-by-step guide:
+See [Run ViralScan](https://github.com/mdmanurung/ViralScan/blob/main/docs/quickstart.md) for the complete step-by-step guide:
 
 ```bash
 # 1. Build a combined host + virus kallisto index
@@ -146,33 +146,33 @@ summary = run.detected(core=True)
 adata = run.adata()
 ```
 
-See the [API reference](docs/api.md) for `Run`, `open_run`, `references`, and
+See the [API reference](https://github.com/mdmanurung/ViralScan/blob/main/docs/api.md) for `Run`, `open_run`, `references`, and
 error types.
 
 ---
 
 ## Documentation
 
-- [Installation](docs/installation.md)
-- [Quickstart](docs/quickstart.md)
-- [Reading Results](docs/results.md)
-- [Reference Panel](docs/reference_panel.md)
-- [Scope and limits](docs/scope.md)
-- [FAQ](docs/faq.md)
-- [Read-Level Evidence](docs/read_level_evidence.md)
-- [Optional & Post-Hoc Analyses](docs/optional_analyses.md)
-- [Examples & Vignettes](docs/vignettes/README.md)
-- [Release policy](docs/release_policy.md)
-- [CLI Reference](docs/cli_reference.md) · [Output Reference](docs/output_reference.md) · [API Reference](docs/api.md)
+- [Installation](https://github.com/mdmanurung/ViralScan/blob/main/docs/installation.md)
+- [Quickstart](https://github.com/mdmanurung/ViralScan/blob/main/docs/quickstart.md)
+- [Reading Results](https://github.com/mdmanurung/ViralScan/blob/main/docs/results.md)
+- [Reference Panel](https://github.com/mdmanurung/ViralScan/blob/main/docs/reference_panel.md)
+- [Scope and limits](https://github.com/mdmanurung/ViralScan/blob/main/docs/scope.md)
+- [FAQ](https://github.com/mdmanurung/ViralScan/blob/main/docs/faq.md)
+- [Read-Level Evidence](https://github.com/mdmanurung/ViralScan/blob/main/docs/read_level_evidence.md)
+- [Optional & Post-Hoc Analyses](https://github.com/mdmanurung/ViralScan/blob/main/docs/optional_analyses.md)
+- [Examples & Vignettes](https://github.com/mdmanurung/ViralScan/blob/main/docs/vignettes/README.md)
+- [Release policy](https://github.com/mdmanurung/ViralScan/blob/main/docs/release_policy.md)
+- [CLI Reference](https://github.com/mdmanurung/ViralScan/blob/main/docs/cli_reference.md) · [Output Reference](https://github.com/mdmanurung/ViralScan/blob/main/docs/output_reference.md) · [API Reference](https://github.com/mdmanurung/ViralScan/blob/main/docs/api.md)
 
 ---
 
 ## Citation
 
 If you use ViralScan in your research, please cite it using the metadata in
-[`CITATION.cff`](CITATION.cff) (Emma Vonk & Mikhael D. Manurung, Leiden
+[`CITATION.cff`](https://github.com/mdmanurung/ViralScan/blob/main/CITATION.cff) (Emma Vonk & Mikhael D. Manurung, Leiden
 University Medical Centre).
 
 ## License
 
-MIT License — see [`LICENSE`](LICENSE).
+MIT License — see [`LICENSE`](https://github.com/mdmanurung/ViralScan/blob/main/LICENSE).

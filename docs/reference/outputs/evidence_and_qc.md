@@ -103,7 +103,7 @@ it does not replace `viral_summary.tsv` or change its default schema.
 The default `multimap_method` is `host-conservative-em-cell-af` (keeps host-virus ambiguous
 mass off viral genes and shares the other ambiguous classes by a per-cell EM); use `host-conservative` for the earlier default or `equal` for an equal-allocation comparison. These are
 molecule-evidence tiers only. `probable` requires calibrated
-read-level evidence and is never assigned from molecule counts alone. There is no `strong` tier in 3.0.
+read-level evidence and is never assigned from molecule counts alone. There is no `strong` tier in 1.0.
 
 (evidence-tiers)=
 ### Probable tier (`viralscan.evidence_tiers`, PLAN `TIER-01`)
@@ -123,7 +123,7 @@ built to the frozen `calibration.threshold_search` contract in `ViralScan-reprod
   an unmeasured support fraction never reaches a tier. The molecule cut-off carries the same 1e-6 relative
   slack as `infected_masks` (`INFECTED_RELATIVE_TOLERANCE`), so 1.999999 molecules meets a cut-off of 2;
   `assign_tier` has no production caller yet, so no shipped output is affected;
-- there is no `strong` tier in 3.0 (user decision 2026-11-04). The grid defines only `probable`, and a
+- there is no `strong` tier in 1.0 (user decision 2026-11-04). The grid defines only `probable`, and a
   calibration result that carries a `strong` point is refused.
 
 Package tiers and the study claim levels (`scripts/adjudicate_candidates.py`, `level`) are separate scales. The
@@ -135,7 +135,7 @@ molecule-count rule, and a study level adds read-level evidence on top of its pa
 |-------------|-----------------------|
 | `L0` | `candidate` |
 | `L1` | `probable` |
-| `L2` | `probable` (the highest package tier; there is no `strong` tier in 3.0) |
+| `L2` | `probable` (the highest package tier; there is no `strong` tier in 1.0) |
 | `L3` | `probable` (the gene-programme gate has no package counterpart) |
 
 (molecule-assignments)=

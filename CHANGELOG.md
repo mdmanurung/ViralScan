@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Python support capped at `>=3.11,<3.13` (#362, `packaging-6`).** `pyproject.toml` (`requires-python`) and `conda-recipe/meta.yaml` now match the CI-tested Python versions (3.11 and 3.12); Python 3.13 is unsupported for 1.0.
+- **Deprecation removal target aligned to `1.1.0` (#362, `docs-2`, `api-10`).** `DEPRECATION_REMOVAL` and the CLI/release-policy deprecation notices now target `1.1.0` instead of the pre-rename `3.1.0`.
 - **BREAKING for `sensitivity.tsv` readers: `informative_negative` is `false` on every run with the default gate (PLAN `LOD95-FLOOR-01`).** With `infected_min_molecules` 2.0 or `--detection-min-cells` above 1 the LOD95 is a pooled floor, so `lod95_is_floor` is `true` and `negative_blockers` carries `lod95-is-floor`. LOD95 values are unchanged. The tiny-run golden digest of `results/sensitivity.tsv` and `demo/expected_digests.json` changed with the new columns.
 
 ### Added
@@ -19,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`pct_infected_called` is now `None` (`NA`) when `n_called_cells == 0` (#362, `detection-8`).** `viral_summary.tsv` leaves the cell blank and `summary.txt` / `report.html` render `NA` instead of `0.00%` when no cells are called.
+- **Unaligned anellovirus rows leave ratio, identity, coverage, and breadth columns blank (#362, `arms-4`).** `anello_align.merge_summary_rows` sets the 7 alignment count columns to `0` and the 10 ratio/identity/coverage/breadth columns to `""` for unaligned rows.
+- **Pre-1.0 code-review hardening pass (#353, #359).** Preserved ignored `SIGHUP` in `run_in_group` so `nohup` runs survive dropped sessions; fixed `--force` cleanup in `build star-index` and `discover run`, mixed gz/plain mate rejection in anellovirus alignment, and called-cell propagation in discovery evidence builders; added crash guards across evidence, counting, and downstream modules; streamed `build ref` inputs; hardened release-workflow and sdist checks; and refreshed current-facing documentation and vignettes.
 - **`viralscan discover translated --run-dir <run root>` works again (PLAN `E2E-TRRUNDIR-01`).** `translated` is a sample verb, so the command line replaces `--run-dir` by the sample directory before `run_translated` runs, and `run_translated` then looked for `run_manifest.json` inside that sample directory and stopped with "is not a completed ViralScan run". `_sample_config` now accepts a sample directory as well as a run root. Found by the showcase re-run of HHV-6B (`SRR20710641`).
 - **`scripts/build_bundled_panel_ref.py` runs again (PLAN `PANEL-REF-CACHEDIR-01`).** It passed the host cache directory to `fetch_host_cdna` by position, which has been keyword-only since the module move, so the build stopped after one minute.
 - **`build translated-index` leaves out PalmDB members that carry a sequencing adapter (PLAN `PALMDB-ADAPTER-01`), output-changing for new indexes.** PalmDB member `u226460` ends in the translated TruSeq read 2 adapter, so adapter read-through in R2 gave a "Picornaviridae" hit in 92% of barcodes of HHV-6B `SRR20710641` (93,056 matching reads in 4 M; the viral part of the protein had no read hit). A member is dropped when it shares 9 amino acids with the six-frame translation of a TruSeq, Nextera or 10x adapter, primer or template-switch oligo: 19 of 296,561 members (23 at 8 aa against 0.15 expected by chance, 19 at 9 aa against 0.01). The dropped members are listed in `reference/reference.json` and the count in `translated_index.json`; `--no-palmdb-adapter-filter` keeps them. Existing indexes are unchanged: rebuild to benefit.
