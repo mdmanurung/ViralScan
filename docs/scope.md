@@ -5,9 +5,13 @@ It states each limit once. The pages it links hold the detail.
 
 ## The question ViralScan answers
 
-For one single-cell RNA-seq library, how many corrected (cell barcode, UMI)
-molecules map to each virus in the reference panel, and in which called cells?
-The answer is a per-library, per-cell count with a configured detection gate
+For one single-cell RNA-seq library (`viralscan run`), how many corrected
+(cell barcode, UMI) molecules map to each virus in the reference panel, and in
+which called cells? For bulk RNA-seq (`viralscan bulk`), how many kallisto
+estimated fragments (`est_counts`), TPM, and RPM map to each indexed virus and
+viral gene, with fragment-level LOD95 sensitivity and optional competitive
+`minimap2` viral-vs-host read evidence?
+The answer is a per-library count with a configured detection gate
 ([Results](results.md)). It is not a diagnosis, a donor-level prevalence, or proof
 of infection.
 
@@ -62,6 +66,7 @@ ground truth. Treat their output as hypotheses to check with read-level evidence
 - `viralscan discover` (Kraken2 screening and collapse)
 - `viralscan discover translated` (six-frame protein search)
 - `--anello-align`
+- `viralscan bulk` (bulk RNA-seq quantification; default `--min-counts` 10 and `--min-genes` 1 are provisional)
 
 ## Validation status
 

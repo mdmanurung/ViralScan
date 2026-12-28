@@ -2277,6 +2277,17 @@ def _run_subcommand(args: argparse.Namespace) -> None:
         _run_check_whitelist_subcommand(args)
         return
 
+    if getattr(args, "_subcommand", None) == "bulk":
+        from viralscan._internal.bulk import BulkError, options_from_args, run_bulk
+
+        configure_logging(verbose=args.verbose, quiet=args.quiet)
+        try:
+            opts = options_from_args(args)
+            run_bulk(opts)
+        except BulkError as exc:
+            _die(str(exc), 2)
+        return
+
     if getattr(args, "_subcommand", None) == "check-chemistry":
         _run_check_chemistry_subcommand(args)
         return

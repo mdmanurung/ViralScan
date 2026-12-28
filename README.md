@@ -6,12 +6,12 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/mdmanurung/ViralScan/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.11-blue)](https://pypi.org/project/ViralScan/)
 
-**ViralScan** quantifies viral RNA at single-cell resolution from paired-end
-scRNA-seq FASTQ files. Powered by [kallisto | bustools](https://www.kallistobus.tools/)
+**ViralScan** quantifies viral RNA from single-cell RNA-seq (`viralscan run`) and
+bulk RNA-seq (`viralscan bulk`) FASTQ files. Powered by [kallisto | bustools](https://www.kallistobus.tools/)
 (`kb-python`) and Snakemake, it builds combined host + virus references, counts
-corrected `(cell barcode, UMI)` viral molecules, applies host-aware multimapping
-allocation, and produces per-virus and per-cell summary tables, an interactive
-HTML report, and SHA-256 provenance manifests.
+corrected `(cell barcode, UMI)` viral molecules (or fragment-level counts/TPM/RPM
+in bulk), applies host-aware multimapping allocation, and produces per-virus and
+per-cell summary tables, an interactive HTML report, and SHA-256 provenance manifests.
 
 ViralScan is developed at the [Leiden University Medical Centre (LUMC)](https://www.lumc.nl/).
 Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurung.github.io/ViralScan/)**.
@@ -36,6 +36,10 @@ Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurun
   (`--gene-programs` / `viralscan rerun programs`), host-response modelling
   (`viralscan rerun hostresponse`), and Kraken2 / translated discovery
   (`viralscan discover`).
+- **Bulk RNA-seq support (`viralscan bulk`)** — paired-end, single-end (`--single`),
+  or multi-sample (`--samplesheet`) quantification reusing the same combined host +
+  virus kallisto index, with fragment-level LOD95 sensitivity, HTML report, and
+  optional competitive `minimap2` viral-vs-host read evidence (`--evidence`).
 - **Clean Python API (`viralscan`)** — `open_run()`, `Run`, and
   `viralscan.references` for downstream analysis in notebooks and pipelines.
 

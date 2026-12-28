@@ -6,7 +6,7 @@ the installed version. This page documents the public CLI as of ViralScan
 
 <!-- BEGIN GENERATED: subcommands -->
 
-`run`, `status`, `demo`, `data`, `data fetch`, `data fetch-sra`, `data install-tchem`, `evidence`, `evidence run`, `evidence plot`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `discover translated`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
+`run`, `bulk`, `status`, `demo`, `data`, `data fetch`, `data fetch-sra`, `data install-tchem`, `evidence`, `evidence run`, `evidence plot`, `check`, `check chemistry`, `check run`, `check env`, `check whitelist`, `discover`, `discover run`, `discover collapse`, `discover states`, `discover translated`, `rerun`, `rerun multimap`, `rerun programs`, `rerun hostresponse`, `build`, `build ref`, `build star-index`, `build translated-index`, `dev`, `dev host-loss`
 
 <!-- END GENERATED -->
 
@@ -171,6 +171,62 @@ refuses a run whose accession now returns different bytes. A run that used any o
 newer inputs and was started on an earlier version has no matching fingerprint: finish it
 with `--force` rather than `--resume`. Plain runs that use none of them keep their
 fingerprint. `--ncbi-email` and `--ncbi-api-key` are not recorded in the manifest.
+
+---
+
+## `viralscan bulk` — bulk RNA-seq viral quantification
+
+```
+viralscan bulk [OPTIONS]
+```
+
+Quantify viral RNA from paired-end or single-end bulk RNA-seq FASTQs using ViralScan's
+combined host + virus kallisto index (`index.idx` and `t2g.txt` from `viralscan build ref`).
+Aggregates kallisto transcript `est_counts` and `tpm` to gene and virus level via
+`VirusIdentityTable`, computes fragment-level Poisson LOD95 sensitivity (`sensitivity.tsv`),
+and writes `viral_summary.tsv`, `viral_summary_core.tsv`, `viral_genes.tsv`,
+`combined_summary.tsv`, `summary.txt`, `report.html`, `run_manifest.json` (`modality: "bulk"`),
+and `run_complete.json`. Passing `--evidence` runs two-stage competitive `minimap2` viral-vs-host
+alignment per detected virus (writing `viral_reads.bam`, `fragment_verdicts.tsv`, `coverage.tsv`,
+`alignment_qc.tsv`, and `interpretation_flags.tsv` under `<sample>/posthoc/evidence/<virus>/`).
+
+<!-- BEGIN GENERATED: bulk -->
+
+| Flag | Default | Help |
+|------|---------|------|
+| `-o, --output DIR` | *required* | Output run directory. |
+| `-i, --index IDX` | *required* | Combined kallisto index. |
+| `-t, --transcripts T2G` | *required* | Transcript-to-gene (t2g) map. |
+| `--gtf GTF` | *(none)* | Viral panel GTF (optional when index build manifest is present). |
+| `--r1 FASTQ` | *(none)* | R1 (or single-end) FASTQ file. |
+| `--r2 FASTQ` | *(none)* | R2 FASTQ file (paired-end). |
+| `--sample NAME` | *(none)* | Sample name (single-sample). |
+| `--samplesheet TSV` | *(none)* | Multi-sample TSV/CSV with columns: sample, r1[, r2]. |
+| `--single` | `False` | Single-end bulk RNA-seq (uses --fragment-length and --fragment-sd). |
+| `--fragment-length BP` | `200.0` | Estimated mean fragment length for --single. Default: 200.0. |
+| `--fragment-sd BP` | `20.0` | Estimated fragment length SD for --single. Default: 20.0. |
+| `--strand STRAND` | `unstranded` | Library strandedness for kallisto quant. Default: unstranded. |
+| `-c, --cores N` | `4` | CPU threads. Default: 4. |
+| `--min-counts N` | `10.0` | Minimum kallisto est_counts for detected=True. Default: 10.0. |
+| `--min-genes N` | `1` | Minimum expressed viral genes for detected=True. Default: 1. |
+| `--force` | `False` | Overwrite an existing ViralScan bulk output directory (requires run_manifest.json). |
+| `--evidence` | `False` | Run competitive minimap2 viral-vs-host read evidence on detected viruses. |
+| `--viral-fasta FASTA` | *(none)* | Viral reference FASTA for --evidence (auto-discovered beside --index if omitted). |
+| `--host-fasta FASTA` | *(none)* | Host genome FASTA for competitive --evidence alignment. |
+| `--evidence-max-viruses N` | `10` | Maximum detected viruses to validate with --evidence per sample. Default: 10. |
+| `--verbose` | `False` | Enable DEBUG logging. |
+| `--quiet` | `False` | Suppress INFO logging. |
+
+<!-- END GENERATED -->
+
+Example:
+
+```bash
+viralscan bulk \
+  -i ref_human_virus/index.idx -t ref_human_virus/t2g.txt \
+  --r1 sample_R1.fastq.gz --r2 sample_R2.fastq.gz \
+  -o bulk_out/ --cores 4
+```
 
 ---
 
