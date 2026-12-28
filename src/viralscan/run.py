@@ -105,12 +105,39 @@ class Run:
             return []
         return [rec for rec in read_records(rec_dir) if rec.get("sample") in (None, self.sample)]
 
+    @property
+    def modality(self) -> str:
+        """Run modality: ``'bulk'`` or ``'scrna'`` (default for single-cell runs)."""
+        from viralscan._internal.run_safety import RUN_MANIFEST
+
+        mpath = self.root / RUN_MANIFEST
+        if mpath.is_file():
+            try:
+                data = json.loads(mpath.read_text(encoding="utf-8"))
+                mod = str(data.get("modality", "")).strip().lower()
+                if mod:
+                    return mod
+            except Exception:
+                pass
+        return "scrna"
+
+    def _require_scrna(self, method: str) -> None:
+        if self.modality == "bulk":
+            raise RunOpenError(
+                f"Run.{method}() is only available for single-cell runs, not bulk RNA-seq runs."
+            )
+
+    def viral_genes(self) -> pandas.DataFrame:
+        """``results/viral_genes.tsv``: expressed viral gene counts/TPM (bulk runs)."""
+        return self._read_tsv(self.sample_dir / "results" / "viral_genes.tsv")
+
     def cells(self, *, called_only: bool = False) -> pandas.DataFrame:
         """``results/per_cell_viral.tsv``: one row per infected cell and virus.
 
         ``called_only=True`` keeps rows whose ``is_called_cell`` is true, the
         denominator the headline numbers use.
         """
+        self._require_scrna("cells")
         table = self._read_tsv(self.sample_dir / PER_CELL_TSV)
         if called_only:
             flag = table["is_called_cell"].astype(str).str.lower() == "true"
@@ -122,6 +149,7 @@ class Run:
 
         Falls back to the uncorrected ``adata.h5ad`` when no multimapping step wrote one.
         """
+        self._require_scrna("adata")
         import anndata
 
         from viralscan._internal.kb_outputs import KbCountOutputs
@@ -138,10 +166,12 @@ class Run:
 
     def multimap_evidence(self) -> pandas.DataFrame:
         """``results/multimap_evidence.tsv``: unique vs allocated molecule breakdown."""
+        self._require_scrna("multimap_evidence")
         return self._read_tsv(self.sample_dir / "results" / "multimap_evidence.tsv")
 
     def count_audit(self) -> pandas.DataFrame:
         """``results/count_audit.tsv``: molecule conservation and resolution audit."""
+        self._require_scrna("count_audit")
         return self._read_tsv(self.sample_dir / "results" / "count_audit.tsv")
 
     def virus_identity(self) -> pandas.DataFrame:
@@ -150,6 +180,7 @@ class Run:
 
     def called_cells(self) -> pandas.DataFrame:
         """``results/called_cells.tsv``: barcodes called as real cells."""
+        self._require_scrna("called_cells")
         return self._read_tsv(self.sample_dir / "results" / "called_cells.tsv")
 
     def programs(
@@ -163,6 +194,7 @@ class Run:
         Checks ``output`` when given, else ``<sample>/posthoc/programs/``, falling back to
         legacy v3 ``<sample>/posthoc/programs/results/`` and inline ``<sample>/results/``.
         """
+        self._require_scrna("programs")
         from viralscan._internal.outputs import posthoc_dir
 
         fname = "gene_program_cells.tsv" if per_cell else "gene_program_summary.tsv"
@@ -195,6 +227,7 @@ class Run:
         Checks ``output`` when given, else ``<sample>/posthoc/hostresponse/`` falling back to
         inline ``<sample>/results/hostresponse/``.
         """
+        self._require_scrna("host_response")
         import pandas as pd
 
         from viralscan._internal.outputs import posthoc_dir
@@ -234,6 +267,7 @@ class Run:
         output: str | Path | None = None,
     ) -> pandas.DataFrame:
         """Read taxonomic discovery tables from ``posthoc/discovery/`` (or ``output``)."""
+        self._require_scrna("discovery")
         from viralscan._internal.outputs import posthoc_dir
 
         fname = _DISCOVERY_TABLES.get(kind)
@@ -251,6 +285,7 @@ class Run:
         output: str | Path | None = None,
     ) -> dict[str, Any]:
         """Read translated-search summary JSON from ``posthoc/translated/`` (or ``output``)."""
+        self._require_scrna("translated")
         from viralscan._internal.outputs import posthoc_dir
 
         fname = "summary.cells.json" if called_only else "summary.all.json"
@@ -271,9 +306,11 @@ class Run:
             candidates = (Path(output) / "interpretation_flags.tsv",)
         else:
             slug = re.sub(r"[^\w.-]+", "_", virus) or "target"
+            stripped = slug.strip("_") or "target"
             candidates = (
                 posthoc_dir(self.sample_dir, "evidence", virus) / "interpretation_flags.tsv",
                 posthoc_dir(self.sample_dir, "evidence", slug) / "interpretation_flags.tsv",
+                posthoc_dir(self.sample_dir, "evidence", stripped) / "interpretation_flags.tsv",
             )
         for path in candidates:
             if path.is_file():
@@ -298,6 +335,7 @@ class Run:
         replaces that default. ``write=True`` writes
         ``posthoc/enrichment/cell_type_enrichment.tsv``; ``results/`` is never changed.
         """
+        self._require_scrna("enrichment")
         from viralscan._internal.defaults import DEFAULTS
         from viralscan._internal.enrichment import cell_type_enrichment, write_cell_type_enrichment
         from viralscan._internal.outputs import posthoc_dir
@@ -367,6 +405,7 @@ class Run:
 
         Defaults to ``<sample>/posthoc/evidence/`` unless ``out_dir`` or ``output`` is given.
         """
+        self._require_scrna("extract_reads")
         from viralscan._internal.outputs import posthoc_dir
         from viralscan._internal.reads import extract_virus_reads
 

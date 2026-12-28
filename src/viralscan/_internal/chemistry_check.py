@@ -214,7 +214,7 @@ def _advice(report: dict[str, Any], whitelist: Optional[str]) -> list[str]:
     chem = report["chemistry"]
     if kind == "bulk":
         out.append(
-            "Bulk library: no cell barcodes. Use `kb count -x BULK` outside ViralScan's per-cell workflow."
+            "Bulk library: no cell barcodes. Use `viralscan bulk` instead of `viralscan run`."
         )
         return out
     if kind == "unclear":

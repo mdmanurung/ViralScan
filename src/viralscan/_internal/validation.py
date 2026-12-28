@@ -533,6 +533,123 @@ def _inventory_issues(run_dir: Path) -> list[ValidationIssue]:
     return issues
 
 
+def _check_tsv_header(path: Path, required_cols: Iterable[str]) -> ValidationIssue | None:
+    try:
+        with path.open("r", encoding="utf-8") as fh:
+            first = fh.readline().rstrip("\r\n")
+    except OSError as exc:
+        return ValidationIssue("error", "unreadable_output", str(exc), str(path))
+    cols = set(first.split("\t")) if first else set()
+    missing = sorted(set(required_cols) - cols)
+    if missing:
+        return ValidationIssue(
+            "error",
+            "malformed_tsv_header",
+            f"missing columns {missing}",
+            str(path),
+        )
+    return None
+
+
+def _validate_bulk_run(
+    run_dir: Path, manifest: dict[str, Any], issues: list[ValidationIssue]
+) -> dict[str, Any]:
+    """Validate a completed ``viralscan bulk`` run directory."""
+    complete_path = run_dir / RUN_COMPLETE
+    if not complete_path.is_file():
+        issues.append(ValidationIssue("error", "missing_complete", RUN_COMPLETE, str(run_dir)))
+    else:
+        try:
+            marker = json.loads(complete_path.read_text(encoding="utf-8"))
+            if not isinstance(marker, dict) or marker.get("modality") != "bulk":
+                issues.append(
+                    ValidationIssue(
+                        "error",
+                        "invalid_completion_marker",
+                        "completion marker modality is not 'bulk'",
+                        str(complete_path),
+                    )
+                )
+        except (ValueError, OSError) as exc:
+            issues.append(
+                ValidationIssue("error", "invalid_completion_marker", str(exc), str(complete_path))
+            )
+
+    combined = run_dir / "combined_summary.tsv"
+    if not combined.is_file():
+        issues.append(
+            ValidationIssue("error", "missing_output", "combined_summary.tsv", str(run_dir))
+        )
+    else:
+        hdr_issue = _check_tsv_header(combined, ("sample", "virus_name", "detected", "est_counts"))
+        if hdr_issue is not None:
+            issues.append(hdr_issue)
+
+    samples_meta = manifest.get("samples")
+    sample_names = sorted(samples_meta) if isinstance(samples_meta, dict) else []
+    if not sample_names:
+        issues.append(
+            ValidationIssue("error", "no_samples", "no samples in manifest", str(run_dir))
+        )
+
+    raw_opts = manifest.get("options")
+    opts = raw_opts if isinstance(raw_opts, dict) else {}
+    evidence_on = bool(opts.get("evidence", False))
+
+    required_files = (
+        "config.yaml",
+        "summary.txt",
+        "report.html",
+        "results/viral_summary.tsv",
+        "results/viral_summary_core.tsv",
+        "results/viral_genes.tsv",
+        "results/sensitivity.tsv",
+        "results/virus_identity.tsv",
+    )
+    required_headers = {
+        "results/viral_summary.tsv": ("virus_name", "detected", "est_counts"),
+        "results/viral_summary_core.tsv": ("virus_name", "detected", "est_counts"),
+        "results/sensitivity.tsv": ("virus_name", "unit", "lod95_rpm"),
+    }
+    for name in sample_names:
+        sdir = run_dir / name
+        if not sdir.is_dir():
+            issues.append(ValidationIssue("error", "missing_sample_dir", name, str(sdir)))
+            continue
+        for rel in required_files:
+            target = sdir / rel
+            if not target.is_file():
+                issues.append(ValidationIssue("error", "missing_output", rel, str(target)))
+            elif rel in required_headers:
+                hdr_issue = _check_tsv_header(target, required_headers[rel])
+                if hdr_issue is not None:
+                    issues.append(hdr_issue)
+        smeta = samples_meta.get(name, {}) if isinstance(samples_meta, dict) else {}
+        if evidence_on and isinstance(smeta, dict) and int(smeta.get("n_detected_viruses", 0)) > 0:
+            ev_root = sdir / "posthoc" / "evidence"
+            flags_files = (
+                list(ev_root.glob("*/interpretation_flags.tsv")) if ev_root.is_dir() else []
+            )
+            if not flags_files:
+                issues.append(
+                    ValidationIssue(
+                        "error",
+                        "missing_evidence",
+                        "evidence enabled with detected viruses but no interpretation_flags.tsv found",
+                        str(ev_root),
+                    )
+                )
+
+    ok = not any(i.level == "error" for i in issues)
+    return {
+        "ok": ok,
+        "modality": "bulk",
+        "run_dir": str(run_dir),
+        "samples": sample_names,
+        "issues": [i.as_dict() for i in issues],
+    }
+
+
 def validate_run(run_dir: Path, verify_inputs: bool = True) -> dict[str, Any]:
     import anndata as ad
 
@@ -552,6 +669,9 @@ def validate_run(run_dir: Path, verify_inputs: bool = True) -> dict[str, Any]:
                 ValidationIssue("error", "invalid_manifest", str(exc), str(manifest_path))
             )
             manifest = {}
+
+    if manifest and manifest.get("modality") == "bulk":
+        return _validate_bulk_run(run_dir, manifest, issues)
 
     if manifest and manifest.get("schema_version") != SCHEMA_VERSION:
         issues.append(

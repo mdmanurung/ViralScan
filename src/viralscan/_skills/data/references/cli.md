@@ -6,7 +6,8 @@ and `demo`.
 
 | Verb | Does |
 |---|---|
-| `run` | Quantify viral load from paired FASTQ samples |
+| `run` | Quantify viral load from paired single-cell FASTQ samples |
+| `bulk` | Quantify viral load from paired-end or single-end bulk RNA-seq FASTQ samples |
 | `status` | List the post-hoc steps already run on a completed run |
 | `demo` | Run the bundled tiny dataset and check it against pinned digests |
 | `data fetch` | Download the viral annotation panel from GitHub Releases |
@@ -37,8 +38,10 @@ viralscan check run --run-dir output/
 Three ways to supply a reference to `run`: a prebuilt index (`-t` and `-i`), FASTA plus GTF
 (`--reference --fasta --gtf`), or NCBI accessions (`--ncbi-accession`, fetched and built).
 Comma-separated `--r1` and `--r2` lists process several samples; the sample directory name
-is the R1 filename up to the first underscore. Bulk RNA-seq is not supported — a
-cell-barcode and UMI geometry is required.
+is the R1 filename up to the first underscore. For bulk RNA-seq (paired-end or
+single-end), use `viralscan bulk`, which reuses the same combined host + virus index
+and writes `viral_summary.tsv`, `viral_genes.tsv`, `sensitivity.tsv`, `report.html`,
+and optional competitive `minimap2` read evidence (`--evidence`).
 
 Options whose values the downstream tables depend on, and which are recorded in
 `run_manifest.json` under `options`: `--multimap-method` (default

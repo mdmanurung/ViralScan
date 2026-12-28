@@ -1860,6 +1860,127 @@ def _build_command_groups(subparsers: Any) -> None:
             builders[verb](_Slot(gsub, word))
 
 
+def _build_bulk_parser(subparsers: Any) -> None:
+    """Register the ``viralscan bulk`` subcommand for bulk RNA-seq quantification."""
+    from viralscan._internal.bulk import (
+        BULK_STRANDS,
+        DEFAULT_EVIDENCE_MAX_VIRUSES,
+        DEFAULT_FRAGMENT_LENGTH,
+        DEFAULT_FRAGMENT_SD,
+        DEFAULT_MIN_COUNTS,
+        DEFAULT_MIN_GENES,
+    )
+
+    p = subparsers.add_parser(
+        "bulk",
+        help="Quantify viral load from bulk RNA-seq FASTQ samples.",
+        description=(
+            "Quantify viral RNA from paired-end or single-end bulk RNA-seq FASTQs using "
+            "ViralScan's combined host + virus kallisto index, gene-to-virus rollup, "
+            "fragment-level LOD95 sensitivity, and optional competitive minimap2 read evidence."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.set_defaults(_subcommand="bulk")
+    p.add_argument("-o", "--output", required=True, metavar="DIR", help="Output run directory.")
+    p.add_argument("-i", "--index", required=True, metavar="IDX", help="Combined kallisto index.")
+    p.add_argument(
+        "-t", "--transcripts", required=True, metavar="T2G", help="Transcript-to-gene (t2g) map."
+    )
+    p.add_argument(
+        "--gtf",
+        default=None,
+        metavar="GTF",
+        help="Viral panel GTF (optional when index build manifest is present).",
+    )
+    p.add_argument("--r1", default=None, metavar="FASTQ", help="R1 (or single-end) FASTQ file.")
+    p.add_argument("--r2", default=None, metavar="FASTQ", help="R2 FASTQ file (paired-end).")
+    p.add_argument("--sample", default=None, metavar="NAME", help="Sample name (single-sample).")
+    p.add_argument(
+        "--samplesheet",
+        default=None,
+        metavar="TSV",
+        help="Multi-sample TSV/CSV with columns: sample, r1[, r2].",
+    )
+    p.add_argument(
+        "--single",
+        action="store_true",
+        help="Single-end bulk RNA-seq (uses --fragment-length and --fragment-sd).",
+    )
+    p.add_argument(
+        "--fragment-length",
+        type=float,
+        default=DEFAULT_FRAGMENT_LENGTH,
+        metavar="BP",
+        help=f"Estimated mean fragment length for --single. Default: {DEFAULT_FRAGMENT_LENGTH}.",
+    )
+    p.add_argument(
+        "--fragment-sd",
+        type=float,
+        default=DEFAULT_FRAGMENT_SD,
+        metavar="BP",
+        help=f"Estimated fragment length SD for --single. Default: {DEFAULT_FRAGMENT_SD}.",
+    )
+    p.add_argument(
+        "--strand",
+        choices=BULK_STRANDS,
+        default="unstranded",
+        help="Library strandedness for kallisto quant. Default: unstranded.",
+    )
+    p.add_argument(
+        "-c", "--cores", type=int, default=4, metavar="N", help="CPU threads. Default: 4."
+    )
+    p.add_argument(
+        "--min-counts",
+        type=float,
+        default=DEFAULT_MIN_COUNTS,
+        metavar="N",
+        help=f"Minimum kallisto est_counts for detected=True. Default: {DEFAULT_MIN_COUNTS}.",
+    )
+    p.add_argument(
+        "--min-genes",
+        type=int,
+        default=DEFAULT_MIN_GENES,
+        metavar="N",
+        help=f"Minimum expressed viral genes for detected=True. Default: {DEFAULT_MIN_GENES}.",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing ViralScan bulk output directory (requires run_manifest.json).",
+    )
+    p.add_argument(
+        "--evidence",
+        action="store_true",
+        help="Run competitive minimap2 viral-vs-host read evidence on detected viruses.",
+    )
+    p.add_argument(
+        "--viral-fasta",
+        default=None,
+        metavar="FASTA",
+        help="Viral reference FASTA for --evidence (auto-discovered beside --index if omitted).",
+    )
+    p.add_argument(
+        "--host-fasta",
+        default=None,
+        metavar="FASTA",
+        help="Host genome FASTA for competitive --evidence alignment.",
+    )
+    p.add_argument(
+        "--evidence-max-viruses",
+        type=int,
+        default=DEFAULT_EVIDENCE_MAX_VIRUSES,
+        metavar="N",
+        help=(
+            "Maximum detected viruses to validate with --evidence per sample. "
+            f"Default: {DEFAULT_EVIDENCE_MAX_VIRUSES}."
+        ),
+    )
+    log_group = p.add_mutually_exclusive_group()
+    log_group.add_argument("--verbose", action="store_true", help="Enable DEBUG logging.")
+    log_group.add_argument("--quiet", action="store_true", help="Suppress INFO logging.")
+
+
 def _usage() -> str:
     """Figlet banner on a colour TTY; plain usage when piped or NO_COLOR is set."""
     if not (sys.stdout.isatty() and sys.stderr.isatty()) or os.environ.get("NO_COLOR"):
@@ -1880,9 +2001,10 @@ def build_parser(*, essential_help: bool = False) -> argparse.ArgumentParser:
         prog="viralscan",
         allow_abbrev=False,
         description=(
-            "ViralScan — viral load quantification from single-cell RNA-seq.\n\n"
+            "ViralScan — viral load quantification from single-cell and bulk RNA-seq.\n\n"
             "Subcommands:\n"
-            "  run                  Quantify viral load from FASTQ samples.\n"
+            "  run                  Quantify viral load from single-cell FASTQ samples.\n"
+            "  bulk                 Quantify viral load from bulk RNA-seq FASTQ samples.\n"
             "  data fetch           Download the viral annotation panel from GitHub Releases.\n"
             "  data fetch-sra       Resolve an SRA/ENA/GEO accession and download reads.\n"
             "  data install-tchem   Download and install the pinned tchem chemistry binary.\n"
@@ -1929,6 +2051,7 @@ def build_parser(*, essential_help: bool = False) -> argparse.ArgumentParser:
         parser_class=_NoAbbrevParser,
     )
     _build_run_parser(subparsers, essential_help=essential_help)
+    _build_bulk_parser(subparsers)
     _build_status_parser(subparsers)
     _build_demo_parser(subparsers)
     _build_command_groups(subparsers)
