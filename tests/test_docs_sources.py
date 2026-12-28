@@ -40,7 +40,7 @@ def test_ci_notebooks_have_no_institutional_paths():
     import json
 
     notebooks = list((ROOT / "docs/vignettes").glob("*.ipynb"))
-    assert len(notebooks) == 12
+    assert len(notebooks) == 13
     for path in notebooks:
         doc = json.loads(path.read_text())
         for cell in doc["cells"]:
@@ -61,7 +61,7 @@ def test_public_notebooks_have_prerendered_outputs_and_plots():
     import struct
 
     notebooks = list((ROOT / "docs/vignettes").glob("*.ipynb"))
-    assert len(notebooks) == 12
+    assert len(notebooks) == 13
     for path in notebooks:
         doc = json.loads(path.read_text())
         code_cells = [cell for cell in doc["cells"] if cell["cell_type"] == "code"]

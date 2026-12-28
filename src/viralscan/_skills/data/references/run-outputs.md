@@ -174,3 +174,13 @@ called set is identical for every analysis of a library. `results/cell_calling_i
 records the input matrix digest, seed and tool versions. With `--cell-calling none` every
 barcode is called, `background_molecules` is 0, and the `*_called` columns equal the
 all-barcode values.
+
+## Bulk RNA-seq runs (`modality == "bulk"`)
+
+Runs created with `viralscan bulk` write `run_manifest.json` (`modality: "bulk"`),
+`run_complete.json`, and `combined_summary.tsv` at the root, and per sample write
+`results/viral_summary.tsv` (`est_counts`, `tpm`, `rpm`, `n_genes_expressed`,
+`lod95_rpm`, `evidence_*`), `results/viral_summary_core.tsv`, `results/viral_genes.tsv`,
+`results/sensitivity.tsv` (`unit = fragments`), `results/virus_identity.tsv`, `summary.txt`,
+and `report.html`. With `--evidence`, each detected virus also writes
+`posthoc/evidence/<virus>/{viral_reads.bam,fragment_verdicts.tsv,coverage.tsv,alignment_qc.tsv,interpretation_flags.tsv}`.

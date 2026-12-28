@@ -7,7 +7,7 @@ numbers; each includes a negative or ambiguous example next to the positive one.
 
 These notebooks illustrate mechanics. They are **not** real-data performance
 validation: none of them measures sensitivity or specificity on a real library.
-The two Tier A and four Tier D case-study notebooks use public data and are not executed in CI (`[skip-ci]`).
+The two Tier A and five Tier D case-study notebooks use public data and are not executed in CI (`[skip-ci]`).
 
 | # | Example | Answers | Key command / API | Data | CI |
 |---|---------|---------|-------------------|------|----|
@@ -23,6 +23,7 @@ The two Tier A and four Tier D case-study notebooks use public data and are not 
 | 10 | [HHV-6B rare cells, ciHHV-6 flags & STAR confirmation](herpes_hhv6b_rare_cells_and_star.ipynb) | "How do `--star-confirm` and `prepare_viral_gtf` confirm rare 5′ calls?" | `build star-index`, `run --star-confirm`, `prepare_viral_gtf` | Public HHV-6B (`SRR20710641`, `[skip-ci]`) | `[skip-ci]` |
 | 11 | [KSHV gene programmes & beta-binomial mixed veto](herpes_kshv_gene_programs_veto.ipynb) | "How does `--program-mixed-veto betabinomial` prevent load-driven `mixed` inflation?" | `rerun programs --program-mixed-veto betabinomial` | Public KSHV (`GSE190558`, `[skip-ci]`) | `[skip-ci]` |
 | 12 | [HSV-1 Drop-seq denominators & `LAT` splicing](herpes_hsv1_denominators_and_lat.ipynb) | "Why do `pct_infected_called` and `pct_infected_barcodes` diverge in Drop-seq?" | `-x dropseq`, `compute_stats`, `evidence run --splice` | Public HSV-1 (`SRR8315713`, `[skip-ci]`) | `[skip-ci]` |
+| 13 | [Bulk RNA-seq (Influenza A) & non-herpesvirus showcase (Ebolavirus)](bulk_rnaseq_and_nonherpes_showcase.ipynb) | "How does `viralscan bulk` quantify segmented RNA viruses and validate calls with competitive `minimap2`?" | `viralscan bulk --evidence`, `compute_bulk_virus_tables`, `run -x dropseq` | Public Influenza A (`SRR25779462` / `SRR25779450`) & Ebolavirus (`SRR12698509`, `[skip-ci]`) | `[skip-ci]` |
 
 ## Suggested reading order
 
@@ -31,7 +32,7 @@ The two Tier A and four Tier D case-study notebooks use public data and are not 
   the scientific differentiators; 6 shows specificity.
 - **Advanced / analysis:** 7 (trust a call) and 8 (host-response, and how to
   avoid the sequencing-depth trap).
-- **Real-virus modality case studies (Tier D):** 9 (EBV siblings + programmes), 10 (HHV-6B + STAR), 11 (KSHV mixed veto), 12 (HSV-1 Drop-seq denominators + splicing).
+- **Real-virus modality case studies (Tier D):** 9 (EBV siblings + programmes), 10 (HHV-6B + STAR), 11 (KSHV mixed veto), 12 (HSV-1 Drop-seq denominators + splicing), 13 (Bulk Influenza A + Drop-seq Ebolavirus showcase).
 
 ## Running them
 
@@ -70,4 +71,5 @@ EBV latency and sibling cross-mapping <herpes_ebv_latency_and_siblings>
 HHV-6B rare cells and STAR confirmation <herpes_hhv6b_rare_cells_and_star>
 KSHV gene programmes and mixed veto <herpes_kshv_gene_programs_veto>
 HSV-1 denominators and LAT splicing <herpes_hsv1_denominators_and_lat>
+Bulk RNA-seq and non-herpesvirus showcase <bulk_rnaseq_and_nonherpes_showcase>
 ```

@@ -234,3 +234,39 @@ Without `--genome-dlist`, `build ref` warns that host homology was not measured
 (which is not the same as zero), and it warns about reference records that are
 near-copies of each other on either strand; `--strict-reference` fails the build
 on such a pair instead (see [Reference panel](reference_panel.md)).
+
+## Bulk RNA-seq quickstart (`viralscan bulk`)
+
+Bulk RNA-seq libraries reuse the exact same combined host + virus index from
+Step 1 (`index.idx` and `t2g.txt`). Paired-end (`--r1` + `--r2`), single-end
+(`--single`), and multi-sample (`--samplesheet`) inputs are supported; add
+`--evidence` with `--host-fasta` for two-stage competitive `minimap2` viral-vs-host
+read verification:
+
+```bash
+viralscan bulk \
+  -i ref_human_virus/index.idx \
+  -t ref_human_virus/t2g.txt \
+  --r1 sample_R1.fastq.gz \
+  --r2 sample_R2.fastq.gz \
+  --cores 8 \
+  --evidence \
+  --host-fasta GRCh38.fa \
+  -o bulk_output/
+
+viralscan check run --run-dir bulk_output/
+```
+
+Open the finished bulk run with the same Python API:
+
+```python
+from viralscan import open_run
+
+run = open_run("bulk_output")
+print(run.modality)        # "bulk"
+run.detected(core=False)   # detected viruses with est_counts, TPM, RPM, evidence_*
+run.viral_genes()          # expressed viral genes per virus
+```
+
+See [Benchmarks & Public Data Showcase](benchmarks_and_showcase.md) for measured
+bulk and single-cell examples on public datasets.

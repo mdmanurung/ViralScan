@@ -49,6 +49,7 @@ jobs:
             docs/vignettes/herpes_hhv6b_rare_cells_and_star.ipynb \
             docs/vignettes/herpes_kshv_gene_programs_veto.ipynb \
             docs/vignettes/herpes_hsv1_denominators_and_lat.ipynb \
+            docs/vignettes/bulk_rnaseq_and_nonherpes_showcase.ipynb \
             2>&1 | tee heavy_logs/nbmake.log
       - name: Record hashes
         if: always()

@@ -206,17 +206,20 @@ def default_problems(text: str, where: str) -> list[str]:
     problems = []
     for no, line in enumerate(text.splitlines(), 1):
         for flag, stated in _DEFAULT.findall(line):
-            for action in actions.get(flag, [])[:1]:
-                real = action.default
-                if real in (None, False, argparse.SUPPRESS):
-                    continue  # the code resolves the value; cli_reference tables cover those
-                if str(real) == stated:
-                    continue
-                if _numeric(real) is not None and _numeric(stated) == _numeric(real):
-                    continue
-                problems.append(
-                    f"{where}:{no}: `{flag}` doc says {stated}, parser default {real!r}"
-                )
+            reals = [
+                a.default
+                for a in actions.get(flag, [])
+                if a.default not in (None, False, argparse.SUPPRESS)
+            ]
+            if not reals:
+                continue  # the code resolves the value; cli_reference tables cover those
+            if any(
+                str(real) == stated
+                or (_numeric(real) is not None and _numeric(stated) == _numeric(real))
+                for real in reals
+            ):
+                continue
+            problems.append(f"{where}:{no}: `{flag}` doc says {stated}, parser defaults {reals!r}")
     return problems
 
 
@@ -242,6 +245,8 @@ def test_drift_checks_catch_wrong_text() -> None:
     assert any("--run-hostresponse" in p for p in flag_problems("use `--run-hostresponse`", "x"))
     assert default_problems("`--cores N` (default 99)", "x")
     assert not default_problems("`--cores N` (default 6)", "x")
+    assert not default_problems("`--min-counts` (default 10.0)", "x")
+    assert default_problems("`--min-counts` (default 999)", "x")
 
 
 # --- multimap default ----------------------------------------------------------------------

@@ -87,10 +87,12 @@ One sample of a finished run, returned by `open_run()` (or `open_runs()`). Attri
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `run.manifest()` | `dict[str, Any]` | `run_manifest.json` (options, versions, fingerprints). |
+| `run.manifest()` | `dict[str, Any]` | `run_manifest.json` (options, versions, fingerprints, `modality`). |
+| `run.modality` | `str` (property) | `'scrna'` for single-cell runs or `'bulk'` for `viralscan bulk` runs. |
 | `run.status()` | `list[dict[str, Any]]` | Recorded post-hoc step attempts for this sample (oldest first). |
 | `run.summary(core=False)` | `pandas.DataFrame` | `results/viral_summary.tsv` (`core=True` reads the 12-column `viral_summary_core.tsv`). |
 | `run.detected(core=True)` | `pandas.DataFrame` | Subset of `run.summary(core=core)` where `detected` is truthy. |
+| `run.viral_genes()` | `pandas.DataFrame` | `results/viral_genes.tsv`: expressed viral genes with `est_counts`, `tpm`, and `rpm` (`viralscan bulk` runs). |
 | `run.cells(called_only=False)` | `pandas.DataFrame` | `results/per_cell_viral.tsv` (`called_only=True` keeps called cells only). |
 | `run.called_cells()` | `pandas.DataFrame` | `results/called_cells.tsv`: barcodes called as real cells. |
 | `run.sensitivity()` | `pandas.DataFrame` | `results/sensitivity.tsv`: per-virus detection sensitivity and LOD estimates. |
@@ -105,6 +107,12 @@ One sample of a finished run, returned by `open_run()` (or `open_runs()`). Attri
 | `run.evidence(virus, *, output=None)` | `pandas.DataFrame` | `interpretation_flags.tsv` from `posthoc/evidence/<virus>/` (accepts raw or slugged directory names). |
 | `run.enrichment(cell_types, *, viruses=None, group_by_virus=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Tests the viruses the run marks as detected; `viruses=` or `group_by_virus=` replaces that list. `write=True` writes `posthoc/enrichment/cell_type_enrichment.tsv` and never changes `results/`. |
 | `run.extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None, output=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses; defaults to `<sample>/posthoc/evidence/`. |
+
+On bulk RNA-seq runs (`run.modality == "bulk"`), `manifest()`, `summary()`, `detected()`,
+`viral_genes()`, `sensitivity()`, `virus_identity()`, `evidence()`, and `report_path` work as above;
+single-cell-only methods (`cells()`, `called_cells()`, `adata()`, `multimap_evidence()`,
+`count_audit()`, `programs()`, `host_response()`, `discovery()`, `translated()`, `enrichment()`,
+and `extract_reads()`) raise `RunOpenError`.
 
 #### Cell-type enrichment example
 
