@@ -22,14 +22,15 @@ The run is opened read-only; nothing in it is modified.
 ## `Run`
 
 Attributes: `root` (run root), `sample_dir`, `sample` (the sample's directory name),
-`report_path` (the sample's `report.html`).
+`report_path` (the sample's `report.html`), `modality` (`'scrna'` or `'bulk'`).
 
 | Method | Returns | Notes |
 |---|---|---|
 | `manifest()` | `dict` | The root `run_manifest.json`. Effective options live under `["options"]` |
 | `summary(core=False)` | DataFrame | `results/viral_summary.tsv`; `core=True` reads the 12-column `viral_summary_core.tsv` |
 | `detected(core=True)` | DataFrame | Rows of `summary` whose `detected` is true, index reset. **Note the default flips to `core=True`** — pass `core=False` for the full column set |
-| `cells(called_only=False)` | DataFrame | `results/per_cell_viral.tsv`; `called_only=True` keeps rows whose `is_called_cell` is true |
+| `viral_genes()` | DataFrame | `results/viral_genes.tsv` (`viralscan bulk` runs): expressed viral genes with `est_counts`, `tpm`, `rpm` |
+| `cells(called_only=False)` | DataFrame | `results/per_cell_viral.tsv` (single-cell only; raises `RunOpenError` on bulk runs); `called_only=True` keeps rows whose `is_called_cell` is true |
 | `adata()` | `anndata.AnnData` | `adata_multimap.h5ad` under the sample's kb counts directory, falling back to `adata.h5ad` (no multimap layers) when no multimap step ran. Raises `FileNotFoundError` when neither exists |
 | `status()` | `list[dict]` | Recorded post-hoc step attempts for this sample, oldest first; empty list when none |
 | `enrichment(cell_types, ...)` | DataFrame | See below |

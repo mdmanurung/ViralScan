@@ -43,18 +43,23 @@ queries Ensembl and caches the annotations in the sample's
 `viralscan rerun hostresponse --enrichment`). Standard quantification and host-response
 analysis need neither.
 
-## Resources (one measured example)
+## Resources (measured examples)
 
-These are two measured runs, not requirements. Time and memory depend on the host genome, the panel size and the
-library, and only these two points are measured so far. Both ran on 8 cores with the code at commit `552df863`.
+These are measured runs, not hard requirements. Wall time and memory depend on the host genome, panel size,
+and library depth. See [Benchmarks & Public Data Showcase](benchmarks_and_showcase.md) for the complete
+benchmark table and real public dataset runs.
 
-| Step | Input | Wall time | Peak memory |
-|---|---|---|---|
-| `viralscan build ref` | human Ensembl 116 plus 393 viral annotations | 9 h 50 min | 45.8 GiB |
-| `viralscan run --kb-params auto` | one 10x 3′ v2 library (EBV, `SRR12682296`; 68.4 M BUS records, 2,720 called cells) | 1 h 0 min | 10.5 GiB |
+| Step | Input | Cores | Wall time | Peak memory |
+|---|---|---:|---:|---:|
+| `viralscan build ref` | human Ensembl 116 plus 393 viral annotations (`552df863`) | 8 | 9 h 50 min | 45.8 GiB |
+| `viralscan run --kb-params auto` | full 10x 3′ v2 library (EBV `SRR12682296`; 68.4 M BUS records, 2,720 called cells; `552df863`) | 8 | 1 h 0 min | 10.5 GiB |
+| `viralscan run` (1 M pairs) | Drop-seq Ebolavirus (`SRR12698509`, 393-virus index; `1.0.0rc1`) | 8 | 3 min 08 sec | 4.01 GiB |
+| `viralscan bulk` (1 M pairs) | paired-end bulk Influenza A (`SRR25779462`, 393-virus index; `1.0.0rc1`) | 8 | 1 min 02 sec | 2.58 GiB |
+| `viralscan bulk --samplesheet --evidence` | 2 × 1 M bulk pairs (Influenza A + mock) + competitive `minimap2` (`1.0.0rc1`) | 8 | 2 min 43 sec | 6.77 GiB |
+| `viralscan demo` | bundled synthetic self-check + `kb ref` + 16/16 SHA-256 digests (`1.0.0rc1`) | 4 | 2 min 26 sec | 4.00 GiB |
 
 In the reference build, about 6.5 h went to writing the reference manifest (a pure-Python k-mer screen over the
-host transcripts) and about 3.2 h to `kb ref`. The resulting index was 482 MB.
+host transcripts) and about 3.2 h to `kb ref`. The resulting index was 482–506 MB.
 
 ## tchem (chemistry second opinion)
 

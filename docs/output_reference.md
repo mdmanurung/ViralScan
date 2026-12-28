@@ -324,6 +324,32 @@ output/A/
 output/B/
 ```
 
+## Bulk RNA-seq directory layout (`viralscan bulk`)
+
+```text
+bulk_output/
+├── run_manifest.json                             # modality: "bulk", options, per-sample summary
+├── run_complete.json                             # modality: "bulk", completion timestamp
+├── combined_summary.tsv                          # stacked per-sample viral_summary.tsv
+└── sample/
+    ├── report.html                               # self-contained HTML bulk report
+    ├── summary.txt                               # plain-text summary
+    ├── config.yaml                               # resolved inputs and kallisto run_info
+    ├── results/
+    │   ├── viral_summary.tsv                     # per-virus counts, TPM, RPM, LOD95, evidence_*
+    │   ├── viral_summary_core.tsv                # 12 core columns
+    │   ├── viral_genes.tsv                       # expressed viral genes per virus
+    │   ├── sensitivity.tsv                       # fragment-level Poisson LOD95_RPM floor
+    │   └── virus_identity.tsv                    # index gene-to-virus mapping
+    ├── intermediate/kallisto/                    # kallisto quant abundance.tsv & run_info.json
+    └── posthoc/evidence/<virus>/                 # only with --evidence on detected viruses
+        ├── viral_reads.bam(.bai)                 # primary viral alignments
+        ├── fragment_verdicts.tsv                 # per-fragment virus_as vs host_as verdict
+        ├── coverage.tsv                          # per-contig covered_bp, breadth, mean_depth
+        ├── alignment_qc.tsv                      # summary virus_best / host_best / tie counts
+        └── interpretation_flags.tsv              # host_homology and low_coverage_breadth flags
+```
+
 
 ## Stage-by-stage table schemas
 

@@ -121,7 +121,16 @@ viralscan run \
 
 # 4. Validate manifests and count conservation
 viralscan check run --run-dir output/
+
+# Bulk RNA-seq (reuses the same combined host + virus index)
+viralscan bulk \
+  -i ref_human_virus/index.idx -t ref_human_virus/t2g.txt \
+  --r1 sample_R1.fastq.gz --r2 sample_R2.fastq.gz \
+  --cores 8 -o bulk_output/
 ```
+
+See [Benchmarks & Public Data Showcase](https://github.com/mdmanurung/ViralScan/blob/main/docs/benchmarks_and_showcase.md)
+for measured runtime/memory benchmarks and real public dataset examples across single-cell and bulk RNA-seq.
 
 ### Output directory structure
 

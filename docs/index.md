@@ -1,10 +1,11 @@
 # ViralScan
 
-**ViralScan quantifies viral RNA at single-cell resolution.** It pseudoaligns
-paired-end FASTQ files against a combined host + virus kallisto index, counts
-corrected (cell barcode, UMI) molecules for each virus and cell, and writes a
-self-contained HTML report, per-virus and per-cell tables, and provenance
-receipts.
+**ViralScan quantifies viral RNA from single-cell (`viralscan run`) and bulk
+(`viralscan bulk`) RNA-seq.** It pseudoaligns FASTQ files against a combined
+host + virus kallisto index, counts corrected (cell barcode, UMI) molecules per
+virus and cell (or fragment-level `est_counts`, TPM, and RPM in bulk), and
+writes a self-contained HTML report, per-virus and per-cell/gene tables, and
+provenance receipts.
 
 ViralScan reports *candidate* evidence with explicit denominators. A `detected`
 row is not a diagnosis, and passing a threshold does not establish infection.
@@ -27,8 +28,10 @@ file, and Python symbol is documented in the [CLI reference](cli_reference.md),
 
 ## Inputs at a glance
 
-- **Reads:** paired-end FASTQ (optionally gzipped), where R1 carries the cell
-  barcode and UMI. Supports 10x 3′, 10x 5′, and Drop-seq chemistries.
+- **Reads:** for single-cell (`viralscan run`), paired-end FASTQ (optionally
+  gzipped) where R1 carries the cell barcode and UMI (10x 3′, 10x 5′, and
+  Drop-seq). For bulk RNA-seq (`viralscan bulk`), paired-end, single-end
+  (`--single`), or multi-sample (`--samplesheet`) FASTQ files.
 - **Reference:** a kallisto `index.idx` and `t2g.txt`. Build a combined
   host + virus index with `viralscan build ref`, or fetch the 393-annotation
   viral panel with `viralscan data fetch` ([Reference panel](reference_panel.md)).
@@ -63,6 +66,7 @@ scope
 reference_panel
 read_level_evidence
 optional_analyses
+benchmarks_and_showcase
 vignettes/README
 ```
 

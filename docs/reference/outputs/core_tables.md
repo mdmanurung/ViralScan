@@ -505,3 +505,23 @@ per-virus group matrices sit in `obsm["viral_groups_{unique,compatible,host_shar
 
 Four alias layers written by earlier versions are gone (output change, 2026-11-01): `counts_original` is `counts_unique`, `counts_corrected` is `counts_ambiguous_allocated`, `counts_combined` is `adata.X`, and `counts_host_viral_selected_sibling_weighted` is `counts_host_viral_selected_equal` (`rerun-multimap --multimap-method sibling-weighted` reads the latter). Older h5ads keep the old names; the package reads the new name and falls back to the old one.
 
+---
+
+## Bulk RNA-seq outputs (`viralscan bulk`)
+
+When run with `viralscan bulk`, ViralScan writes fragment-level quantification tables under `<sample>/results/` and a stacked `combined_summary.tsv` at the run root. `viral_summary_core.tsv` retains the 12 core columns (`sample`, `virus_name`, `virus_key`, `taxid`, `detected`, `est_counts`, `tpm`, `rpm`, `n_genes_expressed`, `n_genes_indexed`, `lod95_rpm`, `evidence_status`).
+
+| Column | Description | Kind |
+|--------|-------------|------|
+| `sample` | Sample name (from `--sample`, R1 stem, or `--samplesheet`) | observation |
+| `virus_name`, `virus_key`, `taxid` | Display name, canonical key, and NCBI taxid from `virus_identity.tsv` | observation |
+| `detected` | `True` when `est_counts >= --min-counts` (default 10.0) and `n_genes_expressed >= --min-genes` (default 1) | evidence tier |
+| `est_counts`, `tpm`, `rpm` | Summed kallisto transcript `est_counts`, `tpm`, and reads per million pseudoaligned fragments (`rpm`) | model estimate |
+| `n_genes_expressed`, `n_genes_indexed`, `gene_breadth` | Number and fraction of indexed viral genes with `est_counts > 0` | observation |
+| `top_gene`, `top_gene_counts` | Highest-count expressed viral gene ID and its `est_counts` | observation |
+| `lod95_rpm` | Fragment-level Poisson 95% detection-limit floor (`2.996 / n_pseudoaligned * 1e6`) | model estimate |
+| `claim_scope`, `eve_risk`, `host_homology_loci` | Reference-level caveats copied from `virus_identity.tsv` and index metadata | diagnostic flag |
+| `evidence_virus_best`, `evidence_host_best`, `evidence_tie`, `evidence_virus_best_frac` | Competitive `minimap2` fragment verdicts (`AS` margin 5) when `--evidence` is enabled; blank otherwise | observation |
+| `evidence_coverage_breadth`, `evidence_mean_depth` | Target viral contig breadth and mean depth from `viral_reads.bam`; blank when `--evidence` is off | observation |
+| `evidence_status` | Competitive evidence category (`supported`, `host_dominated`, `ambiguous`, `weak`, `no_reads`, `contig_missing`, or `not_run`) | evidence tier |
+

@@ -150,6 +150,28 @@ when host depth cannot be established, `capture` when no control certifies the
 row, and the anellovirus alignment columns when that branch did not run. Report
 these as unavailable.
 
+## Bulk RNA-seq results (`viralscan bulk`)
+
+Bulk runs (`run_manifest.json` with `modality: "bulk"`) quantify fragment-level
+kallisto abundance (`est_counts`, `tpm`, `rpm`) aggregated to virus level via
+`VirusIdentityTable`, without cell barcodes or AnnData matrices. Each sample
+directory writes `report.html`, `summary.txt`, `results/viral_summary.tsv`,
+`results/viral_summary_core.tsv`, `results/viral_genes.tsv`,
+`results/sensitivity.tsv` (fragment-level Poisson `lod95_rpm` floor), and
+`results/virus_identity.tsv`; the run root holds `combined_summary.tsv`.
+
+A virus row is marked `detected = true` when `est_counts` reaches
+`--min-counts` (default 10.0) and expressed viral genes reach `--min-genes`
+(default 1); both thresholds are provisional (`defaults_status: "provisional"`).
+When `--evidence` is enabled, ViralScan runs two-stage competitive `minimap2`
+alignment per detected virus against the target viral contigs and read-only
+`--host-fasta`, populating `evidence_virus_best`, `evidence_host_best`,
+`evidence_tie`, `evidence_virus_best_frac`, `evidence_coverage_breadth`,
+`evidence_mean_depth`, and `evidence_status` (`supported`, `host_dominated`,
+`ambiguous`, `weak`, `no_reads`, or `contig_missing`), and writing
+`viral_reads.bam`, `fragment_verdicts.tsv`, `coverage.tsv`, `alignment_qc.tsv`,
+and `interpretation_flags.tsv` under `<sample>/posthoc/evidence/<virus>/`.
+
 ## Assess a candidate: five checks
 
 A detected row is a candidate, not a conclusion. Run the checks in order; each

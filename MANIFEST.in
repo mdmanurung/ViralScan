@@ -15,6 +15,7 @@ include config/public_ship_scope.json
 include conda-recipe/README.md
 include conda-recipe/meta.yaml
 include docs/api.md
+include docs/benchmarks_and_showcase.md
 include docs/changelog.md
 include docs/cli_reference.md
 include docs/conf.py
