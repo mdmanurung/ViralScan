@@ -223,23 +223,18 @@ class TestFlagParsing:
             "/shared/viralscan-cache"
         )
 
-    def test_hvg_min_mean_parsed(self) -> None:
-        assert _parse(["--hvg-min-mean", "0.2"]).hvg_min_mean == 0.2
-
-    def test_hvg_max_mean_parsed(self) -> None:
-        assert _parse(["--hvg-max-mean", "2.5"]).hvg_max_mean == 2.5
-
-    def test_hvg_min_disp_parsed(self) -> None:
-        assert _parse(["--hvg-min-disp", "0.7"]).hvg_min_disp == 0.7
-
-    def test_umap_n_neighbors_parsed(self) -> None:
-        assert _parse(["--umap-n-neighbors", "21"]).umap_n_neighbors == 21
+    def test_hvg_and_umap_fixed_defaults_on_namespace(self) -> None:
+        args = _parse([])
+        assert args.hvg_min_mean == 0.0125
+        assert args.hvg_max_mean == 3.0
+        assert args.hvg_min_disp == 0.5
+        assert args.umap_n_neighbors == 15
 
     def test_multimap_method_parsed(self) -> None:
         assert _parse(["--multimap-method", "unique-weighted"]).multimap_method == "unique-weighted"
 
-    def test_multimap_pseudocount_parsed(self) -> None:
-        assert _parse(["--multimap-pseudocount", "0.25"]).multimap_pseudocount == 0.25
+    def test_multimap_pseudocount_fixed_default(self) -> None:
+        assert _parse([]).multimap_pseudocount == 1.0
 
     def test_invalid_multimap_method_rejected(self) -> None:
         with pytest.raises(SystemExit):
@@ -506,13 +501,11 @@ class TestBuildRefSubcommand:
         assert _parse(["build", "ref"]).anellovirus is False
         assert _parse(["build", "ref", "--anellovirus"]).anellovirus is True
 
-    def test_partial_panel_is_opt_in(self) -> None:
+    def test_partial_panel_defaults_false(self) -> None:
         assert _parse(["build", "ref"]).allow_partial_panel is False
-        assert _parse(["build", "ref", "--allow-partial-panel"]).allow_partial_panel is True
 
-    def test_genome_dlist_is_explicit(self) -> None:
+    def test_genome_dlist_defaults_none(self) -> None:
         assert _parse(["build", "ref"]).genome_dlist is None
-        assert _parse(["build", "ref", "--genome-dlist", "GRCh38.fa"]).genome_dlist == "GRCh38.fa"
 
 
 # ── data subcommand ───────────────────────────────────────────────────────────

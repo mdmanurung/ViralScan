@@ -105,17 +105,25 @@ def test_a_cluster_with_no_member_left_is_not_listed(tmp_path: Path) -> None:
 
 
 def test_the_default_flag_is_on() -> None:
-    from viralscan._internal.cli.parsers import build_parser
+    from viralscan._internal.cli.parsers import build_parser, parse_args
 
     ns = build_parser().parse_args(
         ["build", "translated-index", "--proteins-dir", "p", "--host-mask", "m"]
     )
     assert ns.palmdb_adapter_filter is True
-    ns = build_parser().parse_args(
-        ["build", "translated-index", "--proteins-dir", "p", "--host-mask", "m",
-         "--no-palmdb-adapter-filter"]
-    )  # fmt: skip
-    assert ns.palmdb_adapter_filter is False
+    with pytest.raises(SystemExit) as exc:
+        parse_args(
+            [
+                "build",
+                "translated-index",
+                "--proteins-dir",
+                "p",
+                "--host-mask",
+                "m",
+                "--no-palmdb-adapter-filter",
+            ]
+        )
+    assert exc.value.code == 2
 
 
 @pytest.mark.parametrize("name", sorted(TECHNICAL_SEQUENCES))

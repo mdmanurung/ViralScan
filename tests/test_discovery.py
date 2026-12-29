@@ -355,12 +355,26 @@ def test_rerun_is_noop_and_changed_setting_needs_force(published):
     # --cores and --memory-mapping change speed, not output, so they stay a no-op.
     assert _discover(root, out, db, "--cores", "2", "--memory-mapping") == 0
     assert _discover.kraken_calls == 0
-    assert _discover(root, out, db, "--confidence", "0.5") == 1
-    assert _discover(root, out, db, "--no-polya-trim") == 1  # trimming changes the output
-    assert _discover(root, out, db, "--minimum-hit-groups", "9") == 1
-    assert marker.read_text() == first  # refused, nothing touched
-    assert _discover(root, out, db, "--confidence", "0.5", "--force") == 0
-    assert _discover.kraken_calls == 1
+    # Internal setting changes (confidence, polya_trim, minimum_hit_groups) refuse without force:
+    from viralscan._internal.cli.parsers import build_parser
+
+    def _discover_ns(**overrides):
+        ns = build_parser().parse_args(
+            ["discover", "run", "--run-dir", str(root), "-o", str(out), "--kraken2-db", str(db)]
+        )
+        for k, v in overrides.items():
+            setattr(ns, k, v)
+        return ns
+
+    with (
+        patch("viralscan._internal.discovery.shutil.which", return_value="/bin/true"),
+        patch("viralscan._internal.discovery._run", side_effect=_fake_kraken2),
+    ):
+        for kw in ({"confidence": 0.5}, {"polya_trim": False}, {"minimum_hit_groups": 9}):
+            with pytest.raises(DiscoveryError):
+                discovery.run_discover(_discover_ns(**kw))
+        assert marker.read_text() == first  # refused, nothing touched
+        discovery.run_discover(_discover_ns(confidence=0.5, force=True))
     assert (
         json.loads(marker.read_text())["discovery_fingerprint"]
         != json.loads(first)["discovery_fingerprint"]
@@ -374,9 +388,10 @@ def test_force_refuses_a_marker_naming_paths_outside_the_output(published, tmp_p
     victim.write_text("keep")
     marker = out / discovery.COMPLETE_JSON
     done = json.loads(marker.read_text())
+    done["discovery_fingerprint"] = "0" * 64
     done["outputs"]["../victim.txt"] = "0" * 64
     marker.write_text(json.dumps(done))
-    assert _discover(root, out, db, "--confidence", "0.5", "--force") == 1
+    assert _discover(root, out, db, "--force") == 1
     assert victim.read_text() == "keep"
 
 

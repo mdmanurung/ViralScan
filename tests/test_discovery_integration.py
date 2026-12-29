@@ -11,7 +11,6 @@ import shutil
 import subprocess
 from collections import Counter
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -169,27 +168,25 @@ def discovered(tmp_path_factory):
     work = tmp_path_factory.mktemp("disc_integration")
     run, db, truth, called, off, seqs = _fixture(work)
     out = work / "out"
-    from viralscan._internal.menu import main
+    from viralscan._internal.cli.parsers import build_parser
 
-    argv = [
-        "viralscan",
-        "discover",
-        "run",
-        "--run-dir",
-        str(run),
-        "-o",
-        str(out),
-        "--kraken2-db",
-        str(db),
-    ]
-    argv += ["--confidence", str(CONFIDENCE), "--minimum-hit-groups", "2", "--cores", "2"]
-    with patch("sys.argv", argv):
-        try:
-            main()
-            code = 0
-        except SystemExit as exc:
-            code = exc.code or 0
-    assert code == 0
+    args = build_parser().parse_args(
+        [
+            "discover",
+            "run",
+            "--run-dir",
+            str(run),
+            "-o",
+            str(out),
+            "--kraken2-db",
+            str(db),
+            "--cores",
+            "2",
+        ]
+    )
+    args.confidence = CONFIDENCE
+    args.minimum_hit_groups = 2
+    discovery.run_discover(args)
     return out, db, truth, called, off, seqs
 
 

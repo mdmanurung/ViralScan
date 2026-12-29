@@ -171,25 +171,29 @@ def test_ignored_flags_warn(run_argv, caplog):
         "--cell-calling",
         "none",
         "--no-multimapping",
+        "--multimap-method",
+        "equal",
     ]
-    argv += ["--multimap-em-tol", "0.1"]
     with caplog.at_level("WARNING"):
         menu._warn_ignored_flags(build_parser().parse_args(argv))
     text = caplog.text
     assert "--ncbi-email ignored" in text
     assert "--emptydrops-seed ignored" in text
-    assert "--multimap-em-tol ignored" in text
+    assert "--multimap-method ignored" in text
 
 
 def test_em_flags_do_not_warn_under_the_hybrid_default(run_argv, caplog):
-    argv = run_argv + ["--multimap-em-max-iter", "50", "--multimap-em-tol", "0.1"]
+    args = build_parser().parse_args(run_argv)
+    args.multimap_em_max_iter = 50
+    args.multimap_em_tol = 0.1
     with caplog.at_level("WARNING"):
-        menu._warn_ignored_flags(build_parser().parse_args(argv))
+        menu._warn_ignored_flags(args)
     assert "multimap-em" not in caplog.text
+    args_cons = build_parser().parse_args(run_argv + ["--multimap-method", "conservative"])
+    args_cons.multimap_em_max_iter = 50
+    args_cons.multimap_em_tol = 0.1
     with caplog.at_level("WARNING"):
-        menu._warn_ignored_flags(
-            build_parser().parse_args(argv + ["--multimap-method", "conservative"])
-        )
+        menu._warn_ignored_flags(args_cons)
     assert "--multimap-em-tol ignored" in caplog.text
 
 
@@ -203,9 +207,10 @@ def test_em_flags_do_not_warn_under_the_hybrid_default(run_argv, caplog):
     ],
 )
 def test_af_small_thresh_warns_outside_em_cell_af(run_argv, caplog, method, warns):
-    argv = run_argv + ["--multimap-method", method, "--multimap-af-small-thresh", "100"]
+    args = build_parser().parse_args(run_argv + ["--multimap-method", method])
+    args.multimap_af_small_thresh = 100
     with caplog.at_level("WARNING"):
-        menu._warn_ignored_flags(build_parser().parse_args(argv))
+        menu._warn_ignored_flags(args)
     assert ("--multimap-af-small-thresh ignored" in caplog.text) is warns
 
 

@@ -27,8 +27,7 @@ Runs record `software_identity` in the root `run_manifest.json` and in
 commit and dirty-source status when run from its own checkout.
 This descriptive field does not alter the resume fingerprint. Post-count library checks
 write `results/chemistry_sanity.json` and the manifest's per-sample `chemistry_sanity` block,
-including failed or unavailable checks. `--require-chemistry-sanity` stops on errors or
-unavailable checks after retaining this receipt; warnings alone remain advisory.
+including failed or unavailable checks; these checks are recorded as advisory diagnostics.
 A low pseudoalignment rate is judged only against a host-containing index: a `--host-filter`
 (two-step) run and a virus-only index (no host genes in the Virus Identity table) are not judged on it.
 There an explicit `--strand forward` still produces a `strand` warning (never an error), because on a

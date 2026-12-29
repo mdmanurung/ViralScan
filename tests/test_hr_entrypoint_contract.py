@@ -15,33 +15,15 @@ from viralscan._internal.runconfig import RunConfig
 
 def test_group_options_roundtrip_into_worker_config(tmp_path):
     args = build_parser().parse_args(
-        [
-            "run",
-            "-o",
-            "o",
-            "--r1",
-            "R1.fq",
-            "--r2",
-            "R2.fq",
-            "-x",
-            "10xv3",
-            "--hostresponse-cv",
-            "group",
-            "--hostresponse-groups",
-            "donor",
-            "--hostresponse-cv-folds",
-            "3",
-            "--hostresponse-cell-type-column",
-            "cell_type",
-            "--hostresponse-cell-types",
-            "CD4 T",
-            "B cells",
-            "--hostresponse-permutations",
-            "7",
-            "--hostresponse-permutation-unit",
-            "group",
-        ]
+        ["run", "-o", "o", "--r1", "R1.fq", "--r2", "R2.fq", "-x", "10xv3"]
     )
+    args.hostresponse_cv = "group"
+    args.hostresponse_groups = "donor"
+    args.hostresponse_cv_folds = 3
+    args.hostresponse_cell_type_column = "cell_type"
+    args.hostresponse_cell_types = ["CD4 T", "B cells"]
+    args.hostresponse_permutations = 7
+    args.hostresponse_permutation_unit = "group"
     cfg = _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
     restored = RunConfig.from_snakemake_config(cfg.to_dict())
     assert restored.hostresponse_cv == "group"
@@ -57,20 +39,13 @@ def test_rerun_inherits_saved_group_settings_and_respects_explicit_zero():
         hostresponse_cv="group", hostresponse_groups="donor", hostresponse_permutations=9
     )
     args = build_parser().parse_args(
-        [
-            "rerun",
-            "hostresponse",
-            "--run-dir",
-            "out",
-            "--host-h5ad",
-            "host.h5ad",
-            "--permutations",
-            "0",
-        ]
+        ["rerun", "hostresponse", "--run-dir", "out", "--host-h5ad", "host.h5ad"]
     )
     opts = _hostresponse_evaluation_kwargs(args, cfg)
     assert opts["cv_mode"] == "group" and opts["groups_column"] == "donor"
-    assert opts["permutations"] == 0
+    assert opts["permutations"] == 9
+    args.permutations = 0
+    assert _hostresponse_evaluation_kwargs(args, cfg)["permutations"] == 0
 
 
 def test_unset_evaluation_settings_do_not_change_the_fingerprint():
@@ -156,9 +131,11 @@ def test_run_validation_rejects_an_invalid_null_specification(settings, reason, 
 def test_a_declared_group_null_passes_the_config():
     args = build_parser().parse_args(
         ["run", "-o", "o", "--r1", "R1.fq", "--r2", "R2.fq", "-x", "10xv3"]
-        + ["--hostresponse-cv", "group", "--hostresponse-groups", "donor"]
-        + ["--hostresponse-permutations", "5", "--hostresponse-permutation-unit", "group"]
     )
+    args.hostresponse_cv = "group"
+    args.hostresponse_groups = "donor"
+    args.hostresponse_permutations = 5
+    args.hostresponse_permutation_unit = "group"
     cfg = _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
     assert cfg.hostresponse_permutations == 5
 
@@ -189,37 +166,14 @@ def test_panel_in_fold_without_group_cv_fails_before_kb_count():
     with pytest.raises(ValueError, match="panel_in_fold requires group CV"):
         RunConfig.from_snakemake_config({"hostresponse_panel_in_fold": True})
     args = build_parser().parse_args(
-        [
-            "run",
-            "-o",
-            "o",
-            "--r1",
-            "R1.fq",
-            "--r2",
-            "R2.fq",
-            "-x",
-            "10xv3",
-            "--hostresponse-panel-in-fold",
-        ]
+        ["run", "-o", "o", "--r1", "R1.fq", "--r2", "R2.fq", "-x", "10xv3"]
     )
+    args.hostresponse_panel_in_fold = True
     with pytest.raises(ValueError, match="panel_in_fold requires group CV"):
         _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
-    ok = build_parser().parse_args(
-        [
-            "run",
-            "-o",
-            "o",
-            "--r1",
-            "R1.fq",
-            "--r2",
-            "R2.fq",
-            "-x",
-            "10xv3",
-            "--hostresponse-panel-in-fold",
-        ]
-        + ["--hostresponse-cv", "group", "--hostresponse-groups", "donor"]
-    )
-    cfg = _build_run_config(ok, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
+    args.hostresponse_cv = "group"
+    args.hostresponse_groups = "donor"
+    cfg = _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")
     assert cfg.hostresponse_panel_in_fold is True
 
 
@@ -237,43 +191,17 @@ def test_cell_types_syntax_is_the_same_on_every_entry_point(tokens):
     sub = parser.parse_args(
         ["rerun", "hostresponse", "--run-dir", "out", "--host-h5ad", "h", "--cell-types", *tokens]
     )
-    main = parser.parse_args(
-        [
-            "run",
-            "-o",
-            "o",
-            "--r1",
-            "R1.fq",
-            "--r2",
-            "R2.fq",
-            "-x",
-            "10xv3",
-            "--hostresponse-cell-types",
-            *tokens,
-        ]
-    )
     flags = ["--virus-h5ad", "v", "--host-h5ad", "h", "--viral-accessions", "a", "--output", "o"]
     alone = hr._build_parser().parse_args([*flags, "--cell-types", *tokens])
-    assert sub.cell_types == main.hostresponse_cell_types == alone.cell_types == want
+    assert sub.cell_types == alone.cell_types == want
 
 
 def test_cell_types_without_a_column_fail_before_kb_count():
     with pytest.raises(ValueError, match="cell_type_column"):
         RunConfig.from_snakemake_config({"hostresponse_cell_types": ["B"]})
     args = build_parser().parse_args(
-        [
-            "run",
-            "-o",
-            "o",
-            "--r1",
-            "R1.fq",
-            "--r2",
-            "R2.fq",
-            "-x",
-            "10xv3",
-            "--hostresponse-cell-types",
-            "B",
-        ]
+        ["run", "-o", "o", "--r1", "R1.fq", "--r2", "R2.fq", "-x", "10xv3"]
     )
+    args.hostresponse_cell_types = ["B"]
     with pytest.raises(ValueError, match="cell_type_column"):
         _build_run_config(args, "out/", "index.idx", "t2g.txt", "R1.fq", "R2.fq")

@@ -176,8 +176,8 @@ independent locus: genes whose annotated intervals share at least one base on ei
 
 ## `host_homology_loci.tsv` (PLAN `ANDET-02`)
 
-One row per host-homology locus that `viralscan build ref --genome-dlist` retained for a viral
-genome of the index (read from `reference_manifest.json` beside the index). The file is always
+One row per host-homology locus retained for a viral genome of the index when built with a host
+genome D-list (read from `reference_manifest.json` beside the index). The file is always
 written, with the header only when the index carries no measurement. It records **where** the
 homology lies; no call, `detected` value or `eve_risk` changes because of it (demotion waits for
 the `REF-08` calibration).

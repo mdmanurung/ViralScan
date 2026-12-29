@@ -269,7 +269,7 @@ viralscan run -o out --reference --fasta fx/reference.fasta --gtf fx/combined.gt
 
 viralscan evidence run --run-dir out -o evidence --virus VIRAL_GENOME \
   --viral-fasta fx/viral.fasta --host-fasta fx/host.fasta --host-gtf fx/host.gtf \
-  --splice --html --dedup umi --sampling-seed 42 -c 2
+  --splice --html -c 2
 
 viralscan evidence plot --coverage-map --evidence-dir evidence \
   --target 'VIRUS|VIRAL_GENOME' --annotation fx/combined.gtf

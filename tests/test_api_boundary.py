@@ -71,16 +71,31 @@ def test_no_private_or_missing_names_are_documented() -> None:
     assert "## Stability" in DOC
 
 
-def test_references_facade_reexports_without_copying() -> None:
-    """The references facade re-exports the canonical callables."""
+def test_references_facade_reexports_and_slim_wrappers() -> None:
+    """The references facade exposes slimmed public wrappers and canonical callables."""
+    import inspect
+
     from viralscan import references
     from viralscan._internal import data_fetch, tchem
     from viralscan._internal.scripts import build_reference, ncbi_fetch
 
-    assert references.build_combined_reference is build_reference.build_combined_reference
+    assert list(inspect.signature(references.build_combined_reference).parameters) == [
+        "host_species",
+        "virus_accessions",
+        "out_dir",
+        "cores",
+        "email",
+        "api_key",
+        "cache_dir",
+        "ensembl_release",
+        "include_anellovirus",
+    ]
+    assert list(inspect.signature(references.fetch_viral_data).parameters) == [
+        "cache_dir",
+        "force",
+    ]
     assert references.fetch_host_cdna is build_reference.fetch_host_cdna
     assert references.fetch_reference is ncbi_fetch.fetch_reference
-    assert references.fetch_viral_data is data_fetch.fetch_viral_data
     assert references.ensure_viral_data is data_fetch.ensure_viral_data
     assert references.cache_valid is data_fetch.cache_valid
     assert references.install_tchem is tchem.install_tchem

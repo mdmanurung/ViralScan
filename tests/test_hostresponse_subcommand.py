@@ -46,36 +46,19 @@ class TestHostresponseParser:
             with pytest.raises(SystemExit):
                 create_help()
 
-    def test_no_use_hvg_flag(self) -> None:
-        with patch(
-            "sys.argv",
-            [
-                "viralscan",
-                "rerun",
-                "hostresponse",
-                "--run-dir",
-                "out/",
-                "--host-h5ad",
-                "h.h5ad",
-                "--no-use-hvg",
-            ],
-        ):
-            from viralscan._internal.menu import create_help
+    def test_depth_match_default_true_and_opt_out(self) -> None:
+        from viralscan._internal.menu import create_help
 
-            args = create_help()
-        assert args.use_hvg is False
-
-    def test_use_hvg_default_true(self) -> None:
         with patch(
             "sys.argv",
             ["viralscan", "rerun", "hostresponse", "--run-dir", "out/", "--host-h5ad", "h.h5ad"],
         ):
-            from viralscan._internal.menu import create_help
-
             args = create_help()
+        assert args.depth_match is True
         assert args.use_hvg is True
+        assert args.n_seeds is None
+        assert args.stab_min_prob is None
 
-    def test_n_seeds_override(self) -> None:
         with patch(
             "sys.argv",
             [
@@ -86,24 +69,11 @@ class TestHostresponseParser:
                 "out/",
                 "--host-h5ad",
                 "h.h5ad",
-                "--n-seeds",
-                "3",
+                "--no-depth-match",
             ],
         ):
-            from viralscan._internal.menu import create_help
-
-            args = create_help()
-        assert args.n_seeds == 3
-
-    def test_n_seeds_default_none(self) -> None:
-        with patch(
-            "sys.argv",
-            ["viralscan", "rerun", "hostresponse", "--run-dir", "out/", "--host-h5ad", "h.h5ad"],
-        ):
-            from viralscan._internal.menu import create_help
-
-            args = create_help()
-        assert args.n_seeds is None
+            args_off = create_help()
+        assert args_off.depth_match is False
 
     def test_enrichment_flag(self) -> None:
         with patch(
@@ -133,26 +103,6 @@ class TestHostresponseParser:
 
             args = create_help()
         assert args.enrichment is False
-
-    def test_stab_min_prob_override(self) -> None:
-        with patch(
-            "sys.argv",
-            [
-                "viralscan",
-                "rerun",
-                "hostresponse",
-                "--run-dir",
-                "o/",
-                "--host-h5ad",
-                "h.h5ad",
-                "--stab-min-prob",
-                "0.75",
-            ],
-        ):
-            from viralscan._internal.menu import create_help
-
-            args = create_help()
-        assert args.stab_min_prob == pytest.approx(0.75)
 
     def test_min_umi_override(self) -> None:
         with patch(

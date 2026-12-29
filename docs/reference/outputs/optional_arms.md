@@ -125,9 +125,9 @@ column was removed.
 | `latency_observable_in_rna` | Whether a `latent` call is reachable. `false` ⇒ `n_cells_latent` and `n_cells_mixed` are 0 **by construction** | diagnostic flag |
 | `evidence_layer` | Always `counts_unique_viral` | observation |
 | `min_breadth` | The `--program-min-breadth` used | observation |
-| `latent_min_breadth` | The `--program-latent-min-breadth` used (default 1) | observation |
-| `productive_min_molecules` | The `--program-productive-min-molecules` used: a productive marker counts toward productive breadth only at ≥ this many molecules; latent markers are unaffected (default 1 = any nonzero value) | observation |
-| `marker_min_umi` | The `--program-min-molecules` used: a marker counts only at ≥ this many molecules (default 0 = any nonzero value, so the allocated layer's fractional values still count) | observation |
+| `latent_min_breadth` | Minimum distinct latent overlap groups required (fixed at `1`) | observation |
+| `productive_min_molecules` | Minimum molecules required per productive marker to count toward productive breadth; latent markers are unaffected (fixed at `1` = any nonzero value) | observation |
+| `marker_min_umi` | Minimum molecules required for any marker to count toward breadth (fixed at `0` = any nonzero value, so the allocated layer's fractional values still count) | observation |
 | `n_cells_lytic_programme` | `n_cells_productive` + `n_cells_mixed`: cells with the lytic programme present. Use this rather than either part, because the split between them depends on load (see `mixed` under States) | model estimate |
 | `mixed_veto_rule` | The veto the virus was called with: `any` (one latent-veto molecule turns `productive` into `mixed`) or `betabinomial` (load-aware test); blank for a virus with no programme model | observation |
 | `mixed_veto_mean` / `mixed_veto_rho` | The beta-binomial fit used for the veto, from `gene_program_vetoes.tsv` (mean latent-veto share of a lytic cell and its overdispersion); empty when the virus has no fit | observation |
@@ -332,7 +332,7 @@ whatever its outcome. The record's `verb` is the canonical name from before the 
 Written by `viralscan rerun hostresponse` (or a main run with `--host-h5ad`) under
 `<sample>/results/hostresponse/` (the post-hoc command: `<sample>/posthoc/hostresponse/`; layout v1/v2 runs wrote `<sample>/hostresponse/`). See the CLI reference for the flags; the key point is
 that the raw candidate-support label can be **depth-confounded**, so coarsened-exact depth
-matching (`--depth-match` / `--hostresponse-depth-match`) is enabled by default (`--no-depth-match`
+matching (`--depth-match` on `viralscan rerun hostresponse`) is enabled by default (`--no-depth-match`
 to disable) and every run reports `depth_alone_auc_mean` beside the model AUC, cohort balance,
 and sensitivity metrics.
 
@@ -349,23 +349,23 @@ string are refused rather than overwritten.
 
 | Column | Description | Kind |
 |--------|-------------|------|
-| `virus`, `n_positive` | Virus display name (pooled over its genes); number of candidate-positive cells under the chosen label. With the default `raw` label a cell is positive when its pooled viral molecule estimate is at least `--hostresponse-min-molecules` (default 10; separate from `--detection-threshold`, the sample gate) | observation |
+| `virus`, `n_positive` | Virus display name (pooled over its genes); number of candidate-positive cells under the chosen label. With the default `raw` label a cell is positive when its pooled viral molecule estimate is at least `--min-molecules` (default 10 on `rerun hostresponse`; separate from `--detection-threshold`, the sample gate) | observation |
 | `cv_mode` | The concrete evaluation scheme the row was computed with, `group` or `cell` (`--cv auto`, the default, is resolved before the fit; see the manifest's `cv_mode_requested`). Cell-mode and group-mode numbers are different estimands | observation |
 | `label`, `depth_matched`, `mito_controlled` | Which de-confounding design was used (`raw`/`cpm`/`fraction`; depth-matched cohort; %mito covariate) | observation |
 | `auc_mean` / `sensitivity_*` / `specificity_*` / `balanced_acc_*` / `mcc_*` | Held-out model metrics (mean/SD over seeds) | model estimate |
 | `depth_alone_auc_mean` | **AUC from sequencing depth ALONE** under the identical split. If this ≈ `auc_mean`, the model AUC is a depth artifact | diagnostic flag |
-| `n_stable_genes`, `n_genes_evalue_ge2` | Genes at or above `--stab-min-prob` (uncalibrated selection frequency; the column name is kept), and how many survive depth adjustment with an E-value ≥ 2 | model estimate |
+| `n_stable_genes`, `n_genes_evalue_ge2` | Genes at or above the stability threshold (`0.6`, uncalibrated selection frequency; the column name is kept), and how many survive depth adjustment with an E-value ≥ 2 | model estimate |
 | `n_differential_fdr05` | (with `--differential`) genes significant at FDR < 0.05 in the selected host-gene family. Counts testable genes only: a gene with no residual variance has a NaN `fdr` and is not counted | model estimate |
-| `observed_cv_auc` | (group CV with `--hostresponse-permutations N`) the observed statistic the permutation null is compared with: the mean over seeds of the fold-mean held-out AUC (`auc_statistic` in `hostresponse_manifest.json`). It equals `auc_mean` of the same row. Called `observed_group_auc` before 2026-10-11 although it is not group-specific | model estimate |
-| `empirical_p_auc` | (group CV with `--hostresponse-permutations N`) the permutation p-value of `observed_cv_auc`: `(1 + k) / (1 + n)` over `n` replicates, `k` of them at least as large. Absent unless every replicate was valid; see `permutation_status` | model estimate |
-| `null_auc_mean`, `null_auc_sd`, `observed_minus_null_auc` | (group CV with `--hostresponse-permutations N`) mean and SD of the null AUCs, and `observed_cv_auc` minus the null mean | model estimate |
+| `observed_cv_auc` | (group CV with programmatic permutation null) the observed statistic the permutation null is compared with: the mean over seeds of the fold-mean held-out AUC (`auc_statistic` in `hostresponse_manifest.json`). It equals `auc_mean` of the same row. Called `observed_group_auc` before 2026-10-11 although it is not group-specific | model estimate |
+| `empirical_p_auc` | (group CV with programmatic permutation null) the permutation p-value of `observed_cv_auc`: `(1 + k) / (1 + n)` over `n` replicates, `k` of them at least as large. Absent unless every replicate was valid; see `permutation_status` | model estimate |
+| `null_auc_mean`, `null_auc_sd`, `observed_minus_null_auc` | (group CV with programmatic permutation null) mean and SD of the null AUCs, and `observed_cv_auc` minus the null mean | model estimate |
 
 **`<virus>_gene_weights.csv`** — per-fold-HVG L2 coefficients (`weight_mean/sd`,
 `n_folds_selected`). **`<virus>_stability.csv`** — per-gene randomized-Lasso
-**uncalibrated selection frequency** (`stab_prob`; `stable` = `stab_prob >= --stab-min-prob`, a
+**uncalibrated selection frequency** (`stab_prob`; `stable` = `stab_prob >= 0.6`, a
 ranking flag, not error control: C is fixed, so noise genes pass it with many positives, and
-a warning is logged above 300 positives). Both gain a `symbol` column with
-`--gene-symbols`.
+a warning is logged above 300 positives). Both gain a `symbol` column when a gene-symbol
+mapping is supplied programmatically.
 A failed requested selection-frequency fit stops the analysis; failed fits are not
 silently removed from the selection-frequency denominator.
 

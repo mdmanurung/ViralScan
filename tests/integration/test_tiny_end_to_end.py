@@ -457,9 +457,6 @@ def documented_sequence(tmp_path_factory) -> dict:
         "--blast",
         "--read-start-profile",
         "--cell-tags",
-        "--dedup", "umi",
-        "--bin-size", "1",
-        "--sampling-seed", "11",
         "-c", "1",
         cwd=repo,
     )  # fmt: skip

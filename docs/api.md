@@ -105,8 +105,8 @@ One sample of a finished run, returned by `open_run()` (or `open_runs()`). Attri
 | `run.discovery(*, kind="candidates", output=None)` | `pandas.DataFrame` | `candidates.tsv`, `candidate_states.tsv`, `taxonomy.tsv`, or `evidence.tsv` from `posthoc/discovery/`. |
 | `run.translated(*, called_only=True, output=None)` | `dict[str, Any]` | `summary.cells.json` (or `summary.all.json`) from `posthoc/translated/`. |
 | `run.evidence(virus, *, output=None)` | `pandas.DataFrame` | `interpretation_flags.tsv` from `posthoc/evidence/<virus>/` (accepts raw or slugged directory names). |
-| `run.enrichment(cell_types, *, viruses=None, group_by_virus=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Tests the viruses the run marks as detected; `viruses=` or `group_by_virus=` replaces that list. `write=True` writes `posthoc/enrichment/cell_type_enrichment.tsv` and never changes `results/`. |
-| `run.extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None, output=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses; defaults to `<sample>/posthoc/evidence/`. |
+| `run.enrichment(cell_types, *, viruses=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Tests the viruses the run marks as detected; `viruses=` restricts or replaces that list. `write=True` writes `posthoc/enrichment/cell_type_enrichment.tsv` and never changes `results/`. |
+| `run.extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses; defaults to `<sample>/posthoc/evidence/`. |
 
 On bulk RNA-seq runs (`run.modality == "bulk"`), `manifest()`, `summary()`, `detected()`,
 `viral_genes()`, `sensitivity()`, `virus_identity()`, `evidence()`, and `report_path` work as above;
@@ -158,8 +158,6 @@ All reference-fetching, index-building, and viral panel cache helpers live under
 def fetch_viral_data(
     cache_dir: str | pathlib.Path | None = None,
     *,
-    url: str | None = None,
-    sha256: str | None = None,
     force: bool = False,
 ) -> pathlib.Path: ...
 ```
@@ -232,18 +230,12 @@ def build_combined_reference(
     virus_accessions: Iterable[str],
     out_dir: os.PathLike[str] | str,
     *,
+    cores: int | None = None,
     email: str | None = None,
     api_key: str | None = None,
     cache_dir: os.PathLike[str] | str | None = None,
-    run_kb_ref: bool = True,
-    include_anellovirus: bool = False,
-    allow_partial_panel: bool = False,
-    profile: str = "curated",
-    genome_dlist: os.PathLike[str] | str | None = None,
-    mask: bool = True,
     ensembl_release: int | None = None,
-    strict_reference: bool = False,
-    cores: int | None = None,
+    include_anellovirus: bool = False,
 ) -> dict[str, pathlib.Path | None]: ...
 ```
 

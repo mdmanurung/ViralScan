@@ -49,10 +49,10 @@ the reason in `denominator_note`.
 
 ### When the EM allocation stops at the iteration limit
 
-With an EM multimapping method, a cell model can stop at `--multimap-em-max-iter` (default 100) before it reaches the
-tolerance (`--multimap-em-tol`, default `1e-4`). The last iterate is used, so the counts are valid but not at the
-tolerance asked for. `summary.txt` then carries a `Warning:` line that says how many cell models stopped, and the log
-repeats it. Raise `--multimap-em-max-iter` or loosen `--multimap-em-tol` and compare the allocation. Earlier runs using
+With an EM multimapping method, a cell model can stop at the iteration limit (`100` iterations) before it reaches the
+convergence tolerance (`1e-4`). The last iterate is used, so the counts are valid but not at the
+requested tolerance. `summary.txt` then carries a `Warning:` line that says how many cell models stopped, and the log
+repeats it. Earlier runs using
 tolerance `1e-6` hit the iteration limit on 2,510 of 192,901 EBV cell models; calibrating the default to `1e-4`
 matched `1e-6` to 0.000000 called-cell L1 error across EBV, HSV-1, and HHV-6B while eliminating non-convergence
 warnings (PLAN `DEFAULTS-CALIBRATION-01`).
@@ -246,8 +246,8 @@ Check chemistry before trusting an all-empty or all-background pattern.
 `viralscan check whitelist` reports the barcode–whitelist match rate; the main
 run also detects chemistry from the first 100k R1 reads and stops when the reads
 fit no single chemistry, when samples in one run disagree, or when an explicit
-`--technology` contradicts the reads. `--require-chemistry-sanity` turns an
-error or an unavailable post-count check into a stop.
+`--technology` contradicts the reads. Post-count chemistry sanity checks are
+recorded in `results/chemistry_sanity.json` as advisory diagnostics.
 
 **Next action.** If the denominator is wrong, fix the external list or the
 chemistry and re-run. If the signal is only in `background_molecules`, treat the row
@@ -328,10 +328,8 @@ The outputs trace the corrected molecules behind the call:
 - `molecule_verdicts.tsv.gz` / `molecule_verdict_summary.tsv`: one row per
   corrected `(CB, UMI)` molecule, with the best viral and host alignment score
   and a verdict (`virus_best`, `host_best`, `tie`, `unaligned`: no read of the
-  molecule aligned to either side). The default
-  `--dedup umi` keeps one deterministic representative per corrected
-  `(CB, UMI, reference)` molecule; `markdup` is positional deduplication, not
-  molecule evidence.
+  molecule aligned to either side). UMI deduplication keeps one deterministic
+  representative per corrected `(CB, UMI, reference)` molecule.
 - `alignment_qc.tsv`, `per_cell_alignment_qc.tsv`, `coverage.*`, and the
   competitive BAMs: coverage, identity, breadth, duplication, complexity, host
   competition, read-start hotspots and cell support.

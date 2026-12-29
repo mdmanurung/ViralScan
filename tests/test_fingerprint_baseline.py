@@ -20,7 +20,10 @@ from viralscan._internal.run_safety import RunSafetyError, prepare_output_direct
 def _run_defaults() -> dict:
     sub = argparse.ArgumentParser().add_subparsers()
     _build_run_parser(sub)
-    return {a.dest: a.default for a in sub.choices["run"]._actions if a.dest != "help"}
+    p = sub.choices["run"]
+    defaults = {a.dest: a.default for a in p._actions if a.dest != "help"}
+    defaults.update({k: v for k, v in p._defaults.items() if not k.startswith("_")})
+    return defaults
 
 
 def _args(tmp_path: Path, **extra) -> argparse.Namespace:

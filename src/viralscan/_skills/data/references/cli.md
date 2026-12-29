@@ -45,15 +45,15 @@ and optional competitive `minimap2` read evidence (`--evidence`).
 
 Options whose values the downstream tables depend on, and which are recorded in
 `run_manifest.json` under `options`: `--multimap-method` (default
-`host-conservative-em-cell-af`, alias `conservative-em`), `--multimap-em-tol`
-(default `1e-4`), `--infected-min-molecules` (default `2.0`),
+`host-conservative-em-cell-af`, alias `conservative-em`; internal EM convergence
+tolerance `1e-4`), `--infected-min-molecules` (default `2.0`),
 `--detection-min-cells` (default `1`), `--detection-threshold` (default `1`),
 `--cell-calling` (default `auto`), `--min-counts` (UMAP QC default `500`),
-`--hostresponse-depth-match` (enabled by default; `--no-hostresponse-depth-match`
-to disable), `--host-filter`, `--cell-type-labels`, `--gene-programs` (KSHV uses
-the load-aware `betabinomial` mixed veto by default), `--umap`, `--anello-align`,
-`--star-confirm`, `--scautoqc`. For `viralscan bulk`, the default detection gate
-is `--min-counts 10.0 --min-genes 1 --min-rpm 0.5`.
+`--host-h5ad` (host-response runs depth-matched by default; use `viralscan rerun hostresponse`
+with `--no-depth-match` to disable), `--host-filter`, `--cell-type-labels`,
+`--gene-programs` (KSHV uses the load-aware `betabinomial` mixed veto by default),
+`--umap`, `--anello-align`, `--star-confirm`, `--scautoqc`. For `viralscan bulk`, the
+default detection gate is `--min-counts 10.0 --min-genes 1 --min-rpm 0.5`.
 
 ## Post-hoc verbs
 

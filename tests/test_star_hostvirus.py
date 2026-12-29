@@ -724,8 +724,20 @@ def test_old_schema_index_is_refused(monkeypatch, tmp_path):
 
 
 def test_prepare_only_writes_reference_and_stops(monkeypatch, tmp_path):
+    import shutil as _shutil
+
+    from viralscan._internal import menu
+    from viralscan._internal.cli.parsers import build_parser
+
     _fake_build(monkeypatch)
-    _run_verb(monkeypatch, tmp_path, "--prepare-only", which=None)  # no STAR needed
+    ins = _inputs(tmp_path)
+    argv = ["build", "star-index", "--output", str(tmp_path / "out")]
+    for key, path in ins.items():
+        argv += ["--" + key.replace("_", "-"), path]
+    ns = build_parser().parse_args(argv)
+    ns.prepare_only = True
+    monkeypatch.setattr(_shutil, "which", lambda name: None)  # no STAR needed
+    menu._run_star_index(ns)
     out = tmp_path / "out"
     assert (out / "reference" / "hostvirus.gtf").exists()
     assert not (out / "index").exists()
