@@ -254,23 +254,12 @@ def test_cli_flag_defaults_to_none_on_run_and_rerun() -> None:
     from viralscan._internal.menu import build_parser
 
     parser = build_parser()
+    run_ns = parser.parse_args(["run", "-o", "o", "--r1", "a", "--r2", "b"])
+    assert run_ns.multimap_af_resolution is None
     rerun = parser.parse_args(
         ["rerun", "multimap", "--run-dir", "r", "--multimap-method", "em-cell-af"]
     )
     assert rerun.multimap_af_resolution is None
-    rerun = parser.parse_args(
-        [
-            "rerun",
-            "multimap",
-            "--run-dir",
-            "r",
-            "--multimap-method",
-            "em-cell-af",
-            "--multimap-af-resolution",
-            "parsimony",
-        ]
-    )
-    assert rerun.multimap_af_resolution == "parsimony"
 
 
 def test_rerun_overrides_carry_the_resolution_only_when_given() -> None:

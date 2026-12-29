@@ -34,7 +34,7 @@ Attributes: `root` (run root), `sample_dir`, `sample` (the sample's directory na
 | `adata()` | `anndata.AnnData` | `adata_multimap.h5ad` under the sample's kb counts directory, falling back to `adata.h5ad` (no multimap layers) when no multimap step ran. Raises `FileNotFoundError` when neither exists |
 | `status()` | `list[dict]` | Recorded post-hoc step attempts for this sample, oldest first; empty list when none |
 | `enrichment(cell_types, ...)` | DataFrame | See below |
-| `extract_reads(viruses, out_dir=None, *, output=None, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting the named viruses. Writes to the sample's post-hoc evidence directory unless `out_dir` or `output` is given. Needs the BUS files and FASTQs to still be present |
+| `extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting the named viruses. Writes to the sample's post-hoc evidence directory unless `out_dir` is given. Needs the BUS files and FASTQs to still be present |
 
 Boolean columns read from TSV may arrive as the strings `"True"` or `"False"`; `detected()`
 and `cells(called_only=True)` already normalise case before filtering, so prefer them over
@@ -43,7 +43,7 @@ hand-rolled comparisons.
 ### `enrichment`
 
 ```python
-Run.enrichment(cell_types, *, viruses=None, group_by_virus=None,
+Run.enrichment(cell_types, *, viruses=None,
                min_molecules=None, write=False) -> DataFrame
 ```
 
@@ -53,12 +53,10 @@ Run.enrichment(cell_types, *, viruses=None, group_by_virus=None,
   identical labels are fine; conflicting labels for one barcode raise `ValueError`. A missing
   file raises `FileNotFoundError`; no overlapping barcodes gives an empty DataFrame.
 - Gene grouping defaults to `results/virus_identity.tsv`, falling back to the packaged virus
-  catalogue. `viruses=` restricts to named viruses; `group_by_virus=` supplies your own
-  mapping of virus name to gene IDs and bypasses the detected-only filter.
-- With neither, only viruses that `results/viral_summary.tsv` marks detected are tested. That
+  catalogue. `viruses=` restricts to named viruses and bypasses the detected-only filter.
+- Without `viruses=`, only viruses that `results/viral_summary.tsv` marks detected are tested. That
   filter reads the summary's `virus_name` column; on a legacy run whose header is `virus` it
-  raises `ValueError: Viral summary row has no virus_name.` — pass `viruses=` or
-  `group_by_virus=` to bypass it.
+  raises `ValueError: Viral summary row has no virus_name.` — pass `viruses=` to bypass it.
 - `min_molecules=None` takes `options.infected_min_molecules` from the run manifest, else the
   package default 2.0. This is the run's configured threshold; set it only to override.
 - Statistics: per virus and cell type a one-sided Fisher exact test

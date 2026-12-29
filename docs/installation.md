@@ -6,8 +6,8 @@ ViralScan installs in two tiers.
   `check run`, `check env --profile pip`. No Snakemake is needed, but some commands call
   native tools that `check env --profile pip` does not test. `build ref` exits 2 without
   `kb` and `dustmasker` (BLAST+), so with pip alone run it as
-  `build ref --no-kb-ref --no-mask`: it writes the FASTA and GTF but no index
-  (`--genome-dlist` also needs `minimap2`). `evidence run` needs `minimap2` and `samtools`,
+  `build ref --no-kb-ref --no-mask`: it writes the FASTA and GTF but no index.
+  `evidence run` needs `minimap2` and `samtools`,
   and `--blast` adds `blastn` and `makeblastdb`.
 - **Full tier** (quantification workflow): Python 3.11 on `linux-64` (the canonical,
   tested toolchain), [kb-python](https://www.kallistobus.tools/) (`kb` command) and

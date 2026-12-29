@@ -230,10 +230,9 @@ Anelloviridae panel) and the host-control choices beyond the combined reference
 (STARsolo pre-subtraction, genome D-list masking) are in the
 [Reference panel](reference_panel.md); read
 {ref}`Host control and reference strategies <host-control>` before choosing one.
-Without `--genome-dlist`, `build ref` warns that host homology was not measured
+Without a host genome D-list, `build ref` warns that host homology was not measured
 (which is not the same as zero), and it warns about reference records that are
-near-copies of each other on either strand; `--strict-reference` fails the build
-on such a pair instead (see [Reference panel](reference_panel.md)).
+near-copies of each other on either strand (see [Reference panel](reference_panel.md)).
 
 ## Bulk RNA-seq quickstart (`viralscan bulk`)
 

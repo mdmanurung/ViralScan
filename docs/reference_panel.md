@@ -127,9 +127,8 @@ mapped CB–UMI can delete unrelated viral evidence.
 
 ### Genome D-list masking
 
-`--genome-dlist FASTA` passes the full host genome to `kb ref` as a D-list and
-writes raw per-virus host-homology measurements. A kallisto D-list masks shared
-k-mers by **exact match**, so it cannot see host sequence that has diverged even
+Passing a full host genome FASTA to `kb ref` as a D-list masks shared k-mers by
+**exact match**, so it cannot see host sequence that has diverged even
 slightly — and divergent host sequence is exactly what produces host-homologous
 viral signal in the first place.
 
@@ -137,7 +136,7 @@ The warning below comes from one measured comparison, not a universal ranking.
 On the same covid PBMC sample (`LUM-SJ-x213-g`, 1,203,332,091 reads), three ways
 of removing host signal gave:
 
-| | no filter | `--genome-dlist` | `--host-filter starsolo` |
+| | no filter | genome D-list | `--host-filter starsolo` |
 |---|---:|---:|---:|
 | reads reaching viral quant | 1,203,332,091 | 1,203,332,091 | 120,405,696 |
 | `p_pseudoaligned` | measured | lower than no filter | between the two |
@@ -154,12 +153,11 @@ uniquely placed molecules to achieve very little.
 The table has three arms only. It does not include a combined host + virus
 *genome* reference arm, so it does not rank that option against the other two,
 and no ordering beyond these measured three is claimed. Prefer
-`--host-filter starsolo` over `--genome-dlist` when the goal is host subtraction;
-use `--genome-dlist` only when the host genome FASTA is already on hand and its
-host-homology measurements are the actual goal. With it,
-`host_homology_annotations.tsv` retains maximum identity, query coverage, aligned
-bases and best host target for every viral sequence, and the genome path and
-SHA-256 are frozen in the manifest.
+`--host-filter starsolo` over genome D-list masking when the goal is host
+subtraction; genome D-list masking is not exposed on the `build ref` CLI. When
+enabled via the internal builder, `host_homology_annotations.tsv` retains maximum
+identity, query coverage, aligned bases and best host target for every viral
+sequence, and the genome path and SHA-256 are frozen in the manifest.
 
 ### Choosing
 
@@ -167,7 +165,7 @@ SHA-256 are frozen in the manifest.
 |---|---|
 | Routine host-aware quantification | Combined host + virus index, default `host-conservative-em-cell-af` allocation |
 | Extra conservative removal of genome-level host reads, accepting irreversible loss | `--host-filter starsolo` with a pre-built STAR index |
-| Raw host-homology measurements for the reference | `--genome-dlist`, read as observations, not as a host-control performance claim |
+| Raw host-homology measurements for the reference | Genome D-list masking (internal builder), read as observations, not as a host-control performance claim |
 
 ---
 
@@ -308,7 +306,6 @@ do not establish scientific performance or licence clearance.
 | Flag | Effect |
 |------|--------|
 | `--no-mask` | Skip `dustmasker` hard-masking of the viral sequence (every build path); the k-mer gate then allows a few low-complexity k-mers instead of none |
-| `--cluster` | Run `cd-hit-est` at 95% identity after masking (off by default — the accession list is already clustered at 95 % ANI) |
 | `--no-kb-ref` | Skip `kb ref`; produce only FASTA + GTF |
 | `--ncbi-api-key KEY` | NCBI API key for higher download throughput |
 | `--cache-dir PATH` | Root for NCBI download cache (default `~/.cache/viralscan/`) |
@@ -318,15 +315,14 @@ do not establish scientific performance or licence clearance.
 | Tool | Version | Purpose |
 |------|---------|---------|
 | `dustmasker` | any (NCBI BLAST+) | Hard-masking of low-complexity regions |
-| `cd-hit-est` | ≥ 4.8.1 | Redundancy clustering (optional) |
 | `kb` (kb-python) | ≥ 0.27 | kallisto index construction |
 
-Requested masking, clustering, or indexing stops if its tool is missing.
-Use `--no-mask`, omit `--cluster`, or use `--no-kb-ref` to skip that operation.
-Install masking and clustering tools via conda:
+Requested masking or indexing stops if its tool is missing.
+Use `--no-mask` or `--no-kb-ref` to skip that operation.
+Install masking tools via conda:
 
 ```bash
-conda install -c bioconda blast cd-hit
+conda install -c bioconda blast
 ```
 
 ### Virus naming
@@ -366,7 +362,7 @@ protein-level hit needs read-level confirmation before it is reported.
   `reference_manifest.json` and `<index>.build_manifest.json`.
 - **Integrity checks:** `viralscan build ref` checks for missing accessions,
   duplicate identifiers or sequences, and near-duplicate records on either
-  strand (`--strict-reference` fails the build on near-duplicates).
+  strand (logging a warning on near-duplicates).
 - **Third-party licences (`Status: reviewed`):** External sequence/annotation resources
   are downloaded at build/fetch time under their upstream licences and are not redistributed
   inside the Python wheel:

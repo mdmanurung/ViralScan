@@ -323,7 +323,6 @@ class Run:
         cell_types: str | Path,
         *,
         viruses: str | Iterable[str] | None = None,
-        group_by_virus: dict[str, list[str]] | None = None,
         min_molecules: float | None = None,
         write: bool = False,
     ) -> pandas.DataFrame:
@@ -331,9 +330,9 @@ class Run:
 
         Uses the run's ``adata`` and ``results/virus_identity.tsv`` gene grouping by default,
         and tests the viruses that ``results/viral_summary.tsv`` marks as detected, as
-        ``results/cell_type_enrichment.tsv`` does. Naming ``viruses`` or ``group_by_virus``
-        replaces that default. ``write=True`` writes
-        ``posthoc/enrichment/cell_type_enrichment.tsv``; ``results/`` is never changed.
+        ``results/cell_type_enrichment.tsv`` does. Naming ``viruses`` replaces that default.
+        ``write=True`` writes ``posthoc/enrichment/cell_type_enrichment.tsv``; ``results/``
+        is never changed.
         """
         self._require_scrna("enrichment")
         from viralscan._internal.defaults import DEFAULTS
@@ -353,20 +352,17 @@ class Run:
             raise FileNotFoundError(f"Cell-types file not found: {cell_types_path}")
 
         adata = self.adata()
-        if group_by_virus is None:
-            identity_path = self.sample_dir / "results" / TABLE_FILENAME
-            if identity_path.is_file():
-                table = VirusIdentityTable.read_tsv(identity_path)
-                groups, _ = group_genes_by_identity(list(adata.var_names), table)
-            else:
-                groups, _ = group_genes_by_virus(list(adata.var_names), merged_name_map())
+        identity_path = self.sample_dir / "results" / TABLE_FILENAME
+        if identity_path.is_file():
+            table = VirusIdentityTable.read_tsv(identity_path)
+            groups, _ = group_genes_by_identity(list(adata.var_names), table)
         else:
-            groups = dict(group_by_virus)
+            groups, _ = group_genes_by_virus(list(adata.var_names), merged_name_map())
 
         if viruses is not None:
             wanted = {viruses} if isinstance(viruses, str) else set(viruses)
             groups = {v: genes for v, genes in groups.items() if v in wanted}
-        elif group_by_virus is None:
+        else:
             summary = self.summary().fillna("").astype(str).to_dict("records")
             detected = {row["virus_name"] for row in detected_summary_rows(summary)}
             groups = {v: genes for v, genes in groups.items() if v in detected}
@@ -396,21 +392,19 @@ class Run:
         viruses: str | Iterable[str],
         out_dir: str | Path | None = None,
         *,
-        output: str | Path | None = None,
         cores: int = 4,
         viral_fasta: str | Path | None = None,
         host_fasta: str | Path | None = None,
     ) -> dict[str, VirusReads]:
         """Extract reads supporting one or more detected viruses.
 
-        Defaults to ``<sample>/posthoc/evidence/`` unless ``out_dir`` or ``output`` is given.
+        Defaults to ``<sample>/posthoc/evidence/`` unless ``out_dir`` is given.
         """
         self._require_scrna("extract_reads")
         from viralscan._internal.outputs import posthoc_dir
         from viralscan._internal.reads import extract_virus_reads
 
-        target = output if output is not None else out_dir
-        resolved_out = target if target is not None else posthoc_dir(self.sample_dir, "evidence")
+        resolved_out = out_dir if out_dir is not None else posthoc_dir(self.sample_dir, "evidence")
         return extract_virus_reads(
             self.sample_dir,
             viruses,

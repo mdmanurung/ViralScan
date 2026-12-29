@@ -12,7 +12,6 @@ from collections.abc import Sequence
 from typing import Any
 
 from viralscan._internal.defaults import (
-    AF_RESOLUTIONS,
     CELL_CALLING_METHODS,
     DEFAULTS,
     MULTIMAP_METHOD_ALIASES,
@@ -69,26 +68,13 @@ REMOVED_OPTIONS = {
         "-acc": "--ncbi-accession",
         "--data-cache-dir": "--cache-dir",
         "--cell-types": "--cell-type-labels",
-        "--hostresponse-control-mito": "--hostresponse-mito-control",
-        "--no-hostresponse-control-mito": "--no-hostresponse-mito-control",
-        "--programme-min-umi": "--program-min-molecules",
         "--programme-min-breadth": "--program-min-breadth",
-        "--programme-latent-min-breadth": "--program-latent-min-breadth",
-        "--programme-min-molecules": "--program-min-molecules",
-        "--programme-productive-min-molecules": "--program-productive-min-molecules",
         "--programme-mixed-veto": "--program-mixed-veto",
-        "--programme-mixed-veto-alpha": "--program-mixed-veto-alpha",
-        "--hostresponse-min-umi": "--hostresponse-min-molecules",
         "--overwrite": "--force",
     },
     "rerun-programs": {
-        "--programme-min-umi": "--program-min-molecules",
         "--programme-min-breadth": "--program-min-breadth",
-        "--programme-latent-min-breadth": "--program-latent-min-breadth",
-        "--programme-min-molecules": "--program-min-molecules",
-        "--programme-productive-min-molecules": "--program-productive-min-molecules",
         "--programme-mixed-veto": "--program-mixed-veto",
-        "--programme-mixed-veto-alpha": "--program-mixed-veto-alpha",
     },
     "hostresponse": {
         "--hostresponse-min-umi": "--min-molecules",
@@ -116,11 +102,18 @@ REMOVED_OPTIONS = {
     "check-whitelist": _READS,
     "check-chemistry": _READS,
 }
-# Options removed in 1.0.0rc1 because they changed nothing (PLAN FLAGS-01): subcommand -> {option: why}.
-# There is no alias; the message says what to do instead of argparse's "unrecognized arguments".
+# Options removed because they changed nothing (PLAN FLAGS-01) or were simplified into
+# fixed calibrated defaults / moved to dedicated post-hoc commands (PLAN API-SIMPLIFY-01).
 _F1_WHY = (
     "it had no effect: `--reference` writes its own cdna.fa into <output>/index and a prebuilt "
     "index needs no cDNA FASTA. Drop the flag."
+)
+_FIXED_DEFAULT_WHY = (
+    "it is fixed to its calibrated internal default to simplify the CLI. Drop the flag."
+)
+_RERUN_HR_WHY = (
+    "host-response tuning flags live on `viralscan rerun hostresponse` (`viralscan run --host-h5ad` "
+    "runs with calibrated defaults)."
 )
 REMOVED_NO_EFFECT = {
     "run": {
@@ -134,6 +127,146 @@ REMOVED_NO_EFFECT = {
             "its only accepted value was 'selected-method', which is the v3 count contract. "
             "Drop the flag."
         ),
+        "--reference-host-species": _FIXED_DEFAULT_WHY,
+        "--require-chemistry-sanity": _FIXED_DEFAULT_WHY,
+        "--anellovirus-gene-ids": _FIXED_DEFAULT_WHY,
+        "--no-anellovirus-gene-ids": _FIXED_DEFAULT_WHY,
+        "--program-latent-min-breadth": _FIXED_DEFAULT_WHY,
+        "--programme-latent-min-breadth": _FIXED_DEFAULT_WHY,
+        "--program-min-molecules": _FIXED_DEFAULT_WHY,
+        "--programme-min-molecules": _FIXED_DEFAULT_WHY,
+        "--programme-min-umi": _FIXED_DEFAULT_WHY,
+        "--program-productive-min-molecules": _FIXED_DEFAULT_WHY,
+        "--programme-productive-min-molecules": _FIXED_DEFAULT_WHY,
+        "--program-mixed-veto-alpha": _FIXED_DEFAULT_WHY,
+        "--programme-mixed-veto-alpha": _FIXED_DEFAULT_WHY,
+        "--hvg-min-mean": _FIXED_DEFAULT_WHY,
+        "--hvg-max-mean": _FIXED_DEFAULT_WHY,
+        "--hvg-min-disp": _FIXED_DEFAULT_WHY,
+        "--umap-n-neighbors": _FIXED_DEFAULT_WHY,
+        "--emptydrops-niters": _FIXED_DEFAULT_WHY,
+        "--emptydrops-lower": _FIXED_DEFAULT_WHY,
+        "--knee-min-umi": _FIXED_DEFAULT_WHY,
+        "--cell-caller-rscript": _FIXED_DEFAULT_WHY,
+        "--multimap-pseudocount": _FIXED_DEFAULT_WHY,
+        "--multimap-em-max-iter": _FIXED_DEFAULT_WHY,
+        "--multimap-em-tol": _FIXED_DEFAULT_WHY,
+        "--multimap-af-small-thresh": _FIXED_DEFAULT_WHY,
+        "--multimap-af-resolution": _FIXED_DEFAULT_WHY,
+        "--host-filter-star-params": _FIXED_DEFAULT_WHY,
+        "--hostresponse-cv": _RERUN_HR_WHY,
+        "--hostresponse-groups": _RERUN_HR_WHY,
+        "--hostresponse-cv-folds": _RERUN_HR_WHY,
+        "--hostresponse-cell-type-column": _RERUN_HR_WHY,
+        "--hostresponse-cell-types": _RERUN_HR_WHY,
+        "--hostresponse-panel-in-fold": _RERUN_HR_WHY,
+        "--no-hostresponse-panel-in-fold": _RERUN_HR_WHY,
+        "--hostresponse-permutations": _RERUN_HR_WHY,
+        "--hostresponse-permutation-unit": _RERUN_HR_WHY,
+        "--hostresponse-permutation-block": _RERUN_HR_WHY,
+        "--hostresponse-min-negative-cells": _RERUN_HR_WHY,
+        "--hostresponse-min-groups": _RERUN_HR_WHY,
+        "--hostresponse-n-seeds": _RERUN_HR_WHY,
+        "--hostresponse-n-stab-iter": _RERUN_HR_WHY,
+        "--hostresponse-min-molecules": _RERUN_HR_WHY,
+        "--hostresponse-min-umi": _RERUN_HR_WHY,
+        "--hostresponse-use-hvg": _RERUN_HR_WHY,
+        "--no-hostresponse-use-hvg": _RERUN_HR_WHY,
+        "--hostresponse-stab-min-prob": _RERUN_HR_WHY,
+        "--hostresponse-top-n-genes": _RERUN_HR_WHY,
+        "--hostresponse-label": _RERUN_HR_WHY,
+        "--hostresponse-depth-match": _RERUN_HR_WHY,
+        "--no-hostresponse-depth-match": _RERUN_HR_WHY,
+        "--hostresponse-mito-control": _RERUN_HR_WHY,
+        "--no-hostresponse-mito-control": _RERUN_HR_WHY,
+        "--hostresponse-control-mito": _RERUN_HR_WHY,
+        "--no-hostresponse-control-mito": _RERUN_HR_WHY,
+        "--hostresponse-differential": _RERUN_HR_WHY,
+        "--enrichment": _RERUN_HR_WHY,
+        "--enrichment-db": _RERUN_HR_WHY,
+    },
+    "hostresponse": {
+        "--n-seeds": _FIXED_DEFAULT_WHY,
+        "--n-stab-iter": _FIXED_DEFAULT_WHY,
+        "--use-hvg": _FIXED_DEFAULT_WHY,
+        "--no-use-hvg": _FIXED_DEFAULT_WHY,
+        "--stab-min-prob": _FIXED_DEFAULT_WHY,
+        "--top-n-genes": _FIXED_DEFAULT_WHY,
+        "--mito-control": _FIXED_DEFAULT_WHY,
+        "--no-mito-control": _FIXED_DEFAULT_WHY,
+        "--gene-symbols": _FIXED_DEFAULT_WHY,
+        "--enrichment-db": _FIXED_DEFAULT_WHY,
+        "--cv-folds": _FIXED_DEFAULT_WHY,
+        "--panel-in-fold": _FIXED_DEFAULT_WHY,
+        "--no-panel-in-fold": _FIXED_DEFAULT_WHY,
+        "--permutations": _FIXED_DEFAULT_WHY,
+        "--permutation-unit": _FIXED_DEFAULT_WHY,
+        "--permutation-block": _FIXED_DEFAULT_WHY,
+        "--min-negative-cells": _FIXED_DEFAULT_WHY,
+        "--min-groups": _FIXED_DEFAULT_WHY,
+    },
+    "bulk": {
+        "--fragment-length": _FIXED_DEFAULT_WHY,
+        "--fragment-sd": _FIXED_DEFAULT_WHY,
+        "--evidence-max-viruses": _FIXED_DEFAULT_WHY,
+    },
+    "rerun-multimap": {
+        "--multimap-em-max-iter": _FIXED_DEFAULT_WHY,
+        "--multimap-em-tol": _FIXED_DEFAULT_WHY,
+        "--multimap-af-small-thresh": _FIXED_DEFAULT_WHY,
+        "--multimap-af-resolution": _FIXED_DEFAULT_WHY,
+    },
+    "rerun-programs": {
+        "--program-latent-min-breadth": _FIXED_DEFAULT_WHY,
+        "--programme-latent-min-breadth": _FIXED_DEFAULT_WHY,
+        "--program-min-molecules": _FIXED_DEFAULT_WHY,
+        "--programme-min-molecules": _FIXED_DEFAULT_WHY,
+        "--programme-min-umi": _FIXED_DEFAULT_WHY,
+        "--program-productive-min-molecules": _FIXED_DEFAULT_WHY,
+        "--programme-productive-min-molecules": _FIXED_DEFAULT_WHY,
+        "--program-mixed-veto-alpha": _FIXED_DEFAULT_WHY,
+        "--programme-mixed-veto-alpha": _FIXED_DEFAULT_WHY,
+    },
+    "evidence": {
+        "--blast-tie-delta": _FIXED_DEFAULT_WHY,
+        "--dedup": _FIXED_DEFAULT_WHY,
+        "--bin-size": _FIXED_DEFAULT_WHY,
+        "--sampling-seed": _FIXED_DEFAULT_WHY,
+    },
+    "evidence-plot": {
+        "--layer": _FIXED_DEFAULT_WHY,
+        "--max-lanes": _FIXED_DEFAULT_WHY,
+    },
+    "build-ref": {
+        "--profile": _FIXED_DEFAULT_WHY,
+        "--genome-dlist": _FIXED_DEFAULT_WHY,
+        "--strict-reference": _FIXED_DEFAULT_WHY,
+        "--no-strict-reference": _FIXED_DEFAULT_WHY,
+        "--allow-partial-panel": _FIXED_DEFAULT_WHY,
+        "--cluster": _FIXED_DEFAULT_WHY,
+    },
+    "star-index": {
+        "--ram-bytes": _FIXED_DEFAULT_WHY,
+        "--prepare-only": _FIXED_DEFAULT_WHY,
+    },
+    "translated-index": {
+        "--palmdb-adapter-filter": _FIXED_DEFAULT_WHY,
+        "--no-palmdb-adapter-filter": _FIXED_DEFAULT_WHY,
+    },
+    "discover": {
+        "--host-filter-star-params": _FIXED_DEFAULT_WHY,
+        "--confidence": _FIXED_DEFAULT_WHY,
+        "--minimum-hit-groups": _FIXED_DEFAULT_WHY,
+        "--polya-trim": _FIXED_DEFAULT_WHY,
+        "--no-polya-trim": _FIXED_DEFAULT_WHY,
+    },
+    "check-whitelist": {
+        "--min-match-rate": _FIXED_DEFAULT_WHY,
+        "--n-sample": _FIXED_DEFAULT_WHY,
+    },
+    "fetch-sra": {
+        "--max-sra-gb": _FIXED_DEFAULT_WHY,
+        "--tmp-dir": _FIXED_DEFAULT_WHY,
     },
 }
 # Option values removed the same way: subcommand -> {(option, value): why}.
@@ -333,19 +466,6 @@ def _build_fetch_sra_parser(subparsers: Any) -> None:
     )
     p.add_argument("--cores", "-c", type=int, default=4, help="Threads for the strand pilot.")
     p.add_argument(
-        "--max-sra-gb",
-        type=float,
-        default=None,
-        metavar="N",
-        help="Refuse when the expected download exceeds N GB (default: no cap).",
-    )
-    p.add_argument(
-        "--tmp-dir",
-        default=None,
-        metavar="DIR",
-        help="Scratch space for subsets and SRA Toolkit temp files (default: $TMPDIR).",
-    )
-    p.add_argument(
         "--force",
         action="store_true",
         default=False,
@@ -353,7 +473,7 @@ def _build_fetch_sra_parser(subparsers: Any) -> None:
     )
     _add_tchem_args(p)
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="fetch-sra")
+    p.set_defaults(_subcommand="fetch-sra", max_sra_gb=None, tmp_dir=None)
 
 
 def _build_star_index_parser(subparsers: Any) -> None:
@@ -389,15 +509,6 @@ def _build_star_index_parser(subparsers: Any) -> None:
         help="STAR threads. Default: 4.",
     )
     p.add_argument(
-        "--ram-bytes",
-        type=int,
-        default=85_000_000_000,  # = star_hostvirus.DEFAULT_RAM_BYTES (kept literal: light import)
-        help=(
-            "STAR --limitGenomeGenerateRAM in bytes. GRCh38 + 2,343 viral genomes needed about "
-            "77 GB RAM and ~50 min. Default: 85000000000."
-        ),
-    )
-    p.add_argument(
         "--force",
         action="store_true",
         default=False,
@@ -414,17 +525,12 @@ def _build_star_index_parser(subparsers: Any) -> None:
             "gene set STAR will see must equal kb's, or the build stops before STAR runs."
         ),
     )
-    p.add_argument(
-        "--prepare-only",
-        action="store_true",
-        default=False,
-        help=(
-            "Write <out-dir>/reference/ (hostvirus.fa and hostvirus.gtf, with an exon for every "
-            "CDS-only viral gene) and stop; no STAR run, no index."
-        ),
-    )
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="star-index")
+    p.set_defaults(
+        _subcommand="star-index",
+        ram_bytes=85_000_000_000,
+        prepare_only=False,
+    )
 
 
 def _build_translated_index_parser(subparsers: Any) -> None:
@@ -460,18 +566,7 @@ def _build_translated_index_parser(subparsers: Any) -> None:
         "--palmdb",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Add the PalmDB RdRP proteins (downloaded, sha256-pinned). Default: on.",
-    )
-    p.add_argument(
-        "--palmdb-adapter-filter",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help=(
-            "Leave out PalmDB members that share 9 amino acids with a translated sequencing "
-            "adapter or 10x primer, or 7 amino acids within their first or last 10 residues "
-            "(they give hits in nearly every barcode of a library with adapter read-through). "
-            "The dropped members are listed in reference/reference.json. Default: on."
-        ),
+        help="Add the PalmDB RdRP proteins (downloaded, sha256-pinned, adapter-filtered). Default: on.",
     )
     p.add_argument(
         "--cores",
@@ -483,7 +578,7 @@ def _build_translated_index_parser(subparsers: Any) -> None:
         help="kb ref threads. Default: 4.",
     )
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="translated-index")
+    p.set_defaults(_subcommand="translated-index", palmdb_adapter_filter=True)
 
 
 def _build_translated_parser(subparsers: Any) -> None:
@@ -574,12 +669,6 @@ def _build_ref_parser(subparsers: Any) -> None:
         "e.g. NC_045512.2,NC_001806.2.",
     )
     p.add_argument(
-        "--profile",
-        choices=["curated", "broad-discovery"],
-        default="curated",
-        help="Frozen combined-reference profile. Default: curated.",
-    )
-    p.add_argument(
         "--output",
         "-o",
         default="viralscan_ref",
@@ -618,25 +707,6 @@ def _build_ref_parser(subparsers: Any) -> None:
         help="Skip running 'kb ref'; only produce concatenated FASTA and GTF.",
     )
     p.add_argument(
-        "--genome-dlist",
-        default=None,
-        metavar="FASTA",
-        help=(
-            "Full host-genome FASTA passed to kallisto as a D-list and used for raw "
-            "viral host-homology annotation. Requires minimap2 and the full tool profile."
-        ),
-    )
-    p.add_argument(
-        "--strict-reference",
-        action=argparse.BooleanOptionalAction,
-        default=False,
-        help=(
-            "Fail the build when two reference records are near-copies of each other on either strand "
-            "(under 5%% of one record's 31-mers lie outside the other) and are not declared catalogue "
-            "siblings. Default: log a warning and continue."
-        ),
-    )
-    p.add_argument(
         "--anellovirus",
         action=argparse.BooleanOptionalAction,
         default=False,
@@ -645,26 +715,14 @@ def _build_ref_parser(subparsers: Any) -> None:
             "in the combined host+viral reference (explicit opt-in; default: off). "
             "When --reference-panel anellovirus is used instead, builds an "
             "Anelloviridae-only reference without a host transcriptome; combine with "
-            "--no-mask / --cluster for masking/clustering options."
+            "--no-mask if dustmasker is unavailable."
         ),
-    )
-    p.add_argument(
-        "--allow-partial-panel",
-        action="store_true",
-        default=False,
-        help="Allow an incomplete expanded panel and write missing_accessions.tsv; default fails closed.",
     )
     p.add_argument(
         "--no-mask",
         action="store_true",
         default=False,
         help="Skip dustmasker hard-masking of low-complexity viral sequence; the k-mer gate then allows a few.",
-    )
-    p.add_argument(
-        "--cluster",
-        action="store_true",
-        default=False,
-        help="(--anellovirus) Run cd-hit-est clustering at 95%% identity after masking.",
     )
     p.add_argument(
         "--reference-panel",
@@ -675,7 +733,7 @@ def _build_ref_parser(subparsers: Any) -> None:
             "Build a pre-defined reference panel. Currently supported: 'anellovirus'. "
             "Uses the bundled FASTA from `viralscan data fetch` when available, "
             "otherwise falls back to NCBI accession download (same as --anellovirus). "
-            "Combine with --no-mask / --cluster for masking/clustering options."
+            "Combine with --no-mask if dustmasker is unavailable."
         ),
     )
     p.add_argument(
@@ -691,13 +749,19 @@ def _build_ref_parser(subparsers: Any) -> None:
         default=4,
         metavar="N",
         help=(
-            "Total CPU budget for kb ref, minimap2 homology and cd-hit-est. "
-            "Native workers are bounded to N (kb ref min(8, N), minimap2 min(3, N), "
-            "cd-hit-est -T N). Default: 4."
+            "Total CPU budget for kb ref and reference preparation. "
+            "Native workers are bounded to N (kb ref min(8, N)). Default: 4."
         ),
     )
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="build-ref")
+    p.set_defaults(
+        _subcommand="build-ref",
+        profile="curated",
+        genome_dlist=None,
+        strict_reference=False,
+        allow_partial_panel=False,
+        cluster=False,
+    )
 
 
 def _build_evidence_parser(subparsers: Any) -> None:
@@ -767,12 +831,6 @@ def _build_evidence_parser(subparsers: Any) -> None:
         help="Checksum-pinned TSV covering target, host and competitor FASTA records.",
     )
     p.add_argument(
-        "--blast-tie-delta",
-        type=float,
-        default=0.0,
-        help="Nonnegative bitscore distance retaining top BLAST ties (default: 0).",
-    )
-    p.add_argument(
         "--virus",
         default=None,
         help="Exact target (required unless --review-candidates): accession/gene ID, canonical "
@@ -790,7 +848,7 @@ def _build_evidence_parser(subparsers: Any) -> None:
         action="store_true",
         default=False,
         help="Write a per-position 5' read-start distribution along the viral genome "
-        "(read_start_profile.tsv). Requires --viral-fasta.",
+        "(read_start_profile.tsv, UMI-deduplicated). Requires --viral-fasta.",
     )
     p.add_argument(
         "--cell-tags",
@@ -818,29 +876,16 @@ def _build_evidence_parser(subparsers: Any) -> None:
         "Not available in competitor mode.",
     )
     p.add_argument(
-        "--dedup",
-        choices=("umi", "markdup", "none"),
-        default="umi",
-        help="PCR-duplicate handling for --read-start-profile: umi (collapse per CB+UMI; "
-        "default), markdup (samtools markdup), or none. Default: umi.",
-    )
-    p.add_argument(
-        "--bin-size",
-        type=int,
-        default=1,
-        help="Bin width (bp) for the read-start profile. Default: 1.",
-    )
-    p.add_argument(
-        "--sampling-seed",
-        type=int,
-        default=42,
-        help="Seed for deterministic BLAST read sampling. Default: 42.",
-    )
-    p.add_argument(
         "--cores", "-c", type=int, default=4, help="Threads for minimap2/samtools/blast."
     )
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="evidence")
+    p.set_defaults(
+        _subcommand="evidence",
+        blast_tie_delta=0.0,
+        dedup="umi",
+        bin_size=1,
+        sampling_seed=42,
+    )
 
 
 def _build_evidence_plot_parser(subparsers: Any) -> None:
@@ -880,18 +925,6 @@ def _build_evidence_plot_parser(subparsers: Any) -> None:
         help="Also write PREFIX.tsv and PREFIX.png pooling all --evidence-dir directories.",
     )
     p.add_argument(
-        "--layer",
-        choices=("umi", "raw"),
-        default="umi",
-        help="Count post-alignment UMI representatives (default) or diagnostic raw reads.",
-    )
-    p.add_argument(
-        "--max-lanes",
-        type=int,
-        default=60,
-        help="Draw the lane block (panel A) only up to this many molecules; the aligned-length histogram (panel D) is always drawn. Default: 60.",
-    )
-    p.add_argument(
         "--coverage-map",
         action="store_true",
         help="Draw coverage and optional gene track from retained BAMs.",
@@ -915,7 +948,7 @@ def _build_evidence_plot_parser(subparsers: Any) -> None:
         help="Viral FASTA for --html (contig names as in the evidence BAM, without the VIRUS| prefix).",
     )
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="evidence-plot")
+    p.set_defaults(_subcommand="evidence-plot", layer="umi", max_lanes=60)
 
 
 def _build_rerun_multimap_parser(subparsers: Any) -> None:
@@ -972,71 +1005,14 @@ def _build_rerun_multimap_parser(subparsers: Any) -> None:
         type=int,
         help="Number of cores for snakemake workers. Default: 6.",
     )
-    p.add_argument(
-        "--multimap-em-max-iter",
-        type=_positive_int,
-        default=None,
-        metavar="N",
-        help="(EM methods) Maximum EM iterations. Default: preserves existing config value.",
-    )
-    p.add_argument(
-        "--multimap-em-tol",
-        type=_positive_float,
-        default=None,
-        metavar="TOL",
-        help="(EM methods) EM convergence tolerance. Default: preserves existing config value.",
-    )
-    p.add_argument(
-        "--multimap-af-small-thresh",
-        type=_nonneg_int,
-        default=None,
-        metavar="N",
-        help=(
-            "(conservative-em) Cells with fewer than N molecules are not fitted: their ambiguous "
-            "molecules are split equally. alevin-fry's --small-thresh analogue (its default is 100). "
-            "0 disables. Default: preserves existing config value (off)."
-        ),
-    )
-    p.add_argument(
-        "--multimap-af-resolution",
-        choices=AF_RESOLUTIONS,
-        default=None,
-        metavar="{cb-umi,parsimony}",
-        help=(
-            "(conservative-em) Molecule resolution: cb-umi or parsimony. Default: preserves the "
-            "existing config value. A change re-reads the BUS file (no layer swap)."
-        ),
-    )
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="rerun-multimap")
-
-
-def _unit_interval(value: str) -> float:
-    number = float(value)
-    if not 0.0 <= number <= 1.0:
-        raise argparse.ArgumentTypeError(f"must be in [0, 1], got {value}")
-    return number
-
-
-def _positive_int(value: str) -> int:
-    number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError(f"must be >= 1, got {value}")
-    return number
-
-
-def _nonneg_int(value: str) -> int:
-    number = int(value)
-    if number < 0:
-        raise argparse.ArgumentTypeError(f"must be >= 0, got {value}")
-    return number
-
-
-def _positive_float(value: str) -> float:
-    number = float(value)
-    if not number > 0:  # also rejects nan
-        raise argparse.ArgumentTypeError(f"must be > 0, got {value}")
-    return number
+    p.set_defaults(
+        _subcommand="rerun-multimap",
+        multimap_em_max_iter=None,
+        multimap_em_tol=None,
+        multimap_af_small_thresh=None,
+        multimap_af_resolution=None,
+    )
 
 
 def _build_discover_parser(subparsers: Any) -> None:
@@ -1102,43 +1078,9 @@ def _build_discover_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--host-filter-star-params",
-        choices=["pinned", "star-default"],
-        default="pinned",
-        help="STAR filter parameter set for --host-filter (as in the main run). Default: pinned.",
-    )
-    p.add_argument(
-        "--confidence",
-        type=_unit_interval,
-        default=DEFAULTS["discover_confidence"],
-        help=(
-            "Kraken2 --confidence (a k-mer fraction threshold, not a probability). "
-            f"Default: {DEFAULTS['discover_confidence']}, the Cellsnake documented default; "
-            "not calibrated here (Kraken2's own default is 0.0)."
-        ),
-    )
-    p.add_argument(
-        "--minimum-hit-groups",
-        type=_positive_int,
-        default=DEFAULTS["discover_minimum_hit_groups"],
-        help=(
-            f"Kraken2 --minimum-hit-groups. Default: {DEFAULTS['discover_minimum_hit_groups']}, "
-            "the Cellsnake documented default; not calibrated here (Kraken2's own default is 2)."
-        ),
-    )
-    p.add_argument(
         "--memory-mapping",
         action="store_true",
         help="Pass --memory-mapping to Kraken2 (no full database load into RAM; needs fast storage).",
-    )
-    p.add_argument(
-        "--polya-trim",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help=(
-            "Cut a 3' polyA tail (first run of >= 15 A) and a 5' polyT head (leading run of >= 15 T) "
-            "from R2 before Kraken2 (reads.tsv.gz records r2_trim). Default: on."
-        ),
     )
     p.add_argument(
         "--force",
@@ -1158,7 +1100,13 @@ def _build_discover_parser(subparsers: Any) -> None:
         help="Kraken2 and STAR threads. Default: 4.",
     )
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="discover")
+    p.set_defaults(
+        _subcommand="discover",
+        host_filter_star_params="pinned",
+        confidence=DEFAULTS["discover_confidence"],
+        minimum_hit_groups=DEFAULTS["discover_minimum_hit_groups"],
+        polya_trim=True,
+    )
 
 
 def _build_discover_collapse_parser(subparsers: Any) -> None:
@@ -1343,43 +1291,6 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--program-latent-min-breadth",
-        dest="programme_latent_min_breadth",
-        type=int,
-        default=None,
-        metavar="N",
-        help=(
-            "Distinct latent overlap groups required before 'latent' is called. "
-            "Must be >= 1. Default: the run's own config "
-            f"({DEFAULTS['programme_latent_min_breadth']} if it set none)."
-        ),
-    )
-    p.add_argument(
-        "--program-min-molecules",
-        dest="programme_min_umi",
-        type=float,
-        default=None,
-        metavar="X",
-        help=(
-            "A marker counts as evidence only at >= X molecules; 0 means any nonzero "
-            "value. Must be >= 0. Default: the run's own config "
-            f"({DEFAULTS['programme_min_umi']} if it set none)."
-        ),
-    )
-    p.add_argument(
-        "--program-productive-min-molecules",
-        dest="programme_productive_min_molecules",
-        type=int,
-        default=None,
-        metavar="N",
-        help=(
-            "A productive marker counts toward productive breadth only at >= N molecules "
-            "in the cell; latent markers are unaffected. 1 means any nonzero value. "
-            "Must be >= 1. Default: the run's own config "
-            f"({DEFAULTS['programme_productive_min_molecules']} if it set none)."
-        ),
-    )
-    p.add_argument(
         "--program-mixed-veto",
         dest="programme_mixed_veto",
         choices=["catalogue", "any", "betabinomial"],
@@ -1394,21 +1305,15 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
             f"({DEFAULTS['programme_mixed_veto']} if it set none)."
         ),
     )
-    p.add_argument(
-        "--program-mixed-veto-alpha",
-        dest="programme_mixed_veto_alpha",
-        type=float,
-        default=None,
-        metavar="A",
-        help=(
-            "Per-cell significance level of the beta-binomial mixed veto, in (0, 1). "
-            "Default: the run's own config "
-            f"({DEFAULTS['programme_mixed_veto_alpha']} if it set none)."
-        ),
-    )
     _add_force_arg(p)
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="rerun-programs")
+    p.set_defaults(
+        _subcommand="rerun-programs",
+        programme_latent_min_breadth=None,
+        programme_min_umi=None,
+        programme_productive_min_molecules=None,
+        programme_mixed_veto_alpha=None,
+    )
 
 
 def _build_doctor_parser(subparsers: Any) -> None:
@@ -1491,7 +1396,7 @@ def _build_status_parser(subparsers: Any) -> None:
 
 
 def _add_hostresponse_evaluation_args(parser: Any, prefix: str = "") -> None:
-    """Keep rerun and initial-run evaluation options on the same public contract."""
+    """User-facing CV and cell-type evaluation options for ``rerun hostresponse``."""
     for name, kwargs in (
         (
             "cv",
@@ -1512,7 +1417,6 @@ def _add_hostresponse_evaluation_args(parser: Any, prefix: str = "") -> None:
                 help="obs column declaring donor/sample groups; used by --cv group and --cv auto (ignored, with a warning, under --cv cell)."
             ),
         ),
-        ("cv-folds", dict(type=int, help="Number of group-disjoint folds (default: 5).")),
         ("cell-type-column", dict(help="obs column used for cell-type baselines and strata.")),
         (
             "cell-types",
@@ -1522,27 +1426,6 @@ def _add_hostresponse_evaluation_args(parser: Any, prefix: str = "") -> None:
                 help="Declared cell types to analyze separately (space- or comma-separated).",
             ),
         ),
-        (
-            "panel-in-fold",
-            dict(
-                action=argparse.BooleanOptionalAction,
-                help="Fit the selection-frequency panel within each training fold.",
-            ),
-        ),
-        ("permutations", dict(type=int, help="Structured-null replicates (default: 0).")),
-        (
-            "permutation-unit",
-            dict(
-                choices=("cell_within_block", "group"),
-                help="Explicit exchangeability unit for the null.",
-            ),
-        ),
-        ("permutation-block", dict(help="obs column restricting label exchangeability.")),
-        (
-            "min-negative-cells",
-            dict(type=int, help="Minimum negative cells per stratum (default: 10)."),
-        ),
-        ("min-groups", dict(type=int, help="Minimum groups per stratum (default: 2).")),
     ):
         parser.add_argument(f"--{prefix}{name}", default=None, **kwargs)
 
@@ -1561,7 +1444,7 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
             "Examples:\n"
             "  viralscan rerun hostresponse --run-dir out/ --sample S1 --host-h5ad host.h5ad\n"
             "  viralscan rerun hostresponse --run-dir out/ --sample S1 --host-h5ad host.h5ad \\\n"
-            "    --n-stab-iter 200 --enrichment"
+            "    --differential --enrichment"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1590,40 +1473,6 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
             "Host gene-expression h5ad (cells × genes, matched to the viralscan run). Only the "
             "run's called cells (results/called_cells.tsv) are used; other barcodes are ignored."
         ),
-    )
-    p.add_argument(
-        "--n-seeds",
-        type=int,
-        default=None,
-        metavar="N",
-        help="Random seeds for multi-seed L2 regression, 1-6 (default: from config or 6).",
-    )
-    p.add_argument(
-        "--n-stab-iter",
-        type=int,
-        default=None,
-        metavar="N",
-        help="Selection-frequency (randomized-Lasso) iterations (default: from config or 100).",
-    )
-    p.add_argument(
-        "--use-hvg",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Use highly variable genes as features (default: on). --no-use-hvg uses all genes.",
-    )
-    p.add_argument(
-        "--stab-min-prob",
-        type=float,
-        default=None,
-        metavar="P",
-        help="Min uncalibrated selection frequency to flag a gene; a ranking threshold, not an error rate (default: 0.6).",
-    )
-    p.add_argument(
-        "--top-n-genes",
-        type=int,
-        default=None,
-        metavar="N",
-        help="Top N above-threshold genes to pass to pathway enrichment (default: 50).",
     )
     p.add_argument(
         "--min-molecules",
@@ -1655,18 +1504,6 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
         ),
     )
     p.add_argument(
-        "--mito-control",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Add %%mito as a covariate to the per-gene E-values (default: on; --no-mito-control to disable).",
-    )
-    p.add_argument(
-        "--gene-symbols",
-        action="store_true",
-        default=False,
-        help="Annotate output CSVs with HGNC symbols from Ensembl IDs via mygene.info (network).",
-    )
-    p.add_argument(
         "--differential",
         action="store_true",
         default=False,
@@ -1678,16 +1515,27 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
         default=False,
         help="Run pathway enrichment via gget (requires viralscan[enrichment]).",
     )
-    p.add_argument(
-        "--enrichment-db",
-        default=None,
-        metavar="DB",
-        help="gget.enrichr database. Default when unset: GO_Biological_Process_2023.",
-    )
     _add_force_arg(p)
     _add_verbosity_args(p)
     _add_hostresponse_evaluation_args(p)
-    p.set_defaults(_subcommand="hostresponse")
+    p.set_defaults(
+        _subcommand="hostresponse",
+        n_seeds=None,
+        n_stab_iter=None,
+        use_hvg=True,
+        stab_min_prob=None,
+        top_n_genes=None,
+        mito_control=True,
+        gene_symbols=False,
+        enrichment_db=None,
+        cv_folds=None,
+        panel_in_fold=None,
+        permutations=None,
+        permutation_unit=None,
+        permutation_block=None,
+        min_negative_cells=None,
+        min_groups=None,
+    )
 
 
 def _build_check_whitelist_parser(subparsers: Any) -> None:
@@ -1721,22 +1569,8 @@ def _build_check_whitelist_parser(subparsers: Any) -> None:
         required=True,
         help="Single-cell technology (sets the barcode geometry, e.g. 10xv2, 10xv3, 10xv4, dropseq).",
     )
-    p.add_argument(
-        "--min-match-rate",
-        type=float,
-        default=0.5,
-        metavar="F",
-        help="Minimum acceptable barcode match rate (default: 0.5).",
-    )
-    p.add_argument(
-        "--n-sample",
-        type=int,
-        default=100_000,
-        metavar="N",
-        help="Number of R1 reads to sample (default: 100000).",
-    )
     _add_verbosity_args(p)
-    p.set_defaults(_subcommand="check-whitelist")
+    p.set_defaults(_subcommand="check-whitelist", min_match_rate=0.5, n_sample=100_000)
 
 
 def _build_check_chemistry_parser(subparsers: Any) -> None:
@@ -1883,7 +1717,12 @@ def _build_bulk_parser(subparsers: Any) -> None:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.set_defaults(_subcommand="bulk")
+    p.set_defaults(
+        _subcommand="bulk",
+        fragment_length=DEFAULT_FRAGMENT_LENGTH,
+        fragment_sd=DEFAULT_FRAGMENT_SD,
+        evidence_max_viruses=DEFAULT_EVIDENCE_MAX_VIRUSES,
+    )
     p.add_argument("-o", "--output", required=True, metavar="DIR", help="Output run directory.")
     p.add_argument("-i", "--index", required=True, metavar="IDX", help="Combined kallisto index.")
     p.add_argument(
@@ -1907,21 +1746,7 @@ def _build_bulk_parser(subparsers: Any) -> None:
     p.add_argument(
         "--single",
         action="store_true",
-        help="Single-end bulk RNA-seq (uses --fragment-length and --fragment-sd).",
-    )
-    p.add_argument(
-        "--fragment-length",
-        type=float,
-        default=DEFAULT_FRAGMENT_LENGTH,
-        metavar="BP",
-        help=f"Estimated mean fragment length for --single. Default: {DEFAULT_FRAGMENT_LENGTH}.",
-    )
-    p.add_argument(
-        "--fragment-sd",
-        type=float,
-        default=DEFAULT_FRAGMENT_SD,
-        metavar="BP",
-        help=f"Estimated fragment length SD for --single. Default: {DEFAULT_FRAGMENT_SD}.",
+        help="Single-end bulk RNA-seq (uses calibrated 200 bp / 20 bp fragment length).",
     )
     p.add_argument(
         "--strand",
@@ -1977,16 +1802,6 @@ def _build_bulk_parser(subparsers: Any) -> None:
         default=None,
         metavar="FASTA",
         help="Host genome FASTA for competitive --evidence alignment.",
-    )
-    p.add_argument(
-        "--evidence-max-viruses",
-        type=int,
-        default=DEFAULT_EVIDENCE_MAX_VIRUSES,
-        metavar="N",
-        help=(
-            "Maximum detected viruses to validate with --evidence per sample. "
-            f"Default: {DEFAULT_EVIDENCE_MAX_VIRUSES}."
-        ),
     )
     log_group = p.add_mutually_exclusive_group()
     log_group.add_argument("--verbose", action="store_true", help="Enable DEBUG logging.")
@@ -2166,14 +1981,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         help="Build a kb ref index from --fasta and --gtf into the output directory.",
     )
     parser.add_argument(
-        "--reference-host-species",
-        default=None,
-        metavar="NAME",
-        help="With --reference: host species label recorded in reference_manifest.json "
-        "(for example 'Homo sapiens'). A label only; it does not change the index. "
-        "Default: 'unspecified'.",
-    )
-    parser.add_argument(
         "--gtf",
         default=None,
         help="Path to GTF files (comma-delimited, without space in-between).",
@@ -2207,12 +2014,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         "cannot decide. The detection is still logged.",
     )
     _add_tchem_args(parser)
-    parser.add_argument(
-        "--require-chemistry-sanity",
-        action="store_true",
-        help="Stop after kb count if library sanity reports an error or cannot be checked. "
-        "Diagnostics are retained; warnings alone do not stop the run.",
-    )
     parser.add_argument(
         "--whitelist",
         "-w",
@@ -2394,20 +2195,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--anellovirus-gene-ids",
-        action=argparse.BooleanOptionalAction,
-        default=DEFAULTS["anellovirus_gene_ids"],
-        help=(
-            "Treat the expanded anellovirus panel's {accession}_geneN IDs as viral. "
-            "Required for any reference built with `viralscan build ref "
-            "--reference-panel anellovirus` (or the bundled-panel builder), because "
-            "those GTFs are materialized into the index rather than the panel "
-            "directory. Off means 2,021 of 2,041 anellovirus genomes are counted but "
-            "never reported. "
-            f"Default: {DEFAULTS['anellovirus_gene_ids']}."
-        ),
-    )
-    parser.add_argument(
         "--gene-programs",
         action=argparse.BooleanOptionalAction,
         default=DEFAULTS["gene_programs"],
@@ -2464,7 +2251,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=False,
         help=(
             "After the run completes, run `viralscan discover run` on every sample (Kraken2 on the "
-            "host-unmapped reads, defaults --confidence 0.05 --minimum-hit-groups 4 --polya-trim), "
+            "host-unmapped reads using calibrated defaults and poly-A trimming), "
             "writing <output>/<sample>/posthoc/discovery/. Requires --host-filter "
             "and --kraken2-db; kraken2 and k2 on PATH. Never changes the primary results."
         ),
@@ -2518,40 +2305,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--program-latent-min-breadth",
-        dest="programme_latent_min_breadth",
-        type=int,
-        default=DEFAULTS["programme_latent_min_breadth"],
-        metavar="N",
-        help=(
-            "Distinct latent overlap groups required before 'latent' is called. "
-            f"Must be >= 1. Default: {DEFAULTS['programme_latent_min_breadth']}."
-        ),
-    )
-    parser.add_argument(
-        "--program-min-molecules",
-        dest="programme_min_umi",
-        type=float,
-        default=DEFAULTS["programme_min_umi"],
-        metavar="X",
-        help=(
-            "A marker counts as evidence only at >= X molecules; 0 means any nonzero "
-            f"value. Must be >= 0. Default: {DEFAULTS['programme_min_umi']}."
-        ),
-    )
-    parser.add_argument(
-        "--program-productive-min-molecules",
-        dest="programme_productive_min_molecules",
-        type=int,
-        default=DEFAULTS["programme_productive_min_molecules"],
-        metavar="N",
-        help=(
-            "A productive marker counts toward productive breadth only at >= N molecules "
-            "in the cell; latent markers are unaffected. 1 means any nonzero value. "
-            f"Must be >= 1. Default: {DEFAULTS['programme_productive_min_molecules']}."
-        ),
-    )
-    parser.add_argument(
         "--program-mixed-veto",
         dest="programme_mixed_veto",
         choices=["catalogue", "any", "betabinomial"],
@@ -2564,17 +2317,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
             "molecule), or betabinomial (only when the latent load is improbably high for a "
             "lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). "
             f"Default: {DEFAULTS['programme_mixed_veto']}."
-        ),
-    )
-    parser.add_argument(
-        "--program-mixed-veto-alpha",
-        dest="programme_mixed_veto_alpha",
-        type=float,
-        default=None,
-        metavar="A",
-        help=(
-            "Per-cell significance level of the beta-binomial mixed veto, in (0, 1). "
-            f"Default: {DEFAULTS['programme_mixed_veto_alpha']}."
         ),
     )
     parser.add_argument(
@@ -2592,39 +2334,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         help=(
             "Minimum detected genes per cell (for UMAP QC filter). "
             f"Default: {DEFAULTS['min_genes']}."
-        ),
-    )
-    parser.add_argument(
-        "--hvg-min-mean",
-        type=float,
-        default=DEFAULTS["hvg_min_mean"],
-        help=(
-            f"Scanpy highly-variable-gene min_mean parameter. Default: {DEFAULTS['hvg_min_mean']}."
-        ),
-    )
-    parser.add_argument(
-        "--hvg-max-mean",
-        type=float,
-        default=DEFAULTS["hvg_max_mean"],
-        help=(
-            f"Scanpy highly-variable-gene max_mean parameter. Default: {DEFAULTS['hvg_max_mean']}."
-        ),
-    )
-    parser.add_argument(
-        "--hvg-min-disp",
-        type=float,
-        default=DEFAULTS["hvg_min_disp"],
-        help=(
-            f"Scanpy highly-variable-gene min_disp parameter. Default: {DEFAULTS['hvg_min_disp']}."
-        ),
-    )
-    parser.add_argument(
-        "--umap-n-neighbors",
-        type=int,
-        default=DEFAULTS["umap_n_neighbors"],
-        help=(
-            "Number of neighbors for Scanpy graph construction before UMAP. "
-            f"Default: {DEFAULTS['umap_n_neighbors']}."
         ),
     )
     parser.add_argument(
@@ -2665,15 +2374,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--emptydrops-niters",
-        type=int,
-        default=DEFAULTS["emptydrops_niters"],
-        help=(
-            "Monte-Carlo iterations for DropletUtils::emptyDrops. "
-            f"Default: {DEFAULTS['emptydrops_niters']}."
-        ),
-    )
-    parser.add_argument(
         "--emptydrops-fdr",
         type=float,
         default=DEFAULTS["emptydrops_fdr"],
@@ -2681,34 +2381,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
             "FDR cut-off for DropletUtils::emptyDrops: a barcode is a called cell when its "
             "adjusted p-value is at or below it. Must be in (0, 1). Only used with "
             f"emptyDrops cell calling. Default: {DEFAULTS['emptydrops_fdr']}."
-        ),
-    )
-    parser.add_argument(
-        "--emptydrops-lower",
-        type=int,
-        default=DEFAULTS["emptydrops_lower"],
-        help=(
-            "Total-UMI ceiling below which a barcode is taken as ambient RNA by "
-            "DropletUtils::emptyDrops (its `lower` argument). Only used with emptyDrops "
-            f"cell calling. Default: {DEFAULTS['emptydrops_lower']}."
-        ),
-    )
-    parser.add_argument(
-        "--knee-min-umi",
-        type=float,
-        default=DEFAULTS["knee_min_umi"],
-        help=(
-            "Lowest total UMI count a barcode needs to enter the barcode-rank knee estimate. "
-            "Must be > 0. Only used with --cell-calling knee, which is sensitivity-only. "
-            f"Default: {DEFAULTS['knee_min_umi']}."
-        ),
-    )
-    parser.add_argument(
-        "--cell-caller-rscript",
-        default=DEFAULTS["cell_caller_rscript"],
-        help=(
-            "Rscript executable that runs emptyDrops (needs R and DropletUtils). Only used "
-            f"with emptyDrops cell calling. Default: {DEFAULTS['cell_caller_rscript']}."
         ),
     )
     parser.add_argument(
@@ -2727,59 +2399,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
             "'equal' splits reads equally (fast, unbiased first pass). "
             "Use 'viralscan rerun multimap' to switch methods after the run without "
             "redoing the pseudoalignment. Default: conservative-em."
-        ),
-    )
-    parser.add_argument(
-        "--multimap-pseudocount",
-        type=float,
-        default=DEFAULTS["multimap_pseudocount"],
-        help=(
-            "Positive pseudocount for weighted multimap allocation. "
-            "em-cell spreads it as one prior of this total mass over the cell; "
-            "the other weighted methods add it to each gene; em-cell-af ignores it. "
-            f"Default: {DEFAULTS['multimap_pseudocount']}."
-        ),
-    )
-    parser.add_argument(
-        "--multimap-em-max-iter",
-        type=int,
-        default=DEFAULTS["multimap_em_max_iter"],
-        help=(
-            "Maximum EM iterations for the EM methods (conservative-em, em). "
-            f"Default: {DEFAULTS['multimap_em_max_iter']}."
-        ),
-    )
-    parser.add_argument(
-        "--multimap-em-tol",
-        type=float,
-        default=DEFAULTS["multimap_em_tol"],
-        help=(
-            "EM convergence tolerance for the EM methods (conservative-em, em). "
-            f"Default: {DEFAULTS['multimap_em_tol']}."
-        ),
-    )
-    parser.add_argument(
-        "--multimap-af-small-thresh",
-        type=_nonneg_int,
-        default=None,
-        metavar="N",
-        help=(
-            "(conservative-em) Cells with fewer than N molecules are not fitted: their "
-            "ambiguous molecules are split equally, as alevin-fry resolves cells below its "
-            "--small-thresh (default 100) without EM. Default: off (every cell is fitted)."
-        ),
-    )
-    parser.add_argument(
-        "--multimap-af-resolution",
-        choices=AF_RESOLUTIONS,
-        default=None,
-        metavar="{cb-umi,parsimony}",
-        help=(
-            "How --multimap-method conservative-em resolves molecules. 'cb-umi' (the default when "
-            "unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports "
-            "alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged "
-            "and each component is covered by the fewest genes (see "
-            "(see docs/results.md). Explore option; conservative-em only."
         ),
     )
     parser.add_argument(
@@ -2832,18 +2451,6 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         ),
     )
     parser.add_argument(
-        "--host-filter-star-params",
-        choices=["pinned", "star-default"],
-        default=None,
-        help=(
-            "STAR filter parameter set for --host-filter starsolo. 'pinned' (the default) "
-            "removes only near-identical, near-full-length host alignments (at most 4 "
-            "mismatches, 90%% of the read aligned, up to 20 loci). 'star-default' uses "
-            "STAR's own defaults (10 mismatches, 66%% aligned, up to 10 loci). Both are "
-            "passed explicitly and recorded in host_filter_audit.tsv."
-        ),
-    )
-    parser.add_argument(
         "--host-index",
         default=None,
         metavar="PATH",
@@ -2860,107 +2467,10 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         metavar="PATH",
         help=(
             "Path to a host gene-expression h5ad file (cells × host genes, log-normalised or raw). "
-            "When provided, ViralScan trains per-virus logistic regression models predicting virus "
-            "presence from host gene expression (Luebbert et al. 2025 approach) and writes results "
-            "to <output>/results/hostresponse/. Only the run's called cells (results/called_cells.tsv) are used."
+            "Runs per-virus depth-matched L2 logistic regression (Luebbert et al. 2025) with "
+            "calibrated defaults into <output>/results/hostresponse/ using called cells only; "
+            "for custom host-response tuning use `viralscan rerun hostresponse`."
         ),
-    )
-    _add_hostresponse_evaluation_args(parser, "hostresponse-")
-    parser.add_argument(
-        "--hostresponse-n-seeds",
-        type=int,
-        default=None,
-        metavar="N",
-        help="Number of random seeds for the multi-seed L2 logistic regression, 1-6 (default: 6).",
-    )
-    parser.add_argument(
-        "--hostresponse-n-stab-iter",
-        type=int,
-        default=None,
-        metavar="N",
-        help="Iterations for randomized Lasso selection frequency (uncalibrated; default: 100).",
-    )
-    parser.add_argument(
-        "--hostresponse-min-molecules",
-        dest="hostresponse_min_umi",
-        type=int,
-        default=None,
-        metavar="N",
-        help=(
-            "Per-cell positive label for host-response: a cell is virus-positive when its viral "
-            "molecule estimate is >= N. Separate from --detection-threshold, which is the "
-            f"sample-level gate (default: {DEFAULTS['hostresponse_min_umi']})."
-        ),
-    )
-    parser.add_argument(
-        "--hostresponse-use-hvg",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Use highly variable genes as features (default: on). --no-hostresponse-use-hvg uses all genes.",
-    )
-    parser.add_argument(
-        "--hostresponse-stab-min-prob",
-        type=float,
-        default=None,
-        metavar="PROB",
-        help="Minimum uncalibrated selection frequency to flag a gene; a ranking threshold, not an error rate (default: 0.6).",
-    )
-    parser.add_argument(
-        "--hostresponse-top-n-genes",
-        type=int,
-        default=None,
-        metavar="N",
-        help="Top N above-threshold genes to pass to pathway enrichment (default: 50).",
-    )
-    parser.add_argument(
-        "--hostresponse-label",
-        choices=("raw", "cpm", "fraction"),
-        default=None,
-        help=(
-            "Virus-support labeling strategy for hostresponse (default: raw = selected-method "
-            "molecule estimate >= detection_threshold). 'cpm'/'fraction' normalize by measured "
-            "host molecule depth but do not remove all depth confounding."
-        ),
-    )
-    parser.add_argument(
-        "--hostresponse-depth-match",
-        action=argparse.BooleanOptionalAction,
-        default=DEFAULTS["hostresponse_depth_match"],
-        help=(
-            "Restrict hostresponse to a coarsened-exact depth-matched cohort to remove measured "
-            "sequencing-depth confounding (default: on; --no-hostresponse-depth-match to disable)."
-        ),
-    )
-    parser.add_argument(
-        "--hostresponse-mito-control",
-        dest="hostresponse_control_mito",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help=(
-            "Include %%mito as a covariate in hostresponse depth-adjusted E-values (default: on). "
-            "Disable with --no-hostresponse-mito-control if the host h5ad has no mitochondrial genes."
-        ),
-    )
-    parser.add_argument(
-        "--hostresponse-differential",
-        action="store_true",
-        default=False,
-        help=(
-            "Run a genome-wide depth-and-mito-adjusted differential expression test alongside "
-            "the selection-frequency model (written to <output>/results/hostresponse/<virus>_differential.csv)."
-        ),
-    )
-    parser.add_argument(
-        "--enrichment",
-        action="store_true",
-        default=False,
-        help="Run pathway enrichment on above-threshold host genes via gget.enrichr (requires gget; install with pip install 'ViralScan[enrichment]').",
-    )
-    parser.add_argument(
-        "--enrichment-db",
-        default=None,
-        metavar="DB",
-        help="Enrichment database for gget.enrichr. Default when unset: GO_Biological_Process_2023.",
     )
 
     output_mode = parser.add_mutually_exclusive_group()
@@ -2986,13 +2496,56 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
     )
 
     _add_verbosity_args(parser)
-    # Fixed since FLAGS-01 removed --se-threshold and --multimap-primary-call. They stay on the
-    # namespace so the run manifest still hashes them: a run that uses only kept flags keeps its
-    # run_fingerprint (tests/test_flags_removed.py).
+    # Fixed defaults for options removed in FLAGS-01 / API-SIMPLIFY-01. They stay on the
+    # namespace so downstream RunConfig, Snakefile and run_manifest.json stay unchanged.
     parser.set_defaults(
         _subcommand="run",
         se_threshold=DEFAULTS["se_threshold"],
         multimap_primary_call=DEFAULTS["multimap_primary_call"],
+        reference_host_species=None,
+        require_chemistry_sanity=False,
+        anellovirus_gene_ids=DEFAULTS["anellovirus_gene_ids"],
+        programme_latent_min_breadth=DEFAULTS["programme_latent_min_breadth"],
+        programme_min_umi=DEFAULTS["programme_min_umi"],
+        programme_productive_min_molecules=DEFAULTS["programme_productive_min_molecules"],
+        programme_mixed_veto_alpha=None,
+        hvg_min_mean=DEFAULTS["hvg_min_mean"],
+        hvg_max_mean=DEFAULTS["hvg_max_mean"],
+        hvg_min_disp=DEFAULTS["hvg_min_disp"],
+        umap_n_neighbors=DEFAULTS["umap_n_neighbors"],
+        emptydrops_niters=DEFAULTS["emptydrops_niters"],
+        emptydrops_lower=DEFAULTS["emptydrops_lower"],
+        knee_min_umi=DEFAULTS["knee_min_umi"],
+        cell_caller_rscript=DEFAULTS["cell_caller_rscript"],
+        multimap_pseudocount=DEFAULTS["multimap_pseudocount"],
+        multimap_em_max_iter=DEFAULTS["multimap_em_max_iter"],
+        multimap_em_tol=DEFAULTS["multimap_em_tol"],
+        multimap_af_small_thresh=None,
+        multimap_af_resolution=None,
+        host_filter_star_params=None,
+        hostresponse_cv=None,
+        hostresponse_groups=None,
+        hostresponse_cv_folds=None,
+        hostresponse_cell_type_column=None,
+        hostresponse_cell_types=None,
+        hostresponse_panel_in_fold=None,
+        hostresponse_permutations=None,
+        hostresponse_permutation_unit=None,
+        hostresponse_permutation_block=None,
+        hostresponse_min_negative_cells=None,
+        hostresponse_min_groups=None,
+        hostresponse_n_seeds=None,
+        hostresponse_n_stab_iter=None,
+        hostresponse_min_umi=None,
+        hostresponse_use_hvg=True,
+        hostresponse_stab_min_prob=None,
+        hostresponse_top_n_genes=None,
+        hostresponse_label=None,
+        hostresponse_depth_match=DEFAULTS["hostresponse_depth_match"],
+        hostresponse_control_mito=True,
+        hostresponse_differential=False,
+        enrichment=False,
+        enrichment_db=None,
     )
     if essential_help:
         hidden = [

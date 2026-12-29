@@ -152,7 +152,7 @@ post-hoc directory, never into `results/`.
   `per_cell_viral.tsv`, but some runs carry it as `virus`. Resolve it from the actual header
   instead of hardcoding. The `run.enrichment()` DataFrame always uses `virus`; on a run whose
   summary header is the legacy `virus`, the detected-only default of `run.enrichment()` raises
-  `ValueError: Viral summary row has no virus_name.` — pass `viruses=` or `group_by_virus=`.
+  `ValueError: Viral summary row has no virus_name.` — pass `viruses=`.
 - Booleans read from TSV may arrive as the strings `"True"` or `"False"`; `run.detected()` and
   `run.cells(called_only=True)` normalise case already, so prefer them to hand-rolled filters.
 - `run.adata()` loads `adata_multimap.h5ad` and silently falls back to `adata.h5ad` (which has

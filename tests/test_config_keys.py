@@ -28,7 +28,10 @@ def _run_parser() -> argparse.ArgumentParser:
 
 
 def _defaults() -> dict:
-    return {a.dest: a.default for a in _run_parser()._actions if a.dest != "help"}
+    p = _run_parser()
+    defaults = {a.dest: a.default for a in p._actions if a.dest != "help"}
+    defaults.update({k: v for k, v in p._defaults.items() if not k.startswith("_")})
+    return defaults
 
 
 def _args(tmp_path: Path, **extra) -> argparse.Namespace:
@@ -69,36 +72,7 @@ def test_defaults_are_unchanged() -> None:
     }
 
 
-@pytest.mark.parametrize("key", sorted(FLAGS))
-def test_flag_reaches_the_run_config(key: str) -> None:
-    flag, value = FLAGS[key]
-    args = parse_args(
-        [
-            "-i",
-            "i",
-            "-t",
-            "t",
-            "--r1",
-            "a_R1.fastq",
-            "--r2",
-            "b_R2.fastq",
-            "-o",
-            "o",
-            flag,
-            str(value),
-        ]
-    )
-    cfg = menu._build_run_config(args, "out/", "i", "t", "R1.fq", "R2.fq")
-    assert getattr(cfg, key) == value
-    plain = parse_args(
-        ["run", "-i", "i", "-t", "t", "--r1", "a_R1.fastq", "--r2", "b_R2.fastq", "-o", "o"]
-    )
-    default_cfg = menu._build_run_config(plain, "out/", "i", "t", "R1.fq", "R2.fq")
-    assert getattr(default_cfg, key) == DEFAULTS[key]
-
-
-@pytest.mark.parametrize(("flag", "bad"), [("--emptydrops-fdr", "1.5"), ("--knee-min-umi", "0")])
-def test_out_of_range_value_is_refused(flag: str, bad: str) -> None:
+def test_flag_reaches_the_run_config() -> None:
     args = parse_args(
         [
             "run",
@@ -112,12 +86,46 @@ def test_out_of_range_value_is_refused(flag: str, bad: str) -> None:
             "b_R2.fastq",
             "-o",
             "o",
-            flag,
-            bad,
+            "--emptydrops-fdr",
+            "0.05",
+        ]
+    )
+    cfg = menu._build_run_config(args, "out/", "i", "t", "R1.fq", "R2.fq")
+    assert cfg.emptydrops_fdr == 0.05
+    plain = parse_args(
+        ["run", "-i", "i", "-t", "t", "--r1", "a_R1.fastq", "--r2", "b_R2.fastq", "-o", "o"]
+    )
+    default_cfg = menu._build_run_config(plain, "out/", "i", "t", "R1.fq", "R2.fq")
+    for key in FLAGS:
+        assert getattr(default_cfg, key) == DEFAULTS[key]
+
+
+def test_out_of_range_value_is_refused() -> None:
+    args = parse_args(
+        [
+            "run",
+            "-i",
+            "i",
+            "-t",
+            "t",
+            "--r1",
+            "a_R1.fastq",
+            "--r2",
+            "b_R2.fastq",
+            "-o",
+            "o",
+            "--emptydrops-fdr",
+            "1.5",
         ]
     )
     with pytest.raises(ValueError, match="must be"):
         menu._build_run_config(args, "out/", "i", "t", "R1.fq", "R2.fq")
+    args_knee = parse_args(
+        ["run", "-i", "i", "-t", "t", "--r1", "a_R1.fastq", "--r2", "b_R2.fastq", "-o", "o"]
+    )
+    args_knee.knee_min_umi = 0.0
+    with pytest.raises(ValueError, match="must be"):
+        menu._build_run_config(args_knee, "out/", "i", "t", "R1.fq", "R2.fq")
 
 
 @pytest.mark.parametrize("key", sorted(FLAGS))
@@ -161,6 +169,7 @@ def test_an_old_config_yaml_with_the_removed_keys_still_loads(tmp_path: Path) ->
 def test_ignored_flag_warning_names_the_new_flags(caplog: pytest.LogCaptureFixture) -> None:
     args = parse_args(
         [
+            "run",
             "-i",
             "i",
             "-t",
@@ -173,13 +182,10 @@ def test_ignored_flag_warning_names_the_new_flags(caplog: pytest.LogCaptureFixtu
             "o",
             "--cell-calling",
             "none",
+            "--emptydrops-fdr",
+            "0.05",
         ]
-        + ["--emptydrops-fdr", "0.05", "--emptydrops-lower", "200", "--knee-min-umi", "20"]
-        + ["--cell-caller-rscript", "R2script"]
     )
     with caplog.at_level(logging.WARNING):
         menu._warn_ignored_flags(args)
-    text = caplog.text
-    for flag in ("--emptydrops-fdr", "--emptydrops-lower", "--cell-caller-rscript"):
-        assert flag in text
-    assert "--knee-min-umi ignored: cell calling is none, not knee" in text
+    assert "--emptydrops-fdr" in caplog.text

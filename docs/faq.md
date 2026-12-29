@@ -302,8 +302,7 @@ the manifest records
 `competition.molecule_verdict = "not_produced_in_competitor_mode"`.
 It keeps each reference's class in FASTA/BAM identifiers, QC, coverage and plots.
 BLAST retains every sampled query, including no hits and failed searches, and all
-best/tied subjects. `--blast-tie-delta` is a nonnegative bitscore tolerance
-(default zero). The subject cap covers every database record, while BLAST remains
+best/tied subjects (exact top-bitscore ties, tie delta fixed at `0.0`). The subject cap covers every database record, while BLAST remains
 a heuristic alignment search; raw hits and exact sampled query IDs are retained
 for audit.
 
@@ -322,7 +321,7 @@ continues to use its existing reference identifiers and tables. The
 ### How do I evaluate host response across donors or samples?
 
 For an evaluation that holds out whole biological groups, add
-`--cv group --groups donor_id --cv-folds 5` to `viralscan rerun hostresponse`.
+`--cv group --groups donor_id` to `viralscan rerun hostresponse` (uses 5-fold group CV).
 The default is `--cv auto`: with `--groups COL` it is exactly `--cv group --groups COL`; without
 `--groups` it uses the one obs column whose name contains donor/sample/subject/patient/individual
 (and has more than one value but fewer than one per cell), logging which column it chose. With no such
@@ -341,10 +340,9 @@ saved beside a manifest containing input, software and artifact hashes.
 Add `--cell-type-column cell_type` to compare expression with depth, cell-type
 and combined baselines on the same cohorts and folds. The group evaluation
 learns HVGs, scaling and cell-type categories in each training fold; unseen test
-categories have zero indicator values. `--panel-in-fold` additionally evaluates
-a selection-frequency panel plus depth with training-fold panel selection. Whole-cohort
+categories have zero indicator values. Whole-cohort
 selection frequency (uncalibrated: C is fixed and not scaled with n, so with hundreds of
-positives noise genes pass `--stab-min-prob`; ViralScan warns above 300 positives), differential p-values and E-values remain cell-wise descriptive
+positives noise genes pass the selection-frequency threshold of `0.6`; ViralScan warns above 300 positives), differential p-values and E-values remain cell-wise descriptive
 analyses. The legacy cell-mode panel-plus-depth result also uses whole-cohort
 panel selection and must be treated as descriptive.
 
@@ -355,16 +353,14 @@ then seeds equally; cells within a fold contribute equally. Equal-group AUC is
 also saved, with single-class groups marked not estimable. Repeated folds are not
 independent biological replicates.
 
-The optional null requires `--permutations N` and an explicit
-`--permutation-unit cell_within_block --permutation-block donor_id`, or
-`--permutation-unit group`. The first exchanges cell labels within blocks; the
-second exchanges whole label vectors only between equally sized groups, in sorted
-barcode order. These are declared exchangeability assumptions, not inferences
-from the grouping column. Every replicate refits the evaluation, including
-label-dependent cohort selection and feature learning. Failed replicates are
-retained; any failure makes the empirical p-value not estimable. For a complete
-null, the p-value is `(1 + count(null AUC >= observed AUC)) / (1 + N)`. No
-permutations run by default.
+An optional permutation null is available programmatically via the internal host-response
+API (`permutations`, `permutation_unit`, and `permutation_block`), exchanging cell labels
+within blocks or whole label vectors between equally sized groups in sorted barcode order.
+These are declared exchangeability assumptions, not inferences from the grouping column.
+Every replicate refits the evaluation, including label-dependent cohort selection and feature
+learning. Failed replicates are retained; any failure makes the empirical p-value not
+estimable. For a complete null, the p-value is `(1 + count(null AUC >= observed AUC)) / (1 + N)`.
+No permutations run by default.
 
 ### What units is `viral_molecules_per_10k_est` in?
 
@@ -569,9 +565,8 @@ When `--host-filter` is not supplied, no pre-subtraction is performed.
 
 For most 10x experiments, start with a combined host + virus reference and the
 default `host-conservative-em-cell-af` multimapping. Use STARsolo pre-subtraction only when
-its irreversible information loss is acceptable, and use `--genome-dlist` only
-when the host genome FASTA is already on hand and its host-homology measurements
-are the actual goal. The measured comparison and its limits are in
+its irreversible information loss is acceptable. The measured comparison (including genome
+D-list masking) and its limits are in
 {ref}`Reference panel → Host control and reference strategies <host-control>`.
 
 ### What does each reference strategy lose?

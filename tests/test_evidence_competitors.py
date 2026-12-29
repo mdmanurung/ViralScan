@@ -416,27 +416,27 @@ def test_cli_flags_reach_args_with_defaults():
     args = _parse_evidence()
     assert args.competitor_fasta is None and args.competitor_manifest is None
     assert args.blast_tie_delta == 0.0
-    args = _parse_evidence(
-        "--competitor-fasta", "c.fa", "--competitor-manifest", "c.tsv", "--blast-tie-delta", "2.5"
-    )
+    args = _parse_evidence("--competitor-fasta", "c.fa", "--competitor-manifest", "c.tsv")
     assert (args.competitor_fasta, args.competitor_manifest) == ("c.fa", "c.tsv")
-    assert args.blast_tie_delta == 2.5
+    assert args.blast_tie_delta == 0.0
 
 
 @pytest.mark.parametrize(
-    "extra",
+    ("extra", "bad_delta"),
     [
-        ["--competitor-fasta", "c.fa"],
-        ["--competitor-manifest", "c.tsv"],
-        ["--blast-tie-delta", "-1"],
-        ["--blast-tie-delta", "nan"],
-        ["--competitor-fasta", "c.fa", "--competitor-manifest", "c.tsv"],  # no target/host FASTA
+        (["--competitor-fasta", "c.fa"], None),
+        (["--competitor-manifest", "c.tsv"], None),
+        ([], -1.0),
+        ([], float("nan")),
+        (["--competitor-fasta", "c.fa", "--competitor-manifest", "c.tsv"], None),
     ],
 )
-def test_cli_rejects_bad_competitor_flags_before_touching_run(extra, tmp_path):
+def test_cli_rejects_bad_competitor_flags_before_touching_run(extra, bad_delta, tmp_path):
     from viralscan._internal.scripts.evidence_run import run_evidence
 
     args = _parse_evidence(*extra)
+    if bad_delta is not None:
+        args.blast_tie_delta = bad_delta
     args.run_dir, args.output = str(tmp_path / "missing_run"), str(tmp_path / "out")
     with pytest.raises(SystemExit) as exc:
         run_evidence(args)

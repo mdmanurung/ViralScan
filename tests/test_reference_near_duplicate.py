@@ -120,18 +120,14 @@ def test_manifest_strict_reference_fails_on_non_sibling_pair(tmp_path):
         br.write_reference_manifest(fa, tmp_path / "m2.json", strict_reference=True, **kwargs)
 
 
-def test_build_ref_cli_flag_defaults_off_and_toggles():
+def test_build_ref_cli_flag_defaults_off():
     from unittest.mock import patch
 
     from viralscan._internal.menu import create_help
 
-    def parse(*extra):
-        with patch("sys.argv", ["viralscan", "build", "ref", *extra]):
-            return create_help()
-
-    assert parse().strict_reference is False
-    assert parse("--strict-reference").strict_reference is True
-    assert parse("--strict-reference", "--no-strict-reference").strict_reference is False
+    with patch("sys.argv", ["viralscan", "build", "ref"]):
+        args = create_help()
+    assert args.strict_reference is False
 
 
 def test_bundled_panel_builder_has_the_same_flag():

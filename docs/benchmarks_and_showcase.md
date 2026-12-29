@@ -109,14 +109,14 @@ upgraded where real data showed a clear accuracy or robustness improvement, and 
 defaults were confirmed empirically optimal (still marked `defaults_status: "provisional"` pending
 planted-truth gate G5):
 
-| Subsystem / flag | Old → New default | Empirical finding across full-depth public cohorts |
+| Subsystem / parameter | Old → New default | Empirical finding across full-depth public cohorts |
 |---|---|---|
-| `--multimap-em-tol` | `1e-6` → **`1e-4`** | **0.000000 called-cell L1 error** vs `1e-6` on EBV, HSV-1, and HHV-6B while eliminating max-iteration non-convergence warnings and cutting EM wall time 13–33%. |
+| Multimap EM tolerance (`multimap_em_tol`) | `1e-6` → **`1e-4`** | **0.000000 called-cell L1 error** vs `1e-6` on EBV, HSV-1, and HHV-6B while eliminating max-iteration non-convergence warnings and cutting EM wall time 13–33%. |
 | `--min-counts` (UMAP QC) | `1000` → **`500`** | Recovers **5.7× more real T cells** in low-UMI 10x 5′ CAR-T (`SRR20710641`: 1,354 vs 236 cells; `1000` dropped 95.5%) while retaining 90.9–99.1% of cells in EBV, KSHV, PBMC, and SARS-CoV-2 (`--min-genes` kept at `200`). |
-| `--hostresponse-depth-match` / `--depth-match` | off → **enabled** (`--no-*` to disable) | Eliminates `depth_alone_auc_mean` = 0.68–0.79 depth confounding across **5/5 cohorts** (0.500–0.505 matched) and lifts true biological AUC excess 2.4–3.2× (+0.28 to +0.40; permuted null 0.46–0.51), whereas unmatched `--label cpm` over-corrects to 0.31–0.44. |
+| `--depth-match` (host-response) | off → **enabled** (`--no-depth-match` on `rerun hostresponse` to disable) | Eliminates `depth_alone_auc_mean` = 0.68–0.79 depth confounding across **5/5 cohorts** (0.500–0.505 matched) and lifts true biological AUC excess 2.4–3.2× (+0.28 to +0.40; permuted null 0.46–0.51), whereas unmatched `--label cpm` over-corrects to 0.31–0.44. |
 | `gene_program_vetoes.tsv` (KSHV) | `any` → **`betabinomial`** | Cuts load-driven spurious `mixed` calls on lytic KSHV (`SRR17180394`) by **96%** (448 → 18; +430 `productive`) while leaving latent KSHV (`1,679` latent, `0` mixed) and BC-1 PEL (`2,926` latent, `176` mixed) exact. |
 | `viralscan bulk` `--min-rpm` | *(none)* → **`0.5`** (with `--min-counts` `10.0`, `--min-genes` `1`) | Blocks 100% of host-homologous deep-library false positives (`SRR12287753` at 138 M pairs: 0.17–0.42 RPM, verified `host_dominated` by `minimap2`) while keeping `>10,000×` headroom below real Influenza A and SARS-CoV-2 infections. |
-| Confirmed unchanged defaults | `--infected-min-molecules` `2.0`, `--detection-min-cells` `1`, `--detection-threshold` `1`, `--multimap-method` `conservative-em`, `--emptydrops-fdr` `0.01` / `--emptydrops-lower` `100` / `--emptydrops-niters` `10000`, `--n-sample` `100000`, `--min-match-rate` `0.5` | Confirmed across 8 sweeps: 1.000 rare-cell super-expressor power with 0.0000–0.0025 ambient FP (vs 39–99% at `1.0`); 6.2× lower sibling bleed than `conservative`; 0 Monte-Carlo-limited missed cells across 6 cohorts (Jaccard 0.978–1.000 vs 50,000 iters); 360× chemistry match-rate separation. |
+| Confirmed unchanged defaults | `--infected-min-molecules` `2.0`, `--detection-min-cells` `1`, `--detection-threshold` `1`, `--multimap-method` `conservative-em`, `--emptydrops-fdr` `0.01` (internal lower `100`, niters `10000`), chemistry/whitelist sampling (`100000` reads, `0.5` min match rate) | Confirmed across 8 sweeps: 1.000 rare-cell super-expressor power with 0.0000–0.0025 ambient FP (vs 39–99% at `1.0`); 6.2× lower sibling bleed than `conservative`; 0 Monte-Carlo-limited missed cells across 6 cohorts (Jaccard 0.978–1.000 vs 50,000 iters); 360× chemistry match-rate separation. |
 
 ---
 

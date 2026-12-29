@@ -64,11 +64,11 @@ def test_run_enrichment_uses_run_adata_and_respects_write_flag(tmp_path: Path) -
         ct_csv, index=False
     )
     run = open_run(tmp_path)
-    df = run.enrichment(ct_csv, group_by_virus={"EBV": ["EBV_g"]})
-    assert list(df["virus"]) == ["EBV", "EBV"]
+    df = run.enrichment(ct_csv, viruses="EBV_g")
+    assert list(df["virus"]) == ["EBV_g", "EBV_g"]
     assert not (sample_dir / "results" / "cell_type_enrichment.tsv").exists()
 
-    df_written = run.enrichment(ct_csv, group_by_virus={"EBV": ["EBV_g"]}, write=True)
+    df_written = run.enrichment(ct_csv, viruses="EBV_g", write=True)
     assert len(df_written) == 2
     # OUTPUT-CHANGING (E2E-ENRICHWRITE-01): results/ belongs to the run's inventory.
     assert (sample_dir / "posthoc" / "enrichment" / "cell_type_enrichment.tsv").is_file()

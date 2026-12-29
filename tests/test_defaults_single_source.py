@@ -72,11 +72,9 @@ def test_calibrated_defaults_and_depth_match_negation():
 
     p = build_parser()
     r_default = p.parse_args(["run", "-o", "out", "--r1", "a.fq", "--r2", "b.fq"])
-    r_off = p.parse_args(
-        ["run", "-o", "out", "--r1", "a.fq", "--r2", "b.fq", "--no-hostresponse-depth-match"]
-    )
     assert r_default.hostresponse_depth_match is True
-    assert r_off.hostresponse_depth_match is False
+    assert r_default.multimap_em_tol == 1e-4
+    assert r_default.min_counts == 500
 
     hr_default = p.parse_args(
         ["rerun", "hostresponse", "--run-dir", "out", "--host-h5ad", "h.h5ad"]
