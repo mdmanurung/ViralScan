@@ -844,9 +844,11 @@ the sections above add context. Do not edit between the markers.
 
 `viralscan run --help` lists 16 essential options: `--output`, `--r1`, `--r2`, `--transcripts`,
 `--index`, `--cores`, `--technology`, `--strand`, `--kb-params`, `--whitelist`, `--reference`, `--gtf`,
-`--fasta`, `--ncbi-accession`, `--cell-calling` and `--resume`. `viralscan run --help-all` lists every
-option. The table below has them all. `--f1`, `--se-threshold` and `--multimap-primary-call` were
-removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
+`--fasta`, `--ncbi-accession`, `--cell-calling` and `--resume`. `viralscan run --help-all` lists all 64
+user-tunable options (the table below). Non-tuning internal micro-knobs are fixed to their calibrated
+defaults (and host-response tuning lives on `viralscan rerun hostresponse`); passing a removed option
+(including `--f1`, `--se-threshold`, and `--multimap-primary-call`) exits 2 with a message
+(see {ref}`release policy <upgrading-2x>`).
 
 <!-- BEGIN GENERATED: run -->
 

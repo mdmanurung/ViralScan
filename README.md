@@ -33,15 +33,19 @@ Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurun
   sensitivity estimates (`results/viral_summary_core.tsv`, `results/sensitivity.tsv`).
 - **Read-level evidence & optional arms** — competitive read alignment &
   igv.js inspection (`viralscan evidence run`), gene-programme scoring
-  (`--gene-programs` / `viralscan rerun programs`), host-response modelling
+  (`--gene-programs` / `viralscan rerun programs`; KSHV defaults to the
+  load-aware `betabinomial` mixed veto), depth-matched host-response modelling
   (`viralscan rerun hostresponse`), and Kraken2 / translated discovery
   (`viralscan discover`).
 - **Bulk RNA-seq support (`viralscan bulk`)** — paired-end, single-end (`--single`),
   or multi-sample (`--samplesheet`) quantification reusing the same combined host +
-  virus kallisto index, with fragment-level LOD95 sensitivity, HTML report, and
-  optional competitive `minimap2` viral-vs-host read evidence (`--evidence`).
-- **Clean Python API (`viralscan`)** — `open_run()`, `Run`, and
-  `viralscan.references` for downstream analysis in notebooks and pipelines.
+  virus kallisto index (default gate `--min-counts 10.0 --min-genes 1 --min-rpm 0.5`),
+  with fragment-level LOD95 sensitivity, HTML report, and optional competitive
+  `minimap2` viral-vs-host read evidence (`--evidence`).
+- **Streamlined CLI & Python API (`viralscan`)** — exposes only user-tunable
+  options (calibrated internal defaults under the hood), plus `open_run()`,
+  `open_runs()`, `list_samples()`, `Run`, and `viralscan.references` for
+  downstream analysis in notebooks and pipelines.
 
 **Validation status:** the detection defaults are provisional (`defaults_status` in
 `run_manifest.json`) until the planted-truth validation (gate G5) closes. See
@@ -174,6 +178,7 @@ error types.
 - [FAQ](https://github.com/mdmanurung/ViralScan/blob/main/docs/faq.md)
 - [Read-Level Evidence](https://github.com/mdmanurung/ViralScan/blob/main/docs/read_level_evidence.md)
 - [Optional & Post-Hoc Analyses](https://github.com/mdmanurung/ViralScan/blob/main/docs/optional_analyses.md)
+- [Benchmarks & Public Data Showcase](https://github.com/mdmanurung/ViralScan/blob/main/docs/benchmarks_and_showcase.md)
 - [Examples & Vignettes](https://github.com/mdmanurung/ViralScan/blob/main/docs/vignettes/README.md)
 - [Release policy](https://github.com/mdmanurung/ViralScan/blob/main/docs/release_policy.md)
 - [CLI Reference](https://github.com/mdmanurung/ViralScan/blob/main/docs/cli_reference.md) · [Output Reference](https://github.com/mdmanurung/ViralScan/blob/main/docs/output_reference.md) · [API Reference](https://github.com/mdmanurung/ViralScan/blob/main/docs/api.md)
