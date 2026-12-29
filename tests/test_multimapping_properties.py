@@ -22,7 +22,7 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from viralscan._internal.defaults import MULTIMAP_METHODS
+from viralscan._internal.defaults import DEFAULTS, MULTIMAP_METHODS
 from viralscan._internal.multimapping import build_multimap_layers
 
 SEEDS = range(40)
@@ -224,7 +224,7 @@ def test_streaming_buffer_size_does_not_change_the_result(method, seed, tmp_path
 # ── EMC-01: em-cell keeps no dense per-cell abundance vector ─────────────────
 
 
-def dense_em_cell_reference(fixture, em_max_iter=100, em_tol=1e-6):
+def dense_em_cell_reference(fixture, em_max_iter=100, em_tol=DEFAULTS["multimap_em_tol"]):
     """The pre-EMC-01 em-cell allocation, written densely from the public EM functions."""
     from collections import Counter
 

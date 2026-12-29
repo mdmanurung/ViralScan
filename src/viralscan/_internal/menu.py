@@ -1822,7 +1822,9 @@ def _run_config_options(
         "hostresponse_enrichment": getattr(args, "enrichment", False),
         "hostresponse_enrichment_db": getattr(args, "enrichment_db", None),
         "hostresponse_label": getattr(args, "hostresponse_label", None),
-        "hostresponse_depth_match": getattr(args, "hostresponse_depth_match", False),
+        "hostresponse_depth_match": getattr(
+            args, "hostresponse_depth_match", DEFAULTS["hostresponse_depth_match"]
+        ),
         "hostresponse_control_mito": getattr(args, "hostresponse_control_mito", True),
         "hostresponse_differential": getattr(args, "hostresponse_differential", False),
         "cell_calling": getattr(args, "cell_calling", None),

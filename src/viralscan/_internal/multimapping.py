@@ -21,6 +21,7 @@ from viralscan._internal.defaults import (
     AF_SMALL_THRESH_METHODS,
     DEFAULT_AF_RESOLUTION,
     DEFAULT_MULTIMAP_METHOD,
+    DEFAULTS,
     HOST_CONSERVATIVE_EM_CELL_AF,
     MULTIMAP_METHODS,
 )
@@ -606,7 +607,7 @@ def build_multimap_layers(
     method: str = DEFAULT_MULTIMAP_METHOD,
     pseudocount: float = 1.0,
     em_max_iter: int = 100,
-    em_tol: float = 1e-6,
+    em_tol: float = DEFAULTS["multimap_em_tol"],
     bus_buffer_size: int = -1,
     sibling_groups: dict[int, str] | None = None,
     molecule_assignments: Path | None = None,

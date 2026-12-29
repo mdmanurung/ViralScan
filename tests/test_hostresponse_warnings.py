@@ -137,7 +137,7 @@ def test_outputs_unchanged_for_preprocessed_fixed_seed_input(tmp_path, monkeypat
         return host
 
     monkeypatch.setattr(__name__ + "._make_host_adata", preprocessed_fixture)
-    _run(tmp_path)
+    _run(tmp_path, depth_match=False)
     out = tmp_path / "out"
     m = pd.read_csv(out / "hostresponse_metrics.csv")
     stab = pd.read_csv(out / "VIRUS_A_stability.csv")

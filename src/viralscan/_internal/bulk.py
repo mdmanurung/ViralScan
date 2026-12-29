@@ -48,6 +48,7 @@ log = logging.getLogger("viralscan")
 BULK_STRANDS = ("unstranded", "fr-stranded", "rf-stranded")
 DEFAULT_MIN_COUNTS = 10.0
 DEFAULT_MIN_GENES = 1
+DEFAULT_MIN_RPM = 0.5
 DEFAULT_FRAGMENT_LENGTH = 200.0
 DEFAULT_FRAGMENT_SD = 20.0
 DEFAULT_EVIDENCE_MAX_VIRUSES = 10
@@ -129,6 +130,7 @@ class BulkOptions:
     fragment_sd: float = DEFAULT_FRAGMENT_SD
     min_counts: float = DEFAULT_MIN_COUNTS
     min_genes: int = DEFAULT_MIN_GENES
+    min_rpm: float = DEFAULT_MIN_RPM
     force: bool = False
     evidence: bool = False
     viral_fasta: Path | None = None
@@ -404,6 +406,7 @@ def compute_bulk_virus_tables(
     n_pseudoaligned: int,
     min_counts: float,
     min_genes: int,
+    min_rpm: float = DEFAULT_MIN_RPM,
     index_path: Path | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Build per-virus summary, expressed viral genes, and fragment-level sensitivity rows."""
@@ -444,7 +447,7 @@ def compute_bulk_virus_tables(
         eve_risk = bool(facts.eve_risk) if facts else False
         hom_loci = len(homology_by_virus.get(virus_name, []))
         rpm = (total_counts / float(n_pseudoaligned)) * 1_000_000.0 if n_pseudoaligned > 0 else 0.0
-        detected = total_counts >= min_counts and n_expr >= min_genes
+        detected = total_counts >= min_counts and n_expr >= min_genes and rpm >= min_rpm
 
         sensitivity_rows.append(
             {
@@ -456,7 +459,7 @@ def compute_bulk_virus_tables(
                 "observed_fragments": round(total_counts, 4),
                 "lod95_fragments": round(LOD95_MOLECULES, 6),
                 "lod95_rpm": f"{lod95_rpm:.6f}" if math.isfinite(lod95_rpm) else "",
-                "lod95_is_floor": min_counts > 1.0 or min_genes > 1,
+                "lod95_is_floor": min_counts > 1.0 or min_genes > 1 or min_rpm > 0.0,
                 "informative_negative": False,
                 "detected": detected,
             }
@@ -956,6 +959,7 @@ def _write_report_html(
     gene_rows: Sequence[Mapping[str, Any]],
     min_counts: float,
     min_genes: int,
+    min_rpm: float = DEFAULT_MIN_RPM,
 ) -> None:
     """Write a self-contained HTML summary report for one bulk RNA-seq sample."""
     detected = [r for r in summary_rows if r["detected"]]
@@ -1016,7 +1020,7 @@ th {{ background: #eaeef2; }}
   <strong>Layout:</strong> {"paired-end" if sample.paired else "single-end"} &nbsp;|&nbsp;
   <strong>Processed reads:</strong> {run_info["n_processed"]:,} &nbsp;|&nbsp;
   <strong>Pseudoaligned:</strong> {run_info["n_pseudoaligned"]:,} ({run_info["p_pseudoaligned"]:.2f}%) &nbsp;|&nbsp;
-  <strong>Rule:</strong> est_counts &ge; {min_counts}, genes &ge; {min_genes} &nbsp;|&nbsp;
+  <strong>Rule:</strong> est_counts &ge; {min_counts}, genes &ge; {min_genes}, RPM &ge; {min_rpm} &nbsp;|&nbsp;
   <strong>Detected viruses:</strong> {len(detected)}
 </div>
 <h2>Virus Summary</h2>
@@ -1046,6 +1050,7 @@ def _write_summary_txt(
     summary_rows: Sequence[Mapping[str, Any]],
     min_counts: float,
     min_genes: int,
+    min_rpm: float = DEFAULT_MIN_RPM,
 ) -> None:
     detected = [r for r in summary_rows if r["detected"]]
     lines = [
@@ -1054,7 +1059,7 @@ def _write_summary_txt(
         f"Layout:            {'paired-end' if sample.paired else 'single-end'}",
         f"Processed reads:   {run_info['n_processed']:,}",
         f"Pseudoaligned:     {run_info['n_pseudoaligned']:,} ({run_info['p_pseudoaligned']:.2f}%)",
-        f"Detection rule:    est_counts >= {min_counts} and expressed_genes >= {min_genes}",
+        f"Detection rule:    est_counts >= {min_counts}, expressed_genes >= {min_genes}, RPM >= {min_rpm}",
         f"Detected viruses:  {len(detected)}",
         "",
     ]
@@ -1086,6 +1091,8 @@ def _validate_options(options: BulkOptions) -> Path | None:
         raise BulkError(f"--min-counts must be finite and >= 0, got {options.min_counts}.")
     if options.min_genes < 1:
         raise BulkError(f"--min-genes must be >= 1, got {options.min_genes}.")
+    if not math.isfinite(options.min_rpm) or options.min_rpm < 0.0:
+        raise BulkError(f"--min-rpm must be finite and >= 0, got {options.min_rpm}.")
     if options.evidence_max_viruses < 1:
         raise BulkError(f"--evidence-max-viruses must be >= 1, got {options.evidence_max_viruses}.")
     if not options.index.is_file():
@@ -1210,6 +1217,7 @@ def run_bulk(options: BulkOptions) -> Path:
             n_pseudoaligned=run_info["n_pseudoaligned"],
             min_counts=options.min_counts,
             min_genes=options.min_genes,
+            min_rpm=options.min_rpm,
             index_path=options.index,
         )
 
@@ -1275,6 +1283,7 @@ def run_bulk(options: BulkOptions) -> Path:
             summary_rows=summary_rows,
             min_counts=options.min_counts,
             min_genes=options.min_genes,
+            min_rpm=options.min_rpm,
         )
         _write_report_html(
             sample_dir / "report.html",
@@ -1284,6 +1293,7 @@ def run_bulk(options: BulkOptions) -> Path:
             gene_rows=gene_rows,
             min_counts=options.min_counts,
             min_genes=options.min_genes,
+            min_rpm=options.min_rpm,
         )
 
         sample_cfg = {
@@ -1298,6 +1308,7 @@ def run_bulk(options: BulkOptions) -> Path:
             "strand": options.strand,
             "min_counts": options.min_counts,
             "min_genes": options.min_genes,
+            "min_rpm": options.min_rpm,
             "evidence": options.evidence,
             "kallisto_run_info": run_info,
         }
@@ -1331,6 +1342,7 @@ def run_bulk(options: BulkOptions) -> Path:
             "fragment_sd": options.fragment_sd,
             "min_counts": options.min_counts,
             "min_genes": options.min_genes,
+            "min_rpm": options.min_rpm,
             "evidence": options.evidence,
             "evidence_max_viruses": options.evidence_max_viruses,
         },
@@ -1390,6 +1402,7 @@ def options_from_args(args: Any) -> BulkOptions:
         fragment_sd=float(args.fragment_sd),
         min_counts=float(args.min_counts),
         min_genes=int(args.min_genes),
+        min_rpm=float(getattr(args, "min_rpm", DEFAULT_MIN_RPM)),
         force=bool(args.force),
         evidence=bool(args.evidence),
         viral_fasta=Path(args.viral_fasta) if args.viral_fasta else None,

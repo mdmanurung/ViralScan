@@ -72,6 +72,7 @@ from sklearn.metrics import balanced_accuracy_score, matthews_corrcoef, roc_auc_
 from sklearn.preprocessing import StandardScaler
 
 from viralscan.errors import ViralScanError
+from viralscan._internal.defaults import DEFAULTS
 from viralscan._internal.hostresponse_contract import (  # noqa: F401  (re-exported)
     CV_MODES,
     NULL_UNITS,
@@ -2990,7 +2991,7 @@ def run_hostresponse(
     do_enrichment: bool = False,
     enrichment_db: str = "GO_Biological_Process_2023",
     label: str = "raw",
-    depth_match: bool = False,
+    depth_match: bool = DEFAULTS["hostresponse_depth_match"],
     control_mito: bool = True,
     annotate_symbols: bool = False,
     differential: bool = False,
@@ -3594,11 +3595,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--depth-match",
-        action="store_true",
-        default=False,
+        action=argparse.BooleanOptionalAction,
+        default=DEFAULTS["hostresponse_depth_match"],
         help=(
             "Restrict each virus's analysis to a coarsened-exact depth-matched cohort so any "
-            "surviving host-gene signal is depth-independent by construction."
+            "surviving host-gene signal is depth-independent by construction "
+            "(default: on; --no-depth-match to disable)."
         ),
     )
     p.add_argument(

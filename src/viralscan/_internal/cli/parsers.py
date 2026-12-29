@@ -1386,7 +1386,8 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         default=None,
         help=(
             "How a latent molecule turns a productive cell into mixed: catalogue (each "
-            "virus's shipped rule, today any for every virus), any (one latent-veto "
+            "virus's shipped rule in gene_program_vetoes.tsv: betabinomial for HHV-8/KSHV, "
+            "any otherwise), any (one latent-veto "
             "molecule), or betabinomial (only when the latent load is improbably high for a "
             "lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). "
             "Default: the run's own config "
@@ -1646,11 +1647,11 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
     )
     p.add_argument(
         "--depth-match",
-        action="store_true",
-        default=False,
+        action=argparse.BooleanOptionalAction,
+        default=DEFAULTS["hostresponse_depth_match"],
         help=(
-            "Restrict analysis to a coarsened-exact depth-matched cohort; this reduces measured "
-            "total-depth imbalance but does not establish independence from depth confounding."
+            "Restrict analysis to a coarsened-exact depth-matched cohort to remove measured "
+            "total-depth imbalance (default: on; --no-depth-match to disable)."
         ),
     )
     p.add_argument(
@@ -1869,6 +1870,7 @@ def _build_bulk_parser(subparsers: Any) -> None:
         DEFAULT_FRAGMENT_SD,
         DEFAULT_MIN_COUNTS,
         DEFAULT_MIN_GENES,
+        DEFAULT_MIN_RPM,
     )
 
     p = subparsers.add_parser(
@@ -1943,6 +1945,16 @@ def _build_bulk_parser(subparsers: Any) -> None:
         default=DEFAULT_MIN_GENES,
         metavar="N",
         help=f"Minimum expressed viral genes for detected=True. Default: {DEFAULT_MIN_GENES}.",
+    )
+    p.add_argument(
+        "--min-rpm",
+        type=float,
+        default=DEFAULT_MIN_RPM,
+        metavar="N",
+        help=(
+            "Minimum viral reads-per-million pseudoaligned fragments (RPM) for detected=True "
+            f"(scales with sequencing depth). Default: {DEFAULT_MIN_RPM}."
+        ),
     )
     p.add_argument(
         "--force",
@@ -2547,7 +2559,8 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         default=None,
         help=(
             "How a latent molecule turns a productive cell into mixed: catalogue (each "
-            "virus's shipped rule, today any for every virus), any (one latent-veto "
+            "virus's shipped rule in gene_program_vetoes.tsv: betabinomial for HHV-8/KSHV, "
+            "any otherwise), any (one latent-veto "
             "molecule), or betabinomial (only when the latent load is improbably high for a "
             "lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). "
             f"Default: {DEFAULTS['programme_mixed_veto']}."
@@ -2911,11 +2924,11 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
     )
     parser.add_argument(
         "--hostresponse-depth-match",
-        action="store_true",
-        default=False,
+        action=argparse.BooleanOptionalAction,
+        default=DEFAULTS["hostresponse_depth_match"],
         help=(
-            "Restrict hostresponse to a depth-matched cohort (removes depth as a design-level "
-            "confounder). Recommended when depth_alone_auc is close to model_auc."
+            "Restrict hostresponse to a coarsened-exact depth-matched cohort to remove measured "
+            "sequencing-depth confounding (default: on; --no-hostresponse-depth-match to disable)."
         ),
     )
     parser.add_argument(

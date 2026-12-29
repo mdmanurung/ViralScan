@@ -60,6 +60,34 @@ def test_multimap_method_default_is_canonical():
     assert DEFAULTS["multimap_method"] == "host-conservative-em-cell-af"
 
 
+def test_calibrated_defaults_and_depth_match_negation():
+    """DEFAULTS-CALIBRATION-01: calibrated defaults and --no-* opt-outs stay wired."""
+    from viralscan._internal.bulk import DEFAULT_MIN_COUNTS, DEFAULT_MIN_GENES, DEFAULT_MIN_RPM
+    from viralscan._internal.cli.parsers import build_parser
+
+    assert DEFAULTS["multimap_em_tol"] == 1e-4
+    assert DEFAULTS["min_counts"] == 500
+    assert DEFAULTS["hostresponse_depth_match"] is True
+    assert (DEFAULT_MIN_COUNTS, DEFAULT_MIN_GENES, DEFAULT_MIN_RPM) == (10.0, 1, 0.5)
+
+    p = build_parser()
+    r_default = p.parse_args(["run", "-o", "out", "--r1", "a.fq", "--r2", "b.fq"])
+    r_off = p.parse_args(
+        ["run", "-o", "out", "--r1", "a.fq", "--r2", "b.fq", "--no-hostresponse-depth-match"]
+    )
+    assert r_default.hostresponse_depth_match is True
+    assert r_off.hostresponse_depth_match is False
+
+    hr_default = p.parse_args(
+        ["rerun", "hostresponse", "--run-dir", "out", "--host-h5ad", "h.h5ad"]
+    )
+    hr_off = p.parse_args(
+        ["rerun", "hostresponse", "--run-dir", "out", "--host-h5ad", "h.h5ad", "--no-depth-match"]
+    )
+    assert hr_default.depth_match is True
+    assert hr_off.depth_match is False
+
+
 @pytest.mark.parametrize(
     "module_name, banned",
     [

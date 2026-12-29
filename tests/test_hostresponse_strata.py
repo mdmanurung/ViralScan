@@ -42,6 +42,7 @@ def inputs(tmp_path):
         stab_min_prob=2,
         detection_threshold=1,
         control_mito=False,
+        depth_match=False,
         cv_mode="group",
         groups_column="donor",
         cv_folds=3,

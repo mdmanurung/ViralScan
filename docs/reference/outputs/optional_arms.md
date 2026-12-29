@@ -101,7 +101,7 @@ A third defence is about honesty rather than arithmetic:
 | `productive` | ≥ `min_breadth` distinct non-overlapping productive overlap groups carry uniquely-placing molecules |
 | `latent` | ≥ `latent_min_breadth` (default 1) latent overlap group(s), productive below `min_breadth`, **and** `latency_observable_in_rna` |
 | `reactivating` (**exploratory**) | productive evidence in which every productive marker carrying molecules is immediate-early (`kinetic_class`), and the cell is not `productive`, `mixed` or `latent`. It only replaces what would otherwise be `indeterminate`. It is reachable only for a virus whose catalogue rows set `latency_observable_in_rna` true **and** that has an immediate-early productive marker: today that is EBV and KSHV (KSHV ORF50/RTA is classed immediate early by a curation decision of 2026-11-09; no source names the class, and ORF50 alone is weak evidence because lytic cells carry low ORF50 and ORF57 is also an 8 h gene). VZV, HHV-6A/6B, HHV-7, HSV-1/2 and HCMV never emit it (`not_applicable`: there is no latency anchor, and for HCMV latency mirrors late-lytic expression at low levels while the IE genes UL122/UL123 are detectable in latent cells). It is also not called when a productive catalogue marker is unresolved against the index (see `indeterminate`) |
-| `mixed` | both of the above in the same cell. **Load-driven** (PLAN `PROG-MIXED-VETO-01`): one latent molecule turns `productive` into `mixed`, so in heavily lytic cells the mixed share rises with depth (seen in the KSHV GSE190558 development libraries; numbers in PLAN `PROG-MIXED-VETO-01`). Read `productive` and `mixed` together as "lytic programme present" (`n_cells_lytic_programme`, per-cell `lytic_programme`); do not read the split between them as biology. With `--program-mixed-veto betabinomial` the latent markers veto only when their molecules are improbably many for a lytic cell at its load (one-sided beta-binomial test, `mixed_veto_*` columns); on the GSE190558 development libraries that removed the load dependence (PLAN `PROG-MIXED-VETO-01`) |
+| `mixed` | both of the above in the same cell. **Load-driven** (PLAN `PROG-MIXED-VETO-01`): under `any`, one latent molecule turns `productive` into `mixed`, so in heavily lytic cells the mixed share rises with depth. Read `productive` and `mixed` together as "lytic programme present" (`n_cells_lytic_programme`, per-cell `lytic_programme`); do not read the split between them as biology. With `betabinomial` (now shipped as the default catalogue rule for Human herpesvirus 8 / KSHV in `gene_program_vetoes.tsv`, PLAN `DEFAULTS-CALIBRATION-01`) the latent markers veto only when their molecules are improbably many for a lytic cell at its load (one-sided beta-binomial test, `mixed_veto_*` columns), cutting spurious `mixed` calls on lytic KSHV `SRR17180394` by 96% (448 → 18) while preserving latent KSHV and BC-1 PEL coinfection calls |
 | `indeterminate` | the virus was detected but no programme met its threshold, and the cell is not `reactivating` — not a negative. It is also what a cell reads when a productive catalogue marker is unresolved against this index: both absence-based states (`latent`, which asserts productive evidence is below threshold, and `reactivating`) degrade to `indeterminate`, because the markers that would show the absence are missing. Positive calls (`productive`, `mixed`) are unaffected. `n_markers_unresolved` and `caveat` record it |
 | `not_applicable` | no programme model exists for this virus (summary rows only) |
 
@@ -331,9 +331,10 @@ whatever its outcome. The record's `verb` is the canonical name from before the 
 
 Written by `viralscan rerun hostresponse` (or a main run with `--host-h5ad`) under
 `<sample>/results/hostresponse/` (the post-hoc command: `<sample>/posthoc/hostresponse/`; layout v1/v2 runs wrote `<sample>/hostresponse/`). See the CLI reference for the flags; the key point is
-that the raw candidate-support label can be **depth-confounded**, so interpret
-the model AUC together with the depth baseline, cohort balance, and sensitivity
-metrics.
+that the raw candidate-support label can be **depth-confounded**, so coarsened-exact depth
+matching (`--depth-match` / `--hostresponse-depth-match`) is enabled by default (`--no-depth-match`
+to disable) and every run reports `depth_alone_auc_mean` beside the model AUC, cohort balance,
+and sensitivity metrics.
 
 Each virus is one feature: the viral gene columns of the run are pooled (summed) per
 virus before anything else, using the run's `virus_identity.tsv` (or, for a legacy

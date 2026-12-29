@@ -82,7 +82,7 @@ removed in 1.0 and now fail with the replacement named; see {ref}`release policy
 | `--multimap-method METHOD` | | `host-conservative-em-cell-af` | Multimapper allocation: `conservative-em` (the default), `conservative`, `em`, or `equal` |
 | `--multimap-pseudocount FLOAT` | | `1.0` | Positive pseudocount for `unique-weighted` |
 | `--multimap-em-max-iter N` | | `100` | Maximum iterations for `em-global`, `em-cell` or `em-cell-af` |
-| `--multimap-em-tol FLOAT` | | `1e-6` | Convergence tolerance for `em-global`, `em-cell` or `em-cell-af` (per-gene change in molecules for `em-cell-af`) |
+| `--multimap-em-tol FLOAT` | | `1e-4` | Convergence tolerance for `em-global`, `em-cell` or `em-cell-af` (per-gene change in molecules for `em-cell-af`) |
 | `--multimap-af-small-thresh N` | | off | `em-cell-af` and the default `host-conservative-em-cell-af` (its fitted classes): a cell with fewer than `N` molecules is not fitted and its ambiguous molecules split equally (alevin-fry `--small-thresh` analogue; opt-in) |
 | `--multimap-af-resolution {cb-umi,parsimony}` | | *(unset = `cb-umi`)* | Molecule resolution of `em-cell-af` and the default `host-conservative-em-cell-af`. `parsimony` ports alevin-fry's per-cell UMI graph (explore option; see the counting contract) |
 | `--cell-calling METHOD` | | `auto` | `auto`, `emptydrops`, `external`, `knee`, or `none`; `auto` uses an external list when supplied and otherwise EmptyDrops on the host transcriptome only (needs R with DropletUtils; `Rscript` on `PATH`). `knee` is sensitivity-only and not for reported numbers: on real libraries it lands at the 10-molecule floor and calls empty droplets as cells |
@@ -122,6 +122,7 @@ requires `pip install "viralscan[enrichment]"`.
 | `--hostresponse-n-seeds N` | `6` | Number of random seeds for the multi-seed L2 regression |
 | `--hostresponse-n-stab-iter N` | `100` | Iterations for randomized Lasso stability selection |
 | `--hostresponse-use-hvg` / `--no-hostresponse-use-hvg` | on | Use highly variable genes as features (disable to use all genes) |
+| `--hostresponse-depth-match` / `--no-hostresponse-depth-match` | on | Restrict host-response modelling to a coarsened-exact depth-matched cohort (`--no-hostresponse-depth-match` to disable) |
 | `--hostresponse-stab-min-prob PROB` | `0.6` | Min selection probability to call a gene stably associated |
 | `--hostresponse-top-n-genes N` | `50` | Top N stable genes to pass to pathway enrichment |
 | `--enrichment` | off | Run pathway enrichment via gget (requires `viralscan[enrichment]`) |
@@ -133,7 +134,7 @@ These flags affect only the optional `--umap` workflow.
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--min-counts N` | `1000` | Min selected-method molecule estimate per cell (UMAP QC) |
+| `--min-counts N` | `500` | Min selected-method molecule estimate per cell (UMAP QC) |
 | `--min-genes N` | `200` | Min detected genes per cell (UMAP QC) |
 | `--hvg-min-mean X` | `0.0125` | Scanpy highly-variable-gene `min_mean` |
 | `--hvg-max-mean X` | `3.0` | Scanpy highly-variable-gene `max_mean` |
@@ -209,6 +210,7 @@ alignment per detected virus (writing `viral_reads.bam`, `fragment_verdicts.tsv`
 | `-c, --cores N` | `4` | CPU threads. Default: 4. |
 | `--min-counts N` | `10.0` | Minimum kallisto est_counts for detected=True. Default: 10.0. |
 | `--min-genes N` | `1` | Minimum expressed viral genes for detected=True. Default: 1. |
+| `--min-rpm N` | `0.5` | Minimum viral reads-per-million pseudoaligned fragments (RPM) for detected=True (scales with sequencing depth). Default: 0.5. |
 | `--force` | `False` | Overwrite an existing ViralScan bulk output directory (requires run_manifest.json). |
 | `--evidence` | `False` | Run competitive minimap2 viral-vs-host read evidence on detected viruses. |
 | `--viral-fasta FASTA` | *(none)* | Viral reference FASTA for --evidence (auto-discovered beside --index if omitted). |
@@ -563,7 +565,7 @@ completed multimap step (`log/multimap.done`). Results are written to
 | `--top-n-genes N` | | from config or `50` | Top N stable genes to pass to pathway enrichment |
 | `--min-molecules N` | | from config or `10` | Min selected-method viral molecule estimate for the per-cell raw candidate-support label |
 | `--label {raw,cpm,fraction}` | | `raw` | Candidate-support label (see **Depth-confound controls** below) |
-| `--depth-match` | | off | Restrict each virus to a depth-matched cohort to reduce measured depth imbalance; residual confounding can remain |
+| `--depth-match` / `--no-depth-match` | | on | Restrict each virus to a coarsened-exact depth-matched cohort to remove measured total-depth imbalance (`--no-depth-match` to disable); residual confounding can remain |
 | `--mito-control` / `--no-mito-control` | | on | Add per-cell %mito as a covariate to the per-gene E-values |
 | `--gene-symbols` | | off | Annotate output CSVs with HGNC symbols from Ensembl IDs via mygene.info (network) |
 | `--differential` | | off | Write a genome-wide depth/%mito-adjusted differential table (`<virus>_differential.csv`) |
@@ -592,40 +594,42 @@ h5ad obs.
 The default candidate-support label (`--label raw`, `counts >= min-umi`)
 **tracks sequencing depth**: deeper cells carry more viral *and* more host counts,
 so a naive host-gene AUC can partly reflect library size rather than biology.
-Every run reports a depth-confound baseline. Two opt-in controls change the
-label or cohort to reduce measured depth imbalance, but neither proves that
-technical or biological confounding has been eliminated:
+Every run reports a depth-confound baseline and enables coarsened-exact depth
+matching by default (`--depth-match`; pass `--no-depth-match` to disable). Two
+controls adjust the cohort or label to reduce measured depth imbalance, though
+neither proves that technical or biological confounding has been eliminated:
 
 - **Always reported** (no flag needed): `hostresponse_metrics.csv` includes
   `depth_alone_auc_mean` (the AUC from sequencing depth alone, under the identical
   split) next to the model AUC, and `<virus>_depth_diagnostics.csv` gives a
   depth-adjusted odds ratio + [E-value](https://doi.org/10.7326/M16-2607) per stable
   gene. If `depth_alone_auc` ≈ the model AUC, treat the headline as depth-confounded.
-- **`--label cpm`** (or `fraction`): a depth-normalized, prevalence-matched label —
-  candidate-positive cells have the highest viral molecule estimate per total
+- **`--depth-match` / `--no-depth-match` (on by default)**: builds a coarsened-exact
+  depth-matched case/control cohort so the observed depth distributions align
+  (`depth_alone_auc_mean` ≈ 0.50). Inspect balance diagnostics and the depth-only
+  baseline; residual and unmeasured confounding can remain.
+- **`--label cpm`** (or `fraction`, opt-in): a depth-normalized, prevalence-matched
+  label — candidate-positive cells have the highest viral molecule estimate per total
   molecule estimate, keeping the same prevalence for comparison. The ratio can
   still correlate with depth or other technical factors.
-- **`--depth-match`**: builds a coarsened-exact depth-matched case/control cohort so
-  the observed depth distributions are closer. Inspect balance diagnostics and
-  the depth-only baseline; residual and unmeasured confounding can remain.
 
 Examples:
 
 ```bash
-# Minimal — run with defaults from config (raw label; still reports the depth baseline)
+# Minimal — run with calibrated defaults (raw label + depth-matched cohort)
 viralscan rerun hostresponse --run-dir output/ --host-h5ad host_genes.h5ad
+
+# Unmatched raw cohort (explicit opt-out of depth matching) + genome-wide differential table
+viralscan rerun hostresponse \
+  --run-dir output/ \
+  --host-h5ad host_genes.h5ad \
+  --no-depth-match --differential
 
 # Depth-normalized label + %mito control + gene symbols
 viralscan rerun hostresponse \
   --run-dir output/ \
   --host-h5ad host_genes.h5ad \
   --label cpm --gene-symbols
-
-# Depth-matched cohort + genome-wide differential table
-viralscan rerun hostresponse \
-  --run-dir output/ \
-  --host-h5ad host_genes.h5ad \
-  --depth-match --differential
 
 # With stability tuning and pathway enrichment
 viralscan rerun hostresponse \
@@ -844,8 +848,9 @@ moves lytic cells to `latent`, so check it on your own lytic control first.
 a cell is `mixed` only when its latent-veto molecules are improbably many for a lytic cell at
 its depth (one-sided beta-binomial test against the virus's fit in `gene_program_vetoes.tsv`,
 per-cell level `--program-mixed-veto-alpha`, default 0.01). A virus without a fit keeps
-`any` and the run logs it. The default, `catalogue`, uses each virus's shipped rule, which is
-`any` for every virus today (PLAN `PROG-MIXED-VETO-01`).
+`any` and the run logs it. The default, `catalogue`, uses each virus's shipped rule in
+`gene_program_vetoes.tsv`: `betabinomial` for Human herpesvirus 8 (KSHV, PLAN
+`DEFAULTS-CALIBRATION-01`) and `any` for all other viruses.
 
 Unlike `rerun multimap` this does not copy the run. Layer 2 only reads the count
 matrices and layer 1's `viral_summary.tsv` and writes two `gene_program_*.tsv`
@@ -950,9 +955,9 @@ removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 | `--program-latent-min-breadth N` | `1` | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: 1. |
 | `--program-min-molecules X` | `0.0` | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: 0.0. |
 | `--program-productive-min-molecules N` | `1` | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: 1. |
-| `--program-mixed-veto PROGRAMME_MIXED_VETO` | `catalogue` | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule, today any for every virus), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: catalogue. |
+| `--program-mixed-veto PROGRAMME_MIXED_VETO` | `catalogue` | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule in gene_program_vetoes.tsv: betabinomial for HHV-8/KSHV, any otherwise), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: catalogue. |
 | `--program-mixed-veto-alpha A` | `0.01` | Per-cell significance level of the beta-binomial mixed veto, in (0, 1). Default: 0.01. |
-| `--min-counts MIN_COUNTS` | `1000` | Minimum total molecule count per cell (for UMAP QC). Default: 1000. |
+| `--min-counts MIN_COUNTS` | `500` | Minimum total molecule count per cell (for UMAP QC). Default: 500. |
 | `--min-genes MIN_GENES` | `200` | Minimum detected genes per cell (for UMAP QC filter). Default: 200. |
 | `--hvg-min-mean HVG_MIN_MEAN` | `0.0125` | Scanpy highly-variable-gene min_mean parameter. Default: 0.0125. |
 | `--hvg-max-mean HVG_MAX_MEAN` | `3.0` | Scanpy highly-variable-gene max_mean parameter. Default: 3.0. |
@@ -969,7 +974,7 @@ removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 | `--multimap-method {conservative-em,conservative,em,equal}` | `host-conservative-em-cell-af` | How to allocate multi-gene EC counts. 'conservative-em' excludes host-virus ambiguous EC mass from viral genes and shares virus-virus and host-host ambiguous mass by a per-cell EM that follows each gene's unique support (recommended for combined host+virus references); 'conservative' excludes host-virus ambiguous EC mass from viral genes and splits the rest equally (the default before 2026-12-01); 'em' iterates the allocation using cell-local evidence; 'equal' splits reads equally (fast, unbiased first pass). Use 'viralscan rerun multimap' to switch methods after the run without redoing the pseudoalignment. Default: conservative-em. |
 | `--multimap-pseudocount MULTIMAP_PSEUDOCOUNT` | `1.0` | Positive pseudocount for weighted multimap allocation. em-cell spreads it as one prior of this total mass over the cell; the other weighted methods add it to each gene; em-cell-af ignores it. Default: 1.0. |
 | `--multimap-em-max-iter MULTIMAP_EM_MAX_ITER` | `100` | Maximum EM iterations for the EM methods (conservative-em, em). Default: 100. |
-| `--multimap-em-tol MULTIMAP_EM_TOL` | `1e-06` | EM convergence tolerance for the EM methods (conservative-em, em). Default: 1e-06. |
+| `--multimap-em-tol MULTIMAP_EM_TOL` | `0.0001` | EM convergence tolerance for the EM methods (conservative-em, em). Default: 0.0001. |
 | `--multimap-af-small-thresh N` | *(none)* | (conservative-em) Cells with fewer than N molecules are not fitted: their ambiguous molecules are split equally, as alevin-fry resolves cells below its --small-thresh (default 100) without EM. Default: off (every cell is fitted). |
 | `--multimap-af-resolution {cb-umi,parsimony}` | *(none)* | How --multimap-method conservative-em resolves molecules. 'cb-umi' (the default when unset) intersects the equivalence classes of one corrected CB-UMI. 'parsimony' ports alevin-fry's per-cell UMI graph: Hamming-1 UMIs with overlapping classes are merged and each component is covered by the fewest genes (see (see docs/results.md). Explore option; conservative-em only. |
 | `--multimap-molecule-assignments, --no-multimap-molecule-assignments` | `False` | Write results/molecule_assignments.tsv.gz: one row per corrected CB-UMI molecule with its EC ids, status (unique/ambiguous/unresolved), compatible genes and the selected --multimap-method's per-gene weights. Optional, off by default, and it changes no count. Needs one extra pass over the BUS text; the file is large on deep samples. Default: False. |
@@ -997,7 +1002,7 @@ removed and exit 2 with a message (see {ref}`release policy <upgrading-2x>`).
 | `--hostresponse-stab-min-prob PROB` | `0.6` | Minimum uncalibrated selection frequency to flag a gene; a ranking threshold, not an error rate (default: 0.6). |
 | `--hostresponse-top-n-genes N` | `50` | Top N above-threshold genes to pass to pathway enrichment (default: 50). |
 | `--hostresponse-label HOSTRESPONSE_LABEL` | *(none)* | Virus-support labeling strategy for hostresponse (default: raw = selected-method molecule estimate >= detection_threshold). 'cpm'/'fraction' normalize by measured host molecule depth but do not remove all depth confounding. |
-| `--hostresponse-depth-match` | `False` | Restrict hostresponse to a depth-matched cohort (removes depth as a design-level confounder). Recommended when depth_alone_auc is close to model_auc. |
+| `--hostresponse-depth-match, --no-hostresponse-depth-match` | `True` | Restrict hostresponse to a coarsened-exact depth-matched cohort to remove measured sequencing-depth confounding (default: on; --no-hostresponse-depth-match to disable). |
 | `--hostresponse-mito-control, --no-hostresponse-mito-control` | `True` | Include %mito as a covariate in hostresponse depth-adjusted E-values (default: on). Disable with --no-hostresponse-mito-control if the host h5ad has no mitochondrial genes. |
 | `--hostresponse-differential` | `False` | Run a genome-wide depth-and-mito-adjusted differential expression test alongside the selection-frequency model (written to <output>/results/hostresponse/<virus>_differential.csv). |
 | `--enrichment` | `False` | Run pathway enrichment on above-threshold host genes via gget.enrichr (requires gget; install with pip install 'ViralScan[enrichment]'). |
@@ -1259,7 +1264,7 @@ the row not estimable.
 | `--program-latent-min-breadth N` | *(none)* | Distinct latent overlap groups required before 'latent' is called. Must be >= 1. Default: the run's own config (1 if it set none). |
 | `--program-min-molecules X` | *(none)* | A marker counts as evidence only at >= X molecules; 0 means any nonzero value. Must be >= 0. Default: the run's own config (0.0 if it set none). |
 | `--program-productive-min-molecules N` | *(none)* | A productive marker counts toward productive breadth only at >= N molecules in the cell; latent markers are unaffected. 1 means any nonzero value. Must be >= 1. Default: the run's own config (1 if it set none). |
-| `--program-mixed-veto PROGRAMME_MIXED_VETO` | *(none)* | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule, today any for every virus), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: the run's own config (catalogue if it set none). |
+| `--program-mixed-veto PROGRAMME_MIXED_VETO` | *(none)* | How a latent molecule turns a productive cell into mixed: catalogue (each virus's shipped rule in gene_program_vetoes.tsv: betabinomial for HHV-8/KSHV, any otherwise), any (one latent-veto molecule), or betabinomial (only when the latent load is improbably high for a lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). Default: the run's own config (catalogue if it set none). |
 | `--program-mixed-veto-alpha A` | *(none)* | Per-cell significance level of the beta-binomial mixed veto, in (0, 1). Default: the run's own config (0.01 if it set none). |
 | `--force` | `False` | Write into --output although it already holds files (same-named files are replaced; nothing is deleted). |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
@@ -1284,7 +1289,7 @@ the row not estimable.
 | `--top-n-genes N` | `50` | Top N above-threshold genes to pass to pathway enrichment (default: 50). |
 | `--min-molecules N` | *(none)* | Minimum selected-method viral molecule estimate for the per-cell positive label (default: from config or 10). |
 | `--label LABEL` | `raw` | Candidate-support label: 'raw' (default, depth-confounded estimate>=threshold) or depth-normalized 'cpm'/'fraction' (prevalence-matched burden per host molecule). |
-| `--depth-match` | `False` | Restrict analysis to a coarsened-exact depth-matched cohort; this reduces measured total-depth imbalance but does not establish independence from depth confounding. |
+| `--depth-match, --no-depth-match` | `True` | Restrict analysis to a coarsened-exact depth-matched cohort to remove measured total-depth imbalance (default: on; --no-depth-match to disable). |
 | `--mito-control, --no-mito-control` | `True` | Add %mito as a covariate to the per-gene E-values (default: on; --no-mito-control to disable). |
 | `--gene-symbols` | `False` | Annotate output CSVs with HGNC symbols from Ensembl IDs via mygene.info (network). |
 | `--differential` | `False` | Write a genome-wide depth/%mito-adjusted differential table (<virus>_differential.csv). |

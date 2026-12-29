@@ -50,10 +50,12 @@ the reason in `denominator_note`.
 ### When the EM allocation stops at the iteration limit
 
 With an EM multimapping method, a cell model can stop at `--multimap-em-max-iter` (default 100) before it reaches the
-tolerance. The last iterate is used, so the counts are valid but not at the tolerance asked for. `summary.txt` then
-carries a `Warning:` line that says how many cell models stopped, and the log repeats it. Raise
-`--multimap-em-max-iter` or loosen `--multimap-em-tol` and compare the allocation. In one EBV library (192,901 cell
-models) 2,510 stopped at the limit; the effect on the counts was not measured.
+tolerance (`--multimap-em-tol`, default `1e-4`). The last iterate is used, so the counts are valid but not at the
+tolerance asked for. `summary.txt` then carries a `Warning:` line that says how many cell models stopped, and the log
+repeats it. Raise `--multimap-em-max-iter` or loosen `--multimap-em-tol` and compare the allocation. Earlier runs using
+tolerance `1e-6` hit the iteration limit on 2,510 of 192,901 EBV cell models; calibrating the default to `1e-4`
+matched `1e-6` to 0.000000 called-cell L1 error across EBV, HSV-1, and HHV-6B while eliminating non-convergence
+warnings (PLAN `DEFAULTS-CALIBRATION-01`).
 
 ## `detected` is a configured threshold result
 
@@ -161,8 +163,11 @@ directory writes `report.html`, `summary.txt`, `results/viral_summary.tsv`,
 `results/virus_identity.tsv`; the run root holds `combined_summary.tsv`.
 
 A virus row is marked `detected = true` when `est_counts` reaches
-`--min-counts` (default 10.0) and expressed viral genes reach `--min-genes`
-(default 1); both thresholds are provisional (`defaults_status: "provisional"`).
+`--min-counts` (default 10.0), expressed viral genes reach `--min-genes`
+(default 1), and viral RPM reaches `--min-rpm` (default 0.5, which scales with
+sequencing depth to suppress sub-0.5-RPM host-homologous background on deep
+>100 M-pair libraries); all three thresholds are provisional
+(`defaults_status: "provisional"`).
 When `--evidence` is enabled, ViralScan runs two-stage competitive `minimap2`
 alignment per detected virus against the target viral contigs and read-only
 `--host-fasta`, populating `evidence_virus_best`, `evidence_host_best`,

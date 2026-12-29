@@ -310,6 +310,7 @@ def _write_inputs(tmp_path, *, group_col="sample_id", dup=False, counts_layer=Fa
         n_stab_iter=5,
         detection_threshold=1,
         control_mito=False,
+        depth_match=False,
     )
 
 
