@@ -51,7 +51,7 @@ release OCI scanning remains a separate gate.
 
 ## Candidate and archives (`RC-01`–`RC-05`, `STB-02`)
 
-- [ ] Exact reviewed main SHA and RC-gate receipts: `<SHA and evidence>` (pre-merge 2026-12-26 RC1 verification receipts recorded in `PLAN.md` `RC1-CLEAN-REPO-01`: 6,829 unit tests, 1 golden, 6/6 GTF corpus tests, 0 dangling symlinks, wheel 1.384 MB / sdist 1.547 MB, fresh-venv smoke + `viralscan demo` 16/16 digests, 91.45% unit coverage, CI floor raised to 80%; final candidate SHA sign-off remains owner-only)
+- [ ] Exact reviewed main SHA and RC-gate receipts: `<SHA and evidence>` (post-`API-SIMPLIFY-01` verification on `main` @ `548b09ac`, recorded in `PLAN.md` `DOCS-E2E-REFRESH-01`: 12/12 GitHub CI green on PR #367; 91/91 local integration/E2E tests across all 15 `tests/integration/` suites + `test_bulk.py` with 0 missing-tool skips and 16/16 byte-identical `golden/tiny_run.json` digests; fresh-venv wheel smoke + `ViralScan-install-skills` + `viralscan demo` 16/16 digests; live multi-modality CLI + Python API E2E on paired/single-end bulk Influenza A + mock and Drop-seq Ebolavirus + `rerun multimap`; 131/131 docs-drift/consistency tests + 6/6 `nbmake` vignettes; final candidate SHA sign-off remains owner-only)
 - [ ] External laboratories, contacts and tester-packet owner: `<fill in>`
 - [ ] Testers receive a pinned-commit installation reference before release artifacts exist: `<SHA and packet>`
 - [ ] Reference archive DOI/publication status verified (`REF-11`): `<evidence>`
