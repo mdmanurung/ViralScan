@@ -384,7 +384,7 @@ class TestRunHostresponse:
         monkeypatch.setattr(hr, "_run_cohort", cohort)
         return seen
 
-    def _run(self, virus_h5ad, host_h5ad, analysis_txt, out_dir):
+    def _run(self, virus_h5ad, host_h5ad, analysis_txt, out_dir, **kwargs):
         return run_hostresponse(
             virus_h5ad,
             host_h5ad,
@@ -394,6 +394,7 @@ class TestRunHostresponse:
             seeds=[0],
             n_stab_iter=1,
             detection_threshold=1,
+            **kwargs,
         )
 
     def test_b19_zero_fills_host_cells_and_drops_viral_only_barcodes(self, tmp_path, monkeypatch):
@@ -446,7 +447,7 @@ class TestRunHostresponse:
         positive = virus.X[:, 0].toarray().ravel() > 0
         virus[positive].copy().write_h5ad(virus_h5ad)
         assert positive.sum() == 20
-        self._run(virus_h5ad, host_h5ad, analysis_txt, out_dir)
+        self._run(virus_h5ad, host_h5ad, analysis_txt, out_dir, depth_match=False)
         metrics = pd.read_csv(Path(out_dir) / "hostresponse_status.tsv", sep="\t")
         row = metrics[metrics["virus"] == "VIRUS_A"].iloc[0]
         assert row["n_positive"] == 20 and row["n_negative"] == 60
@@ -501,6 +502,7 @@ class TestRunHostresponse:
             seeds=DEFAULT_SEEDS[:2],
             n_stab_iter=5,
             detection_threshold=1,
+            depth_match=False,
         )
         status = pd.read_csv(out_dir / "hostresponse_status.tsv", sep="\t")
         assert sorted(status["virus"]) == ["Virus A", "Virus B"]
@@ -759,6 +761,7 @@ class TestHostresponsePlantedSignal:
             n_stab_iter=30,
             stab_min_prob=0.5,
             detection_threshold=1,
+            depth_match=False,
         )
 
         stab_csv = out_dir / "VIRUS_A_stability.csv"

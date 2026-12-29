@@ -272,7 +272,7 @@ To reduce and diagnose measured depth imbalance:
 
 - `--label cpm` — a prevalence-matched label based on the viral molecule estimate
   divided by the total molecule estimate;
-- `--depth-match` — a depth-matched case/control cohort;
+- `--depth-match` — a coarsened-exact depth-matched case/control cohort (enabled by default; pass `--no-depth-match` for an unmatched cohort);
 - per-gene **E-values** in `<virus>_depth_diagnostics.csv` (≥ 2 = robust to
   moderate confounding), reported automatically. `%mito` is controlled by
   default.

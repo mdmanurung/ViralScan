@@ -71,7 +71,11 @@ DEFAULTS: dict[str, Any] = {
     "infected_min_molecules": 2.0,
     # Detection gate (AUD-07): distinct called cells that must be infected.
     "detection_min_cells": 1,
-    "min_counts": 1000,
+    # Calibrated across 10 full-depth public scRNA-seq cohorts (Suite 7A, 2026-12-29):
+    # EmptyDrops already removes empty droplets on the host transcriptome; 1000 dropped
+    # 95.5% of called CAR-T T cells (HHV-6B) and 22-32% of Drop-seq cells, whereas 500
+    # recovers 5.7x more low-RNA T cells and retains >90% across 10x/Drop-seq/HPV16.
+    "min_counts": 500,
     "min_genes": 200,
     # UMAP / HVG tuning
     "hvg_min_mean": 0.0125,
@@ -84,7 +88,10 @@ DEFAULTS: dict[str, Any] = {
     "multimap_primary_call": "selected-method",
     # EM multimapper resolution (em-global, em-cell and em-cell-af)
     "multimap_em_max_iter": 100,
-    "multimap_em_tol": 1e-6,
+    # Calibrated across full-depth EBV, HSV-1 and HHV-6B BUS cohorts (Suite 2, 2026-12-29):
+    # 1e-4 matches 1e-6 to 0.000000 called-cell viral L1 error while eliminating thousands
+    # of max-iteration warnings and reducing EM wall time by 13-33%.
+    "multimap_em_tol": 1e-4,
     # Write results/molecule_assignments.tsv.gz: one row per molecule with its selected-method weights (SW-03)
     "multimap_molecule_assignments": False,
     # Host-response logistic regression
@@ -95,7 +102,11 @@ DEFAULTS: dict[str, Any] = {
     # Per-cell positive label (B-16). The sample gate is detection_threshold.
     "hostresponse_min_umi": 10,
     "hostresponse_label": "raw",
-    "hostresponse_depth_match": False,
+    # Calibrated across 5 full-depth cohorts (EBV, HSV-1, KSHV, Ebola, HPV16; Suite 6,
+    # 2026-12-29): depth alone reached AUC 0.68-0.79 without matching; coarsened-exact
+    # depth matching reduces depth-only AUC to 0.500-0.505 on 5/5 cohorts and increases
+    # true excess AUC above depth by 2.4-3.2x.
+    "hostresponse_depth_match": True,
     "hostresponse_control_mito": True,
     "hostresponse_differential": False,
     # Evaluation settings for `hostresponse` (were literals in runconfig.py and menu.py).

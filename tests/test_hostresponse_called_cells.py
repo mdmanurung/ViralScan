@@ -57,6 +57,7 @@ def _run(tmp_path: Path, called: Path | None):
         n_stab_iter=3,
         detection_threshold=1,
         cv_mode="cell",
+        depth_match=False,
         called_cells_file=None if called is None else str(called),
     )
 

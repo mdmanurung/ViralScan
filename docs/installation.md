@@ -52,10 +52,11 @@ benchmark table and real public dataset runs.
 | Step | Input | Cores | Wall time | Peak memory |
 |---|---|---:|---:|---:|
 | `viralscan build ref` | human Ensembl 116 plus 393 viral annotations (`552df863`) | 8 | 9 h 50 min | 45.8 GiB |
-| `viralscan run --kb-params auto` | full 10x 3′ v2 library (EBV `SRR12682296`; 68.4 M BUS records, 2,720 called cells; `552df863`) | 8 | 1 h 0 min | 10.5 GiB |
-| `viralscan run` (1 M pairs) | Drop-seq Ebolavirus (`SRR12698509`, 393-virus index; `1.0.0rc1`) | 8 | 3 min 08 sec | 4.01 GiB |
-| `viralscan bulk` (1 M pairs) | paired-end bulk Influenza A (`SRR25779462`, 393-virus index; `1.0.0rc1`) | 8 | 1 min 02 sec | 2.58 GiB |
-| `viralscan bulk --samplesheet --evidence` | 2 × 1 M bulk pairs (Influenza A + mock) + competitive `minimap2` (`1.0.0rc1`) | 8 | 2 min 43 sec | 6.77 GiB |
+| `viralscan run` (10x 3′ v3 negative) | PBMC 1k v3 (66.6 M pairs, 1,183 called cells; `1.0.0rc1`) | 8 | 24 min 15 sec | 4.04 GiB |
+| `viralscan run` (10x 3′ v2 EBV LCL) | `SRR12682296` (127.0 M pairs, 2,662 called cells; `1.0.0rc1`) | 8 | 1 h 04 min | 10.78 GiB |
+| `viralscan run` (Drop-seq Ebolavirus) | `SRR12698509` (273.9 M pairs, 2,402 called cells; `1.0.0rc1`) | 8 | 1 h 29 min | 23.51 GiB |
+| `viralscan run` (10x 3′ v3 HPV16) | `SRR13927092` (310.5 M pairs, 13,896 called cells; `1.0.0rc1`) | 8 | 2 h 24 min | 11.01 GiB |
+| `viralscan bulk --samplesheet --evidence` | Influenza A `SRR25779462` (26.7 M) + mock `SRR25779471` (25.6 M) + `minimap2` (`1.0.0rc1`) | 8 | 23 min 54 sec | 6.72 GiB |
 | `viralscan demo` | bundled synthetic self-check + `kb ref` + 16/16 SHA-256 digests (`1.0.0rc1`) | 4 | 2 min 26 sec | 4.00 GiB |
 
 In the reference build, about 6.5 h went to writing the reference manifest (a pure-Python k-mer screen over the

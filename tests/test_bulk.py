@@ -110,6 +110,7 @@ def test_cli_bulk_parser_and_options_validation(tmp_path: Path) -> None:
     opts = bulk.options_from_args(args)
     assert opts.strand == "rf-stranded"
     assert opts.min_counts == 25.0
+    assert opts.min_rpm == bulk.DEFAULT_MIN_RPM
     assert len(opts.samples) == 1
     assert opts.samples[0].name == "sampleA"
     assert opts.samples[0].paired
@@ -171,6 +172,31 @@ def test_aggregate_and_compute_bulk_virus_tables(tmp_path: Path) -> None:
     assert summary[1]["detected"] is False
     assert len(genes) == 3
     assert all(r["unit"] == "fragments" and r["informative_negative"] is False for r in sens)
+
+    # Default --min-rpm (0.5) filters sub-0.5-RPM deep-library host-homologous noise
+    # even when est_counts >= min_counts (calibrated on 138M-pair bulk SRR12287753).
+    deep_summary, _, _ = bulk.compute_bulk_virus_tables(
+        sample_name="deep_bulk",
+        gene_counts={"INFL_A_M1": 30.0},
+        gene_tpm={"INFL_A_M1": 0.12},
+        identity_table=_make_identity_table(),
+        n_pseudoaligned=100_000_000,  # 30 / 100M = 0.30 RPM < 0.5
+        min_counts=10.0,
+        min_genes=1,
+    )
+    assert deep_summary[0]["rpm"] == pytest.approx(0.3)
+    assert deep_summary[0]["detected"] is False
+    deep_summary_open, _, _ = bulk.compute_bulk_virus_tables(
+        sample_name="deep_bulk",
+        gene_counts={"INFL_A_M1": 30.0},
+        gene_tpm={"INFL_A_M1": 0.12},
+        identity_table=_make_identity_table(),
+        n_pseudoaligned=100_000_000,
+        min_counts=10.0,
+        min_genes=1,
+        min_rpm=0.0,
+    )
+    assert deep_summary_open[0]["detected"] is True
 
 
 def test_run_bulk_and_open_run_integration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -401,6 +427,26 @@ def test_bulk_input_validation_bounds_and_errors(tmp_path: Path) -> None:
                 transcripts=t2g,
                 samples=(bulk.BulkSample(name="s1", r1=r1, r2=r2),),
                 min_counts=float("nan"),
+            )
+        )
+    with pytest.raises(bulk.BulkError, match="--min-rpm"):
+        bulk.run_bulk(
+            bulk.BulkOptions(
+                output=tmp_path / "out_rpm_neg",
+                index=idx,
+                transcripts=t2g,
+                samples=(bulk.BulkSample(name="s1", r1=r1, r2=r2),),
+                min_rpm=-0.1,
+            )
+        )
+    with pytest.raises(bulk.BulkError, match="--min-rpm"):
+        bulk.run_bulk(
+            bulk.BulkOptions(
+                output=tmp_path / "out_rpm_nan",
+                index=idx,
+                transcripts=t2g,
+                samples=(bulk.BulkSample(name="s1", r1=r1, r2=r2),),
+                min_rpm=float("nan"),
             )
         )
     with pytest.raises(bulk.BulkError, match="--fragment-length"):

@@ -66,7 +66,7 @@ ground truth. Treat their output as hypotheses to check with read-level evidence
 - `viralscan discover` (Kraken2 screening and collapse)
 - `viralscan discover translated` (six-frame protein search)
 - `--anello-align`
-- `viralscan bulk` (bulk RNA-seq quantification; default `--min-counts` 10 and `--min-genes` 1 are provisional)
+- `viralscan bulk` (bulk RNA-seq quantification; default `--min-counts` 10.0, `--min-genes` 1, and `--min-rpm` 0.5 are provisional)
 
 ## Validation status
 

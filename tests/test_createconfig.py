@@ -176,7 +176,7 @@ class TestIntegerThresholds:
         cfg = _build_cfg(_minimal_cfg_in())
         assert cfg["se_threshold"] == 10
         assert cfg["detection_threshold"] == 1
-        assert cfg["min_counts"] == 1000
+        assert cfg["min_counts"] == DEFAULTS["min_counts"]
         assert cfg["min_genes"] == 200
         assert cfg["hvg_min_mean"] == DEFAULTS["hvg_min_mean"]
         assert cfg["hvg_max_mean"] == DEFAULTS["hvg_max_mean"]

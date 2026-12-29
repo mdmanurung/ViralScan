@@ -39,11 +39,12 @@ viralscan rerun programs \
 ```
 
 Results are written flat under `output/<sample>/posthoc/programs/`
-(`gene_program_summary.tsv` and `gene_program_cells.tsv`). Use
-`--program-mixed-veto betabinomial` to avoid load-driven `mixed` inflation on
-lytic libraries. `panel_completeness` (`complete` vs `partial`) records whether
-the packaged catalogue covers both latent and productive markers for each
-virus.
+(`gene_program_summary.tsv` and `gene_program_cells.tsv`). The default
+`--program-mixed-veto catalogue` now enables the load-aware `betabinomial` veto
+for KSHV (HHV-8) automatically to avoid load-driven `mixed` inflation on lytic
+libraries (`any` for viruses without a fitted veto). `panel_completeness`
+(`complete` vs `partial`) records whether the packaged catalogue covers both
+latent and productive markers for each virus.
 
 ### Host-response modelling (`rerun hostresponse`)
 
@@ -59,9 +60,11 @@ viralscan rerun hostresponse \
 ```
 
 Uses L2 logistic regression and randomized-Lasso stability selection
-(uncalibrated; treat as descriptive). `--cv auto` uses group-disjoint
-cross-validation when a donor/sample column is detected, otherwise cell-level CV
-with a donor-leakage warning.
+(uncalibrated; treat as descriptive). Coarsened-exact sequencing-depth matching
+(`--depth-match`) is enabled by default, eliminating library-size confounding
+(pass `--no-depth-match` for an unmatched cohort). `--cv auto` uses
+group-disjoint cross-validation when a donor/sample column is detected,
+otherwise cell-level CV with a donor-leakage warning.
 
 ## Unbiased discovery (`viralscan discover`)
 

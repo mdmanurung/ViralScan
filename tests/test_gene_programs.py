@@ -1756,13 +1756,15 @@ class TestMixedVetoBetaBinomial:
             with pytest.raises(ValueError, match=match):
                 load_veto_settings(bad)
 
-    def test_shipped_table_keeps_any_for_every_virus(self) -> None:
-        """Ships off (user decision Q8): nothing opts in before the held-out gate."""
-        from viralscan._internal.gene_programs import load_veto_settings
+    def test_shipped_table_enables_fitted_betabinomial_for_kshv(self) -> None:
+        """DEFAULTS-CALIBRATION-01: shipped KSHV uses its fitted beta-binomial mixed veto."""
+        from viralscan._internal.gene_programs import effective_veto, load_veto_settings
 
         settings = load_veto_settings()
-        assert all(v.rule == "any" for v in settings.values())
         assert settings["Human herpesvirus 8"].fitted
+        assert settings["Human herpesvirus 8"].rule == "betabinomial"
+        assert effective_veto("Human herpesvirus 8", settings, "any").rule == "any"
+        assert effective_veto("Epstein-Barr virus", settings).rule == "any"
 
     def test_run_one_uses_all_virus_genes_for_n(self) -> None:
         """N is the cell's molecules over every gene of the virus, not only markers."""

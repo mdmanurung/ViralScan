@@ -150,7 +150,7 @@ def test_help_all_prints_every_option(capsys):
 
 
 def test_fingerprint_of_kept_flags_is_unchanged(tmp_path, monkeypatch):
-    """The digest was taken on origin/main before FLAGS-01 with the same argv and inputs."""
+    """The digest was taken on origin/main before FLAGS-01 with the same resolved options."""
     monkeypatch.setattr(rs, "__version__", "0.0.test")
     monkeypatch.chdir(tmp_path)
     for name in ("R1.fastq", "R2.fastq", "idx.idx"):
@@ -161,6 +161,8 @@ def test_fingerprint_of_kept_flags_is_unchanged(tmp_path, monkeypatch):
         "--r2", "R2.fastq", "--technology", "10xv3", "--strand", "forward",
         "--detection-threshold", "3", "--program-min-breadth", "3",
         "--multimap-method", "equal", "--cell-calling", "none", "--umap",
+        # Explicit pre-DEFAULTS-CALIBRATION-01 values to verify removed-flag digest stability:
+        "--min-counts", "1000", "--multimap-em-tol", "1e-6", "--no-hostresponse-depth-match",
     ]  # fmt: skip
     manifest = rs.build_run_manifest(parse_args(argv))
     assert re.fullmatch(r"[0-9a-f]{64}", manifest["run_fingerprint"])

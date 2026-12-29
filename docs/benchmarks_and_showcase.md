@@ -1,33 +1,47 @@
 # Benchmarks & Public Data Showcase
 
-This page reports **measured runtime/memory benchmarks** and **descriptive real-public-data showcase runs**
-across single-cell RNA-seq (`viralscan run`) and bulk RNA-seq (`viralscan bulk`), spanning multiple viral
-Baltimore classes (dsDNA Herpesviridae and Papillomaviridae, negative-sense ssRNA Filoviridae, segmented
-negative-sense RNA Orthomyxoviridae, and positive-sense ssRNA Coronaviridae) and sequencing chemistries
-(10x 3′ v2/v3, 10x 5′ v1/v2, Drop-seq/Seq-Well, and paired/single-end bulk RNA-seq).
+This page reports **measured runtime/memory benchmarks**, **16 full-depth public-dataset
+showcase runs** (`1.81 B` read pairs total), and the **8-suite empirical default calibration**
+for ViralScan `1.0.0rc1`. The showcase spans both single-cell RNA-seq (`viralscan run`) and
+bulk RNA-seq (`viralscan bulk`) across six viral families (dsDNA *Herpesviridae*,
+*Papillomaviridae*, and *Polyomaviridae*; negative-sense ssRNA *Filoviridae*; segmented
+negative-sense RNA *Orthomyxoviridae*; and positive-sense ssRNA *Coronaviridae*) and five
+sequencing chemistries (10x 3′ v2/v3, 10x 5′ v1/v2, Drop-seq/Seq-Well, paired-end bulk, and
+single-end bulk).
 
-> **Validation status:** These runs illustrate real-world runtime, memory, and output behavior on public
-> libraries. They are **descriptive**, not a validated benchmark of sensitivity or specificity, and make no
-> superiority claim over comparator tools. The planted-truth validation (gate G5) remains open and
-> `defaults_status` in `run_manifest.json` stays `provisional`; see [Scope and limits](scope.md).
+> **Validation status:** These runs illustrate real-world runtime, memory, and output behavior on
+> public libraries. They are **descriptive**, not a validated benchmark of sensitivity or
+> specificity, and make no superiority claim over comparator tools. The planted-truth validation
+> (gate G5) remains open and `defaults_status` in `run_manifest.json` stays `provisional`; see
+> [Scope and limits](scope.md).
 
 ---
 
 ## Runtime and Peak-Memory Benchmarks
 
-All rows below come from direct measured executions (never interpolated). The `1.0.0rc1` rows ran
-sequentially on a single Linux x86-64 node under `/usr/bin/time -v` against the 393-virus + human Ensembl
-116 combined index (`472,481` targets, `506 MB` index, `kallisto 0.52.0`).
+All `1.0.0rc1` rows below ran against the unified **393-virus + human Ensembl 116** combined
+kallisto index (`472,481` targets, `506 MB` index, `kallisto 0.52.0`) on a single Linux x86-64
+node under `/usr/bin/time -v` (direct measured executions, never interpolated). Every run passed
+`viralscan check run` (`ok: true`, `0` issues).
 
-| Workload | Command / modality | Input & depth | Cores | Wall time | Peak RSS | Build / commit |
-|---|---|---|---:|---:|---:|---|
-| Combined reference build | `viralscan build ref` | Human Ensembl 116 + 393 viral GTFs | 8 | 9 h 50 min | 45.8 GiB | `552df863` |
-| Bundled synthetic self-check | `viralscan demo` | Synthetic FASTQs + `kb ref` + 16/16 SHA-256 digests | 4 | 2 min 26 sec | 4.00 GiB | `1.0.0rc1` (`c9dfe102`) |
-| Bulk quant only (paired-end) | `viralscan bulk` | Influenza A `SRR25779462` (1.0 M pairs) | 8 | 1 min 02 sec | 2.58 GiB | `1.0.0rc1` (`c9dfe102`) |
-| Bulk multi-sample + competitive evidence | `viralscan bulk --samplesheet --evidence` | Influenza A `SRR25779462` + mock `SRR25779450` (2 × 1.0 M pairs) + `minimap2` vs GRCh38 cDNA | 8 | 2 min 43 sec | 6.77 GiB | `1.0.0rc1` (`c9dfe102`) |
-| scRNA Drop-seq / Seq-Well (1 M pairs) | `viralscan run` | Ebolavirus `SRR12698509` (1.0 M pairs, EmptyDrops) | 8 | 3 min 08 sec | 4.01 GiB | `1.0.0rc1` (`c9dfe102`) |
-| scRNA 10x 5′ v2 (1 M pairs) | `viralscan run` | BALF `SRR11181955` (1.0 M pairs, `--strand reverse`, EmptyDrops) | 8 | 3 min 20 sec | 4.02 GiB | `1.0.0rc1` (`c9dfe102`) |
-| scRNA 10x 3′ v2 (full library) | `viralscan run --kb-params auto` | EBV LCL `SRR12682296` (68.4 M BUS records, 2,720 called cells) | 8 | 1 h 00 min | 10.5 GiB | `552df863` |
+| Workload | Command / modality | Input & full depth | Cores | Wall time | Peak RSS |
+|---|---|---|---:|---:|---:|
+| Combined reference build | `viralscan build ref` | Human Ensembl 116 + 393 viral GTFs (`552df863`) | 8 | 9 h 50 min | 45.8 GiB |
+| Bundled synthetic self-check | `viralscan demo` | Synthetic FASTQs + `kb ref` + 16/16 SHA-256 digests | 4 | 2 min 26 sec | 4.00 GiB |
+| Bulk multi-sample + `--evidence` | `viralscan bulk --samplesheet --evidence` | SARS-CoV-2 `SRR11550043` (15.7 M) + mock `SRR11550035` (13.1 M) + `minimap2` | 8 | 19 min 18 sec | 14.35 GiB |
+| Bulk multi-sample + `--evidence` | `viralscan bulk --samplesheet --evidence` | Influenza A `SRR25779462` (26.7 M) + mock `SRR25779471` (25.6 M) + `minimap2` | 8 | 23 min 54 sec | 6.72 GiB |
+| Deep paired-end bulk + `--evidence` | `viralscan bulk --evidence` | Deep 101 bp PE cDNA `SRR12287753` (138.0 M pairs) + `minimap2` | 8 | 46 min 31 sec | 7.06 GiB |
+| scRNA 10x 3′ v3 negative control | `viralscan run` | PBMC 1k v3 (66.6 M pairs, 1,183 called cells) | 8 | 24 min 15 sec | 4.04 GiB |
+| scRNA 10x 5′ v1 | `viralscan run` | HHV-6B CAR-T `SRR20710641` (115.5 M pairs, `--strand reverse`, 5,270 cells) | 8 | 25 min 50 sec | 4.04 GiB |
+| scRNA Drop-seq mock | `viralscan run` | Calu-3 mock `SRR11550068` (56.6 M pairs, 973 called cells) | 8 | 28 min 41 sec | 8.71 GiB |
+| scRNA 10x 3′ v3 | `viralscan run` | KSHV latent `SRR17180398` (46.3 M pairs, 4,925 called cells) | 8 | 46 min 37 sec | 7.44 GiB |
+| scRNA Drop-seq | `viralscan run` | HSV-1 `SRR8315713` (99.9 M pairs, 3,996 called cells) | 8 | 54 min 05 sec | 6.92 GiB |
+| scRNA Drop-seq | `viralscan run` | SARS-CoV-2 Calu-3 `SRR11550081` (101.9 M pairs, 1,867 called cells) | 8 | 54 min 15 sec | 14.48 GiB |
+| scRNA 10x 3′ v2 | `viralscan run` | EBV LCL `SRR12682296` (127.0 M pairs, 2,662 called cells) | 8 | 1 h 04 min | 10.78 GiB |
+| scRNA 10x 3′ v3 (high viral load) | `viralscan run` | KSHV lytic `SRR17180394` (72.4 M pairs, 6,720 called cells, 6.34 M viral mol) | 8 | 1 h 12 min | 13.79 GiB |
+| scRNA Drop-seq / Seq-Well | `viralscan run` | Ebolavirus `SRR12698509` (273.9 M pairs, 2,402 called cells) | 8 | 1 h 29 min | 23.51 GiB |
+| scRNA 10x 3′ v2 dual coinfection | `viralscan run` | BC-1 PEL `SRR12287751` (325.0 M pairs, 3,229 called cells) | 8 | 2 h 16 min | 24.07 GiB |
+| scRNA 10x 3′ v3 (deep tumour) | `viralscan run` | Cervical HPV16 `SRR13927092` (310.5 M pairs, 13,896 called cells) | 8 | 2 h 24 min | 11.01 GiB |
 
 ### Read-filter multi-core scaling (`--read-filter artefact`)
 
@@ -40,39 +54,69 @@ decompressed outputs byte-identical across core counts):
 
 ---
 
-## Real Public Data Showcase
+## Real Public Data Showcase (16 Full-Depth Libraries)
 
-### Single-cell RNA-seq (`viralscan run`)
+### Single-cell RNA-seq (`viralscan run`, 11 full-depth cohorts)
 
-All runs used ViralScan's combined host + virus index (`--multimap-method conservative-em`, default
-`--infected-min-molecules` `2.0`, EmptyDrops called cells on the host transcriptome only) and passed
+All 11 cohorts ran at full sequencing depth against the unified 393-virus + Ensembl 116 combined
+index (`--multimap-method conservative-em`, `--infected-min-molecules` `2.0`, EmptyDrops called
+cells on the host transcriptome only) and passed `viralscan check run`.
+
+| Dataset (SRA / GEO) | Viral class & chemistry | Full input pairs (pseudo %) | Primary viral detection | Molecules (unique) | Called-cell rate (`infected_called_cells` / `n_called_cells`) | Key biological & diagnostic takeaway |
+|---|---|---:|---|---:|---:|---|
+| BC-1 PEL (`SRR12287751`) | Dual dsDNA *Herpesviridae* · 10x 3′ v2 (28 bp R1, 94.9% on-list) | 325.0 M (81.3%) | **HHV-8 (KSHV)** + **EBV** dual coinfection (`detected=True` for both) | HHV-8: 421,428 (100%); EBV: 1,139 (1,071) | HHV-8: 3,120 / 3,229 (96.6%); EBV: 186 / 3,229 (5.8%) | **True biological coinfection:** **186 / 186 (100.0%)** EBV+ called cells are simultaneously KSHV+ (`82/98` KSHV genes, `15/96` EBV genes); sibling EBV-2 flagged (`possible_em_bleed`, 214:1) |
+| Cervical HPV16 (`SRR13927092`) | dsDNA *Papillomaviridae* · 10x 3′ v3 | 310.5 M (52.8%) | Human papillomavirus 16 (`detected=True`) | 15,917 (15,917) | 2,949 / 13,896 (21.2%) | **100% unique**, `3/8` integrated oncogenes (`gp3` 10,465, `E7` 4,589, `E6` 863; `L1`/`L2` = 0), `ambient_assessment = soup_rejected_rho1`, **0 false positives** (10 background rows rejected) |
+| Ebolavirus (`SRR12698509`) | −ssRNA *Filoviridae* · Drop-seq / Seq-Well | 273.9 M (27.5%) | Ebolavirus (`detected=True`) | 72,225 (72,225) | 428 / 2,402 (17.8%) | **100% unique**, **all 7/7 genes** expressed (`GP` 25,635, `NP` 15,701, `VP35` 9,152, `VP40` 9,147, `VP30` 5,215, `VP24` 5,059, `L` 2,316), comparable 390 / 2,070 (18.8%), **0 false positives** |
+| EBV LCL (`SRR12682296`) | dsDNA *Herpesviridae* · 10x 3′ v2 | 127.0 M (71.3%) | Epstein-Barr virus (`detected=True`) | 864,091 (474,242) | 2,286 / 2,662 (85.9%) | `94/96` genes; complete programmes (`449` latent, `85` productive, `7` reactivating, `152` mixed); sibling EBV-2 flagged (`possible_em_bleed`, 352:1) |
+| HHV-6B CAR-T (`SRR20710641`) | dsDNA *Herpesviridae* · 10x 5′ v1 (`--strand reverse`) | 115.5 M (45.8%) | Human herpesvirus 6b (`detected=True`) | 3,211 (3,195) | 25 / 5,270 (0.47%) | Rare reactivation super-expressors (`49/97` genes, 4 productive); 1-cell sibling HHV-6A flagged (`possible_em_bleed`, 290:1) |
+| SARS-CoV-2 Calu-3 (`SRR11550081`) | +ssRNA *Coronaviridae* · Drop-seq | 101.9 M (32.4%) | SARS coronavirus 2 (`detected=True`) | 1,555,840 (1,552,835) | 1,860 / 1,867 (99.6%) | **All 12/12 genes**, `99.8%` unique, comparable 1,835 / 1,835 (100.0%); sibling SARS-CoV-1 rejected (`0` called cells) |
+| HSV-1 (`SRR8315713`) | dsDNA *Herpesviridae* · Drop-seq | 99.9 M (63.1%) | Human herpesvirus 1 (`detected=True`) | 33,853 (33,809) | 425 / 3,996 (10.6%) | `75/76` genes, `99.9%` unique (`10` unique / `114` allocated productive; `LAT` polyA caveat); 1-cell sibling `Macacine alphaherpesvirus 1` (`1/3,996`) |
+| KSHV lytic (`SRR17180394`, GSE190558) | dsDNA *Herpesviridae* · 10x 3′ v3 | 72.4 M (55.1%) | Human herpesvirus 8 (`detected=True`) | 6,342,812 (6,342,812) | 6,703 / 6,720 (99.7%) | `88/98` genes; under shipped `betabinomial` veto: **2,835 productive, 18 mixed** (`-96%` spurious mixed vs 448 under `any`), 2,793 latent; SV40 vector (`79,956`) auto-tagged `role=contaminant` |
+| KSHV latent (`SRR17180398`, GSE190558) | dsDNA *Herpesviridae* · 10x 3′ v3 | 46.3 M (52.0%) | Human herpesvirus 8 (`detected=True`) | 15,906 (15,906) | 1,812 / 4,925 (36.8%) | `44/98` genes; **1,679 latent, 7 reactivating, 0 productive, 0 mixed**; SV40 vector (`Betapolyomavirus macacae`, `1,182`) auto-tagged `role=contaminant` |
+| Calu-3 mock (`SRR11550068`) | Co-sequenced mock · Drop-seq | 56.6 M (34.0%) | SARS-CoV-2 index hopping (`0.22%` of infected load) | 3,487 (3,481) | 6 / 973 (0.62%) | Textbook HiSeq 4000 cross-sample index hopping: 446× lower than `SRR11550081`, 92.8% ambient, `ambient_assessment = soup_sufficient`; all other 392 viruses = `0` |
+| Uninfected PBMC (`pbmc_1k_v3`) | Clean negative control · 10x 3′ v3 | 66.6 M (49.0%) | **None detected (`0` detected)** | 0 detected (4 single-molecule hits rejected) | 0 / 1,183 (0.0%) | Clean negative: all 4 subthreshold background molecules rejected by the called-cell gate |
+
+*Strand-pilot check (`SRR11181955`, COVID-19 BALF 10x 5′ v2, 1.0 M pairs):* `viralscan check chemistry`
+demonstrates why 10x 5′ requires `--strand reverse` or `--kb-params auto`, recovering **22×**
+pseudoalignment (`forward` 2.7% → `reverse` 60.6%, `unstranded` 62.8%; `0` viral rows, `0 / 1,603` cells).
+
+### Bulk RNA-seq (`viralscan bulk --evidence`, 5 full-depth libraries)
+
+All 5 libraries ran at full sequencing depth on `1.0.0rc1` against the same 393-virus + Ensembl 116
+combined index with zero-copy competitive `minimap2` `--evidence` against GRCh38. Every run passed
 `viralscan check run`.
 
-| Dataset (SRA / GEO) | Viral class & chemistry | Input pairs | Primary viral detection | Molecules (unique) | Called-cell rate (`infected_called_cells` / `n_called_cells`) | Key diagnostic / arm takeaway |
-|---|---|---:|---|---:|---:|---|
-| EBV LCL (`SRR12682296`) | dsDNA Herpesviridae · 10x 3′ v2 | 17.5 M | Epstein-Barr virus (`detected=True`) | 659,666 (307,334) | 2,281 / 2,867 (79.6%) | Complete gene programmes: 673 latent, 186 reactivating, 71 productive, 133 mixed; sibling EBV-2 separated by `conservative-em` |
-| HHV-6B CAR-T (`SRR20710641`) | dsDNA Herpesviridae · 10x 5′ v1 | 48.7 M | Human herpesvirus 6b (`detected=True`) | 3,069 (3,051) | 5 / 348 (1.44%) | Rare super-expressor cells; competitive evidence `host_homology` 0.06% (499/500 BLAST hits) |
-| KSHV latent (`SRR17180398`, GSE190558) | dsDNA Herpesviridae · 10x 3′ | 8.1 M | Human herpesvirus 8 (`detected=True`) | 15,573 (15,573) | 1,865 / 5,361 (34.8%) | Latent programme dominant (61 latent, 13 reactivating, 2 productive, 0 mixed); 0.0% host-dominated evidence |
-| KSHV lytic (`SRR17180394`, GSE190558) | dsDNA Herpesviridae · 10x 3′ | 20.7 M | Human herpesvirus 8 (`detected=True`) | 6,307,960 (6,307,960) | 7,288 / 7,297 (99.9%) | Productive programme dominant (3,676 productive, 85 latent, **0 mixed** under `--program-mixed-veto betabinomial`) |
-| Ebolavirus (`SRR12698509`) | −ssRNA Filoviridae · Drop-seq / Seq-Well | 1.0 M | Ebolavirus (`detected=True`) | 1,990 (1,990) | 22 / 314 (7.01%) | **100% unique** (`host_viral_ambig_fraction = 0.0`), **7/7 genes** expressed (`GP` 758, `NP` 455, `VP35` 236, `VP40` 226, `VP30` 125, `VP24` 120, `L` 70); comparable rate 15 / 114 (13.2%) vs all-barcode 0.29% |
-| Cervical HPV16 (`SRR13927092`) | dsDNA Papillomaviridae · 10x 3′ v3 | 1.0 M | Human papillomavirus 16 (`detected=False`, subthreshold) | 63 (63) | 0 / 122 (0.0%; 6 subthreshold called) | Illustrates low-depth subthreshold reporting: 63 unique HPV16 molecules (`accession_breadth = 0.375`), 0 clearing the 2-molecule called-cell gate at 1 M subsample depth |
-| COVID-19 BALF (`SRR11181955`, GSE145926) | +ssRNA Coronaviridae · 10x 5′ v2 | 1.0 M | None detected (`0` viral rows) | 0 | 0 / 1,603 (0.0%) | Strand-pilot showcase: `viralscan check chemistry` recovers **22×** pseudoalignment (`forward` 2.7% → `reverse` 60.6%, `unstranded` 62.8%) |
-| Uninfected PBMC (`neg_pbmc`) | Negative control · 10x 3′ | 8.3 M | None detected (`0` detected) | 0 detected (1 ambient rejected) | 0 / 1,205 (0.0%) | Single ambient molecule kept in `background_molecules` and rejected by the called-cell gate |
-
-### Bulk RNA-seq (`viralscan bulk`)
-
-All bulk runs executed on `1.0.0rc1` (`c9dfe102`) against the same 393-virus + human combined index,
-reusing `VirusIdentityTable`, fragment-level Poisson `lod95_rpm`, and zero-copy competitive `minimap2`
-`--evidence` against GRCh38 cDNA. Every run passed `viralscan check run`.
-
-| Dataset (SRA) | Viral class & layout | Input reads | Primary viral detection | `est_counts` | `tpm` | `rpm` | Genes expressed | `lod95_rpm` | Competitive `minimap2` `--evidence` |
+| Dataset (SRA) | Viral class & layout | Full pairs (pseudo %) | Primary viral detection | `est_counts` | `tpm` | `rpm` | Genes expressed | `lod95_rpm` | Competitive `minimap2` `--evidence` |
 |---|---|---:|---|---:|---:|---:|---:|---:|---|
-| Influenza A NHBE (`SRR25779462`) | Segmented −ssRNA Orthomyxoviridae · paired-end | 1.0 M pairs | Influenza A virus (`detected=True`) | 2,325.0 | 9,085.5 | 6,105.0 | 9 / 12 (7 segments) | 7.87 | `supported`: **2,962** virus-best / **0** host-best / **0** tie (100%), breadth 36.2%, mean depth 48.1× |
-| Influenza A NHBE (`SRR25779462`, R1) | Segmented −ssRNA Orthomyxoviridae · `--single` | 1.0 M reads | Influenza A virus (`detected=True`) | 1,551.0 | 6,366.8 | 4,108.7 | 8 / 12 | 7.94 | Not run (`--single` quantification check) |
-| Matched uninfected NHBE mock (`SRR25779450`) | Negative control · paired-end | 1.0 M pairs | None detected (`0` detected) | 0 detected (two 1.0-count background rows rejected) | — | — | — | 7.87 | Not run (no detected viruses) |
+| SARS-CoV-2 Calu-3 (`SRR11550043`) | +ssRNA *Coronaviridae* · paired-end | 15.7 M (72.7%) | SARS coronavirus 2 (`detected=True`) | 7,694,503.8 | 907,253.9 | 676,538.1 | 12 / 12 | 0.263 | `supported`: **8,563,408** virus-best / 3,837 host / 21,928 tie (99.7%), breadth 99.92%, depth 43,221× |
+| Influenza A NHBE (`SRR25779462`) | Segmented −ssRNA *Orthomyxoviridae* · paired-end | 26.7 M (38.0%) | Influenza A virus (`detected=True`) | 58,483.0 | 8,732.4 | 5,761.2 | 11 / 12 (all 8 segments) | 0.295 | `supported`: **79,582** virus-best / **0** host / 2 tie (100.0%), breadth 48.6%, depth 1,290× |
+| Matched NHBE mock (`SRR25779471`) | Clean negative control · paired-end | 25.6 M (47.9%) | **None detected (`0` detected)** | 0 detected (max background 8.0 rejected) | — | — | — | 0.244 | Not run (no detected viruses) |
+| Co-sequenced Calu-3 mock (`SRR11550035`) | HiSeq 4000 index-hopping mock · paired-end | 13.1 M (59.7%) | SARS coronavirus 2 (0.018% cross-sample hopping) | 967.7 | 461.1 | 124.1 | 11 / 12 | 0.384 | `supported`: 1,158 virus / 6 host / 10 tie (98.6%), breadth 92.1%, depth 5.5× (8,000× below `SRR11550043`) |
+| Deep PE cDNA (`SRR12287753`) | Deep 101 bp PE cDNA · negative diagnostic | 138.0 M (51.8%) | **Rejected by `--min-rpm` `0.5`** (was 2 low-RPM `host_dominated` rows) | HHV-8: 30.0 (0.42 RPM); CeHV-2: 12.0 (0.17 RPM) | 0.1 / 0.1 | 0.42 / 0.17 | 1/98 & 5/75 | 0.042 | Both flagged **`host_dominated`**: 87.4% & 71.3% host-best, `<0.9%` breadth (proves why `--min-rpm` `0.5` is needed on >100 M libraries) |
 
-`viralscan check chemistry` automatically identifies both `SRR25779462` and `SRR25779450` as bulk
-libraries (no cell barcodes) and directs users to `viralscan bulk`.
+Single-end `--single` check on Influenza A `SRR25779462` R1 (1.0 M reads): recovers Influenza A virus
+(`1,551.0` counts, `TPM=6,366.8`, `RPM=4,108.7`, `8/12` genes). `viralscan check chemistry`
+automatically identifies bulk paired-end libraries (including GEO-mislabeled 101 bp PE `SRR12287753`)
+as having no cell barcodes and directs users to `viralscan bulk`.
+
+---
+
+## Empirical Default Calibration (8 Sweeps Across Full-Depth Cohorts)
+
+All major algorithmic defaults were stress-tested across the 16 full-depth public cohorts plus
+synthetic rare-cell power simulations (PLAN `DEFAULTS-CALIBRATION-01`). Five defaults were
+upgraded where real data showed a clear accuracy or robustness improvement, and all remaining
+defaults were confirmed empirically optimal (still marked `defaults_status: "provisional"` pending
+planted-truth gate G5):
+
+| Subsystem / flag | Old → New default | Empirical finding across full-depth public cohorts |
+|---|---|---|
+| `--multimap-em-tol` | `1e-6` → **`1e-4`** | **0.000000 called-cell L1 error** vs `1e-6` on EBV, HSV-1, and HHV-6B while eliminating max-iteration non-convergence warnings and cutting EM wall time 13–33%. |
+| `--min-counts` (UMAP QC) | `1000` → **`500`** | Recovers **5.7× more real T cells** in low-UMI 10x 5′ CAR-T (`SRR20710641`: 1,354 vs 236 cells; `1000` dropped 95.5%) while retaining 90.9–99.1% of cells in EBV, KSHV, PBMC, and SARS-CoV-2 (`--min-genes` kept at `200`). |
+| `--hostresponse-depth-match` / `--depth-match` | off → **enabled** (`--no-*` to disable) | Eliminates `depth_alone_auc_mean` = 0.68–0.79 depth confounding across **5/5 cohorts** (0.500–0.505 matched) and lifts true biological AUC excess 2.4–3.2× (+0.28 to +0.40; permuted null 0.46–0.51), whereas unmatched `--label cpm` over-corrects to 0.31–0.44. |
+| `gene_program_vetoes.tsv` (KSHV) | `any` → **`betabinomial`** | Cuts load-driven spurious `mixed` calls on lytic KSHV (`SRR17180394`) by **96%** (448 → 18; +430 `productive`) while leaving latent KSHV (`1,679` latent, `0` mixed) and BC-1 PEL (`2,926` latent, `176` mixed) exact. |
+| `viralscan bulk` `--min-rpm` | *(none)* → **`0.5`** (with `--min-counts` `10.0`, `--min-genes` `1`) | Blocks 100% of host-homologous deep-library false positives (`SRR12287753` at 138 M pairs: 0.17–0.42 RPM, verified `host_dominated` by `minimap2`) while keeping `>10,000×` headroom below real Influenza A and SARS-CoV-2 infections. |
+| Confirmed unchanged defaults | `--infected-min-molecules` `2.0`, `--detection-min-cells` `1`, `--detection-threshold` `1`, `--multimap-method` `conservative-em`, `--emptydrops-fdr` `0.01` / `--emptydrops-lower` `100` / `--emptydrops-niters` `10000`, `--n-sample` `100000`, `--min-match-rate` `0.5` | Confirmed across 8 sweeps: 1.000 rare-cell super-expressor power with 0.0000–0.0025 ambient FP (vs 39–99% at `1.0`); 6.2× lower sibling bleed than `conservative`; 0 Monte-Carlo-limited missed cells across 6 cohorts (Jaccard 0.978–1.000 vs 50,000 iters); 360× chemistry match-rate separation. |
 
 ---
 
@@ -112,7 +156,7 @@ viralscan run \
   --cores 8 \
   -o ebola_out/
 
-# 10x 5' library (e.g. BALF SRR11181955; always pass --strand reverse or --kb-params auto)
+# 10x 5' library (e.g. HHV-6B SRR20710641 or BALF SRR11181955)
 viralscan run \
   -i ref_human_virus/index.idx \
   -t ref_human_virus/t2g.txt \
@@ -120,7 +164,7 @@ viralscan run \
   --r2 sample_R2.fastq.gz \
   -x 10xv2 --strand reverse \
   --cores 8 \
-  -o balf_out/
+  -o hhv6b_out/
 ```
 
 For interactive worked plots on these public datasets, see the Tier-D notebooks in
