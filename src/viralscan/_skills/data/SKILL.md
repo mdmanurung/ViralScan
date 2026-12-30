@@ -1,25 +1,30 @@
 ---
 name: viralscan
-description: Work with ViralScan, the single-cell viral RNA-seq scanner. Use it to answer questions about a finished run directory or its outputs — which viruses were detected and in how many cells, molecule counts from the count matrix (unique vs. ambiguous/allocated), per-cell viral load, cell-type enrichment, whether a negative is believable — and to pick the right `viralscan` CLI subcommand to quantify, re-analyse or validate a run.
+description: Work with ViralScan, the single-cell and experimental bulk viral RNA-seq scanner. Use it to answer questions about a finished run directory or its outputs — which viruses were detected and in how many cells (or bulk genes/RPM), molecule counts from the count matrix (unique vs. ambiguous/allocated), per-cell viral load, cell-type enrichment, sensitivity floors — and to pick the right `viralscan` CLI subcommand to quantify, re-analyse or validate a run.
 ---
 
 # ViralScan
 
 ViralScan quantifies viral **molecules** — corrected `(cell barcode, UMI)` pairs, not reads —
-from single-cell RNA-seq, and writes a run directory of TSVs plus an AnnData matrix.
-Most work is *reading a finished run*, not running the pipeline.
+from single-cell RNA-seq (`viralscan run`), and fragment-level `est_counts`/TPM/RPM from
+experimental bulk RNA-seq (`viralscan bulk`), writing a run directory of TSVs plus (for
+single-cell runs) an AnnData matrix. Most work is *reading a finished run*, not running the
+pipeline.
 
 ## Orient before you compute
 
-Runs differ in layout version, in which optional steps ran, and therefore in which files,
-columns and layers exist. One cheap look first, then write the real script:
+Runs differ in modality (`scrna` vs `bulk`), layout version, and optional steps, and therefore
+in which files, columns and layers exist. Check `run.modality` first before calling `run.adata()`:
 
 ```python
 import os, viralscan
 run = viralscan.open_run("path/to/run")      # run root, or one sample directory
 # viralscan.open_run(path, sample="S1")      # when the root holds several samples
-print(sorted(os.listdir(os.path.join(run.sample_dir, "results"))))
-a = run.adata(); print(a.shape, list(a.layers), list(a.var_names[:5]))
+print(run.modality, sorted(os.listdir(os.path.join(run.sample_dir, "results"))))
+if run.modality == "scrna":
+    a = run.adata(); print(a.shape, list(a.layers), list(a.var_names[:5]))
+else:  # bulk run (no AnnData matrix; run.adata()/run.cells() raise RunOpenError)
+    print(run.viral_genes().head())
 ```
 
 Nothing named below is guaranteed to be present — never assume a file, column or layer
@@ -48,12 +53,13 @@ RUN/SAMPLE/
 |---|---|
 | Which viruses were found, headline numbers | `run.summary()` (full) or `run.detected()` (gate-passing rows) |
 | How many cells carry a virus | `infected_called_cells` in the summary, or `run.cells(called_only=True)` |
-| Per-cell viral load | `run.cells()`, i.e. `results/per_cell_viral.tsv` |
-| Any molecule count by gene, cell or layer | `run.adata()` and pick the right **layer** (see below) |
+| Per-cell viral load (scRNA) | `run.cells()`, i.e. `results/per_cell_viral.tsv` |
+| Expressed viral genes (bulk) | `run.viral_genes()`, i.e. `results/viral_genes.tsv` (`run.modality == "bulk"`) |
+| Any molecule count by gene, cell or layer | `run.adata()` and pick the right **layer** (scRNA only; see below) |
 | Unique (unambiguous) molecules | the `counts_unique` layer |
 | Which genes are viral, and whose | partition the columns — see point 2 below |
-| Cell-type enrichment | `run.enrichment("cell_types.csv")` |
-| Was a negative real? | `results/sensitivity.tsv` (`informative_negative`, `negative_blockers`) |
+| Cell-type enrichment | `run.enrichment("cell_types.csv")` (scRNA only) |
+| Detection-limit floor (negatives) | `run.sensitivity()` / `results/sensitivity.tsv` (`lod95_per_10k`, `lod95_is_floor`, `negative_blockers`; default 1.0 runs do not certify negatives) |
 | What options did the run use? | `run.manifest()["options"]` |
 | Change multimap method, re-score, validate | CLI verbs — see `references/cli.md` |
 

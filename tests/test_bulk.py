@@ -263,6 +263,7 @@ def test_run_bulk_and_open_run_integration(tmp_path: Path, monkeypatch: pytest.M
 
     run = open_run(out_dir)
     assert run.modality == "bulk"
+    assert run.manifest()["arm_status"] == "experimental"
     assert len(run.detected(core=False)) == 1
     assert len(run.viral_genes()) == 2
     assert len(run.sensitivity()) >= 1
@@ -283,6 +284,16 @@ def test_run_bulk_and_open_run_integration(tmp_path: Path, monkeypatch: pytest.M
     val_ok = validate_run(out_dir)
     assert val_ok["ok"] is True
     assert val_ok["modality"] == "bulk"
+
+    # Single-cell post-hoc resolvers reject completed bulk runs cleanly at the boundary.
+    from viralscan._internal.discovery import DiscoveryError, resolve_sample_dir
+    from viralscan._internal.rundir import resolve_sample
+
+    with pytest.raises(DiscoveryError, match="bulk RNA-seq run"):
+        resolve_sample_dir(out_dir, None)
+    with pytest.raises(DiscoveryError, match="bulk RNA-seq sample directory"):
+        resolve_sample(out_dir / "fluA", sample_dir_ok=True)
+
     (out_dir / bulk.RUN_COMPLETE).unlink()
     val_missing = validate_run(out_dir)
     assert val_missing["ok"] is False
@@ -449,7 +460,7 @@ def test_bulk_input_validation_bounds_and_errors(tmp_path: Path) -> None:
                 min_rpm=float("nan"),
             )
         )
-    with pytest.raises(bulk.BulkError, match="--fragment-length"):
+    with pytest.raises(bulk.BulkError, match="fragment_length"):
         bulk.run_bulk(
             bulk.BulkOptions(
                 output=tmp_path / "out_fl",
@@ -572,3 +583,56 @@ def test_run_bulk_competitive_evidence_live(tmp_path: Path) -> None:
     assert pe_metrics["evidence_host_best"] == 1
     assert pe_metrics["evidence_tie"] == 0
     assert pe_metrics["evidence_status"] == "supported"
+
+    # A single virus-best read cannot be marked "supported" (must be "weak").
+    one_r1 = tmp_path / "one.fq"
+    one_r1.write_text(f"@only_one\n{viral_seq[:100]}\n+\n{'I' * 100}\n", encoding="utf-8")
+    one_metrics = bulk.run_bulk_competitive_evidence(
+        sample=bulk.BulkSample(name="s_one", r1=one_r1, r2=None),
+        virus_name="Influenza A virus",
+        accessions={"NC_002016.1"},
+        viral_fasta=viral_fa,
+        host_fasta=host_fa,
+        out_dir=tmp_path / "evidence_one",
+        cores=2,
+    )
+    assert one_metrics["evidence_virus_best"] == 1
+    assert one_metrics["evidence_status"] == "weak"
+
+
+def test_bulk_lod95_gate_consistent_virus_only_guard_and_em_dust() -> None:
+    # Gate-consistent LOD95: at 100M pseudoaligned fragments and min_rpm=0.5 (K=50),
+    # 95% Poisson limit exceeds 0.5 RPM (never below the detection gate!).
+    summary, genes, sens = bulk.compute_bulk_virus_tables(
+        sample_name="deep",
+        gene_counts={"INFL_A_M1": 60.0, "INFL_A_NS1": 0.05},  # NS1 is sub-fragment EM dust
+        gene_tpm={"INFL_A_M1": 1.0, "INFL_A_NS1": 0.001},
+        identity_table=_make_identity_table(),
+        n_pseudoaligned=100_000_000,
+        min_counts=10.0,
+        min_genes=1,
+        min_rpm=0.5,
+    )
+    assert summary[0]["n_genes_expressed"] == 1  # EM dust (0.05 < 1.0) excluded
+    assert len(genes) == 1
+    assert float(summary[0]["lod95_rpm"]) > 0.5
+    assert float(sens[0]["lod95_rpm"]) > 0.5
+
+    # Virus-only index (no host genes): lod95_rpm must be blank (not certifiable).
+    virus_only_id = VirusIdentityTable(
+        genes=tuple(g for g in _make_identity_table().genes if g.viral)
+    )
+    vo_sum, _, vo_sens = bulk.compute_bulk_virus_tables(
+        sample_name="vo",
+        gene_counts={"INFL_A_M1": 50.0},
+        gene_tpm={"INFL_A_M1": 100.0},
+        identity_table=virus_only_id,
+        n_pseudoaligned=50,
+        min_counts=10.0,
+        min_genes=1,
+        min_rpm=0.5,
+    )
+    assert vo_sum[0]["lod95_rpm"] == ""
+    assert vo_sum[0]["lod95_is_floor"] is True
+    assert vo_sens[0]["lod95_rpm"] == ""
+    assert vo_sens[0]["lod95_is_floor"] is True

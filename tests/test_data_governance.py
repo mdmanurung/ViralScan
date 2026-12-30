@@ -26,6 +26,15 @@ def test_rejects_institutional_paths_in_allowlisted_docs(tmp_path, monkeypatch) 
     assert any("institutional absolute path" in item for item in problems)
 
 
+def test_rejects_private_sample_identifiers_in_ship_scope(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "docs").mkdir()
+    sample_id = "-".join(("LUM", "SJ", "x213", "g"))
+    (tmp_path / "docs" / "panel.md").write_text(f"measured on {sample_id}")
+    problems = violations([Path("docs/panel.md")], [Path("docs/panel.md")])
+    assert any("private sample identifier" in item for item in problems)
+
+
 def test_allows_only_checksum_pinned_synthetic_fastq_fixtures(monkeypatch) -> None:
     monkeypatch.chdir(ROOT)
     fixtures = [

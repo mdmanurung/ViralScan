@@ -1,14 +1,16 @@
 # ViralScan
 
-**ViralScan quantifies viral RNA from single-cell (`viralscan run`) and bulk
-(`viralscan bulk`) RNA-seq.** It pseudoaligns FASTQ files against a combined
-host + virus kallisto index, counts corrected (cell barcode, UMI) molecules per
-virus and cell (or fragment-level `est_counts`, TPM, and RPM in bulk), and
-writes a self-contained HTML report, per-virus and per-cell/gene tables, and
-provenance receipts.
+**ViralScan quantifies viral RNA from single-cell (`viralscan run`) and
+experimental bulk (`viralscan bulk`) RNA-seq.** It pseudoaligns FASTQ files
+against a combined host + virus kallisto index, counts corrected (cell barcode,
+UMI) molecules per virus and cell (or fragment-level `est_counts`, TPM, and RPM
+in bulk), and writes a self-contained HTML report, per-virus and per-cell/gene
+tables, and provenance receipts.
 
-ViralScan reports *candidate* evidence with explicit denominators. A `detected`
-row is not a diagnosis, and passing a threshold does not establish infection.
+ViralScan is developed at Leiden University Medical Centre (LUMC) and is
+distinct from `huangyh09/ViralScan` (Ban et al., *Brain* 2024). ViralScan
+reports *candidate* evidence with explicit denominators. A `detected` row is
+not a diagnosis, and passing a threshold does not establish infection.
 
 [![CI](https://github.com/mdmanurung/ViralScan/actions/workflows/ci.yml/badge.svg)](https://github.com/mdmanurung/ViralScan/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/mdmanurung/ViralScan/branch/main/graph/badge.svg)](https://app.codecov.io/gh/mdmanurung/ViralScan)
@@ -16,7 +18,7 @@ row is not a diagnosis, and passing a threshold does not establish infection.
 
 ## Quick start
 
-1. [Install](installation.md) the full toolchain (`conda` + `viralscan data install-tchem` + `viralscan data fetch`).
+1. [Install](installation.md) the full toolchain (`conda` + `viralscan data install-tchem` + `viralscan data fetch`) and verify with `viralscan demo` (~2.5 min, offline).
 2. [Run](quickstart.md) a sample: build a combined host + virus reference, check
    chemistry, quantify, validate, and open `report.html`.
 3. [Read the results](results.md): molecule units, denominators, sensitivity
@@ -35,7 +37,7 @@ file, and Python symbol is documented in the [CLI reference](cli_reference.md),
 - **Reference:** a kallisto `index.idx` and `t2g.txt`. Build a combined
   host + virus index with `viralscan build ref`, or fetch the 393-annotation
   viral panel with `viralscan data fetch` ([Reference panel](reference_panel.md)).
-- **Toolchain:** Linux x86-64, Python 3.11+, `kb-python`, `snakemake`,
+- **Toolchain:** Linux x86-64, Python 3.11–3.12 (`>=3.11,<3.13`), `kb-python`, `snakemake`,
   `kallisto`, `bustools`, and `STAR`. EmptyDrops cell calling uses R with
   `DropletUtils`.
 

@@ -797,6 +797,36 @@ class TestEValue:
         assert np.isnan(_e_value(-1.0))
         assert np.isnan(_e_value(float("nan")))
 
+    def test_common_outcome_uses_sqrt_or_conversion(self):
+        # At 50% prevalence (default --depth-match), VanderWeele & Ding use RR ≈ sqrt(OR):
+        # OR=4 -> RR=2 -> E = 2 + sqrt(2) ≈ 3.414 (not 4 + sqrt(12) ≈ 7.464).
+        e_rare = _e_value(4.0, prevalence=0.05)
+        e_common = _e_value(4.0, prevalence=0.50)
+        assert e_rare == pytest.approx(4.0 + np.sqrt(12.0))
+        assert e_common == pytest.approx(2.0 + np.sqrt(2.0))
+        assert e_common < e_rare
+        # Inverse symmetry holds for common outcomes too.
+        assert _e_value(0.25, prevalence=0.50) == pytest.approx(e_common)
+
+    def test_per_gene_evalues_reports_ci_and_common_scale(self):
+        rng = np.random.default_rng(11)
+        n = 400
+        depth = rng.uniform(500, 5000, size=n)
+        y = np.array([0] * (n // 2) + [1] * (n // 2))
+        noise = rng.normal(0, 1.0, size=n)
+        signal = y * 2.5 + rng.normal(0, 1.0, size=n)
+        df = _per_gene_evalues(np.column_stack([noise, signal]), ["noise", "signal"], y, depth)
+        assert set(df.columns) >= {
+            "adj_OR_ci_low",
+            "adj_OR_ci_high",
+            "E_value",
+            "E_value_ci",
+            "evalue_scale",
+        }
+        assert (df["evalue_scale"] == "common_outcome_sqrt_or").all()
+        assert df.loc[0, "E_value_ci"] == pytest.approx(1.0)
+        assert 1.0 < df.loc[1, "E_value_ci"] <= df.loc[1, "E_value"]
+
 
 class TestDepthDiagnostics:
     """Depth-alone baseline and per-gene E-values (SH1.1)."""

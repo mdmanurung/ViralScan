@@ -1610,7 +1610,8 @@ def _stacked_histogram(
     except ImportError as exc:  # not a declared pip dependency: it comes with the conda toolchain
         raise ImportError(
             "evidence-plot coverage tracks need pyBigWig. Install it with "
-            "`conda install -c bioconda pybigwig` (it is in environment.full.explicit.txt)."
+            "`pip install 'ViralScan[coverage]'` or `conda install -c bioconda pybigwig` "
+            "(included in environment.yml / environment.coverage.yml)."
         ) from exc
 
     bins = max(1, min(length // 50, 1000))

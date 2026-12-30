@@ -282,13 +282,13 @@ sample's `README.txt`.
 
 | Path (under `<sample>/`) | What it is |
 |---|---|
-| `read_filtered/` | FASTQs after the read filter |
-| `host_filtered/` | STARsolo host-filter work dir and filtered FASTQs |
-| `star_hostvirus/` | STAR host+virus confirmation BAM |
-| `kb-python/` except `counts_unfiltered/` | BUS files and `run_info.json` |
-| `.kb-count.*`, `.kb-previous.*` | staging left by an interrupted `kb count` |
+| `intermediate/read_filtered/` | FASTQs after the read filter |
+| `intermediate/host_filtered/` | STARsolo host-filter work dir and filtered FASTQs |
+| `intermediate/star_hostvirus/` | STAR host+virus confirmation BAM |
+| `intermediate/kb-python/` except `counts_unfiltered/` | BUS files and `run_info.json` |
+| `intermediate/.kb-count.*`, `intermediate/.kb-previous.*` | staging left by an interrupted `kb count` |
 
-Keep `kb-python/counts_unfiltered/`, `results/`, `plots/`, `config.yaml` and the run-root files.
+Keep `intermediate/kb-python/counts_unfiltered/`, `results/`, `plots/`, `config.yaml` and the run-root files.
 
 ### README.txt
 

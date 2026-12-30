@@ -90,7 +90,7 @@ def test_removed_old_spellings_exit_2_and_name_replacement(argv, needle, capsys)
         (["rerun", "programs", "--run-dir", "r", "--program-min-molecules", "2"], "--program-min-molecules was removed:"),
         (["evidence", "run", "--run-dir", "r", "--virus", "EBV", "--dedup", "umi"], "--dedup was removed:"),
         (["evidence", "plot", "--evidence-dir", "e", "--max-lanes", "30"], "--max-lanes was removed:"),
-        (["build", "ref", "--host", "human", "--genome-dlist", "g.fa"], "--genome-dlist was removed:"),
+        (["build", "ref", "--host", "human", "--cluster"], "--cluster was removed:"),
         (["build", "star-index", "--host-fasta", "a", "--host-gtf", "b", "--viral-fasta", "c", "--viral-gtf", "d", "-o", "o", "--ram-bytes", "100"], "--ram-bytes was removed:"),
         (["build", "translated-index", "--proteins-dir", "p", "--host-mask", "m", "--no-palmdb-adapter-filter"], "--no-palmdb-adapter-filter was removed:"),
         (["discover", "run", "--run-dir", "r", "--kraken2-db", "k", "--confidence", "0.1"], "--confidence was removed:"),
@@ -221,3 +221,47 @@ def test_accession_lists_take_commas_or_spaces():
     base = ["build", "ref", "--host", "human"]
     for tokens in (["A", "B"], ["A,B"], ["A,", "B"]):
         assert parse_args(base + ["--virus-accessions", *tokens]).virus_accessions == ["A", "B"]
+
+
+def test_restored_audit_flags_parse_cleanly():
+    hr = parse_args(
+        [
+            "rerun",
+            "hostresponse",
+            "--run-dir",
+            "r",
+            "--host-h5ad",
+            "h.h5ad",
+            "--cv",
+            "group",
+            "--groups",
+            "donor",
+            "--cv-folds",
+            "3",
+            "--panel-in-fold",
+            "--permutations",
+            "100",
+            "--permutation-unit",
+            "group",
+        ]
+    )
+    assert hr.cv_folds == 3
+    assert hr.panel_in_fold is True
+    assert hr.permutations == 100
+    assert hr.permutation_unit == "group"
+
+    br = parse_args(
+        [
+            "build",
+            "ref",
+            "--host",
+            "human",
+            "--genome-dlist",
+            "GRCh38.fa",
+            "--strict-reference",
+            "--allow-partial-panel",
+        ]
+    )
+    assert br.genome_dlist == "GRCh38.fa"
+    assert br.strict_reference is True
+    assert br.allow_partial_panel is True

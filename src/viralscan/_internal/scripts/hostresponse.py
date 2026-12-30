@@ -71,7 +71,6 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import balanced_accuracy_score, matthews_corrcoef, roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
-from viralscan.errors import ViralScanError
 from viralscan._internal.defaults import DEFAULTS
 from viralscan._internal.hostresponse_contract import (  # noqa: F401  (re-exported)
     CV_MODES,
@@ -93,6 +92,7 @@ from viralscan._internal.virus_grouping import (
     identity_path,
 )
 from viralscan._internal.virus_identity import TABLE_FILENAME, VirusIdentityTable
+from viralscan.errors import ViralScanError
 
 #: Full host-called set written by detection for two-step and external-host runs.
 HOST_CALLED_CELLS_TSV = "host_called_cells.tsv"
@@ -793,18 +793,22 @@ def _depth_match_indices(virus_presence, depth, n_bins: int = 20, seed: int = 42
     return np.array(sorted(keep), dtype=int)
 
 
-def _e_value(or_: float) -> float:
-    """Ding & VanderWeele (2016) E-value from an odds ratio (approx risk ratio).
+def _e_value(or_: float, *, prevalence: float | None = None) -> float:
+    """Ding & VanderWeele (2016, 2017) E-value from an odds ratio.
 
-    The E-value is the minimum strength of association (on the risk-ratio scale)
-    that an unmeasured confounder would need with BOTH the exposure and the
-    outcome to fully explain away the observed odds ratio. E ~ 1 means the
-    association is fragile (a weak confounder could explain it); E >= 2 means a
-    confounder would have to be at least a 2-fold risk factor on both arms.
+    For rare outcomes (``prevalence <= 0.15`` or unspecified), ``OR`` approximates the
+    risk ratio directly (``RR ≈ OR``). For common outcomes (``0.15 < prevalence < 0.85``,
+    which always holds under 1:1 ``--depth-match`` where prevalence is 0.50), applies
+    VanderWeele & Ding's square-root approximation (``RR ≈ sqrt(OR)``) so odds ratios
+    from balanced cohorts do not inflate E-values.
     """
     if not np.isfinite(or_) or or_ <= 0:
         return float("nan")
-    rr = or_ if or_ >= 1 else 1.0 / or_
+    eff = or_ if or_ >= 1.0 else 1.0 / or_
+    if prevalence is not None and np.isfinite(prevalence) and 0.15 < prevalence < 0.85:
+        rr = float(np.sqrt(eff))
+    else:
+        rr = float(eff)
     return float(rr + np.sqrt(rr * (rr - 1.0)))
 
 
@@ -944,6 +948,13 @@ def _per_gene_evalues(
     ``mt_total_counts`` and ``raw_total`` are used to leave that gene out of its
     own %mito covariate. A zero-variance %mito covariate is skipped.
     """
+    y_arr = np.asarray(y, dtype=float)
+    prevalence = float(np.mean(y_arr)) if len(y_arr) else float("nan")
+    scale_label = (
+        "common_outcome_sqrt_or"
+        if (np.isfinite(prevalence) and 0.15 < prevalence < 0.85)
+        else "rare_outcome_or"
+    )
     logd = StandardScaler().fit_transform(np.log1p(np.asarray(depth)).reshape(-1, 1))[:, 0]
     xs = StandardScaler().fit_transform(np.asarray(x_genes, dtype=float))
     pm = np.asarray(pct_mito, dtype=float) if pct_mito is not None else None
@@ -969,11 +980,50 @@ def _per_gene_evalues(
             # diverge to a meaningless huge odds ratio via quasi-separation.
             model = LogisticRegression(max_iter=1000, C=1.0)
             model.fit(feat, y)
-            or_g = float(np.exp(model.coef_[0][0]))
-            rows.append((g, or_g, _e_value(or_g)))
+            beta = float(model.coef_[0][0])
+            or_g = float(np.exp(beta))
+            # Penalized Fisher information Wald SE for 95% CI and CI-bound E-value.
+            probs = model.predict_proba(feat)[:, 1]
+            weights = probs * (1.0 - probs)
+            x_des = np.column_stack([np.ones(len(y_arr), dtype=float), feat])
+            hess = (x_des.T * weights) @ x_des
+            hess[1:, 1:] += np.eye(feat.shape[1], dtype=float)
+            cov = np.linalg.pinv(hess)
+            se_beta = float(np.sqrt(max(float(cov[1, 1]), 0.0)))
+            ci_lo = float(np.exp(beta - 1.96 * se_beta))
+            ci_hi = float(np.exp(beta + 1.96 * se_beta))
+            ev_pt = _e_value(or_g, prevalence=prevalence)
+            if ci_lo <= 1.0 <= ci_hi:
+                ev_ci = 1.0
+            elif or_g >= 1.0:
+                ev_ci = _e_value(ci_lo, prevalence=prevalence)
+            else:
+                ev_ci = _e_value(ci_hi, prevalence=prevalence)
+            rows.append((g, or_g, ci_lo, ci_hi, ev_pt, ev_ci, scale_label))
         except Exception:  # noqa: BLE001 — a single separated gene is recorded as NaN, not dropped
-            rows.append((g, float("nan"), float("nan")))
-    df = pd.DataFrame(rows, columns=["gene", "adj_OR", "E_value"])
+            rows.append(
+                (
+                    g,
+                    float("nan"),
+                    float("nan"),
+                    float("nan"),
+                    float("nan"),
+                    float("nan"),
+                    scale_label,
+                )
+            )
+    df = pd.DataFrame(
+        rows,
+        columns=[
+            "gene",
+            "adj_OR",
+            "adj_OR_ci_low",
+            "adj_OR_ci_high",
+            "E_value",
+            "E_value_ci",
+            "evalue_scale",
+        ],
+    )
     df["evalue_flag"] = df["E_value"].apply(
         lambda e: (
             "robust"

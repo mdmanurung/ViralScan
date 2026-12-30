@@ -145,3 +145,22 @@ def test_yardstick_fields_are_na_for_virus_only_and_numeric_for_combined():
         (HOST_MOLECULES + VIRAL_MOLECULES) * 1e-4
     )
     assert 0 < row["p_detect_at_1_per_10k"] <= 1
+
+
+def test_sensitivity_host_depth_excludes_empty_droplets_and_viral_umis():
+    from viralscan._internal.scripts.detection import _sensitivity_host_depth
+
+    # 2 barcodes: c0 is a called cell (1000 host, 500 viral); c1 is an empty droplet (400 host, 50 viral)
+    X = sp.csr_matrix(np.array([[1000.0, 500.0], [400.0, 50.0]], dtype=np.float32))
+    adata = ad.AnnData(
+        X=X,
+        obs=pd.DataFrame(index=["c0", "c1"]),
+        var=pd.DataFrame(
+            {"is_viral": [False, True]},
+            index=["ENSG000001", "NC_007605.1_EBER1"],
+        ),
+    )
+    adata.uns["index_kind"] = "combined"
+    called = np.array([True, False])
+    assert _sensitivity_host_depth(adata, called_mask=called) == pytest.approx(1000.0)
+    assert _sensitivity_host_depth(adata, called_mask=np.array([False, False])) == 0.0

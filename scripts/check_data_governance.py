@@ -13,13 +13,21 @@ from typing import Optional
 
 try:
     from scripts.check_ship_scope import load_ship_scope, ship_scope_source_paths
-    from scripts.governance_utils import INSTITUTIONAL_PREFIXES, without_urls
+    from scripts.governance_utils import (
+        INSTITUTIONAL_PREFIXES,
+        PRIVATE_SAMPLE_TOKENS,
+        without_urls,
+    )
 except ModuleNotFoundError:  # Direct ``python scripts/...`` execution.
     from check_ship_scope import (  # type: ignore[no-redef]
         load_ship_scope,
         ship_scope_source_paths,
     )
-    from governance_utils import INSTITUTIONAL_PREFIXES, without_urls  # type: ignore[no-redef]
+    from governance_utils import (  # type: ignore[no-redef]
+        INSTITUTIONAL_PREFIXES,
+        PRIVATE_SAMPLE_TOKENS,
+        without_urls,
+    )
 
 RESTRICTED_SUFFIXES = (
     ".fastq",
@@ -91,9 +99,13 @@ def violations(
         except OSError as exc:
             problems.append(f"allowlisted text file is unreadable: {path}: {exc}")
             continue
+        cleaned = without_urls(text)
         for prefix in INSTITUTIONAL_PREFIXES:
-            if prefix in without_urls(text):
+            if prefix in cleaned:
                 problems.append(f"institutional absolute path {prefix!r} in ship scope: {path}")
+        for token in PRIVATE_SAMPLE_TOKENS:
+            if token in cleaned:
+                problems.append(f"private sample identifier {token!r} in ship scope: {path}")
     return problems
 
 

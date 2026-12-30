@@ -1068,7 +1068,7 @@ def errorhandler(args: argparse.Namespace) -> None:
     for flag, attr in (
         ("-w/--whitelist", "whitelist"),
         ("--host-h5ad", "host_h5ad"),
-        ("--cell-types", "cell_types"),
+        ("--cell-type-labels", "cell_types"),
         ("--called-cells-file", "called_cells_file"),
         ("--positive-control-receipt", "positive_control_receipt"),
     ):

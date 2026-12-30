@@ -150,8 +150,12 @@ def check_tools() -> None:
         )
 
 
-def resolve_sample_dir(run_root: Path, sample: str | None) -> Path:
-    """The sample directory of a *completed* run; refuses running or partial runs."""
+def resolve_sample_dir(run_root: Path, sample: str | None, *, allow_bulk: bool = False) -> Path:
+    """The sample directory of a *completed* run; refuses running or partial runs.
+
+    Refuses bulk RNA-seq runs unless ``allow_bulk=True`` (used by ``open_run``), so
+    single-cell post-hoc commands fail cleanly at the boundary.
+    """
     if not run_root.is_dir():
         raise DiscoveryError(f"Run directory does not exist: {run_root}")
     for marker in (RUN_MANIFEST, RUN_COMPLETE):
@@ -159,6 +163,17 @@ def resolve_sample_dir(run_root: Path, sample: str | None) -> Path:
             raise DiscoveryError(
                 f"{run_root} is not a completed ViralScan run ({marker} missing). "
                 "Point --run-dir at the run root and let the run finish first."
+            )
+    if not allow_bulk:
+        try:
+            manifest_data = json.loads((run_root / RUN_MANIFEST).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            manifest_data = {}
+        if isinstance(manifest_data, dict) and manifest_data.get("modality") == "bulk":
+            raise DiscoveryError(
+                f"{run_root} is a bulk RNA-seq run (`modality: bulk`). Single-cell post-hoc "
+                "commands require a `viralscan run` output; use `viralscan bulk --evidence` "
+                "for bulk read verification."
             )
     samples = sorted(path.parent.name for path in run_root.glob("*/config.yaml"))
     if not samples:

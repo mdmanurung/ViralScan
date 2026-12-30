@@ -3,7 +3,7 @@
 Everything public is re-exported from the top-level package:
 
 ```python
-from viralscan import open_run, Run, references
+from viralscan import open_run, open_runs, list_samples, Run, references
 from viralscan import ViralScanError, RunOpenError, ViralScanDataError
 import viralscan; viralscan.__version__
 ```
@@ -11,11 +11,12 @@ import viralscan; viralscan.__version__
 Nothing else is stable. `viralscan._internal.*` is private; prefer the facade, and when you
 must reach into it, verify the symbol in the installed package first.
 
-## `open_run(path, sample=None) -> Run`
+## `open_run(path, sample=None) -> Run`, `open_runs(path)`, `list_samples(path)`
 
 `path` is the run root (the directory given to `-o`) or one sample directory. When the root
-holds several samples, name one with `sample=`. Raises `RunOpenError` (a `ValueError`) when
-the path is not a *completed* run (`run_manifest.json` and `run_complete.json` must both be
+holds several samples, name one with `sample=` (or use `list_samples(path)` / `open_runs(path)`
+to enumerate or open every sample keyed by sample name). Raises `RunOpenError` (a `ValueError`)
+when the path is not a *completed* run (`run_manifest.json` and `run_complete.json` must both be
 at the root, and the sample must have a `config.yaml`) or when the sample is ambiguous.
 The run is opened read-only; nothing in it is modified.
 
@@ -29,12 +30,22 @@ Attributes: `root` (run root), `sample_dir`, `sample` (the sample's directory na
 | `manifest()` | `dict` | The root `run_manifest.json`. Effective options live under `["options"]` |
 | `summary(core=False)` | DataFrame | `results/viral_summary.tsv`; `core=True` reads the 12-column `viral_summary_core.tsv` |
 | `detected(core=True)` | DataFrame | Rows of `summary` whose `detected` is true, index reset. **Note the default flips to `core=True`** — pass `core=False` for the full column set |
+| `sensitivity()` | DataFrame | `results/sensitivity.tsv`: per-virus detection sensitivity and LOD95 floor |
+| `virus_identity()` | DataFrame | `results/virus_identity.tsv`: gene-to-virus identity and taxonomy table |
 | `viral_genes()` | DataFrame | `results/viral_genes.tsv` (`viralscan bulk` runs): expressed viral genes with `est_counts`, `tpm`, `rpm` |
-| `cells(called_only=False)` | DataFrame | `results/per_cell_viral.tsv` (single-cell only; raises `RunOpenError` on bulk runs); `called_only=True` keeps rows whose `is_called_cell` is true |
-| `adata()` | `anndata.AnnData` | `adata_multimap.h5ad` under the sample's kb counts directory, falling back to `adata.h5ad` (no multimap layers) when no multimap step ran. Raises `FileNotFoundError` when neither exists |
+| `cells(called_only=False)` | DataFrame | `results/per_cell_viral.tsv` (scRNA only; raises `RunOpenError` on bulk); `called_only=True` keeps `is_called_cell` rows |
+| `called_cells()` | DataFrame | `results/called_cells.tsv` (scRNA only): barcodes called as real cells |
+| `adata()` | `anndata.AnnData` | `adata_multimap.h5ad` (falling back to `adata.h5ad`, scRNA only; raises `RunOpenError` on bulk) |
+| `multimap_evidence()` | DataFrame | `results/multimap_evidence.tsv` (scRNA only): unique vs allocated molecule breakdown |
+| `count_audit()` | DataFrame | `results/count_audit.tsv` (scRNA only): molecule conservation and resolution audit |
+| `programs(per_cell=False, output=None)` | DataFrame | `gene_program_summary.tsv` or `gene_program_cells.tsv` (scRNA only) |
+| `host_response(virus=None, kind="status", output=None)` | DataFrame / `dict` | Host-response `status`, `manifest`, `cv_summary`, or `differential` table (scRNA only) |
+| `discovery(kind="candidates", output=None)` | DataFrame | Kraken2 discovery `candidates`, `states`, `taxonomy`, or `evidence` table (scRNA only) |
+| `translated(called_only=True, output=None)` | `dict` | Translated-search `summary.cells.json` or `summary.all.json` (scRNA only) |
+| `evidence(virus, output=None)` | DataFrame | `interpretation_flags.tsv` from `posthoc/evidence/<virus>/` (works on scRNA and bulk) |
 | `status()` | `list[dict]` | Recorded post-hoc step attempts for this sample, oldest first; empty list when none |
-| `enrichment(cell_types, ...)` | DataFrame | See below |
-| `extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting the named viruses. Writes to the sample's post-hoc evidence directory unless `out_dir` is given. Needs the BUS files and FASTQs to still be present |
+| `enrichment(cell_types, ...)` | DataFrame | Cell-type enrichment (scRNA only; see below) |
+| `extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting the named viruses (scRNA only). Needs BUS files and FASTQs |
 
 Boolean columns read from TSV may arrive as the strings `"True"` or `"False"`; `detected()`
 and `cells(called_only=True)` already normalise case before filtering, so prefer them over

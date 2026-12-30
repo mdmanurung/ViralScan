@@ -1523,6 +1523,23 @@ _CAPTURE_STATUS_BY_CONTROL = {
 }
 
 
+def _sensitivity_host_depth(adata, called_mask=None) -> float:
+    """Quantified host molecules inside called cells for LOD95 (excludes empty droplets & viral UMIs).
+
+    Falls back to total ``adata.X`` sum when host/viral columns cannot be partitioned (where
+    ``_depth_na_reason`` marks depth-derived LOD fields ``NA``).
+    """
+    host = _host_gene_mask(adata)
+    if host is None:
+        return float(_sum_axis(adata.X, 1).sum())
+    if called_mask is None:
+        return float(_sum_axis(adata.X[:, host], 1).sum())
+    mask = np.asarray(called_mask, dtype=bool)
+    if not mask.any():
+        return 0.0
+    return float(_sum_axis(adata.X[mask][:, host], 1).sum())
+
+
 def _depth_na_reason(adata) -> Optional[str]:
     """Why the LOD95 depth term cannot be certified for this matrix, or None (LOD95-DEPTH-01)."""
     if adata.uns.get("index_kind") == "virus_only":
@@ -2550,7 +2567,8 @@ def main(config, kb, viral_accessions_file):
     # negatives: a reader who sees Betatorquevirus 1,142 UMI needs the same
     # yardstick as one who sees nothing, and the LOD columns state which of the
     # two limits (depth or reference capture) is actually binding.
-    quantified_depth = float(_sum_axis(adata.X, 1).sum())
+    # Depth counts called-cell host molecules only (excludes empty droplets and viral UMIs).
+    quantified_depth = _sensitivity_host_depth(adata, called_mask=called_mask)
     measured_capture, control_detail = measure_positive_control(
         adata, config, count_matrix=detection_matrix, depth=quantified_depth
     )

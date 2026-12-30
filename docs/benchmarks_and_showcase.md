@@ -26,7 +26,7 @@ node under `/usr/bin/time -v` (direct measured executions, never interpolated). 
 
 | Workload | Command / modality | Input & full depth | Cores | Wall time | Peak RSS |
 |---|---|---|---:|---:|---:|
-| Combined reference build | `viralscan build ref` | Human Ensembl 116 + 393 viral GTFs (`552df863`) | 8 | 9 h 50 min | 45.8 GiB |
+| Combined reference build | `viralscan build ref` | Human Ensembl 116 + 393 viral GTFs (`552df863`, pre-`BUILDREF-SPEED-01`; re-timing pending) | 8 | 9 h 50 min | 45.8 GiB |
 | Bundled synthetic self-check | `viralscan demo` | Synthetic FASTQs + `kb ref` + 16/16 SHA-256 digests | 4 | 2 min 26 sec | 4.00 GiB |
 | Bulk multi-sample + `--evidence` | `viralscan bulk --samplesheet --evidence` | SARS-CoV-2 `SRR11550043` (15.7 M) + mock `SRR11550035` (13.1 M) + `minimap2` | 8 | 19 min 18 sec | 14.35 GiB |
 | Bulk multi-sample + `--evidence` | `viralscan bulk --samplesheet --evidence` | Influenza A `SRR25779462` (26.7 M) + mock `SRR25779471` (25.6 M) + `minimap2` | 8 | 23 min 54 sec | 6.72 GiB |
@@ -80,11 +80,15 @@ cells on the host transcriptome only) and passed `viralscan check run`.
 demonstrates why 10x 5′ requires `--strand reverse` or `--kb-params auto`, recovering **22×**
 pseudoalignment (`forward` 2.7% → `reverse` 60.6%, `unstranded` 62.8%; `0` viral rows, `0 / 1,603` cells).
 
-### Bulk RNA-seq (`viralscan bulk --evidence`, 5 full-depth libraries)
+### Bulk RNA-seq (`viralscan bulk --evidence`, experimental, 5 full-depth libraries)
 
-All 5 libraries ran at full sequencing depth on `1.0.0rc1` against the same 393-virus + Ensembl 116
-combined index with zero-copy competitive `minimap2` `--evidence` against GRCh38. Every run passed
-`viralscan check run`.
+`viralscan bulk` is an **experimental arm** (provisional thresholds; unconstrained kallisto EM;
+not yet validated on held-out bulk truth cohorts). All 5 libraries ran at full sequencing depth
+on `1.0.0rc1` against the same 393-virus + Ensembl 116 combined index with zero-copy competitive
+`minimap2` `--evidence` against GRCh38. Every run passed `viralscan check run`. *(Note: the
+`lod95_rpm` column below reflects the 1-fragment Poisson depth floor logged during the initial
+`1.0.0rc1` showcase runs; current `viralscan bulk` reports a gate-consistent Poisson `lod95_rpm`
+and `lod95_is_floor`, and never certifies negatives.)*
 
 | Dataset (SRA) | Viral class & layout | Full pairs (pseudo %) | Primary viral detection | `est_counts` | `tpm` | `rpm` | Genes expressed | `lod95_rpm` | Competitive `minimap2` `--evidence` |
 |---|---|---:|---|---:|---:|---:|---:|---:|---|

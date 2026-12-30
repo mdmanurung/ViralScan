@@ -445,7 +445,7 @@ def list_samples(path: str | Path) -> list[str]:
     samples = sorted(p.parent.name for p in target.glob("*/config.yaml"))
     if not samples:
         try:
-            resolve_sample_dir(target, None)
+            resolve_sample_dir(target, None, allow_bulk=True)
         except DiscoveryError as err:
             raise RunOpenError(
                 str(err).replace("--sample", "sample=").replace("--run-dir", "path")
@@ -474,7 +474,7 @@ def open_run(path: str | Path, sample: str | None = None) -> Run:
     else:
         root = path
     try:
-        sample_dir = resolve_sample_dir(root, sample)
+        sample_dir = resolve_sample_dir(root, sample, allow_bulk=True)
     except DiscoveryError as err:
         raise RunOpenError(
             str(err).replace("--sample", "sample=").replace("--run-dir", "path")

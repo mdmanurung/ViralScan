@@ -13,7 +13,7 @@ The two Tier A and five Tier D case-study notebooks use public data and are not 
 |---|---------|---------|-------------------|------|----|
 | 1 | [Quickstart: from FASTQ to per-cell viral load](quickstart_fastq_to_viral_load.ipynb) | "How do I quantify virus per cell?" | `viralscan run`, `check whitelist` | Public data (not run in CI) | `[skip-ci]` |
 | 2 | [Building a reference: fetch a panel or build your own](building_a_reference.ipynb) | "Where does the reference come from?" | `data fetch`, `build ref` | Public data (not run in CI) | `[skip-ci]` |
-| 3 | [Multimapping correction](multimapping_correction.ipynb) | "Why does it find more virus than unique counting?" | `--multimap-method em-global`, `rerun multimap`, `em_gene_abundances`; includes an ambiguous host-virus case | Synthetic | ✅ |
+| 3 | [Multimapping correction](multimapping_correction.ipynb) | "Why does it find more virus than unique counting?" | `--multimap-method conservative-em`, `rerun multimap`, `em_gene_abundances`; includes an ambiguous host-virus case | Synthetic | ✅ |
 | 4 | [Cell-calling & denominators](cell_calling_denominators.ipynb) | "Is my infection rate a denominator artifact?" | `--cell-calling external`, `compute_stats`; wrong-list failure example | Synthetic | ✅ |
 | 5 | [Cell-type enrichment](cell_type_enrichment.ipynb) | "Which cell types are infected?" | `--cell-type-labels`, `cell_type_enrichment` | Synthetic | ✅ |
 | 6 | [Specificity: true negative](specificity_true_negative.ipynb) | "Will it cry wolf when the virus is absent?" | `check whitelist`, `whitelist_match_rate` | Synthetic (negative example) | ✅ |
@@ -23,7 +23,7 @@ The two Tier A and five Tier D case-study notebooks use public data and are not 
 | 10 | [HHV-6B rare cells, ciHHV-6 flags & STAR confirmation](herpes_hhv6b_rare_cells_and_star.ipynb) | "How do `--star-confirm` and `prepare_viral_gtf` confirm rare 5′ calls?" | `build star-index`, `run --star-confirm`, `prepare_viral_gtf` | Public HHV-6B (`SRR20710641`, `[skip-ci]`) | `[skip-ci]` |
 | 11 | [KSHV gene programmes & beta-binomial mixed veto](herpes_kshv_gene_programs_veto.ipynb) | "How does the load-aware `betabinomial` veto (default for KSHV) prevent `mixed` inflation?" | `rerun programs` (`--program-mixed-veto catalogue` / `betabinomial`) | Public KSHV (`GSE190558`, `[skip-ci]`) | `[skip-ci]` |
 | 12 | [HSV-1 Drop-seq denominators & `LAT` splicing](herpes_hsv1_denominators_and_lat.ipynb) | "Why do `pct_infected_called` and `pct_infected_barcodes` diverge in Drop-seq?" | `-x dropseq`, `compute_stats`, `evidence run --splice` | Public HSV-1 (`SRR8315713`, `[skip-ci]`) | `[skip-ci]` |
-| 13 | [Bulk RNA-seq (Influenza A) & non-herpesvirus showcase (Ebolavirus)](bulk_rnaseq_and_nonherpes_showcase.ipynb) | "How does `viralscan bulk` quantify segmented RNA viruses and validate calls with competitive `minimap2`?" | `viralscan bulk --evidence`, `compute_bulk_virus_tables`, `run -x dropseq` | Public Influenza A (`SRR25779462` / `SRR25779471`) & Ebolavirus (`SRR12698509`, `[skip-ci]`) | `[skip-ci]` |
+| 13 | [Bulk RNA-seq (Influenza A) & non-herpesvirus showcase (Ebolavirus)](bulk_rnaseq_and_nonherpes_showcase.ipynb) | "How does `viralscan bulk` (experimental) quantify segmented RNA viruses and validate calls with competitive `minimap2`?" | `viralscan bulk --evidence`, `compute_bulk_virus_tables`, `run -x dropseq` | Public Influenza A (`SRR25779462` / `SRR25779471`) & Ebolavirus (`SRR12698509`, `[skip-ci]`) | `[skip-ci]` |
 
 ## Suggested reading order
 

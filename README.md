@@ -4,16 +4,17 @@
 [![codecov](https://codecov.io/gh/mdmanurung/ViralScan/branch/main/graph/badge.svg)](https://app.codecov.io/gh/mdmanurung/ViralScan)
 [![PyPI](https://img.shields.io/pypi/v/ViralScan)](https://pypi.org/project/ViralScan/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/mdmanurung/ViralScan/blob/main/LICENSE)
-[![Python](https://img.shields.io/badge/python-%E2%89%A53.11-blue)](https://pypi.org/project/ViralScan/)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://pypi.org/project/ViralScan/)
 
 **ViralScan** quantifies viral RNA from single-cell RNA-seq (`viralscan run`) and
-bulk RNA-seq (`viralscan bulk`) FASTQ files. Powered by [kallisto | bustools](https://www.kallistobus.tools/)
+experimental bulk RNA-seq (`viralscan bulk`) FASTQ files. Powered by [kallisto | bustools](https://www.kallistobus.tools/)
 (`kb-python`) and Snakemake, it builds combined host + virus references, counts
 corrected `(cell barcode, UMI)` viral molecules (or fragment-level counts/TPM/RPM
 in bulk), applies host-aware multimapping allocation, and produces per-virus and
 per-cell summary tables, an interactive HTML report, and SHA-256 provenance manifests.
 
-ViralScan is developed at the [Leiden University Medical Centre (LUMC)](https://www.lumc.nl/).
+ViralScan is developed at the [Leiden University Medical Centre (LUMC)](https://www.lumc.nl/)
+(independent of and distinct from the earlier `huangyh09/ViralScan` pipeline, Ban et al., *Brain* 2024).
 Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurung.github.io/ViralScan/)**.
 
 ---
@@ -37,11 +38,12 @@ Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurun
   load-aware `betabinomial` mixed veto), depth-matched host-response modelling
   (`viralscan rerun hostresponse`), and Kraken2 / translated discovery
   (`viralscan discover`).
-- **Bulk RNA-seq support (`viralscan bulk`)** — paired-end, single-end (`--single`),
+- **Bulk RNA-seq support (`viralscan bulk`, experimental)** — paired-end, single-end (`--single`),
   or multi-sample (`--samplesheet`) quantification reusing the same combined host +
   virus kallisto index (default gate `--min-counts 10.0 --min-genes 1 --min-rpm 0.5`),
-  with fragment-level LOD95 sensitivity, HTML report, and optional competitive
-  `minimap2` viral-vs-host read evidence (`--evidence`).
+  with fragment-level LOD95 floor, HTML report, and optional competitive
+  `minimap2` viral-vs-host read evidence (`--evidence`). Thresholds are provisional
+  and not yet validated on held-out bulk truth cohorts.
 - **Streamlined CLI & Python API (`viralscan`)** — exposes only user-tunable
   options (calibrated internal defaults under the hood), plus `open_run()`,
   `open_runs()`, `list_samples()`, `Run`, and `viralscan.references` for
@@ -102,9 +104,12 @@ Apptainer/Singularity instructions.
 
 ## Quickstart
 
-See [Run ViralScan](https://github.com/mdmanurung/ViralScan/blob/main/docs/quickstart.md) for the complete step-by-step guide:
+See [Run ViralScan](https://github.com/mdmanurung/ViralScan/blob/main/docs/quickstart.md) for the complete step-by-step guide. To verify a fresh installation end-to-end in ~2.5 min with no downloads, run `viralscan demo` first:
 
 ```bash
+# 0. Verify the local installation end-to-end (~2.5 min, 16 SHA-256 digests, offline)
+viralscan demo
+
 # 1. Build a combined host + virus kallisto index
 viralscan build ref \
   --host human \

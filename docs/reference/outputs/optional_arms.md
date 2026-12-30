@@ -259,7 +259,7 @@ The one exception is `rerun multimap`, which copies the whole run and so writes
 | `evidence run` | `<sample>/posthoc/evidence/<virus>/` (`.../evidence/review_candidates/` with `--review-candidates`) |
 | `evidence plot` | inside each `--evidence-dir` (unchanged) |
 | `rerun multimap` | `<run>/posthoc/multimap_<method>/` (a complete copy of the run; `posthoc/` itself is not copied) |
-| `rerun programs` | `<sample>/posthoc/programs/results/gene_program_{summary,cells}.tsv` |
+| `rerun programs` | `<sample>/posthoc/programs/gene_program_{summary,cells}.tsv` (flat in layout v4) |
 | `rerun hostresponse` | `<sample>/posthoc/hostresponse/` |
 | `discover run` | `<sample>/posthoc/discovery/` (`candidates.tsv`, `cell_taxon.h5ad`, `qc.json`, `provenance.json`; `discover states` adds `candidate_states.tsv`) |
 | `translated` | `<sample>/posthoc/translated/` (`counts/`, `summary.all.json`, `summary.cells.json`, `barcode_check.json`, `translated_receipt.json`, `translated_complete.json`; exploratory, never changes `detected`) |
@@ -354,7 +354,7 @@ string are refused rather than overwritten.
 | `label`, `depth_matched`, `mito_controlled` | Which de-confounding design was used (`raw`/`cpm`/`fraction`; depth-matched cohort; %mito covariate) | observation |
 | `auc_mean` / `sensitivity_*` / `specificity_*` / `balanced_acc_*` / `mcc_*` | Held-out model metrics (mean/SD over seeds) | model estimate |
 | `depth_alone_auc_mean` | **AUC from sequencing depth ALONE** under the identical split. If this ≈ `auc_mean`, the model AUC is a depth artifact | diagnostic flag |
-| `n_stable_genes`, `n_genes_evalue_ge2` | Genes at or above the stability threshold (`0.6`, uncalibrated selection frequency; the column name is kept), and how many survive depth adjustment with an E-value ≥ 2 | model estimate |
+| `n_stable_genes`, `n_genes_evalue_ge2` | Genes at or above the stability threshold (`0.6`, uncalibrated selection frequency; the column name is kept), and how many survive depth adjustment with a point E-value ≥ 2 (computed with VanderWeele–Ding's common-outcome `RR ≈ sqrt(OR)` transform whenever outcome prevalence is in `(0.15, 0.85)`, including default 1:1 `--depth-match`) | model estimate |
 | `n_differential_fdr05` | (with `--differential`) genes significant at FDR < 0.05 in the selected host-gene family. Counts testable genes only: a gene with no residual variance has a NaN `fdr` and is not counted | model estimate |
 | `observed_cv_auc` | (group CV with programmatic permutation null) the observed statistic the permutation null is compared with: the mean over seeds of the fold-mean held-out AUC (`auc_statistic` in `hostresponse_manifest.json`). It equals `auc_mean` of the same row. Called `observed_group_auc` before 2026-10-11 although it is not group-specific | model estimate |
 | `empirical_p_auc` | (group CV with programmatic permutation null) the permutation p-value of `observed_cv_auc`: `(1 + k) / (1 + n)` over `n` replicates, `k` of them at least as large. Absent unless every replicate was valid; see `permutation_status` | model estimate |
@@ -370,9 +370,12 @@ A failed requested selection-frequency fit stops the analysis; failed fits are n
 silently removed from the selection-frequency denominator.
 
 **`<virus>_depth_diagnostics.csv`** — per above-threshold gene, the depth- (and, by
-default, %mito-) adjusted odds ratio (`adj_OR`) and its `E_value` (the confounder
-strength needed to explain the association away under the stated sensitivity
-model). It does not prove absence of residual or unmeasured confounding.
+default, %mito-) adjusted odds ratio (`adj_OR`, with 95% Wald CI `adj_OR_ci_low` /
+`adj_OR_ci_high`), point `E_value`, CI-bound `E_value_ci`, `evalue_scale`
+(`common_outcome_sqrt_or` when prevalence is in `(0.15, 0.85)` such as default
+`--depth-match`, else `rare_outcome_or`), and `evalue_flag` (`fragile` < 1.5,
+`moderate` 1.5–3.0, `robust` ≥ 3.0). Post-selection E-values are descriptive
+sensitivity diagnostics and do not prove absence of residual or unmeasured confounding.
 
 **`<virus>_differential.csv`** (with `--differential`) — a
 depth/%mito-adjusted differential table over selected host HVGs, or all host

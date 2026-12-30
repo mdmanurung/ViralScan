@@ -34,12 +34,16 @@ INTERNAL_DOC_DIRS = {
     "_build",
     "install_runs",
 }
-DOC_FILES = [ROOT / "README.md"] + [
-    p
-    for p in sorted((ROOT / "docs").rglob("*.md"))
-    if not any(h in p.name for h in HISTORY)
-    and not (set(p.relative_to(ROOT / "docs").parts[:-1]) & INTERNAL_DOC_DIRS)
-]
+DOC_FILES = (
+    [ROOT / "README.md"]
+    + [
+        p
+        for p in sorted((ROOT / "docs").rglob("*.md"))
+        if not any(h in p.name for h in HISTORY)
+        and not (set(p.relative_to(ROOT / "docs").parts[:-1]) & INTERNAL_DOC_DIRS)
+    ]
+    + sorted((ROOT / "src" / "viralscan" / "_skills" / "data").rglob("*.md"))
+)
 # migration.md lists removed flags and old command names on purpose.
 LIVE_FILES = [p for p in DOC_FILES if p.name != "migration.md"]
 

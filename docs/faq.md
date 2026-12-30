@@ -219,38 +219,22 @@ is measurable from inside a run:
 3. **Allocation survival.** The default `host-conservative-em-cell-af` multimap method
    credits host–virus-ambiguous molecules *zero* to the virus.
 
-Read `informative_negative` in `results/sensitivity.tsv`. It is `false` unless
-the virus was not detected, depth is sufficient **and** a k-mer capture term was
-*measured* for that row (`negative_blockers` says which condition failed). Since
-capture cannot be measured without a control, that column is `false` on almost
-every run — deliberately.
+Read `informative_negative` in `results/sensitivity.tsv`. Under ViralScan 1.0's
+default gate (`infected_min_molecules = 2.0`), **`informative_negative` is always
+`false`**, and default 1.0 runs do **not** certify negative absence: `lod95_is_floor`
+is `true`, `negative_blockers` includes `lod95-is-floor`, and `lod95_per_10k` is
+reported purely as a pooled-library Poisson depth floor over called-cell host
+molecules.
 
-The LOD95 above is a **pooled-library floor**. It counts molecules anywhere in
-the library, but a call needs `--detection-min-cells` called cells that each hold
-`infected_min_molecules` molecules (default 2.0). When either setting is above 1,
-`lod95_is_floor` is `true`, a virus at the limit is not guaranteed the stated
-95 % probability of being reported, and `informative_negative` is `false` with
-the blocker `lod95-is-floor`. With the default gate that holds on every run; set
-the cell rule to one molecule in one cell to lift it. The measured capture also
-carries an exact 95 % interval (`capture_lo`, `capture_hi`).
-
-To make a negative certifiable:
-
-```bash
-# plant a spike-in at a known abundance, then require it
-viralscan ... --positive-control-gene SPIKEIN_gp1 \
-              --positive-control-molecules 1000 \
-              --positive-control-scope exact_sequence \
-              --positive-control-virus-key "Torque teno virus" \
-              --require-positive-control
-```
-
-The recovered fraction is the capture term, and `results/positive_control.json`
-reports it along with the divergence a substitution-only model would imply. It
-certifies only the row named by `--positive-control-virus-key`: a control with no
-`--positive-control-scope` is read as `panel_mechanics` and certifies no virus.
-Alternatively, align the reads to the target directly with `viralscan evidence`.
-[Results](results.md) lists the full negative checklist.
+The LOD95 above counts molecules anywhere in called cells, whereas a call needs
+`--detection-min-cells` called cells that each hold `--infected-min-molecules`
+molecules (default `2.0`). Whenever either setting exceeds 1, a virus at the
+pooled floor is not guaranteed the stated 95 % probability of being reported.
+Only if you explicitly relax the gate to 1 molecule in 1 cell **and** supply a
+receipt-verified `exact_sequence` positive control can `informative_negative`
+become `true` (`capture_lo` and `capture_hi` give the exact 95 % Clopper-Pearson
+interval of `capture`). Otherwise, align candidate reads to the target directly
+with `viralscan evidence run` ([Results](results.md)).
 
 A concrete reference case: the bundled 20-genome Torque teno virus panel shares
 only a small part of the 31-mer space of the 2,042 real human anellovirus genomes (the
@@ -273,9 +257,15 @@ To reduce and diagnose measured depth imbalance:
 - `--label cpm` — a prevalence-matched label based on the viral molecule estimate
   divided by the total molecule estimate;
 - `--depth-match` — a coarsened-exact depth-matched case/control cohort (enabled by default; pass `--no-depth-match` for an unmatched cohort);
-- per-gene **E-values** in `<virus>_depth_diagnostics.csv` (≥ 2 = robust to
-  moderate confounding), reported automatically. `%mito` is controlled by
-  default.
+- per-gene **E-values** in `<virus>_depth_diagnostics.csv`, reported automatically
+  with `%mito` controlled by default. When cohort outcome prevalence is in `(0.15, 0.85)`
+  (always true under default `--depth-match`, where prevalence is 50%), ViralScan
+  applies VanderWeele & Ding's common-outcome conversion (`RR ≈ sqrt(OR)`) instead
+  of treating `adj_OR` as `RR`, and reports both the point `E_value` (`< 1.5`
+  fragile, `1.5–3.0` moderate, `≥ 3.0` robust) and `E_value_ci` (evaluated at the
+  95% Wald CI limit closest to 1). Because these genes were stability-selected on
+  the same labels, treat E-values as descriptive sensitivity diagnostics rather
+  than causal proof.
 
 None of these controls proves that all depth, technical, or biological
 confounding has been removed. Inspect cohort balance and the depth-only baseline.

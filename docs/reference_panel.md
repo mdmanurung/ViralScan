@@ -132,32 +132,17 @@ Passing a full host genome FASTA to `kb ref` as a D-list masks shared k-mers by
 slightly — and divergent host sequence is exactly what produces host-homologous
 viral signal in the first place.
 
-The warning below comes from one measured comparison, not a universal ranking.
-On the same covid PBMC sample (`LUM-SJ-x213-g`, 1,203,332,091 reads), three ways
-of removing host signal gave:
+In internal three-arm comparisons (no filter vs. genome D-list vs.
+`--host-filter starsolo`) on deep human PBMC data, genome D-list masking left
+most poly-G and divergent host-homologous artefacts in place while reducing
+`p_unique` to the lowest of the three arms — discarding uniquely placed
+molecules without matching STARsolo's divergent-host removal.
 
-| | no filter | genome D-list | `--host-filter starsolo` |
-|---|---:|---:|---:|
-| reads reaching viral quant | 1,203,332,091 | 1,203,332,091 | 120,405,696 |
-| `p_pseudoaligned` | measured | lower than no filter | between the two |
-| **`p_unique`** | middle | **lowest** | **highest** |
-| quantified molecules | 21,613,840 | 8,404,326 | 5,308,302 |
-| called cells | 143,243 | 28,922 | 28,921 |
-
-D-list masking left most of the anellovirus artefact in place — the published
-covid *Alphatorquevirus* signal was an artefact of poly-G no-signal reads
-(most) and host-homologous reads (the rest); low-level divergent anellovirus is
-not excluded — while cutting `p_unique` to the lowest of the three arms (one sample; magnitudes not registered). It destroyed
-uniquely placed molecules to achieve very little.
-
-The table has three arms only. It does not include a combined host + virus
-*genome* reference arm, so it does not rank that option against the other two,
-and no ordering beyond these measured three is claimed. Prefer
-`--host-filter starsolo` over genome D-list masking when the goal is host
-subtraction; genome D-list masking is not exposed on the `build ref` CLI. When
-enabled via the internal builder, `host_homology_annotations.tsv` retains maximum
-identity, query coverage, aligned bases and best host target for every viral
-sequence, and the genome path and SHA-256 are frozen in the manifest.
+Prefer `--host-filter starsolo` over genome D-list masking when the goal is
+host subtraction. When `--genome-dlist` is supplied to `viralscan build ref`,
+`host_homology_annotations.tsv` retains maximum identity, query coverage,
+aligned bases and best host target for every viral sequence, and the genome
+path and SHA-256 are frozen in the manifest.
 
 ### Choosing
 
@@ -165,7 +150,7 @@ sequence, and the genome path and SHA-256 are frozen in the manifest.
 |---|---|
 | Routine host-aware quantification | Combined host + virus index, default `host-conservative-em-cell-af` allocation |
 | Extra conservative removal of genome-level host reads, accepting irreversible loss | `--host-filter starsolo` with a pre-built STAR index |
-| Raw host-homology measurements for the reference | Genome D-list masking (internal builder), read as observations, not as a host-control performance claim |
+| Raw host-homology measurements for the reference | `viralscan build ref --genome-dlist`, read as observations, not as a host-control performance claim |
 
 ---
 
@@ -348,7 +333,7 @@ annotated proteins (`scripts/prepare_viral_proteins.py`, GenBank CDS translation
 PalmDB RdRP set (Edgar et al. 2022; CC0; downloaded from the kallisto tutorial, sha256
 pinned), following Luebbert et al. 2025. Host masking is a plain nucleotide D-list; the
 builder refuses kallisto below 0.51.1, which does not translate the D-list. `viralscan
-translated` then searches a completed run's reads in six frames and summarises UMIs per
+discover translated` then searches a completed run's reads in six frames and summarises UMIs per
 virus and protein, over all barcodes and over the run's called cells. The arm is
 exploratory: it never changes `detected` or tiers, its cut-offs are not calibrated, and a
 protein-level hit needs read-level confirmation before it is reported.

@@ -196,12 +196,6 @@ REMOVED_NO_EFFECT = {
         "--no-mito-control": _FIXED_DEFAULT_WHY,
         "--gene-symbols": _FIXED_DEFAULT_WHY,
         "--enrichment-db": _FIXED_DEFAULT_WHY,
-        "--cv-folds": _FIXED_DEFAULT_WHY,
-        "--panel-in-fold": _FIXED_DEFAULT_WHY,
-        "--no-panel-in-fold": _FIXED_DEFAULT_WHY,
-        "--permutations": _FIXED_DEFAULT_WHY,
-        "--permutation-unit": _FIXED_DEFAULT_WHY,
-        "--permutation-block": _FIXED_DEFAULT_WHY,
         "--min-negative-cells": _FIXED_DEFAULT_WHY,
         "--min-groups": _FIXED_DEFAULT_WHY,
     },
@@ -239,10 +233,6 @@ REMOVED_NO_EFFECT = {
     },
     "build-ref": {
         "--profile": _FIXED_DEFAULT_WHY,
-        "--genome-dlist": _FIXED_DEFAULT_WHY,
-        "--strict-reference": _FIXED_DEFAULT_WHY,
-        "--no-strict-reference": _FIXED_DEFAULT_WHY,
-        "--allow-partial-panel": _FIXED_DEFAULT_WHY,
         "--cluster": _FIXED_DEFAULT_WHY,
     },
     "star-index": {
@@ -743,6 +733,27 @@ def _build_ref_parser(subparsers: Any) -> None:
         help="Print all supported host species and exit.",
     )
     p.add_argument(
+        "--genome-dlist",
+        default=None,
+        metavar="FASTA",
+        help=(
+            "Optional host genome FASTA for D-list masking and host-homology measurement "
+            "(writes host_homology_annotations.tsv and freezes genome SHA-256 in the manifest)."
+        ),
+    )
+    p.add_argument(
+        "--strict-reference",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Fail the build on near-duplicate reference records instead of logging a warning.",
+    )
+    p.add_argument(
+        "--allow-partial-panel",
+        action="store_true",
+        default=False,
+        help="Continue when a subset of requested viral accessions cannot be fetched from NCBI.",
+    )
+    p.add_argument(
         "--cores",
         "-c",
         type=int,
@@ -757,9 +768,6 @@ def _build_ref_parser(subparsers: Any) -> None:
     p.set_defaults(
         _subcommand="build-ref",
         profile="curated",
-        genome_dlist=None,
-        strict_reference=False,
-        allow_partial_panel=False,
         cluster=False,
     )
 
@@ -776,7 +784,7 @@ def _build_evidence_parser(subparsers: Any) -> None:
             "confirm infection.\n\n"
             "Example:\n"
             "  viralscan evidence run --run-dir output/ --sample S1 --viral-fasta viruses.fa \\\n"
-            "      --virus EBV --blast\n\n"
+            "      --host-fasta GRCh38.fa --virus EBV --blast\n\n"
             "Writes to <run-dir>/<sample>/posthoc/evidence/<virus>/ unless --output is given."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -1426,6 +1434,42 @@ def _add_hostresponse_evaluation_args(parser: Any, prefix: str = "") -> None:
                 help="Declared cell types to analyze separately (space- or comma-separated).",
             ),
         ),
+        (
+            "cv-folds",
+            dict(
+                type=int,
+                metavar="N",
+                help="Number of group-CV folds (default: 5; must be >= 2).",
+            ),
+        ),
+        (
+            "panel-in-fold",
+            dict(
+                action=argparse.BooleanOptionalAction,
+                help="Re-select stability panel inside each training fold for group CV (default: off).",
+            ),
+        ),
+        (
+            "permutations",
+            dict(
+                type=int,
+                metavar="N",
+                help="Number of permutation null replicates for group CV (default: 0 = disabled).",
+            ),
+        ),
+        (
+            "permutation-unit",
+            dict(
+                choices=("group", "cell_within_block"),
+                help="Permutation unit for empirical null calibration ('group' or 'cell_within_block').",
+            ),
+        ),
+        (
+            "permutation-block",
+            dict(
+                help="obs column defining permutation blocks when --permutation-unit cell_within_block.",
+            ),
+        ),
     ):
         parser.add_argument(f"--{prefix}{name}", default=None, **kwargs)
 
@@ -1528,11 +1572,6 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
         mito_control=True,
         gene_symbols=False,
         enrichment_db=None,
-        cv_folds=None,
-        panel_in_fold=None,
-        permutations=None,
-        permutation_unit=None,
-        permutation_block=None,
         min_negative_cells=None,
         min_groups=None,
     )
@@ -1709,11 +1748,14 @@ def _build_bulk_parser(subparsers: Any) -> None:
 
     p = subparsers.add_parser(
         "bulk",
-        help="Quantify viral load from bulk RNA-seq FASTQ samples.",
+        help="Quantify viral load from bulk RNA-seq FASTQ samples (experimental).",
         description=(
             "Quantify viral RNA from paired-end or single-end bulk RNA-seq FASTQs using "
             "ViralScan's combined host + virus kallisto index, gene-to-virus rollup, "
-            "fragment-level LOD95 sensitivity, and optional competitive minimap2 read evidence."
+            "fragment-level LOD95 floor, and optional competitive minimap2 read evidence.\n\n"
+            "Experimental arm: thresholds are provisional and unvalidated against held-out "
+            "bulk ground truth; kallisto quant uses unconstrained EM without host-conservative "
+            "masking."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1831,7 +1873,7 @@ def build_parser(*, essential_help: bool = False) -> argparse.ArgumentParser:
             "ViralScan — viral load quantification from single-cell and bulk RNA-seq.\n\n"
             "Subcommands:\n"
             "  run                  Quantify viral load from single-cell FASTQ samples.\n"
-            "  bulk                 Quantify viral load from bulk RNA-seq FASTQ samples.\n"
+            "  bulk                 Quantify viral load from bulk RNA-seq FASTQ samples (experimental).\n"
             "  data fetch           Download the viral annotation panel from GitHub Releases.\n"
             "  data fetch-sra       Resolve an SRA/ENA/GEO accession and download reads.\n"
             "  data install-tchem   Download and install the pinned tchem chemistry binary.\n"
