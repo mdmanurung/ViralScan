@@ -26,7 +26,12 @@ from typing import Any, TextIO, cast
 
 from viralscan._internal.chemistry import cb_umi_geometry, onlist_path_or_none
 from viralscan._internal.sam import tag_value, view_fields
-from viralscan._internal.star_run import plain_whitelist, run_star, starsolo_barcode_args
+from viralscan._internal.star_run import (
+    SOLO_STRAND,
+    plain_whitelist,
+    run_star,
+    starsolo_barcode_args,
+)
 
 #: ``--genomeSAindexNbases 14`` is STAR's value for a 3 Gb genome (the host filter
 #: index uses it too). ``--genomeChrBinNbits 15``: with ~2,500 contigs STAR's
@@ -86,16 +91,6 @@ ALIGN_ARGS: tuple[str, ...] = (
 )
 
 
-#: viralscan strand -> ``--soloStrand``. STAR's own help: ``Forward`` = "read strand same as the
-#: original RNA molecule", ``Reverse`` = "opposite to the original RNA molecule". The cDNA read
-#: (R2, STAR mate 1) is what is aligned, so viralscan ``forward`` (R2 sense, 10x 3', kb
-#: ``--strand forward``) is ``Forward`` and ``reverse`` (R2 antisense, 10x 5' kits; forward there
-#: pseudoaligns only 6.5-8.9 % of reads, F-020) is ``Reverse``.
-SOLO_STRAND: dict[str, str] = {
-    "forward": "Forward",
-    "reverse": "Reverse",
-    "unstranded": "Unstranded",
-}
 
 
 def _prefixed_gtf(source: str | Path, prefix: str, target: TextIO) -> None:

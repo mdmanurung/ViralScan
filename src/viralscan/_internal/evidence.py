@@ -2770,10 +2770,10 @@ def competitive_blast_identity(
     query_sequences = dict(iter_fasta(sample))
     if multi_class and len(query_sequences) != sampled:
         raise ValueError("sampled query IDs must be unique")
-    n_subjects = 20
-    if multi_class:
-        with _open_maybe_gzip(competitive_fasta) as handle:
-            n_subjects = sum(line.startswith(">") for line in handle)
+    # Always scale -max_target_seqs to the full subject count so HOST| contigs
+    # written before VIRUS| cannot starve out viral hits in default BLAST mode.
+    with _open_maybe_gzip(competitive_fasta) as handle:
+        n_subjects = sum(line.startswith(">") for line in handle)
     if sampled == 0 and multi_class:
         if sampling_manifest:
             record = json.loads(Path(sampling_manifest).read_text())

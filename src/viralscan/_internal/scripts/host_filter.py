@@ -41,6 +41,7 @@ from viralscan._internal.star_hostvirus import resolve_whitelist
 from viralscan._internal.star_run import (  # noqa: F401  (re-exported)
     clear_star_leftovers,
     plain_whitelist,
+    solo_strand_arg,
     starsolo_barcode_args,
 )
 from viralscan._internal.utils import open_maybe_gzip, setup_script_logging
@@ -359,6 +360,7 @@ def _starsolo_filter(
     filtered_r2: str,
     n_threads: int,
     param_set: str = "pinned",
+    strand: Optional[str] = None,
 ) -> None:
     """Run STARsolo with ``--outReadsUnmapped Fastx``.
 
@@ -391,6 +393,8 @@ def _starsolo_filter(
         *starsolo_barcode_args(technology, resolve_whitelist(technology, whitelist, star_tmp)),
         "--soloFeatures",
         "GeneFull",
+        "--soloStrand",
+        solo_strand_arg(strand),
         "--outSAMtype",
         "None",
         "--outReadsUnmapped",
@@ -467,6 +471,7 @@ def run(ctx: RunContext, done_path: str) -> None:
             filtered_r2,
             config.cores,
             param_set,
+            strand=config.strand,
         )
     else:
         required_host_filter_tools(aligner)

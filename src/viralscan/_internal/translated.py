@@ -634,8 +634,11 @@ def count_translated(
 ) -> list[str]:
     """``kb count --aa --parity single`` (six-frame search, so no strand flag); returns the command."""
     from viralscan._internal.chemistry import kb_whitelist_arg
+    from viralscan._internal.star_run import plain_whitelist
 
     wl = kb_whitelist_arg(technology, whitelist)
+    if wl and wl != "None":
+        wl = plain_whitelist(wl, out.parent, name="translated_whitelist.txt") or wl
     cmd = [
         _kb(), "count", "--aa", "--parity", "single", "-x", technology, "-t", str(threads),
         *(["-w", wl] if wl else []), "--num", "--tmp", str(out.with_name(out.name + "_tmp")),

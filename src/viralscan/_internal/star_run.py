@@ -8,16 +8,41 @@ import gzip
 import logging
 import re
 import shutil
+import signal
 import subprocess
 from pathlib import Path
 
 from viralscan._internal.chemistry import cb_umi_geometry
+from viralscan._internal.utils import strip_gem_group
 
 log = logging.getLogger(__name__)
 
 _MAPPED_LINE = re.compile(
     r"(?:Uniquely mapped reads number|Number of reads mapped to multiple loci)\s*\|\s*(\d+)"
 )
+
+#: viralscan strand -> ``--soloStrand``. STAR's own help: ``Forward`` = "read strand same as the
+#: original RNA molecule", ``Reverse`` = "opposite to the original RNA molecule". The cDNA read
+#: (R2, STAR mate 1) is what is aligned, so viralscan ``forward`` (R2 sense, 10x 3', kb
+#: ``--strand forward``) is ``Forward`` and ``reverse`` (R2 antisense, 10x 5' kits; forward there
+#: pseudoaligns only 6.5-8.9 % of reads, F-020) is ``Reverse``.
+SOLO_STRAND: dict[str, str] = {
+    "forward": "Forward",
+    "reverse": "Reverse",
+    "unstranded": "Unstranded",
+}
+
+
+def solo_strand_arg(strand: str | None) -> str:
+    """Map ViralScan ``--strand`` (or None -> ``Forward``) to STARsolo ``--soloStrand``."""
+    if not strand:
+        return "Forward"
+    key = str(strand).strip().lower()
+    if key not in SOLO_STRAND:
+        raise ValueError(
+            f"Unknown strand {strand!r}; expected one of {', '.join(sorted(SOLO_STRAND))}."
+        )
+    return SOLO_STRAND[key]
 
 
 def starsolo_barcode_args(technology: str, whitelist: str | Path | None) -> list[str]:
@@ -50,15 +75,61 @@ def starsolo_barcode_args(technology: str, whitelist: str | Path | None) -> list
     ]
 
 
+def _is_gzip_file(path: Path) -> bool:
+    if str(path).endswith(".gz"):
+        return True
+    try:
+        with path.open("rb") as fh:
+            return fh.read(2) == b"\x1f\x8b"
+    except OSError:
+        return False
+
+
+def _plain_whitelist_needs_normalization(path: Path) -> bool:
+    """True if a plain-text whitelist contains GEM suffixes (-N), CRLF, whitespace, or blanks."""
+    prev_newline = True
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(1 << 20)
+            if not chunk:
+                break
+            if b"-" in chunk or b"\r" in chunk or b" " in chunk or b"\t" in chunk:
+                return True
+            if (prev_newline and chunk.startswith(b"\n")) or b"\n\n" in chunk:
+                return True
+            prev_newline = chunk.endswith(b"\n")
+    return False
+
+
 def plain_whitelist(
     whitelist: str | None, work_dir: Path, name: str = "whitelist.txt"
 ) -> str | None:
-    """Return a plain-text copy of a gzipped *whitelist*; STAR cannot read .gz."""
-    if not whitelist or not whitelist.endswith(".gz"):
+    """Return a plain-text, bare-barcode copy of *whitelist* for STAR/bustools/kb.
+
+    Decompresses ``.gz`` (or gzip-magic) files and strips Cell Ranger GEM-group suffixes
+    (``-1``, ``-2``, ...) matching ``chemistry._barcode``, skipping blank lines and
+    deduplicating while preserving order. Already-clean plain-text whitelists (and
+    unmaterialized placeholder paths) are returned as-is without copying.
+    """
+    if not whitelist or whitelist == "None":
         return whitelist
+    src = Path(whitelist)
+    gzipped = _is_gzip_file(src)
+    if not gzipped and (not src.is_file() or not _plain_whitelist_needs_normalization(src)):
+        return whitelist
+    work_dir.mkdir(parents=True, exist_ok=True)
     plain = work_dir / name
-    with gzip.open(whitelist, "rb") as source, open(plain, "wb") as target:
-        shutil.copyfileobj(source, target)
+    seen: set[str] = set()
+    opener = gzip.open if gzipped else open
+    with opener(src, "rt", encoding="utf-8", errors="replace") as source, open(
+        plain, "w", encoding="utf-8", newline="\n"
+    ) as target:
+        for line in source:
+            bc = strip_gem_group(line.strip())
+            if not bc or bc in seen:
+                continue
+            seen.add(bc)
+            target.write(bc + "\n")
     return str(plain)
 
 
@@ -89,7 +160,7 @@ def run_star(cmd: list[str], work: Path, cb_len: int = 12) -> None:
         no_whitelist = (
             "--soloCBwhitelist" in cmd and cmd[cmd.index("--soloCBwhitelist") + 1] == "None"
         )
-        if exc.returncode != 139 or not no_whitelist:
+        if exc.returncode not in (139, -signal.SIGSEGV) or not no_whitelist:
             raise
     for leftover in ("_STARtmp", "_STARgenome", "_STARpass1", "Solo.out"):
         shutil.rmtree(work / leftover, ignore_errors=True)

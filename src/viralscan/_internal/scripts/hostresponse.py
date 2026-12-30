@@ -2081,11 +2081,16 @@ def permute_labels(y, cell_ids, groups, unit: str, block=None, seed: int = 0):
         by_size: dict = {}
         for k, pos in members.items():
             by_size.setdefault(len(pos), []).append(k)
+        # Whole-group vector exchange requires EVERY group to have at least one
+        # equal-size partner; leaving singleton-size donors unpermuted would keep
+        # their true observed labels fixed across every null replicate.
+        if any(len(keys) < 2 for keys in by_size.values()):
+            return None, "no_exchangeable_groups"
         perm = y_c.copy()
         exchangeable = False
         for _, keys in sorted(by_size.items()):
             vectors = {k: tuple(y_c[members[k]].tolist()) for k in keys}
-            if len(keys) < 2 or len(set(vectors.values())) < 2:
+            if len(set(vectors.values())) < 2:
                 continue
             exchangeable = True
             donors = [keys[i] for i in rng.permutation(len(keys))]

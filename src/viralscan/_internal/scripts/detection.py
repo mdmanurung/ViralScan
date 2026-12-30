@@ -928,7 +928,7 @@ class _AmbientContext(NamedTuple):
     totals: Optional[np.ndarray] = None  # total molecules per adata barcode
 
 
-def _host_gene_mask(adata) -> Optional[np.ndarray]:
+def _host_gene_mask(adata, viral_gene_ids=None) -> Optional[np.ndarray]:
     """Host-gene column mask, or None when the matrix carries no host depth."""
     if (
         adata.uns.get("index_kind") == "virus_only"
@@ -936,6 +936,9 @@ def _host_gene_mask(adata) -> Optional[np.ndarray]:
     ):
         return None
     host = roles_host_mask(adata.var)
+    if host is None and viral_gene_ids is not None:
+        viral_set = set(viral_gene_ids)
+        host = ~np.asarray(adata.var_names.isin(viral_set), dtype=bool)
     if host is None:
         return None
     return host if host.any() else None
@@ -1523,14 +1526,41 @@ _CAPTURE_STATUS_BY_CONTROL = {
 }
 
 
-def _sensitivity_host_depth(adata, called_mask=None) -> float:
+def _sensitivity_host_depth(
+    adata, called_mask=None, host_cells=None, viral_gene_ids=None
+) -> float:
     """Quantified host molecules inside called cells for LOD95 (excludes empty droplets & viral UMIs).
 
-    Falls back to total ``adata.X`` sum when host/viral columns cannot be partitioned (where
-    ``_depth_na_reason`` marks depth-derived LOD fields ``NA``).
+    On two-step STARsolo runs (*host_cells* carrying ``host_totals``), sums STARsolo
+    ``GeneFull/raw`` host molecules across all called cells plus any residual host UMIs
+    in ``adata.X`` (so two-step combined and virus-only runs both measure true host depth
+    rather than the ~5% unmapped residue). On single-step runs without role columns
+    (e.g. ``--no-multimapping``), uses *viral_gene_ids* to separate host columns.
     """
-    host = _host_gene_mask(adata)
+    if host_cells and host_cells.get("host_totals") is not None:
+        host_totals = host_cells["host_totals"]
+        called_set = {strip_gem_group(str(b)) for b in host_cells["called"]}
+        star_host = sum(float(host_totals.get(b, 0.0)) for b in called_set)
+        residual_host = 0.0
+        host = _host_gene_mask(adata, viral_gene_ids=viral_gene_ids)
+        if host is not None and adata.n_obs > 0:
+            if called_mask is not None:
+                mask = np.asarray(called_mask, dtype=bool)
+            else:
+                mask = np.array(
+                    [strip_gem_group(str(b)) in called_set for b in adata.obs_names],
+                    dtype=bool,
+                )
+            if mask.any():
+                residual_host = float(_sum_axis(adata.X[mask][:, host], 1).sum())
+        return star_host + residual_host
+    host = _host_gene_mask(adata, viral_gene_ids=viral_gene_ids)
     if host is None:
+        if called_mask is not None:
+            mask = np.asarray(called_mask, dtype=bool)
+            if not mask.any():
+                return 0.0
+            return float(_sum_axis(adata.X[mask], 1).sum())
         return float(_sum_axis(adata.X, 1).sum())
     if called_mask is None:
         return float(_sum_axis(adata.X[:, host], 1).sum())
@@ -1540,8 +1570,10 @@ def _sensitivity_host_depth(adata, called_mask=None) -> float:
     return float(_sum_axis(adata.X[mask][:, host], 1).sum())
 
 
-def _depth_na_reason(adata) -> Optional[str]:
+def _depth_na_reason(adata, host_cells=None) -> Optional[str]:
     """Why the LOD95 depth term cannot be certified for this matrix, or None (LOD95-DEPTH-01)."""
+    if host_cells and host_cells.get("host_totals") is not None:
+        return None
     if adata.uns.get("index_kind") == "virus_only":
         return (
             "index_kind is virus_only, so the quantified total counts viral molecules, "
@@ -1563,6 +1595,7 @@ def build_sensitivity_records(
     control_detail=None,
     index_viruses=(),
     observed_below_gate=None,
+    host_cells=None,
 ) -> list[SensitivityRecord]:
     """The canonical per-virus :class:`SensitivityRecord` list for this run.
 
@@ -1592,7 +1625,7 @@ def build_sensitivity_records(
     out_of_scope = _CAPTURE_STATUS_BY_CONTROL.get(control_detail.get("status"))
     undetected = sorted(set(index_viruses) - set(virus_stats))
     rows = [(v, s, True) for v, s in virus_stats.items()] + [(v, {}, False) for v in undetected]
-    depth_na_reason = _depth_na_reason(adata)
+    depth_na_reason = _depth_na_reason(adata, host_cells=host_cells)
     records = []
     for virus, stats, detected in rows:
         observed = float(stats.get("viral_molecules_total_est", 0) or 0)
@@ -1683,7 +1716,14 @@ class SensitivityOutputs(NamedTuple):
 
 
 def build_sensitivity_outputs(
-    adata, virus_stats, config, depth, control_detail, index_viruses=(), count_matrix=None
+    adata,
+    virus_stats,
+    config,
+    depth,
+    control_detail,
+    index_viruses=(),
+    count_matrix=None,
+    host_cells=None,
 ) -> SensitivityOutputs:
     """Build the records and every rendering input derived from them (SENS-CORR-03)."""
     records = build_sensitivity_records(
@@ -1694,6 +1734,7 @@ def build_sensitivity_outputs(
         control_detail=control_detail,
         index_viruses=index_viruses,
         observed_below_gate=below_gate_counts(adata, count_matrix, index_viruses, virus_stats),
+        host_cells=host_cells,
     )
     control = positive_control_from(config, control_detail)
     certified = tuple(sorted(r.virus_name for r in records if r.capture_measured))
@@ -2479,12 +2520,12 @@ def main(config, kb, viral_accessions_file):
     # (PLAN PROG-17).
     write_called_cells(adata.obs_names, called_mask, outputpath)
 
+    all_viral = (
+        set(identity.viral_gene_ids())
+        if identity is not None
+        else {g for genes in index_groups.values() for g in genes}
+    )
     if config.visual:
-        all_viral = (
-            set(identity.viral_gene_ids())
-            if identity is not None
-            else {g for genes in index_groups.values() for g in genes}
-        )
         host_mask = ~adata.var_names.isin(all_viral)
         for virus, genes in group_by_virus.items():
             super_expressor(
@@ -2568,7 +2609,12 @@ def main(config, kb, viral_accessions_file):
     # yardstick as one who sees nothing, and the LOD columns state which of the
     # two limits (depth or reference capture) is actually binding.
     # Depth counts called-cell host molecules only (excludes empty droplets and viral UMIs).
-    quantified_depth = _sensitivity_host_depth(adata, called_mask=called_mask)
+    quantified_depth = _sensitivity_host_depth(
+        adata,
+        called_mask=called_mask,
+        host_cells=host_cells,
+        viral_gene_ids=all_viral,
+    )
     measured_capture, control_detail = measure_positive_control(
         adata, config, count_matrix=detection_matrix, depth=quantified_depth
     )
@@ -2583,6 +2629,7 @@ def main(config, kb, viral_accessions_file):
         control_detail,
         index_viruses=index_groups,
         count_matrix=detection_matrix,
+        host_cells=host_cells,
     )
     sensitivity_df = sens.table
     control = sens.control

@@ -194,15 +194,12 @@ def prepare_resolved_bus(
     try:
         if whitelist:
             whitelist_path = Path(whitelist)
-            tool_whitelist = whitelist_path
-            if whitelist_path.suffix == ".gz":
-                plain_whitelist = Path(
-                    star_run.plain_whitelist(
-                        str(whitelist_path), sorted_path.parent, name="v3_whitelist.txt"
-                    )
-                    or whitelist_path
-                )
-                tool_whitelist = plain_whitelist
+            normalized = star_run.plain_whitelist(
+                str(whitelist_path), sorted_path.parent, name="v3_whitelist.txt"
+            )
+            tool_whitelist = Path(normalized) if normalized else whitelist_path
+            if tool_whitelist != whitelist_path:
+                plain_whitelist = tool_whitelist
             corrected_stage = corrected_path.with_suffix(corrected_path.suffix + ".tmp")
             subprocess.run(
                 [

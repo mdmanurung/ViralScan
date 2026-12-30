@@ -804,29 +804,39 @@ def run_bulk_competitive_evidence(
                 return 2
             return 0
 
-        view_out = subprocess.run(
-            ["samtools", "view", str(bam_path)],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
-        for line in view_out.splitlines():
-            parts = line.split("\t")
-            if len(parts) < 11:
-                continue
-            qname = _normalize_qname(parts[0], paired=is_pe)
-            flag = int(parts[1])
-            rname = parts[2]
-            all_qnames.add(qname)
-            if flag & 2308 or rname == "*":
-                continue
-            score = _parse_as_tag(parts)
-            if score is None:
-                continue
-            key = (qname, _mate_index(flag))
-            prev = best_virus_mate.get(key)
-            if prev is None or score > prev:
-                best_virus_mate[key] = score
+        view_err = tmp / "samtools_view_viral.err"
+        with view_err.open("wb") as err_fh:
+            view_proc = subprocess.Popen(
+                ["samtools", "view", str(bam_path)],
+                stdout=subprocess.PIPE,
+                stderr=err_fh,
+                text=True,
+            )
+            assert view_proc.stdout is not None
+            for line in view_proc.stdout:
+                parts = line.rstrip("\r\n").split("\t")
+                if len(parts) < 11:
+                    continue
+                qname = _normalize_qname(parts[0], paired=is_pe)
+                flag = int(parts[1])
+                rname = parts[2]
+                all_qnames.add(qname)
+                if flag & 2308 or rname == "*":
+                    continue
+                score = _parse_as_tag(parts)
+                if score is None:
+                    continue
+                key = (qname, _mate_index(flag))
+                prev = best_virus_mate.get(key)
+                if prev is None or score > prev:
+                    best_virus_mate[key] = score
+            view_proc.stdout.close()
+            view_rc = view_proc.wait()
+        if view_rc != 0:
+            err_tail = "\n".join(view_err.read_text(errors="replace").splitlines()[-10:])
+            raise BulkError(
+                f"Stage-2 viral BAM read failed for {virus_name} (samtools view={view_rc}).\n{err_tail}"
+            )
 
         # Stage 2b: stream alignments directly against read-only host_fasta (supports .fa,
         # .fa.gz, and prebuilt .mmi without copying the host reference). Applies the exact
@@ -902,26 +912,37 @@ def run_bulk_competitive_evidence(
                 }
             )
 
-        # Compute viral contig coverage breadth and mean depth from primary viral alignments.
-        depth_out = subprocess.run(
-            ["samtools", "depth", str(bam_path)],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
+        # Compute viral contig coverage breadth and uncapped (-d 0) mean depth from
+        # primary viral alignments by streaming `samtools depth`.
         covered_bp: dict[str, int] = defaultdict(int)
         depth_sum: dict[str, int] = defaultdict(int)
-        for line in depth_out.splitlines():
-            parts = line.split("\t")
-            if len(parts) < 3:
-                continue
-            contig = parts[0]
-            if contig not in contig_lengths:
-                continue
-            dp = int(parts[2])
-            if dp > 0:
-                covered_bp[contig] += 1
-                depth_sum[contig] += dp
+        depth_err = tmp / "samtools_depth_viral.err"
+        with depth_err.open("wb") as err_fh:
+            depth_proc = subprocess.Popen(
+                ["samtools", "depth", "-d", "0", str(bam_path)],
+                stdout=subprocess.PIPE,
+                stderr=err_fh,
+                text=True,
+            )
+            assert depth_proc.stdout is not None
+            for line in depth_proc.stdout:
+                parts = line.rstrip("\r\n").split("\t")
+                if len(parts) < 3:
+                    continue
+                contig = parts[0]
+                if contig not in contig_lengths:
+                    continue
+                dp = int(parts[2])
+                if dp > 0:
+                    covered_bp[contig] += 1
+                    depth_sum[contig] += dp
+            depth_proc.stdout.close()
+            depth_rc = depth_proc.wait()
+        if depth_rc != 0:
+            err_tail = "\n".join(depth_err.read_text(errors="replace").splitlines()[-10:])
+            raise BulkError(
+                f"Stage-2 depth calculation failed for {virus_name} (samtools depth={depth_rc}).\n{err_tail}"
+            )
 
         cov_rows: list[dict[str, Any]] = []
         total_len = sum(contig_lengths.values())

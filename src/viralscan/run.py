@@ -444,8 +444,13 @@ class Run:
         if kind == "pairs":
             n_total: int | None = None
             if called_only:
+                # Two-step runs write all host-called cells to host_called_cells.tsv
+                # while called_cells.tsv only holds the viral-matrix overlap.
+                host_called_path = self.sample_dir / "results" / "host_called_cells.tsv"
                 called_path = self.sample_dir / CALLED_CELLS_TSV
-                if called_path.is_file():
+                if host_called_path.is_file():
+                    n_total = len(read_called_barcodes(host_called_path))
+                elif called_path.is_file():
                     n_total = len(read_called_barcodes(called_path))
                 elif "n_called_cells" in summary_df.columns:
                     vals = pd.to_numeric(summary_df["n_called_cells"], errors="coerce").dropna()
