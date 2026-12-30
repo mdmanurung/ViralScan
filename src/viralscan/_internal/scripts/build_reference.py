@@ -1759,6 +1759,27 @@ def _run_kb_ref(cmd: list[str], out_dir: Path) -> dict[str, object]:
     }
 
 
+def _prepare_genome_dlist(fasta: Path, genome_dlist: Path, out_dir: Path) -> Path:
+    """Combine *fasta* and *genome_dlist* into one FASTA for ``kb ref --d-list`` (Q77).
+
+    ``kb ref`` defaults to using the input FASTA itself as its D-list; supplying
+    ``--d-list <genome.fa>`` alone replaces that default and drops k-mers from
+    unannotated viral/host regions in *fasta*. Concatenating both into one FASTA
+    preserves the default D-list while adding genomic decoy k-mers.
+    """
+    out = out_dir / "dlist_combined_genome.fa"
+    with open(out, "wb") as dst:
+        for src_path in (fasta, genome_dlist):
+            if src_path.suffix == ".gz":
+                with gzip.open(src_path, "rb") as src:
+                    shutil.copyfileobj(src, dst)
+            else:
+                with open(src_path, "rb") as src:
+                    shutil.copyfileobj(src, dst)
+            dst.write(b"\n")
+    return out
+
+
 def _finish_reference_build(
     out_dir: Path,
     fasta: Path,
@@ -1797,7 +1818,12 @@ def _finish_reference_build(
             str(out_dir / "cdna.fa"),
         ]
         if genome_dlist:
-            command.extend(["--d-list", str(genome_dlist)])
+            dlist_arg = (
+                _prepare_genome_dlist(fasta, genome_dlist, out_dir)
+                if fasta.is_file() and genome_dlist.is_file()
+                else genome_dlist
+            )
+            command.extend(["--d-list", str(dlist_arg)])
         command.extend([str(fasta), str(gtf)])
         try:
             resources = _run_kb_ref(command, out_dir)

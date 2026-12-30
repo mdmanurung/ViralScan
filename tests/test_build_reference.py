@@ -1363,3 +1363,44 @@ def test_emitted_viral_gtf_reads_flatfiles_from_the_custom_ncbi_cache(tmp_path, 
     fasta.write_text(">NC_X.1\n" + "ACGT" * 50 + "\n")
     _emit_viral_gtf(fasta, tmp_path / "v.gtf", ncbi_cache=tmp_path / "ncbi")
     assert seen == [tmp_path / "ncbi"]
+
+
+def test_finish_reference_build_combines_fasta_and_genome_dlist(tmp_path, monkeypatch):
+    """Q77: viralscan build ref --genome-dlist passes combined fasta + genome to kb ref."""
+    from viralscan._internal.scripts import build_reference as br
+
+    fasta = tmp_path / "combined.fa"
+    fasta.write_text(">ENST000001\nACGTACGT\n>NC_045512.2\nTGCATGCA\n")
+    gtf = tmp_path / "combined.gtf"
+    gtf.write_text("")
+    genome = tmp_path / "GRCh38.fa"
+    genome.write_text(">chr1\nGGCCAATT\n")
+    manifest = tmp_path / "reference_manifest.json"
+    commands: list[list[str]] = []
+    monkeypatch.setattr(br.shutil, "which", lambda tool: "/native/kb")
+    monkeypatch.setattr(br, "_run_kb_ref", lambda cmd, out: commands.append(cmd) or {})
+    monkeypatch.setattr(br, "_write_index_manifest", lambda *a, **kw: None)
+    monkeypatch.setattr(br, "record_index_inspect", lambda *a, **kw: None)
+    monkeypatch.setattr(br, "record_reference_build", lambda *a, **kw: None)
+
+    br._finish_reference_build(
+        tmp_path,
+        fasta,
+        gtf,
+        manifest,
+        run_kb_ref=True,
+        genome_dlist=genome,
+        host_gtf=None,
+        viral_gtf=gtf,
+        builder="test",
+        extra={},
+        cores=2,
+    )
+    assert len(commands) == 1
+    cmd = commands[0]
+    dlist_path = Path(cmd[cmd.index("--d-list") + 1])
+    assert dlist_path == tmp_path / "dlist_combined_genome.fa"
+    text = dlist_path.read_text()
+    assert ">ENST000001\nACGTACGT" in text
+    assert ">NC_045512.2\nTGCATGCA" in text
+    assert ">chr1\nGGCCAATT" in text
