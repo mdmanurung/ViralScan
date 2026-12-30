@@ -34,7 +34,7 @@ from viralscan._internal.run_safety import DEFAULTS_STATUS, RUN_COMPLETE, RUN_MA
 from viralscan._internal.sensitivity import LOD95_MOLECULES
 from viralscan._internal.virus_grouping import (
     group_genes_by_identity,
-    host_homology_by_virus,
+    host_homology_loci,
     virus_facts,
 )
 from viralscan._internal.virus_identity import (
@@ -442,7 +442,10 @@ def compute_bulk_virus_tables(
     viral_gene_ids = identity_table.viral_gene_ids()
     groups, _ = group_genes_by_identity(viral_gene_ids, identity_table)
     facts_by_virus = virus_facts(identity_table)
-    homology_by_virus = host_homology_by_virus(identity_table, index_path)
+    homology_loci_counts: dict[str, int] = {}
+    for locus in host_homology_loci(identity_table, index_path):
+        vname = str(locus.get("virus_name", ""))
+        homology_loci_counts[vname] = homology_loci_counts.get(vname, 0) + 1
     by_gene = identity_table.by_gene()
     has_host_genes = any(not rec.viral for rec in identity_table.genes)
 
@@ -478,7 +481,7 @@ def compute_bulk_virus_tables(
         taxid = first_rec.taxid
         claim_scope = facts.claim_scope if facts else ""
         eve_risk = bool(facts.eve_risk) if facts else False
-        hom_loci = len(homology_by_virus.get(virus_name, []))
+        hom_loci = homology_loci_counts.get(virus_name, 0)
         rpm = (total_counts / float(n_pseudoaligned)) * 1_000_000.0 if n_pseudoaligned > 0 else 0.0
         detected = total_counts >= min_counts and n_expr >= min_genes and rpm >= min_rpm
 

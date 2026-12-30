@@ -637,3 +637,58 @@ def test_bulk_lod95_gate_consistent_virus_only_guard_and_em_dust() -> None:
     assert vo_sum[0]["lod95_is_floor"] is True
     assert vo_sens[0]["lod95_rpm"] == ""
     assert vo_sens[0]["lod95_is_floor"] is True
+
+
+def test_bulk_host_homology_loci_counts_actual_loci(tmp_path: Path) -> None:
+    """host_homology_loci must count actual retained homology loci, not dict key count (4)."""
+    idx = tmp_path / "panel.idx"
+    idx.write_text("", encoding="utf-8")
+    # Without reference_manifest.json: 0 loci (never 4 from host_homology_by_virus dict keys).
+    summary_none, _, _ = bulk.compute_bulk_virus_tables(
+        sample_name="no_manifest",
+        gene_counts={"INFL_A_M1": 25.0, "EBV_EBER1": 30.0},
+        gene_tpm={"INFL_A_M1": 10.0, "EBV_EBER1": 12.0},
+        identity_table=_make_identity_table(),
+        n_pseudoaligned=1_000_000,
+        min_counts=10.0,
+        min_genes=1,
+        min_rpm=0.5,
+        index_path=idx,
+    )
+    by_virus = {r["virus_name"]: r["host_homology_loci"] for r in summary_none}
+    assert by_virus["Influenza A virus"] == 0
+    assert by_virus["Epstein-Barr virus"] == 0
+
+    # With reference_manifest.json carrying 2 loci on EBV and 0 on Influenza A:
+    manifest = {
+        "sequences": [
+            {
+                "accession_version": "NC_007605.1",
+                "host_homology_status": "measured",
+                "host_homology_loci": [
+                    {"viral_start": 100, "viral_end": 220, "identity": 0.92},
+                    {"viral_start": 500, "viral_end": 650, "identity": 0.89},
+                ],
+            },
+            {
+                "accession_version": "NC_002016.1",
+                "host_homology_status": "measured",
+                "host_homology_loci": [],
+            },
+        ]
+    }
+    (tmp_path / "reference_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    summary_with, _, _ = bulk.compute_bulk_virus_tables(
+        sample_name="with_manifest",
+        gene_counts={"INFL_A_M1": 25.0, "EBV_EBER1": 30.0},
+        gene_tpm={"INFL_A_M1": 10.0, "EBV_EBER1": 12.0},
+        identity_table=_make_identity_table(),
+        n_pseudoaligned=1_000_000,
+        min_counts=10.0,
+        min_genes=1,
+        min_rpm=0.5,
+        index_path=idx,
+    )
+    by_virus2 = {r["virus_name"]: r["host_homology_loci"] for r in summary_with}
+    assert by_virus2["Epstein-Barr virus"] == 2
+    assert by_virus2["Influenza A virus"] == 0

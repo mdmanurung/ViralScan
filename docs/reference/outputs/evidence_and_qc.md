@@ -380,15 +380,32 @@ available. No diagnostic flag is an automatic biological conclusion.
 ## Exploratory high-burden plots and opt-in evidence diagnostics
 
 When visuals are enabled, `plots/SuperExpressor_<virus>.png` shows allocated viral
-molecules across the run's called-cell mask. The exploratory cutoff remains
-10 allocated molecules by default; fractional allocations are compared without
-rounding. This is descriptive high viral burden, not proof of infection.
+molecules across the run's called-cell mask and highlights cells classified as
+super-expressors by a depth- and ambient-aware three-gate model: (1) upper-tail
+Poisson excess over the empty-droplet `ambient_viral_fraction_ub95` null (or
+host-depth proportional null when empty droplets are unavailable) at BH FDR
+`q < 0.01`, `>= 2` molecules, viral fraction `>= 1e-3`, and `>= 5x` fold
+enrichment; (2) an adaptive deterministic 1- vs 2-component Gaussian mixture BIC
+check (`delta_BIC > 10`, separation `>= 0.5` dex, high-mode posterior `>= 0.95`)
+on positive cells when `>= 20` positive cells exist, falling back to Gate 1 when
+unimodal; and (3) `>= 2` distinct viral genes in `counts_unique` for multi-gene
+viruses. When host depth is unavailable, calling falls back transparently to the
+legacy `se_threshold` cutoff (default `10`). Both `n_super_expressors` and the
+legacy fixed-cutoff count `n_high_burden` are reported, along with threshold-free
+concentration metrics (`viral_gini`, `viral_gini_positive`, `top_1pct_viral_share`)
+and `n_uncalled_high_burden` to flag high-burden apoptotic barcodes sitting
+outside `called_mask`. This is descriptive high viral burden, not proof of infection.
 
 The matching TSV contains every barcode in that universe, including exact zeros:
 `barcode`, `viral_molecules`, `host_molecules`, `is_called`, `null_expected`,
-`rank_observed`, `rank_null`. Missing host depth and null values are blank. The JSON
+`rank_observed`, `rank_null`, followed by the statistical columns
+`viral_fraction`, `se_null_expected`, `se_fold_enrichment`, `se_pvalue`,
+`se_qvalue`, `se_high_mode_prob`, `n_unique_viral_genes`, and
+`is_super_expressor`. Missing host depth and null values are blank. The JSON
 records sample, virus, count layer/allocation method, cutoff, `null_status`,
-`denominator_kind`, universe/display/zero/high-burden sizes, display floor,
+`denominator_kind`, universe/display/zero/high-burden/super-expressor sizes,
+statistical model metadata (`se_method`, `se_null_basis`, `se_regime`,
+`se_delta_bic`, Gini/top-1% shares, uncalled high-burden audit), display floor,
 truncation limit, software identity, host partition source, called-mask source,
 and the called-cell file digest when available. The host-depth null excludes all
 viral features and uses the same called cells as the observed curve. Without host

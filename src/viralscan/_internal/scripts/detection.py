@@ -53,6 +53,7 @@ from viralscan._internal.sensitivity import (
     verify_exact_control,
 )
 from viralscan._internal.star_hostvirus import STAR_SUMMARY_COLUMNS
+from viralscan._internal.super_expressor import call_super_expressors
 from viralscan._internal.tier_measures import features_supported
 from viralscan._internal.utils import (
     INFECTED_RELATIVE_TOLERANCE,
@@ -372,8 +373,17 @@ def super_expressor(
     identity=None,
     host_gene_mask=None,
     called_mask=None,
+    ambient_viral_fraction_ub95=None,
+    unique_count_matrix=None,
 ):
-    """Plot cells with viral counts >= ``config.se_threshold`` (inclusive).
+    """Identify and plot super-expressor cells using principled ambient/depth calling.
+
+    Combines empty-droplet ambient (or host-depth proportional) Poisson BH-FDR excess,
+    viral-fraction and fold-enrichment floors, adaptive 1- vs 2-component bimodal BIC
+    splitting on positive cells, and multi-gene unique-molecule breadth, alongside
+    threshold-free Gini/top-1% concentration metrics. Falls back to
+    ``config.se_threshold`` when host depth is unavailable; legacy ``n_high_burden``
+    (count >= ``config.se_threshold``) is always retained in the JSON.
 
     The caller's AnnData is not modified. Missing host depth is not estimable.
     """
@@ -391,10 +401,11 @@ def super_expressor(
     if matched_genes.empty:
         raise ValueError("None of the provided viral gene IDs were found in the dataset.")
     count_matrix = resolve_count_matrix(viral_count_matrix, adata)
-    viral_umi = pd.Series(
+    full_viral_umi = pd.Series(
         _sum_axis(matrix_for_genes(adata, count_matrix, list(matched_genes)), 1),
         index=adata.obs_names,
-    ).iloc[universe]
+    )
+    viral_umi = full_viral_umi.iloc[universe]
     host_depth = (
         None
         if host is None
@@ -403,6 +414,37 @@ def super_expressor(
     total_host = 0.0 if host_depth is None else float(host_depth.sum())
     null = None if total_host == 0 else viral_umi.sum() * host_depth / total_host
     null_status = "not_estimable" if null is None else "ok"
+
+    u_mat = (
+        unique_count_matrix
+        if unique_count_matrix is not None
+        else get_layer(adata, "counts_unique")
+    )
+    if u_mat is not None:
+        u_sub = matrix_for_genes(adata, u_mat, list(matched_genes))
+        n_unique_genes_all = np.asarray((u_sub >= 1.0 - 1e-9).sum(axis=1)).ravel()
+        n_unique_genes = n_unique_genes_all[universe]
+    else:
+        n_unique_genes = None
+
+    se_threshold = config.se_threshold
+    se_res = call_super_expressors(
+        viral_umi.values,
+        None if host_depth is None else host_depth.values,
+        ambient_viral_fraction_ub95=ambient_viral_fraction_ub95,
+        n_unique_genes=n_unique_genes,
+        n_indexed_genes=len(matched_genes),
+        se_threshold=float(se_threshold),
+    )
+
+    if called_mask is not None and (~universe).any():
+        uncalled_vals = full_viral_umi.iloc[~universe].values
+        n_uncalled_high_burden = int((uncalled_vals >= se_threshold).sum())
+        max_uncalled_viral = round(float(uncalled_vals.max()), 4)
+    else:
+        n_uncalled_high_burden = None
+        max_uncalled_viral = None
+
     table = pd.DataFrame(
         {
             "barcode": viral_umi.index,
@@ -414,6 +456,14 @@ def super_expressor(
             "rank_null": np.nan
             if null is None
             else null.rank(method="first", ascending=False).values.astype(int),
+            "viral_fraction": se_res.viral_fraction,
+            "se_null_expected": se_res.se_null_expected,
+            "se_fold_enrichment": se_res.se_fold_enrichment,
+            "se_pvalue": se_res.se_pvalue,
+            "se_qvalue": se_res.se_qvalue,
+            "se_high_mode_prob": se_res.se_high_mode_prob,
+            "n_unique_viral_genes": se_res.n_unique_viral_genes,
+            "is_super_expressor": se_res.is_super_expressor,
         }
     )
     folder = Path(outputpath) / "plots"
@@ -425,7 +475,6 @@ def super_expressor(
     table.to_csv(str(data_stem) + ".tsv", sep="\t", index=False)
     n = len(viral_umi)
     cap = 50_000 if n > 50_000 else None
-    se_threshold = config.se_threshold
     called_file = Path(outputpath) / "results" / "called_cells.tsv"
     software = software_identity()
     metadata = {
@@ -440,6 +489,9 @@ def super_expressor(
         "n_plotted": min(n, 50_000),
         "n_zero": int((viral_umi == 0).sum()),
         "n_high_burden": int((viral_umi >= se_threshold).sum()),
+        **se_res.summary,
+        "n_uncalled_high_burden": n_uncalled_high_burden,
+        "max_uncalled_viral_molecules": max_uncalled_viral,
         "display_floor": 0.5,
         "max_rank_display": cap,
         "git_sha": software.get("git_commit"),
@@ -466,9 +518,17 @@ def super_expressor(
         style_axes,
     )
 
-    observed = np.sort(viral_umi.values)[::-1][:50_000]
+    order = np.argsort(-viral_umi.values, kind="mergesort")[:50_000]
+    observed = viral_umi.values[order]
     ranks = np.arange(1, len(observed) + 1)
-    high = observed >= se_threshold
+    if se_res.se_method == "statistical":
+        high = se_res.is_super_expressor[order]
+        low_label = f"Other cells (n = {int((~se_res.is_super_expressor).sum()):,})"
+        high_label = f"Super-expressors ({se_res.regime}; n = {se_res.n_super_expressors:,})"
+    else:
+        high = observed >= se_threshold
+        low_label = f"< {se_threshold:g} molecules (n = {int((viral_umi < se_threshold).sum()):,})"
+        high_label = f"≥ {se_threshold:g} molecules (n = {metadata['n_high_burden']:,})"
     se_pal = {
         "null": REF_GREY,
         "below": TOL_BRIGHT[0],
@@ -492,7 +552,14 @@ def super_expressor(
                 zorder=1,
                 label="Host-depth null (smoothed)",
             )
-        axis.axhline(se_threshold, linestyle="--", color=THRESHOLD_DARK, linewidth=0.9, zorder=2)
+        axis.axhline(
+            se_threshold,
+            linestyle="--",
+            color=THRESHOLD_DARK,
+            linewidth=0.75 if se_res.se_method == "statistical" else 0.9,
+            alpha=0.55 if se_res.se_method == "statistical" else 1.0,
+            zorder=2,
+        )
         axis.axhline(0.5, linestyle=":", color=NEUTRAL_GREY, linewidth=0.7, zorder=2)
         axis.scatter(
             ranks[~high],
@@ -503,7 +570,7 @@ def super_expressor(
             alpha=0.8,
             linewidths=0,
             zorder=3,
-            label=f"< {se_threshold:g} molecules (n = {int((~high).sum()):,})",
+            label=low_label,
         )
         axis.scatter(
             ranks[high],
@@ -513,7 +580,7 @@ def super_expressor(
             s=26,
             linewidths=0,
             zorder=4,
-            label=f"≥ {se_threshold:g} molecules (n = {metadata['n_high_burden']:,})",
+            label=high_label,
         )
         axis.set_yscale("log")
         axis.set(
@@ -523,6 +590,8 @@ def super_expressor(
             title=f"{virus} across {denom_label} (n = {n:,})",
         )
         note = "values ≤ 0.5 drawn at 0.5 (log scale); exact values in the TSV"
+        if se_res.viral_gini is not None:
+            note += f" | Gini = {se_res.viral_gini:.3f}"
         if cap:
             note += f"\nshowing ranks 1–50000 of {n}"
         axis.text(
@@ -2523,27 +2592,8 @@ def main(config, kb, viral_accessions_file):
     # (PLAN PROG-17).
     write_called_cells(adata.obs_names, called_mask, outputpath)
 
-    all_viral = (
-        set(identity.viral_gene_ids())
-        if identity is not None
-        else {g for genes in index_groups.values() for g in genes}
-    )
-    if config.visual:
-        host_mask = ~adata.var_names.isin(all_viral)
-        for virus, genes in group_by_virus.items():
-            super_expressor(
-                adata,
-                virus,
-                genes,
-                outputpath,
-                config,
-                viral_count_matrix=detection_matrix,
-                identity=identity,
-                host_gene_mask=host_mask,
-                called_mask=called_mask,
-            )
-
-    # Compute normalized statistics (PR 11 A1/A3) over both denominators
+    # Compute normalized statistics (PR 11 A1/A3) over both denominators before
+    # super-expressor calling so empty-droplet ambient bounds flow into super_expressor().
     virus_stats, per_cell_df = compute_stats(
         adata,
         found_genes,
@@ -2559,6 +2609,35 @@ def main(config, kb, viral_accessions_file):
         cell_calling_method=resolve_method(config),
         ambient_max_molecules=float(config.emptydrops_lower),
     )
+
+    all_viral = (
+        set(identity.viral_gene_ids())
+        if identity is not None
+        else {g for genes in index_groups.values() for g in genes}
+    )
+    if config.visual:
+        host_mask = ~adata.var_names.isin(all_viral)
+        unique_mat = get_layer(adata, "counts_unique")
+        for virus, genes in group_by_virus.items():
+            raw_amb = virus_stats.get(virus, {}).get("ambient_viral_fraction_ub95")
+            amb_ub95 = (
+                float(raw_amb)
+                if isinstance(raw_amb, (int, float)) and np.isfinite(raw_amb)
+                else None
+            )
+            super_expressor(
+                adata,
+                virus,
+                genes,
+                outputpath,
+                config,
+                viral_count_matrix=detection_matrix,
+                identity=identity,
+                host_gene_mask=host_mask,
+                called_mask=called_mask,
+                ambient_viral_fraction_ub95=amb_ub95,
+                unique_count_matrix=unique_mat,
+            )
     # virus_stats holds every candidate of the all-barcode screen (nothing disappears
     # silently); only those passing the called-cell gate are "detected" (AUD-07).
     detected_stats = {v: s for v, s in virus_stats.items() if s["detected"]}
