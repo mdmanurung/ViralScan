@@ -881,7 +881,7 @@ def soup_screen(
     from scipy.stats import poisson
 
     f_hat = viral_ambient / total_ambient
-    f_upper = _poisson_ub(viral_ambient) / total_ambient
+    f_upper = min(1.0, _poisson_ub(viral_ambient) / total_ambient)
     totals = np.asarray(called_totals, dtype=float)
     # Molecules are whole: a cell reaches a fractional infected rule at ceil(rule) molecules.
     k = max(1, int(np.ceil(infected_min_molecules - 1e-9)))
@@ -1162,9 +1162,8 @@ def compute_stats(
         n_acc_detected = 0
         if in_matrix:
             index_counts = matrix_for_genes(adata, count_matrix, in_matrix)
-            if hasattr(index_counts, "toarray"):
-                index_counts = index_counts.toarray()
-            n_acc_detected = int(np.asarray((index_counts > 0).any(axis=0)).sum())
+            # Keep sparse (avoids multi-GB .toarray() densification on large matrices x anelloviruses).
+            n_acc_detected = int(np.asarray((index_counts > 0).sum(axis=0)).ravel().astype(bool).sum())
         n_acc_total = len(set(index_genes))
         accession_breadth = round(n_acc_detected / n_acc_total, 4) if n_acc_total else 0.0
         # Tier measure F (calibration.freeze_scope, Q135): index genes with >= 1 molecule over the
@@ -1173,21 +1172,22 @@ def compute_stats(
 
         # Host–viral ambiguity fraction: proportion of viral UMI that mapped
         # ambiguously to both host and viral index (written by multimap.py).
-        # High fraction indicates reads originating from host genomic regions
-        # (e.g. EVE integrations in expressed host genes).
+        # Evaluated over all indexed genes of the virus (`in_matrix`) so genes
+        # zero-allocated by host-conservative still contribute to mixed mass.
         host_viral_ambig_fraction = None
         unique_layer = get_layer(adata, "counts_unique")
-        if "counts_host_viral_ambiguous" in adata.layers:
-            ambig_matrix = adata[:, valid_genes].layers["counts_host_viral_ambiguous"]
-            if hasattr(ambig_matrix, "toarray"):
-                ambig_matrix = ambig_matrix.toarray()
-            mixed = float(np.asarray(ambig_matrix).sum())
+        ambig_genes = in_matrix or valid_genes
+        if "counts_host_viral_ambiguous" in adata.layers and ambig_genes:
+            ambig_matrix = matrix_for_genes(
+                adata, adata.layers["counts_host_viral_ambiguous"], ambig_genes
+            )
+            mixed = float(ambig_matrix.sum())
             # mixed / (unique viral + mixed): both terms are method-independent. The selected
             # matrix X drops mixed mass under host-conservative, so it cannot be the denominator.
             unique_viral = (
-                float(matrix_for_genes(adata, unique_layer, valid_genes).sum())
+                float(matrix_for_genes(adata, unique_layer, ambig_genes).sum())
                 if unique_layer is not None
-                else float(matrix_for_genes(adata, adata.X, valid_genes).sum())
+                else float(matrix_for_genes(adata, adata.X, ambig_genes).sum())
             )
             ambiguity_denominator = unique_viral + mixed
             host_viral_ambig_fraction = (
@@ -1314,8 +1314,6 @@ def measure_positive_control(adata, config, count_matrix=None, depth=None):
                 "reference so the control is included."
             ),
         }
-    if depth is None:
-        depth = float(_sum_axis(adata.X, 1).sum())
     matrix = resolve_count_matrix(count_matrix, adata)
     observed = float(matrix_for_genes(adata, matrix, [gene]).sum())
     capture = observed / float(expected)
@@ -2040,20 +2038,26 @@ _KALLISTO_COUNT_FIELDS = (
 )
 
 
-def _alignment_only_template(summary_rows):
+def _alignment_only_template(summary_rows, fallback_denominators=None):
     """Run-level fields for an alignment-only row: denominators kept, counts 0."""
     if not summary_rows:
-        return {}
-    template: dict[str, Any] = {k: "" for k in summary_rows[0]}
-    for k in ("n_called_cells", "n_comparable_cells", "n_barcodes"):
-        template[k] = summary_rows[0][k]
+        if not fallback_denominators:
+            return {}
+        template = dict(fallback_denominators)
+    else:
+        template = {k: "" for k in summary_rows[0]}
+        for k in ("n_called_cells", "n_comparable_cells", "n_barcodes"):
+            template[k] = summary_rows[0][k]
+        if summary_rows[0].get("denominator_note"):
+            template["denominator_note"] = summary_rows[0]["denominator_note"]
     template.update({k: 0 for k in _KALLISTO_COUNT_FIELDS})
-    if summary_rows[0].get("denominator_note"):  # two-step or no host genes: the figures stay NA
+    if template.get("denominator_note"):  # two-step or no host genes: the figures stay NA
         template["pct_infected_barcodes"] = template["viral_molecules_per_10k_est"] = ""
-        template["denominator_note"] = summary_rows[0]["denominator_note"]
+    if template.get("n_called_cells") in (0, "0", "", None):
+        template["pct_infected_called"] = ""
     # Same rule as the kallisto rows: the comparable-cell figures are unavailable when
     # host depth is (blank denominator) and the percentage is undefined at zero cells.
-    n_comparable = template["n_comparable_cells"]
+    n_comparable = template.get("n_comparable_cells", "")
     if n_comparable in ("", None):
         template["infected_comparable"] = template["pct_infected_comparable"] = ""
     elif not float(n_comparable):
@@ -2573,7 +2577,11 @@ def main(config, kb, viral_accessions_file):
     # Optional enrichment by cell type labels (PR 11 A5) — restricted to detected viruses.
     detected_groups = {v: genes for v, genes in group_by_virus.items() if v in detected_stats}
     cell_type_df = cell_type_enrichment(
-        adata, detected_groups, config, viral_count_matrix=detection_matrix
+        adata,
+        detected_groups,
+        config,
+        viral_count_matrix=detection_matrix,
+        host_called_barcodes=host_cells["called"] if host_cells else None,
     )
 
     # Ambiguity-aware multimapper evidence is additive and does not alter
@@ -2595,10 +2603,12 @@ def main(config, kb, viral_accessions_file):
 
     assignment = assignment_columns(rollup, identity)
 
-    # Flag sibling pairs with high unique-molecule asymmetry (HHV-6A/6B, HSV-1/2, EBV-1/2)
+    # Flag sibling pairs with high unique-molecule asymmetry (HHV-6A/6B, HSV-1/2, EBV-1/2).
+    # Only compare detected viruses so an empty-droplet (detected=False) sibling cannot
+    # flag a called-cell detected virus as bleed.
     facts = virus_facts(identity) if identity is not None else {}
     crossmap_notes = check_sibling_crossmapping(
-        virus_stats,
+        detected_stats,
         {name: f.sibling_group for name, f in facts.items()} if identity is not None else None,
         {v: c["molecules_unique"] for v, c in assignment.items()},
     )

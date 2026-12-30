@@ -394,6 +394,7 @@ def em_cell_abundances(
         # while preserving one unit of molecule mass.
         return np.zeros_like(unique)
     ec_counts = {genes: n for genes, n in ec_counts.items() if genes not in unsupported}
+    active = sorted({g for genes in ec_counts for g in genes})
     prior = prior_strength * global_theta / (float(global_theta.sum()) or 1.0)
     theta = unique + prior
     for iteration in range(1, int(max_iter) + 1):
@@ -406,8 +407,14 @@ def em_cell_abundances(
                 new[gidx] += count * weights / denom
             else:
                 new[gidx] += count / len(gidx)
-        denom = float(theta.sum()) or 1.0
-        if float(np.abs(new - theta).sum()) / denom < tol:
+        # Measure relative L1 change over the active ambiguous genes so abundant
+        # host unique UMIs do not prematurely terminate viral EM convergence.
+        if active:
+            denom = float(theta[active].sum()) or 1.0
+            delta = float(np.abs(new[active] - theta[active]).sum()) / denom
+        else:
+            delta = 0.0
+        if delta < tol:
             if diagnostics is not None:
                 diagnostics.update(iterations=iteration, converged=True, fallback_reason=None)
             return cast(np.ndarray, new)
@@ -869,13 +876,12 @@ def build_multimap_layers(
                 hv_equal_rows.append(cell_idx)
                 hv_equal_cols.append(gid)
                 hv_equal_data.append(equal_share)
-                if method != "unique-weighted":
+                if not use_em and method != "unique-weighted":
                     selected_host_viral_rows.append(cell_idx)
                     selected_host_viral_cols.append(gid)
-                if method == "host-conservative":
-                    selected_host_viral_data.append(0.0)
-                elif method != "unique-weighted":
-                    selected_host_viral_data.append(equal_share)
+                    selected_host_viral_data.append(
+                        0.0 if method == "host-conservative" else equal_share
+                    )
 
         if has_both:
             host_virus_ambiguous_molecules += 1

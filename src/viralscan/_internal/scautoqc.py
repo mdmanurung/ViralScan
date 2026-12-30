@@ -295,70 +295,75 @@ def add_scautoqc(
                 or host_adata.obs["scautoqc_cell_passed_qc"].any()
             ):
                 raise
-    finally:
-        np.random.set_state(rng_state)
 
-    metric_names = [
-        "n_counts",
-        "n_genes",
-        "log1p_n_counts",
-        "log1p_n_genes",
-        "percent_mito",
-        "percent_ribo",
-        "percent_hb",
-    ]
-    for name in metric_names:
-        adata.obs[f"scautoqc_{name}"] = host_adata.obs[name].to_numpy()
-    adata.obs["scautoqc_cell_passed_qc"] = host_adata.obs["scautoqc_cell_passed_qc"].to_numpy()
-
-    # SCTK's clustering helpers operate on the QC metrics, not expression counts.
-    qc_metrics = [
-        "scautoqc_log1p_n_counts",
-        "scautoqc_log1p_n_genes",
-        "scautoqc_percent_mito",
-        "scautoqc_percent_ribo",
-        "scautoqc_percent_hb",
-    ]
-    cluster_status = "complete"
-    if adata.n_obs >= 6:
-        qc_obs = adata.obs.copy()
-        for metric in qc_metrics:
-            qc_obs[metric] = np.nan_to_num(
-                qc_obs[metric].to_numpy(dtype=float), nan=0.0, posinf=0.0, neginf=0.0
-            )
-        cluster_metrics = [
-            metric
-            for metric in qc_metrics
-            if float(np.std(qc_obs[metric].to_numpy(dtype=float))) > 0.0
+        metric_names = [
+            "n_counts",
+            "n_genes",
+            "log1p_n_counts",
+            "log1p_n_genes",
+            "percent_mito",
+            "percent_ribo",
+            "percent_hb",
         ]
-        if len(cluster_metrics) >= 2:
-            n_pcs = min(max(2, len(cluster_metrics) - 2), len(cluster_metrics), adata.n_obs - 1)
-            qc_adata = ad.AnnData(
-                X=qc_obs[cluster_metrics].to_numpy(dtype=float).copy(), obs=qc_obs
-            )
-            sctk.generate_qc_clusters(qc_adata, metrics=cluster_metrics, n_pcs=n_pcs)
-            sctk.clusterwise_qc(
-                qc_adata,
-                cell_qc_key="scautoqc_cell_passed_qc",
-                key_added="scautoqc_cluster_passed_qc",
-            )
-            adata.obs["scautoqc_qc_cluster"] = qc_adata.obs["qc_cluster"].to_numpy()
-            adata.obs["scautoqc_cluster_passed_qc"] = qc_adata.obs[
-                "scautoqc_cluster_passed_qc"
-            ].to_numpy()
-            adata.obsm["scautoqc_X_umap_qc"] = qc_adata.obsm["X_umap_qc"].copy()
+        for name in metric_names:
+            adata.obs[f"scautoqc_{name}"] = host_adata.obs[name].to_numpy()
+        adata.obs["scautoqc_cell_passed_qc"] = host_adata.obs["scautoqc_cell_passed_qc"].to_numpy()
+
+        # SCTK's clustering helpers operate on the QC metrics, not expression counts.
+        qc_metrics = [
+            "scautoqc_log1p_n_counts",
+            "scautoqc_log1p_n_genes",
+            "scautoqc_percent_mito",
+            "scautoqc_percent_ribo",
+            "scautoqc_percent_hb",
+        ]
+        cluster_status = "complete"
+        if adata.n_obs >= 6:
+            qc_obs = adata.obs.copy()
+            for metric in qc_metrics:
+                qc_obs[metric] = np.nan_to_num(
+                    qc_obs[metric].to_numpy(dtype=float), nan=0.0, posinf=0.0, neginf=0.0
+                )
+            cluster_metrics = [
+                metric
+                for metric in qc_metrics
+                if float(np.std(qc_obs[metric].to_numpy(dtype=float))) > 0.0
+            ]
+            if len(cluster_metrics) >= 2:
+                # ARPACK PCA requires n_pcs < min(n_obs, n_vars).
+                n_pcs = min(
+                    max(2, len(cluster_metrics) - 2),
+                    len(cluster_metrics) - 1,
+                    adata.n_obs - 1,
+                )
+                qc_adata = ad.AnnData(
+                    X=qc_obs[cluster_metrics].to_numpy(dtype=float).copy(), obs=qc_obs
+                )
+                sctk.generate_qc_clusters(qc_adata, metrics=cluster_metrics, n_pcs=n_pcs)
+                sctk.clusterwise_qc(
+                    qc_adata,
+                    cell_qc_key="scautoqc_cell_passed_qc",
+                    key_added="scautoqc_cluster_passed_qc",
+                )
+                adata.obs["scautoqc_qc_cluster"] = qc_adata.obs["qc_cluster"].to_numpy()
+                adata.obs["scautoqc_cluster_passed_qc"] = qc_adata.obs[
+                    "scautoqc_cluster_passed_qc"
+                ].to_numpy()
+                adata.obsm["scautoqc_X_umap_qc"] = qc_adata.obsm["X_umap_qc"].copy()
+            else:
+                cluster_status = "skipped: fewer than two variable QC metrics"
+                adata.obs["scautoqc_qc_cluster"] = "unavailable"
+                adata.obs["scautoqc_cluster_passed_qc"] = pd.Series(
+                    pd.NA, index=adata.obs_names, dtype="boolean"
+                )
         else:
-            cluster_status = "skipped: fewer than two variable QC metrics"
+            cluster_status = "skipped: fewer than six cells"
             adata.obs["scautoqc_qc_cluster"] = "unavailable"
             adata.obs["scautoqc_cluster_passed_qc"] = pd.Series(
                 pd.NA, index=adata.obs_names, dtype="boolean"
             )
-    else:
-        cluster_status = "skipped: fewer than six cells"
-        adata.obs["scautoqc_qc_cluster"] = "unavailable"
-        adata.obs["scautoqc_cluster_passed_qc"] = pd.Series(
-            pd.NA, index=adata.obs_names, dtype="boolean"
-        )
+    finally:
+        np.random.set_state(rng_state)
     adata.uns["scautoqc"] = {
         "method": "sctk.calculate_qc + cellwise_qc + generate_qc_clusters + clusterwise_qc",
         "sctk_version": version("sctk"),

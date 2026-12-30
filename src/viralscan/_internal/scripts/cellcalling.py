@@ -372,9 +372,10 @@ def host_cells_from_tsv(out_tsv, min_comparable_umi: float) -> HostCellSets:
         for line in fh:
             parts = line.rstrip("\n").split("\t")
             if parts[cell_i].strip() in ("TRUE", "True", "1"):
-                called.add(parts[bc_i])
+                bc = strip_gem_group(parts[bc_i].strip())
+                called.add(bc)
                 if float(parts[tot_i]) >= min_comparable_umi:
-                    comparable.add(parts[bc_i])
+                    comparable.add(bc)
     if not called:
         raise CellCallingError(
             f"cell_calling=emptydrops called zero cells from the host matrix in {out_tsv}."
@@ -656,8 +657,8 @@ def read_emptydrops_mask(obs_names, out_tsv) -> np.ndarray:
         for line in fh:
             parts = line.rstrip("\n").split("\t")
             if parts[cell_i].strip() in ("TRUE", "True", "1"):
-                called.add(parts[bc_i])
-    mask = np.array([str(b) in called for b in obs_names], dtype=bool)
+                called.add(strip_gem_group(parts[bc_i].strip()))
+    mask = np.array([strip_gem_group(str(b)) in called for b in obs_names], dtype=bool)
     if not mask.any():
         # external_cells raises on zero matches; this path did not, so the SW-11
         # promise that every caller fails closed was not quite true. A zero-cell
@@ -713,6 +714,14 @@ def load_called_mask(adata, config, run_dir) -> np.ndarray:
     if path.is_file():
         called = read_called_barcodes(path)
         mask = np.isin(np.asarray(adata.obs_names, dtype=str), list(called))
+        if not called:
+            host_path = path.with_name("host_called_cells.tsv")
+            if host_path.is_file() and read_called_barcodes(host_path):
+                log.info(
+                    "called cells: 0/%d in viral matrix (two-step run with host_called_cells.tsv)",
+                    adata.n_obs,
+                )
+                return mask
         if not called or int(mask.sum()) != len(called):
             raise CellCallingError(
                 f"{path} lists {len(called)} called barcode(s) but only "

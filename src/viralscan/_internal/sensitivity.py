@@ -135,7 +135,12 @@ def expected_viral_molecules(depth: float, abundance: float, capture: float = 1.
         (see :func:`fragment_capture_exact`). Defaults to 1.0, i.e. the optimistic
         assumption that the query matches the reference exactly.
     """
-    if depth <= 0 or abundance <= 0 or capture <= 0:
+    if (
+        not (math.isfinite(depth) and math.isfinite(abundance) and math.isfinite(capture))
+        or depth <= 0
+        or abundance <= 0
+        or capture <= 0
+    ):
         return 0.0
     return depth * abundance * capture
 
@@ -159,7 +164,7 @@ def lod95(
     1.26x (``threshold=2``), 1.9x (10) and 2.4x (50) lower than the linear form
     and keeps growing with the threshold. It is exact at the default ``threshold=1``.
     """
-    if depth <= 0 or capture <= 0:
+    if not (math.isfinite(depth) and math.isfinite(capture)) or depth <= 0 or capture <= 0:
         return math.inf
     return LOD95_MOLECULES * threshold / (depth * min(1.0, capture))
 
@@ -656,7 +661,7 @@ def sensitivity_record(
     """
     if detection_threshold < 1:
         raise ValueError(f"detection_threshold must be >= 1, got {detection_threshold!r}")
-    if capture <= 0:
+    if not math.isfinite(capture) or capture <= 0:
         raise ValueError(
             f"capture must be > 0, got {capture!r}. A zero capture term means the "
             "reference cannot see the query at all; pass capture=None by leaving "
@@ -758,7 +763,7 @@ def sensitivity_record(
         observed_molecules=float(observed_molecules),
         detection_threshold=int(detection_threshold),
         detected=bool(detected),
-        p_zero_at_lod95=poisson_zero_probability(LOD95_MOLECULES),
+        p_zero_at_lod95=poisson_zero_probability(expected_observed),
         expected_molecules_if_present_at_1_per_10k=expected_at_yardstick,
         p_detect_if_present_at_1_per_10k=math.nan
         if depth_na
@@ -888,7 +893,7 @@ def negative_result_statement(
     :attr:`SensitivityRecord.depth_sufficient`, so the prose and the
     ``sensitivity.tsv`` column can never disagree about the same run.
     """
-    if depth <= 0:
+    if not math.isfinite(depth) or depth <= 0:
         return _NOT_ESTIMABLE
     head, depth_verdict = _limit_sentences(
         depth, detection_threshold, capture, capture_measured, abundance_ceiling
@@ -925,7 +930,7 @@ def sensitivity_statement(
     undetected row is summarised by the reason it is not an informative negative.
     This is the single text renderer behind ``summary.txt`` and ``report.html``.
     """
-    if depth <= 0:
+    if not math.isfinite(depth) or depth <= 0:
         return _NOT_ESTIMABLE
     na_reasons = sorted({r.depth_na_reason for r in records if r.depth_na_reason})
     if na_reasons:

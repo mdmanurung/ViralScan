@@ -587,7 +587,8 @@ def final_results(
     # counts_host_viral_selected_sibling_weighted) are no longer written.
     adata.layers["counts_unique"] = layers.unique
     adata.layers["counts_ambiguous_allocated"] = layers.corrected
-    adata.X = adata.layers["counts_unique"] + adata.layers["counts_ambiguous_allocated"]
+    if adata.X is None or adata.X.shape != layers.unique.shape:
+        adata.X = adata.layers["counts_unique"] + adata.layers["counts_ambiguous_allocated"]
 
     # The `layers` object is not used after this function,
     # so assign its sparse matrices directly instead of duplicating each one with

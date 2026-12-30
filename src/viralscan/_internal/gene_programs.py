@@ -303,6 +303,10 @@ def betabinomial_veto(k: float, n: float, mean: float, rho: float, alpha: float)
     k_int, n_int = int(round(k)), int(round(n))
     if k_int <= 0:
         return False
+    # Clamp float32/float64 rounding drift when k ≈ n (within 1e-6 relative tol)
+    # so rounding k up and n down near .5 never triggers a spurious ValueError.
+    if k_int > n_int and k <= n + 1e-6 * max(1.0, abs(n)):
+        k_int = n_int
     if k_int > n_int:
         raise ValueError(f"latent-veto molecules ({k}) exceed the cell's virus molecules ({n})")
     a = mean * (1 - rho) / rho
@@ -613,6 +617,11 @@ def resolve_markers(
                     reason=reason,
                 )
             )
+            continue
+        if any(m.var_name == hit for m in resolved):
+            # Multiple catalogue rows (e.g. EBNA-1.1 / EBNA-1.2) mapped to the same
+            # index column via symbol fallback: keep one marker so molecule counts
+            # are never double-counted against the virus total.
             continue
         resolved.append(
             Marker(

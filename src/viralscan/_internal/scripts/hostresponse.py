@@ -84,7 +84,7 @@ from viralscan._internal.run_context import RunContext
 from viralscan._internal.run_safety import sha256_file as _sha256_file
 from viralscan._internal.run_safety import software_identity
 from viralscan._internal.scripts.cellcalling import CALLED_CELLS_TSV
-from viralscan._internal.utils import _sparse_row_block, setup_script_logging
+from viralscan._internal.utils import _sparse_row_block, setup_script_logging, strip_gem_group
 from viralscan._internal.virus_catalog import merged_name_map
 from viralscan._internal.virus_grouping import (
     group_genes_by_identity,
@@ -961,6 +961,19 @@ def _per_gene_evalues(
     mt_self_counts = mt_self_counts or {}
     rows: list = []
     for j, g in enumerate(gene_names):
+        if float(np.std(xs[:, j])) == 0.0:
+            rows.append(
+                (
+                    g,
+                    float("nan"),
+                    float("nan"),
+                    float("nan"),
+                    float("nan"),
+                    float("nan"),
+                    scale_label,
+                )
+            )
+            continue
         cols = [xs[:, j], logd]
         if pm is not None:
             pm_g = pm
@@ -1024,15 +1037,21 @@ def _per_gene_evalues(
             "evalue_scale",
         ],
     )
-    df["evalue_flag"] = df["E_value"].apply(
-        lambda e: (
-            "robust"
-            if (np.isfinite(e) and e >= 3.0)
-            else "moderate"
-            if (np.isfinite(e) and e >= 1.5)
-            else "fragile"
-        )
-    )
+    def _flag_row(row: pd.Series) -> str:
+        ev = float(row["E_value"])
+        ev_ci = float(row["E_value_ci"])
+        if not np.isfinite(ev):
+            return "not_estimable"
+        # A 95% CI crossing 1.0 (E_value_ci <= 1.0) is never robust or moderate.
+        if not np.isfinite(ev_ci) or ev_ci <= 1.0:
+            return "fragile"
+        if ev >= 3.0:
+            return "robust"
+        if ev >= 1.5:
+            return "moderate"
+        return "fragile"
+
+    df["evalue_flag"] = df.apply(_flag_row, axis=1)
     return df
 
 
@@ -1116,20 +1135,26 @@ def _genome_wide_differential(
             }
         )
     x_genes = np.asarray(x_genes, dtype=float)
-    n_bad = int((~np.isfinite(x_genes).all(axis=0)).sum())
+    finite_cols = np.isfinite(x_genes).all(axis=0)
+    n_bad = int((~finite_cols).sum())
     if n_bad:
         log.warning("differential: %d gene(s) have NaN/inf values; their p-value is NaN.", n_bad)
-    xr = _residualize(x_genes, cov)
+    xr = np.full(x_genes.shape, np.nan, dtype=float)
+    x_sd = np.zeros(x_genes.shape[1], dtype=float)
+    if finite_cols.any():
+        xr_fin = _residualize(x_genes[:, finite_cols], cov)
+        xr_fin = xr_fin - xr_fin.mean(0)
+        xr[:, finite_cols] = xr_fin
+        x_sd[finite_cols] = xr_fin.std(0)
     yr = _residualize(np.asarray(y, dtype=float).reshape(-1, 1), cov).ravel()
-    xr = xr - xr.mean(0)
     yr = yr - yr.mean()
     # A gene (or label) with no variance left after residualisation has no defined
     # partial correlation: report NaN / "none", not r=0, p=1, "up" (it is outside the BH family).
-    x_sd, y_sd = xr.std(0), yr.std()
-    testable = (x_sd > 1e-10) & (y_sd > 1e-10)
-    xr = xr / np.where(testable, x_sd, 1.0)
-    yr = yr / (y_sd if y_sd > 1e-10 else 1.0)
-    r = np.where(testable, (xr * yr[:, None]).mean(0), np.nan)
+    y_sd = float(yr.std())
+    testable = finite_cols & (x_sd > 1e-10) & (y_sd > 1e-10)
+    xr_norm = np.where(testable, xr / np.where(testable, x_sd, 1.0), 0.0)
+    yr_norm = yr / (y_sd if y_sd > 1e-10 else 1.0)
+    r = np.where(testable, (xr_norm * yr_norm[:, None]).mean(0), np.nan)
     df_resid = n - 2 - k
     t = r * np.sqrt(df_resid / np.maximum(1 - r**2, 1e-12))
     p = 2 * stats.t.sf(np.abs(t), df_resid)
@@ -2536,12 +2561,12 @@ def _run_cohort(
         X_stab, stab_feature_names = X_full, all_gene_names
     background_names = stab_feature_names  # used as enrichment background
 
-    # Optional Ensembl→symbol map (network, best-effort). Built once over the HVG
-    # feature set so every output CSV can carry a human-readable `symbol` column.
+    # Optional Ensembl→symbol map (network, best-effort). Built over all host
+    # genes so inner-fold HVGs absent from the global HVG set also get symbols.
     symbol_map: dict = {}
     if annotate_symbols:
-        if _looks_like_ensembl(stab_feature_names):
-            symbol_map = _map_ensembl_to_symbols(stab_feature_names)
+        if _looks_like_ensembl(all_gene_names):
+            symbol_map = _map_ensembl_to_symbols(all_gene_names)
             log.info("Annotated %d gene symbols from Ensembl IDs.", len(symbol_map))
         else:
             log.info("Gene symbols requested but genes are not Ensembl IDs; skipping.")
@@ -3006,8 +3031,9 @@ def _restrict_to_called_cells(host_adata, called_cells_file):
             f"{path} is missing; hostresponse uses only the run's called cells and will not "
             "fall back to all barcodes. Rerun the run's detection step to write it."
         )
-    called = read_called_barcodes(path)
-    keep = np.isin(np.asarray(host_adata.obs_names, dtype=str), list(called))
+    called = {strip_gem_group(b) for b in read_called_barcodes(path)}
+    host_stripped = np.array([strip_gem_group(str(b)) for b in host_adata.obs_names], dtype=str)
+    keep = np.isin(host_stripped, list(called))
     n_kept = int(keep.sum())
     if n_kept == 0:
         raise ViralScanError(
@@ -3248,6 +3274,17 @@ def run_hostresponse(
         )
     aligned_barcodes = sorted(host_adata_full.obs_names)
     n_kept = int(virus_adata.obs_names.isin(aligned_barcodes).sum())
+    if virus_adata.n_obs and n_kept == 0:
+        # Handle standard Cell Ranger '-1' suffixes on one side (matching detection/enrichment).
+        host_norm = pd.Index([strip_gem_group(str(b)) for b in host_adata_full.obs_names])
+        virus_norm = pd.Index([strip_gem_group(str(b)) for b in virus_adata.obs_names])
+        if host_norm.is_unique and virus_norm.is_unique and int(virus_norm.isin(host_norm).sum()):
+            host_adata_full = host_adata_full.copy()
+            host_adata_full.obs_names = host_norm
+            virus_adata = virus_adata.copy()
+            virus_adata.obs_names = virus_norm
+            aligned_barcodes = sorted(host_adata_full.obs_names)
+            n_kept = int(virus_adata.obs_names.isin(aligned_barcodes).sum())
     if virus_adata.n_obs and n_kept == 0:
         raise ValueError(
             "no viral barcode matches any host barcode; check that both h5ad files use "

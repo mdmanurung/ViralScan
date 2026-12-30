@@ -179,12 +179,47 @@ def taxonomy_by_virus(identity_df: pd.DataFrame | None = None) -> dict[str, tupl
         vname = str(r.get("virus_name", "")).strip()
         if not vname:
             continue
-        genus = str(r.get("genus_ncbi", "")).strip() or str(r.get("genus", "")).strip()
         family = str(r.get("family_ncbi", "")).strip() or str(r.get("family", "")).strip()
+        raw_genus = str(r.get("genus", "")).strip()
+        ncbi_genus = str(r.get("genus_ncbi", "")).strip()
+        # For Anelloviridae, the curated accession-level ICTV genus takes precedence
+        # over coarse NCBI taxid lineage genus where 18 catalog rows disagree.
+        if family.lower() == "anelloviridae" and raw_genus:
+            genus = raw_genus
+        else:
+            genus = ncbi_genus or raw_genus
         if genus or family:
             prev_g, prev_f = out.get(vname, ("", ""))
             out[vname] = (genus or prev_g, family or prev_f)
     return out
+
+
+def sibling_groups_by_virus(identity_df: pd.DataFrame | None = None) -> dict[str, str]:
+    """Map virus display names to canonical ``sibling_group`` from identity/catalogue tables."""
+    from viralscan._internal.virus_catalog import load_catalogue
+
+    groups: dict[str, str] = {}
+    for row in load_catalogue():
+        sg = str(row.get("sibling_group", "")).strip()
+        if not sg:
+            continue
+        for col in ("species", "common_name", "organism"):
+            nm = str(row.get(col, "")).strip()
+            if nm:
+                groups.setdefault(nm, sg)
+    if (
+        identity_df is not None
+        and not identity_df.empty
+        and "virus_name" in identity_df.columns
+        and "sibling_group" in identity_df.columns
+    ):
+        df = identity_df.fillna("")
+        for _, r in df.drop_duplicates(subset=["virus_name"]).iterrows():
+            vname = str(r.get("virus_name", "")).strip()
+            sg = str(r.get("sibling_group", "")).strip()
+            if vname and sg:
+                groups[vname] = sg
+    return groups
 
 
 def coinfection_pairs(
@@ -194,6 +229,7 @@ def coinfection_pairs(
     selected_viruses: Iterable[str] | None = None,
     bleed_viruses: Iterable[str] | None = None,
     taxonomy: dict[str, tuple[str, str]] | None = None,
+    sibling_groups: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Compute pairwise viral co-occurrence and two-sided Fisher exact tests.
 
@@ -207,6 +243,7 @@ def coinfection_pairs(
 
     bleed = set(bleed_viruses or ())
     tax = _packaged_taxonomy() if taxonomy is None else taxonomy
+    sibs = sibling_groups_by_virus() if sibling_groups is None else sibling_groups
     if cells_df.empty or "barcode" not in cells_df.columns or "virus_name" not in cells_df.columns:
         work = pd.DataFrame(columns=["barcode", "virus_name"])
     else:
@@ -255,19 +292,35 @@ def coinfection_pairs(
                     f"barcodes ({union}) for pair ({virus_a!r}, {virus_b!r})."
                 )
             expected = round((n_a * n_b) / n_total_cells, 4) if n_total_cells > 0 else float("nan")
-            odds_ratio, pvalue = fisher_exact([[a, b], [c, d]], alternative="two-sided")
             n_total_out: int | Any = int(n_total_cells)
-            or_val = float(odds_ratio)
-            p_val = float(pvalue)
+            # Zero-margin pairs (e.g. alignment_only rows with 0 kallisto cells or
+            # ubiquitous 100% presence) have degenerate 2x2 tables; mark NaN so they
+            # do not emit p=1.0 and inflate the Benjamini-Hochberg denominator.
+            if (
+                n_total_cells == 0
+                or n_a == 0
+                or n_b == 0
+                or n_a == n_total_cells
+                or n_b == n_total_cells
+            ):
+                or_val = float("nan")
+                p_val = float("nan")
+            else:
+                odds_ratio, pvalue = fisher_exact([[a, b], [c, d]], alternative="two-sided")
+                or_val = float(odds_ratio)
+                p_val = float(pvalue)
         else:
             n_total_out = pd.NA
             expected = float("nan")
             or_val = float("nan")
             p_val = float("nan")
 
+        sg_a = sibs.get(virus_a, "")
+        sg_b = sibs.get(virus_b, "")
         is_sibling = (
             SIBLING_VIRUS_PAIRS.get(virus_a) == virus_b
             or SIBLING_VIRUS_PAIRS.get(virus_b) == virus_a
+            or (bool(sg_a) and sg_a == sg_b)
         )
         bleed_warn = (virus_a in bleed) or (virus_b in bleed) or is_sibling
         genus_a, family_a = tax.get(virus_a, ("", ""))

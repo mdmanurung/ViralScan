@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
@@ -28,15 +29,13 @@ log = logging.getLogger("viralscan")
 
 
 def _bh_adjust(pvals: list[float] | npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """Benjamini-Hochberg correction for a 1D list/array of p-values.
-
-    Inputs come from ``fisher_exact``, which clips to [0, 1] and never returns
-    NaN; ``false_discovery_control`` raises on anything outside that range.
-    """
-    adjusted: npt.NDArray[np.float64] = false_discovery_control(
-        np.asarray(pvals, dtype=float), method="bh"
-    )
-    return adjusted
+    """Benjamini-Hochberg correction over finite p-values, preserving NaN entries."""
+    arr = np.asarray(pvals, dtype=float)
+    out = np.full(arr.shape, np.nan, dtype=float)
+    finite = np.isfinite(arr)
+    if np.any(finite):
+        out[finite] = false_discovery_control(arr[finite], method="bh")
+    return out
 
 
 def cell_type_enrichment(
@@ -44,6 +43,7 @@ def cell_type_enrichment(
     group_by_virus: dict[str, list[str]],
     cfg: RunConfig,
     viral_count_matrix: Any | None = None,
+    host_called_barcodes: Iterable[str] | None = None,
 ) -> pd.DataFrame:
     """Compute per-virus enrichment by cell type using Fisher exact tests.
 
@@ -99,13 +99,23 @@ def cell_type_enrichment(
         raise ValueError(
             f"obs barcodes collide after stripping the 10x '-1' suffix: {collide[:5].tolist()}"
         )
-    merged = obs_labels.merge(labels, on="barcode", how="left")
-    merged = merged[merged["cell_type"].notna()].copy()
+    if host_called_barcodes is not None:
+        # Two-step runs omit uninfected host cells from the viral matrix `adata.obs_names`:
+        # retain labeled host-called cells as uninfected (idx=-1) so n_total/pct/OR/p use
+        # the true host cell universe.
+        host_set = {strip_gem_group(str(b)) for b in host_called_barcodes}
+        merged = labels.merge(obs_labels, on="barcode", how="left")
+        in_universe = merged["idx"].notna() | merged["barcode"].isin(host_set)
+        merged = merged[in_universe].copy()
+        merged["idx"] = merged["idx"].fillna(-1).astype(int)
+    else:
+        merged = obs_labels.merge(labels, on="barcode", how="left")
+        merged = merged[merged["cell_type"].notna()].copy()
     if merged.empty:
         log.warning("No barcodes overlap between AnnData and cell_types CSV; skipping.")
         return pd.DataFrame()
 
-    idx = merged["idx"].to_numpy()
+    idx = merged["idx"].to_numpy(dtype=int)
     cell_types = merged["cell_type"].to_numpy()
     unique_cell_types = sorted(pd.unique(cell_types))
     type_masks = {ct: (cell_types == ct) for ct in unique_cell_types}
@@ -122,7 +132,9 @@ def cell_type_enrichment(
             virus_molecules_per_cell(adata, count_matrix, valid_genes),
             cfg.infected_min_molecules,
         )
-        infected_in_labeled = infected_mask[idx]
+        infected_in_labeled = np.where(idx >= 0, infected_mask[np.maximum(idx, 0)], False)
+        total_infected = int(np.sum(infected_in_labeled))
+        degenerate = total_infected == 0 or len(unique_cell_types) < 2
 
         for ct in unique_cell_types:
             ct_mask = type_masks[ct]
@@ -135,7 +147,13 @@ def cell_type_enrichment(
             c = int(np.sum(infected_in_labeled[~ct_mask]))
             d = int(np.sum((~infected_in_labeled)[~ct_mask]))
 
-            odds_ratio, pvalue = fisher_exact([[a, b], [c, d]], alternative="greater")
+            if degenerate or (b + d) == 0:
+                or_val = float("nan")
+                p_val = float("nan")
+            else:
+                odds_ratio, pvalue = fisher_exact([[a, b], [c, d]], alternative="greater")
+                or_val = float(odds_ratio)
+                p_val = float(pvalue)
             rows.append(
                 {
                     "virus": virus,
@@ -143,8 +161,8 @@ def cell_type_enrichment(
                     "n_infected": a,
                     "n_total": n_total,
                     "pct": round((a / n_total) * 100, 4),
-                    "OR": float(odds_ratio),
-                    "pvalue": float(pvalue),
+                    "OR": or_val,
+                    "pvalue": p_val,
                 }
             )
 

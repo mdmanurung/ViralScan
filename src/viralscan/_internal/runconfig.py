@@ -432,9 +432,9 @@ class RunConfig:
             positive_control_expected
         ).strip().lower() not in {"", "none", "null"}:
             positive_control_expected = float(positive_control_expected)
-            if positive_control_expected <= 0:
+            if not math.isfinite(positive_control_expected) or positive_control_expected <= 0:
                 raise ValueError(
-                    "positive_control_expected_molecules must be > 0, got "
+                    "positive_control_expected_molecules must be finite and > 0, got "
                     f"{positive_control_expected}. A control at zero abundance "
                     "cannot demonstrate recovery."
                 )
@@ -499,8 +499,10 @@ class RunConfig:
                 f"programme_latent_min_breadth must be >= 1, got {programme_latent_min_breadth}."
             )
         programme_min_umi = float(cfg_in.get("programme_min_umi", DEFAULTS["programme_min_umi"]))
-        if programme_min_umi < 0:
-            raise ValueError(f"programme_min_umi must be >= 0, got {programme_min_umi}.")
+        if not math.isfinite(programme_min_umi) or programme_min_umi < 0:
+            raise ValueError(
+                f"programme_min_umi must be finite and >= 0, got {programme_min_umi}."
+            )
         programme_productive_min_molecules = int(
             cfg_in.get(
                 "programme_productive_min_molecules",
@@ -738,9 +740,16 @@ class RunConfig:
             kb_r1 = cfg_in.get("kb_r1") or cfg_in["sample1"]
             kb_r2 = cfg_in.get("kb_r2") or cfg_in["sample2"]
 
+        hvg_min_disp = float(cfg_in.get("hvg_min_disp", DEFAULTS["hvg_min_disp"]))
+        if not math.isfinite(hvg_min_disp):
+            raise ValueError(f"hvg_min_disp must be finite, got {hvg_min_disp}.")
+        out_str = cfg_in["output"]
+        if isinstance(out_str, str) and out_str and not out_str.endswith(os.sep):
+            out_str = out_str + os.sep
+
         return cls(
             **ck,
-            output=cfg_in["output"],
+            output=out_str,
             index=cfg_in["index"],
             transcripts=cfg_in["transcripts"],
             sample1=cfg_in["sample1"],
@@ -755,7 +764,7 @@ class RunConfig:
             whitelist=_opt(cfg_in["whitelist"]),
             strand=_opt(cfg_in.get("strand")),
             multimapping=_coerce_bool(cfg_in["multimapping"]),
-            hvg_min_disp=float(cfg_in.get("hvg_min_disp", DEFAULTS["hvg_min_disp"])),
+            hvg_min_disp=hvg_min_disp,
             multimap_method=cfg_in.get("multimap_method", DEFAULTS["multimap_method"]),
             multimap_molecule_assignments=_coerce_bool(
                 cfg_in.get("multimap_molecule_assignments")
@@ -899,7 +908,16 @@ class RunConfig:
         then goes through the constructor's coercion and checks, so a legacy string boolean
         becomes a bool and a bad value raises the same ``ValueError`` a fresh run would.
         """
-        return type(self).from_snakemake_config(replace(self, **overrides).to_dict())
+        data = replace(self, **overrides).to_dict()
+        # Recompute derived kb_r1/kb_r2 whenever upstream FASTQ routing fields change
+        # unless the caller explicitly overrode kb_r1/kb_r2.
+        routing_keys = {"host_index", "read_filter", "sample1", "sample2", "output"}
+        if routing_keys.intersection(overrides):
+            if "kb_r1" not in overrides:
+                data.pop("kb_r1", None)
+            if "kb_r2" not in overrides:
+                data.pop("kb_r2", None)
+        return type(self).from_snakemake_config(data)
 
     # ── serialisation ─────────────────────────────────────────────────────
     def to_dict(self) -> dict[str, Any]:

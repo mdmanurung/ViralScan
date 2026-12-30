@@ -130,7 +130,13 @@ def cb_umi_geometry(technology: str) -> tuple[int, int]:
     Raises ``ValueError`` for anything it cannot resolve -- extracting reads
     with the wrong geometry silently yields nothing, so this fails loudly.
     """
-    if technology.strip().lower() in CHEMISTRIES:
+    tech_key = technology.strip().lower()
+    if tech_key == "10xv1":
+        raise ChemistryError(
+            "-x '10xv1': 10x v1 places the UMI on a separate read rather than directly after "
+            "the barcode on R1; read-level CB+UMI slicing is not supported for 10xv1."
+        )
+    if tech_key in CHEMISTRIES:
         return _geometry_lengths(technology)
     cb_len, umi_len, cb_file, cb_start, umi_file, umi_start = _explicit_geometry(technology)
     if (cb_file, cb_start, umi_file, umi_start) != (0, 0, 0, cb_len):
@@ -229,13 +235,26 @@ def match_rates(samples: list[list[str]], lists: dict[str, str]) -> list[dict[st
     """
     rates: list[dict[str, float]] = [{} for _ in samples]
     for label, path in lists.items():
-        with _open(path) as fh:
-            cb_len = len(_barcode(fh.readline()))
-        counts = [Counter(s[:cb_len] for s in seqs if len(s) >= cb_len) for seqs in samples]
-        hits = [0] * len(samples)
+        cb_len = 0
         with _open(path) as fh:
             for line in fh:
                 bc = _barcode(line)
+                if bc:
+                    cb_len = len(bc)
+                    break
+        if cb_len == 0:
+            for i in range(len(samples)):
+                rates[i][label] = 0.0
+            continue
+        counts = [Counter(s[:cb_len] for s in seqs if len(s) >= cb_len) for seqs in samples]
+        hits = [0] * len(samples)
+        seen: set[str] = set()
+        with _open(path) as fh:
+            for line in fh:
+                bc = _barcode(line)
+                if not bc or bc in seen:
+                    continue
+                seen.add(bc)
                 for i, c in enumerate(counts):
                     hits[i] += c.get(bc, 0)
         for i, seqs in enumerate(samples):

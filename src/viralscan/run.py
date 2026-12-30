@@ -377,8 +377,12 @@ class Run:
                 opts.get("infected_min_molecules", DEFAULTS["infected_min_molecules"])
             )
 
+        from viralscan._internal.scripts.cellcalling import read_called_barcodes
+
+        host_called_path = self.sample_dir / "results" / "host_called_cells.tsv"
+        host_called = read_called_barcodes(host_called_path) if host_called_path.is_file() else None
         cfg = RunConfig(cell_types=str(cell_types), infected_min_molecules=float(min_molecules))
-        df = cell_type_enrichment(adata, groups, cfg)
+        df = cell_type_enrichment(adata, groups, cfg, host_called_barcodes=host_called)
         if write:
             write_cell_type_enrichment(
                 df,
@@ -424,6 +428,7 @@ class Run:
             coinfection_cells,
             coinfection_pairs,
             select_coinfection_viruses,
+            sibling_groups_by_virus,
             taxonomy_by_virus,
             write_coinfection_table,
         )
@@ -473,6 +478,7 @@ class Run:
                 selected_viruses=selected,
                 bleed_viruses=bleed_flagged,
                 taxonomy=taxonomy_by_virus(id_df),
+                sibling_groups=sibling_groups_by_virus(id_df),
             )
             out_name = "coinfection_pairs.tsv"
         else:

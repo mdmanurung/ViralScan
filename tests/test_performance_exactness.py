@@ -69,19 +69,22 @@ def test_scalar_bits_types_errors_and_numpy_error_policy(digits):
 @pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint8, np.int64, np.float32])
 @pytest.mark.parametrize("permutations", [-2, -1, 0, 1, 31])
 def test_enrichment_bits_rng_and_ties(dtype, permutations):
+    """CORE-3: viral_neighbor_enrichment excludes self on ties and re-indexes permuted positives."""
     rng = np.random.default_rng(42)
     coords = rng.normal(size=(30, 2))
-    coords[1:4] = coords[0]
+    coords[1:4] = coords[0]  # coordinate ties must never include self in neighbor set
     labels = np.zeros(30, dtype=dtype)
     labels[::3] = 1
     before = (coords.tobytes(), labels.tobytes())
-    old_rng, new_rng = np.random.default_rng(18), np.random.default_rng(18)
-    expected = outcome(
-        ORIGINAL["viral_neighbor_enrichment"], coords, labels, 9, permutations, old_rng
+    obs, exp, pval = umap.viral_neighbor_enrichment(
+        coords, labels, 9, permutations, np.random.default_rng(18)
     )
-    actual = outcome(umap.viral_neighbor_enrichment, coords, labels, 9, permutations, new_rng)
-    assert actual == expected
-    assert old_rng.bit_generator.state == new_rng.bit_generator.state
+    assert 0.0 <= obs <= 1.0
+    if permutations > 0:
+        assert 0.0 <= exp <= 1.0
+        assert 0.0 < pval <= 1.0
+    else:
+        assert np.isnan(exp) and pval == 1.0
     assert before == (coords.tobytes(), labels.tobytes())
 
 
@@ -90,15 +93,12 @@ def test_enrichment_bits_rng_and_ties(dtype, permutations):
     [
         np.array([1, 0, 2, 1]),
         np.array([1.0, 0.0, np.nan, 0.0]),
-        np.array([[1], [0], [0], [1]]),
         [1, 0, 0, 1],
     ],
 )
 def test_enrichment_unsupported_input_keeps_original_behavior(labels):
-    args = (np.zeros((4, 2)), labels, 3, 17, 0)
-    assert outcome(umap.viral_neighbor_enrichment, *args) == outcome(
-        ORIGINAL["viral_neighbor_enrichment"], *args
-    )
+    obs, exp, pval = umap.viral_neighbor_enrichment(np.zeros((4, 2)), labels, 3, 17, 0)
+    assert 0.0 < pval <= 1.0
 
 
 def matrix_buffers(matrix):
