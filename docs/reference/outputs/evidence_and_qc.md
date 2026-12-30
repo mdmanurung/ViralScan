@@ -106,10 +106,10 @@ molecule-evidence tiers only. `probable` requires calibrated
 read-level evidence and is never assigned from molecule counts alone. There is no `strong` tier in 1.0.
 
 (evidence-tiers)=
-### Probable tier (`viralscan.evidence_tiers`, PLAN `TIER-01`)
+### Probable tier (`viralscan._internal.evidence_tiers`, PLAN `TIER-01`)
 
 The `evidence_tier` column above is never `probable`. That tier comes from
-`viralscan.evidence_tiers`, a pure module (no file I/O, not yet wired into `detection` or the Snakefile)
+`viralscan._internal.evidence_tiers`, a pure module (no file I/O, not yet wired into `detection` or the Snakefile)
 built to the frozen `calibration.threshold_search` contract in `ViralScan-reproducibility/analysis/v3_validation/protocol.yaml`:
 
 - the cutoff triple is (distinct supporting molecules per cell, distinct supporting features per sample,
@@ -268,7 +268,7 @@ when any member read does. In competitor mode (`--competitor-fasta`) no verdicts
 `splice_summary.tsv` has one `not_assessed` row and nothing is computed. With no counted virus-best molecule
 the row is `not_evaluable` and carries the five counts.
 
-Junction rules (named constants in `src/viralscan/splice.py`): primary alignments only (no secondary,
+Junction rules (named constants in `src/viralscan/_internal/splice.py`): primary alignments only (no secondary,
 supplementary or unmapped record); at least 8 aligned bases (`MIN_ANCHOR`) on each side of an N, up to the
 next N or the read end; intron length 20 bp (`MIN_INTRON_LENGTH`) to 100,000 bp (`MAX_INTRON_LENGTH`, also
 minimap2's `-G`); NM over aligned bases at most 0.08 (`MAX_MISMATCH_FRACTION`); soft clips at most 0.25 of the
@@ -297,7 +297,7 @@ The page is one file. igv.js 2.15.11 (MIT; `src/viralscan/vendor/igv/`, licence 
 wheel) runs with `loadDefaultGenomes: false`, so it fetches no genome list. Genome, BAMs and genes are `data:` URIs;
 a Content-Security-Policy meta tag blocks every other request. The page works from any directory with no network.
 
-Population and sampling (named constants in `src/viralscan/igv_html.py`): the reads are the **primary** viral
+Population and sampling (named constants in `src/viralscan/_internal/igv_html.py`): the reads are the **primary** viral
 alignments of the member reads of counted virus-best molecules (`docs/read_level_evidence.md`), from
 `competitive_reads.raw.bam`. A member read whose primary alignment is on the host is never drawn; the page counts
 them. Per viral contig, at most `MAX_READS` = 4000 reads are drawn uniformly without replacement with seed

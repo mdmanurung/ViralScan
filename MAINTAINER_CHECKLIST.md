@@ -10,6 +10,7 @@ Record the owner, decision date and evidence link for each completed item.
 - [x] Final software authors and citation order: Emma Vonk (1st), Mikhael D. Manurung (2nd), approved 2026-12-19
 - [x] Licence holder and approved licence text: `Copyright (c) 2025-2026 Leiden University Medical Centre` (MIT), approved 2026-12-19
 - [x] Maintainer name and public contact: Mikhael D. Manurung (`m.d.manurung@lumc.nl`), approved 2026-12-19
+- [x] Target publication venue and package naming decision (`PUB-READY-PHASE0-1`, approved 2026-12-30): target venue *NAR Genomics and Bioinformatics*; retain `ViralScan` package name with explicit disambiguation from `huangyh09/ViralScan` (Ban et al., *Brain* 2024, `doi:10.1093/brain/awad304`) in `README.md`, `docs/index.md`, and `CITATION.cff`
 - [ ] Author ORCIDs, affiliations and CRediT roles: affiliations set to LUMC; ORCIDs & CRediT roles deferred to manuscript (`MS-04`)
 - [ ] Funding, conflicts, acknowledgments, ethics/consent and data-access wording: deferred to manuscript (`MS-04`)
 
@@ -39,7 +40,7 @@ service accounts or required reviewers. No `v[0-9]*` tags before the RC gates pa
 - [x] Private security contact, triage/fix targets and existing response policy reviewed: `m.d.manurung@lumc.nl`, 7d triage / 90d fix (`OPS-01`, finalized 2026-12-19)
 - [x] Reference review cadence and responsible maintainer approved: 6 months (`OPS-02`, 2026-12-12); source licences reviewed (`REF-05`, 2026-12-19)
 - [x] Weekly lock-audit reviewer and evidence-review route assigned: Mikhael D. Manurung (`m.d.manurung@lumc.nl`, 2026-12-19)
-- [x] Vulnerability exceptions or supported-Python decision documented per affected pin: `security/reviewed_exceptions.yaml` and `.grype.yaml` signed off 2026-12-19 (`REL-11`)
+- [x] Vulnerability exceptions or supported-Python decision documented per affected pin: `security/reviewed_exceptions.yaml` and `.grype.yaml` signed off 2026-12-19 (`REL-11`); `.grype.yaml` `CVE-2026-119170` review date refreshed to `2027-03-01` (2026-12-30); unused `seaborn` removal (`packaging-4`) deferred to next full `environment.explicit.txt` + `uv.lock` refresh
 
 Review [release policy](docs/release_policy.md),
 [SECURITY.md](SECURITY.md)
@@ -52,10 +53,14 @@ release OCI scanning remains a separate gate.
 ## Candidate and archives (`RC-01`–`RC-05`, `STB-02`)
 
 - [ ] Exact reviewed main SHA and RC-gate receipts: `<SHA and evidence>` (post-`API-SIMPLIFY-01` verification on `main` @ `548b09ac`, recorded in `PLAN.md` `DOCS-E2E-REFRESH-01`: 12/12 GitHub CI green on PR #367; 91/91 local integration/E2E tests across all 15 `tests/integration/` suites + `test_bulk.py` with 0 missing-tool skips and 16/16 byte-identical `golden/tiny_run.json` digests; fresh-venv wheel smoke + `ViralScan-install-skills` + `viralscan demo` 16/16 digests; live multi-modality CLI + Python API E2E on paired/single-end bulk Influenza A + mock and Drop-seq Ebolavirus + `rerun multimap`; 131/131 docs-drift/consistency tests + 6/6 `nbmake` vignettes; final candidate SHA sign-off remains owner-only)
-- [ ] External laboratories, contacts and tester-packet owner: `<fill in>`
+- [ ] External laboratories, contacts and tester-packet owner (`RC-04`): `<fill in>`
 - [ ] Testers receive a pinned-commit installation reference before release artifacts exist: `<SHA and packet>`
-- [ ] Reference archive DOI/publication status verified (`REF-11`): `<evidence>`
-- [ ] Separate software and benchmark/archive DOI owners assigned: `<fill in>`
+- [ ] Zenodo archival DOIs reserved and minted (3 separate records):
+  - [ ] Software archive DOI (`CITATION.cff` / Zenodo GitHub bridge)
+  - [ ] Reference panel archive DOI (`REF-11`, 393-virus GTF corpus + Q77 `combined.fa + genome.fa` prebuilt panel index)
+  - [ ] Reproducibility & planted-truth benchmark archive DOI (`ViralScan-reproducibility`, G3 + G5 receipts)
+- [ ] Bioconda recipe submission (`STB-04`, fill PyPI sdist SHA-256 in `conda-recipe/meta.yaml` after stable `v1.0.0` upload)
+- [ ] Planted-truth validation (G5) and pre-registered benchmark sign-off (G3) closed in `ViralScan-reproducibility` (lifts `defaults_status: "provisional"`)
 
 Use [PLAN.md](PLAN.md) as the gate and status authority. DOI reservation, archive
 publication, credentials, tester recruitment and final sign-off remain maintainer

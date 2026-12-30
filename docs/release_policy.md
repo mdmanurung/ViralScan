@@ -155,8 +155,8 @@ readers automatically fall back to the legacy paths, and `--resume` /
 ## Deprecation
 
 The whole section is accepted, including the minimum of one MINOR release
-before removal. The mechanism is `viralscan.utils.deprecation_message` (the CLI prints it as a `viralscan: warning:`
-line) and `viralscan.utils.warn_deprecated` (a `FutureWarning` for a Python name). Both name the
+before removal. The mechanism is `viralscan._internal.utils.deprecation_message` (the CLI prints it as a `viralscan: warning:`
+line) and `viralscan._internal.utils.warn_deprecated` (a `FutureWarning` for a Python name). Both name the
 replacement and the first release that may remove the interface, `DEPRECATION_REMOVAL` (1.1.0 for
 anything deprecated in 1.0). `tests/test_deprecation.py` pins the wording.
 
@@ -188,5 +188,3 @@ upstream, with a note in the advisory if ViralScan needs a version pin.
 
 Reports are handled privately until a fixed release exists. Fixes ship as a
 patch release of the latest stable line; older lines are not backported.
-
-<!-- MAINTAINER: supply the private contact (REL-15) before OPS-01 closes. -->

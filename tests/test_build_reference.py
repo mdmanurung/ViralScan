@@ -501,6 +501,15 @@ class TestViralGtfBlock:
         assert source == "ncbi"
         assert "NC_001526.4_HpV16gp3" in block
 
+    def test_unannotated_anellovirus_accession_reports_placeholder_not_catalogue(self) -> None:
+        # reference-4: anellovirus accessions absent from anellovirus_genes.tsv must be
+        # labelled "placeholder" (not "catalogue") when falling back to a whole-genome gene.
+        acc = "UNANNOTATED_ANELLO.1"
+        fasta = f">{acc} unannotated anellovirus\n{'ACGT' * 40}\n"
+        block, source = viral_gtf_block(fasta, acc, anello_accessions={acc}, real_gtf_blocks={})
+        assert source == "placeholder"
+        assert f'gene_id "{acc}_gene1"' in block
+
 
 class TestReferenceManifest:
     def test_duplicate_identifier_fails_closed(self, tmp_path):
@@ -588,11 +597,29 @@ class TestReferenceManifest:
         )
         annotation = _parse_host_homology_paf(paf, {"V1": 100, "V2": 50})
         assert annotation["V1"]["host_homology_best_target"] == "chr2"
-        assert annotation["V1"]["host_homology_max_identity"] == pytest.approx(0.75)
+        # reference-9: max_identity tracks true max across all alignments (0.90 on chr1),
+        # while max_aligned_bases & best_target track the longest block (80 bp on chr2).
+        assert annotation["V1"]["host_homology_max_identity"] == pytest.approx(0.90)
         # coverage is of the VIRAL genome (80 of 100 bases), not of the host contig
         assert annotation["V1"]["host_homology_max_query_coverage"] == pytest.approx(0.8)
         assert annotation["V1"]["host_homology_max_aligned_bases"] == 80
         assert annotation["V2"]["host_homology_max_aligned_bases"] == 0
+
+    def test_manifest_low_complexity_entropy_ignores_masked_n_bases(self, tmp_path):
+        # reference-6: N-masked bases must not deflate ACGT entropy into a false flag.
+        fasta = tmp_path / "masked.fa"
+        fasta.write_text(">V_MASKED\n" + ("ACGT" * 20) + ("N" * 240) + "\n")
+        output = write_reference_manifest(
+            fasta,
+            tmp_path / "reference_manifest.json",
+            profile="curated",
+            host_species="none",
+            viral_identifiers={"V_MASKED"},
+        )
+        rec = json.loads(output.read_text())["sequences"][0]
+        assert rec["low_complexity_max_base_fraction"] == pytest.approx(0.25)
+        assert rec["low_complexity_entropy"] == pytest.approx(2.0)
+        assert rec["low_complexity_flag"] is False
 
     @pytest.mark.skipif(shutil.which("minimap2") is None, reason="minimap2 not installed")
     def test_measure_host_homology_finds_a_viral_fragment_in_a_host_genome(self, tmp_path):

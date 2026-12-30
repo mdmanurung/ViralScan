@@ -52,7 +52,6 @@ from typing import Any, NamedTuple, Optional, cast
 import numpy as np
 
 from viralscan._internal.constants import ENSEMBL_SPECIES
-from viralscan.errors import ViralScanError
 from viralscan._internal.fasta_reader import iter_fasta
 from viralscan._internal.gtf_reader import genome_as_transcript_gtf as _genome_as_transcript_gtf
 from viralscan._internal.kmer_sharing import near_duplicate_pairs
@@ -69,6 +68,7 @@ from viralscan._internal.sensitivity import DEFAULT_K
 from viralscan._internal.source_licences import draft_source_licence
 from viralscan._internal.utils import open_maybe_gzip
 from viralscan._internal.validation import require_schema_valid, tool_provenance
+from viralscan.errors import ViralScanError
 
 log = logging.getLogger("viralscan")
 
@@ -601,7 +601,8 @@ def write_reference_manifest(
             host_hash.update(f"{identifier}\0{sequence}\n".encode())
             continue
         counts = [sequence.count(base) for base in "ACGT"]
-        fractions = [count / len(sequence) for count in counts if count]
+        acgt_total = sum(counts)
+        fractions = [count / acgt_total for count in counts if count] if acgt_total else []
         if not fractions:
             fractions = [1.0]
         entropy = -sum(fraction * math.log2(fraction) for fraction in fractions)
@@ -1052,10 +1053,12 @@ def _parse_host_homology_paf(
                 "mapq": mapq,
             }
         )
+        if identity > float(cast(float, current["host_homology_max_identity"])):
+            current["host_homology_max_identity"] = identity
+        if coverage > float(cast(float, current["host_homology_max_query_coverage"])):
+            current["host_homology_max_query_coverage"] = coverage
         if block_length > int(cast(int, current["host_homology_max_aligned_bases"])):
             current.update(
-                host_homology_max_identity=identity,
-                host_homology_max_query_coverage=coverage,
                 host_homology_max_aligned_bases=block_length,
                 host_homology_best_target=fields[0],
             )
@@ -2422,9 +2425,12 @@ def viral_gtf_block(
     programmes had nothing to resolve against.
     """
     if anello_accessions and accession in anello_accessions:
-        block = _catalogued_anello_gtf(fasta_text, accession)
-        if block.strip():
-            return block, "catalogue"
+        from viralscan._internal.anellovirus import annotated_accessions
+
+        if accession in annotated_accessions():
+            block = _catalogued_anello_gtf(fasta_text, accession)
+            if block.strip():
+                return block, "catalogue"
     if real_gtf_blocks:
         lines = real_gtf_blocks.get(accession)
         if lines is None:

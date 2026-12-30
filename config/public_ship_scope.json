@@ -364,6 +364,7 @@
   ],
   "claim_bearing": [
     "README.md",
+    "docs/benchmarks_and_showcase.md",
     "docs/output_reference.md",
     "docs/reference/outputs/core_tables.md",
     "docs/reference/outputs/evidence_and_qc.md",

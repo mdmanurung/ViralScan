@@ -299,7 +299,8 @@ viralscan evidence plot --coverage-map --evidence-dir evidence_splice \
 
 The PNG is `hpv16_fig/evidence_splice/coverage_map.VIRUS|NC_001526.4.png`, copied
 unchanged to `docs/_static/evidence/coverage_map_hpv16_SRR19537341.png`. The
-package was version 3.0.0b1 at commit `632e9ae7`; the JSON receipt reports status
+package was at historical pre-1.0 development version `3.0.0b1` (commit `632e9ae7`,
+prior to the `1.0.0rc1` release-line rename); the JSON receipt reports status
 `ok`, 8 genes drawn and none left out.
 
 ## Orthogonal STARsolo confirmation (`--star-confirm`)

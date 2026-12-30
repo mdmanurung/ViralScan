@@ -66,14 +66,14 @@ cells on the host transcriptome only) and passed `viralscan check run`.
 |---|---|---:|---|---:|---:|---|
 | BC-1 PEL (`SRR12287751`) | Dual dsDNA *Herpesviridae* · 10x 3′ v2 (28 bp R1, 94.9% on-list) | 325.0 M (81.3%) | **HHV-8 (KSHV)** + **EBV** dual coinfection (`detected=True` for both) | HHV-8: 421,428 (100%); EBV: 1,139 (1,071) | HHV-8: 3,120 / 3,229 (96.6%); EBV: 186 / 3,229 (5.8%) | **True biological coinfection:** **186 / 186 (100.0%)** EBV+ called cells are simultaneously KSHV+ (`82/98` KSHV genes, `15/96` EBV genes); sibling EBV-2 flagged (`possible_em_bleed`, 214:1) |
 | Cervical HPV16 (`SRR13927092`) | dsDNA *Papillomaviridae* · 10x 3′ v3 | 310.5 M (52.8%) | Human papillomavirus 16 (`detected=True`) | 15,917 (15,917) | 2,949 / 13,896 (21.2%) | **100% unique**, `3/8` integrated oncogenes (`gp3` 10,465, `E7` 4,589, `E6` 863; `L1`/`L2` = 0), `ambient_assessment = soup_rejected_rho1`, **0 false positives** (10 background rows rejected) |
-| Ebolavirus (`SRR12698509`) | −ssRNA *Filoviridae* · Drop-seq / Seq-Well | 273.9 M (27.5%) | Ebolavirus (`detected=True`) | 72,225 (72,225) | 428 / 2,402 (17.8%) | **100% unique**, **all 7/7 genes** expressed (`GP` 25,635, `NP` 15,701, `VP35` 9,152, `VP40` 9,147, `VP30` 5,215, `VP24` 5,059, `L` 2,316), comparable 390 / 2,070 (18.8%), **0 false positives** |
+| Ebolavirus (`SRR12698509`) | −ssRNA *Filoviridae* · Drop-seq / Seq-Well (*M. mulatta* PBMC vs human+virus index) | 273.9 M (27.5%) | Ebolavirus (`detected=True`) | 72,225 (72,225) | 428 / 2,402 (17.8%) | **100% unique**, **all 7/7 genes** expressed (`GP` 25,635, `NP` 15,701, `VP35` 9,152, `VP40` 9,147, `VP30` 5,215, `VP24` 5,059, `L` 2,316), comparable 390 / 2,070 (18.8%), **0 false positives** |
 | EBV LCL (`SRR12682296`) | dsDNA *Herpesviridae* · 10x 3′ v2 | 127.0 M (71.3%) | Epstein-Barr virus (`detected=True`) | 864,091 (474,242) | 2,286 / 2,662 (85.9%) | `94/96` genes; complete programmes (`449` latent, `85` productive, `7` reactivating, `152` mixed); sibling EBV-2 flagged (`possible_em_bleed`, 352:1) |
 | HHV-6B CAR-T (`SRR20710641`) | dsDNA *Herpesviridae* · 10x 5′ v1 (`--strand reverse`) | 115.5 M (45.8%) | Human herpesvirus 6b (`detected=True`) | 3,211 (3,195) | 25 / 5,270 (0.47%) | Rare reactivation super-expressors (`49/97` genes, 4 productive); 1-cell sibling HHV-6A flagged (`possible_em_bleed`, 290:1) |
 | SARS-CoV-2 Calu-3 (`SRR11550081`) | +ssRNA *Coronaviridae* · Drop-seq | 101.9 M (32.4%) | SARS coronavirus 2 (`detected=True`) | 1,555,840 (1,552,835) | 1,860 / 1,867 (99.6%) | **All 12/12 genes**, `99.8%` unique, comparable 1,835 / 1,835 (100.0%); sibling SARS-CoV-1 rejected (`0` called cells) |
 | HSV-1 (`SRR8315713`) | dsDNA *Herpesviridae* · Drop-seq | 99.9 M (63.1%) | Human herpesvirus 1 (`detected=True`) | 33,853 (33,809) | 425 / 3,996 (10.6%) | `75/76` genes, `99.9%` unique (`10` unique / `114` allocated productive; `LAT` polyA caveat); 1-cell sibling `Macacine alphaherpesvirus 1` (`1/3,996`) |
 | KSHV lytic (`SRR17180394`, GSE190558) | dsDNA *Herpesviridae* · 10x 3′ v3 | 72.4 M (55.1%) | Human herpesvirus 8 (`detected=True`) | 6,342,812 (6,342,812) | 6,703 / 6,720 (99.7%) | `88/98` genes; under shipped `betabinomial` veto: **2,835 productive, 18 mixed** (`-96%` spurious mixed vs 448 under `any`), 2,793 latent; SV40 vector (`79,956`) auto-tagged `role=contaminant` |
 | KSHV latent (`SRR17180398`, GSE190558) | dsDNA *Herpesviridae* · 10x 3′ v3 | 46.3 M (52.0%) | Human herpesvirus 8 (`detected=True`) | 15,906 (15,906) | 1,812 / 4,925 (36.8%) | `44/98` genes; **1,679 latent, 7 reactivating, 0 productive, 0 mixed**; SV40 vector (`Betapolyomavirus macacae`, `1,182`) auto-tagged `role=contaminant` |
-| Calu-3 mock (`SRR11550068`) | Co-sequenced mock · Drop-seq | 56.6 M (34.0%) | SARS-CoV-2 index hopping (`0.22%` of infected load) | 3,487 (3,481) | 6 / 973 (0.62%) | Textbook HiSeq 4000 cross-sample index hopping: 446× lower than `SRR11550081`, 92.8% ambient, `ambient_assessment = soup_sufficient`; all other 392 viruses = `0` |
+| Calu-3 mock (`SRR11550068`) | Co-sequenced mock · Drop-seq | 56.6 M (34.0%) | SARS-CoV-2 index hopping (`0.22%` of infected load) | 3,487 (3,481) | 6 / 973 (0.62%) | Patterned-flow-cell (NovaSeq 6000) cross-sample index hopping: 446× lower than `SRR11550081`, 92.8% ambient, `ambient_assessment = soup_sufficient`; all other 392 viruses = `0` |
 | Uninfected PBMC (`pbmc_1k_v3`) | Clean negative control · 10x 3′ v3 | 66.6 M (49.0%) | **None detected (`0` detected)** | 0 detected (4 single-molecule hits rejected) | 0 / 1,183 (0.0%) | Clean negative: all 4 subthreshold background molecules rejected by the called-cell gate |
 
 *Strand-pilot check (`SRR11181955`, COVID-19 BALF 10x 5′ v2, 1.0 M pairs):* `viralscan check chemistry`
@@ -102,6 +102,28 @@ Single-end `--single` check on Influenza A `SRR25779462` R1 (1.0 M reads): recov
 (`1,551.0` counts, `TPM=6,366.8`, `RPM=4,108.7`, `8/12` genes). `viralscan check chemistry`
 automatically identifies bulk paired-end libraries (including GEO-mislabeled 101 bp PE `SRR12287753`)
 as having no cell barcodes and directs users to `viralscan bulk`.
+
+---
+
+## Public Dataset Provenance & Citations
+
+Every public library above is drawn from an independent public repository (NCBI SRA / GEO or
+10x Genomics). Exact BioProject, GEO Series/Sample, platform, and primary literature citations
+verified against ENA and NCBI Entrez:
+
+| Run / dataset | BioProject & GEO | Biological system & platform | Primary publication |
+|---|---|---|---|
+| `SRR12287751` (scRNA), `SRR12287753` (101 bp PE cDNA) | `PRJNA647855` / `GSE154900` (`GSM4682311`, `GSM4682312`) | BC-1 primary effusion lymphoma (KSHV + EBV coinfection); Illumina NovaSeq 6000 (`SRR12287753` deposited on SRA as 101 bp PE reads without a 28 bp barcode R1) | Rondeau NC et al. (2020) *Microbiol Resour Announc* `doi:10.1128/MRA.00851-20` (PMID:33154001) |
+| `SRR13927092` | `PRJNA713334` / `GSE168652` (`GSM5155196`) | Human cervical cancer tissue (HPV16+); 10x 3′ v3, Illumina NovaSeq 6000 | Li C et al. (2021) *Mol Ther Nucleic Acids* `doi:10.1016/j.omtn.2021.03.017` (PMID:33996252) |
+| `SRR12698509` | `PRJNA665230` / `GSE158440` (`GSM4800315`) | Ex vivo *Macaca mulatta* PBMC infected with Ebola virus (mapped against human + virus index); Seq-Well / Drop-seq, Illumina NovaSeq 6000 | Kotliar D et al. (2020) *Cell* `doi:10.1016/j.cell.2020.10.002` (PMID:33159858) |
+| `SRR12682296` | `PRJNA664714` / `GSE158275` (`GSM4796271`) | EBV B95-8 lymphoblastoid cell line (`LCL_777_B958`); 10x 3′ v2, Illumina HiSeq 4000 | SoRelle ED et al. (2021) *eLife* `doi:10.7554/eLife.62586` (PMID:33501914) |
+| `SRR20710641` | `PRJNA863599` / `GSE210063` (`GSM6416035`) | Human CAR-T cells with latent HHV-6B reactivation (`D98-Day19-TCRs`); 10x 5′ v1, Illumina NovaSeq 6000 | Lareau CA et al. (2023) *Nature* `doi:10.1038/s41586-023-06704-2` (PMID:37938768) |
+| `SRR11550081`, `SRR11550068` (scRNA); `SRR11550043`, `SRR11550035` (bulk) | `PRJNA625518` / `GSE148729` (`GSM4477994`, `GSM4477984`, `GSM4477960`, `GSM4477952`) | Human Calu-3 cells, SARS-CoV-2 infected and mock controls; Drop-seq on Illumina NovaSeq 6000 (scRNA) and total RNA-seq on Illumina HiSeq 4000 (bulk) | Wyler E et al. (2021) *iScience* `doi:10.1016/j.isci.2021.102151` (PMID:33585804) |
+| `SRR8315713` | `PRJNA509906` / `GSE123782` (`GSM3511326`) | Primary human dermal fibroblasts (NHDF), HSV-1 synchronous 5 hpi; Drop-seq, Illumina NextSeq 500 | Wyler E et al. (2019) *Nat Commun* `doi:10.1038/s41467-019-12894-z` (PMID:31653857) |
+| `SRR17180394`, `SRR17180398` | `PRJNA787544` / `GSE190558` (`GSM5725696`, `GSM5725695`) | KSHV-infected iSLK.219 cells (lytic vs latent); 10x 3′ v3, Illumina NextSeq 550 | Tabtieng T et al. (2022) *mBio* `doi:10.1128/mbio.02446-22` (PMID:36255240) |
+| `SRR11181955` | `PRJNA608742` / `GSE145926` (`GSM4339770`) | COVID-19 bronchoalveolar lavage fluid (`C142`, strand-pilot check); 10x 5′ v2, BGISEQ-500 | Liao M et al. (2020) *Nat Med* `doi:10.1038/s41591-020-0901-9` (PMID:32398875) |
+| `SRR25779462`, `SRR25779471` | `PRJNA1010235` / `GSE263356` | FACS-sorted primary human bronchial epithelial (NHBE) secretory cells, Influenza A (Cal/07/09, 12 hpi) and matched uninfected mock; PE bulk RNA-seq, Illumina NovaSeq 6000 | Roach SN et al. (2024) *Proc Natl Acad Sci U S A* `doi:10.1073/pnas.2320303121` (PMID:39008691) |
+| `pbmc_1k_v3` | 10x Genomics public dataset | Healthy donor human PBMCs (negative control); 10x 3′ v3, Illumina NovaSeq 6000 | 10x Genomics ("1k PBMCs from a Healthy Donor (v3 chemistry)", Cell Ranger 3.0.0) |
 
 ---
 

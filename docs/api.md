@@ -4,9 +4,11 @@ This page documents the importable ViralScan Python API. The `viralscan` CLI cov
 most use. Import these symbols to write notebooks, tests, or automation around
 ViralScan runs and references.
 
-Internal modules — including `viralscan.scripts.*`, `viralscan.compute`,
-`viralscan.enrichment`, `viralscan.reads`, and any name starting with `_` — are
-workflow implementation details, not part of the stable 1.x Python API.
+Internal modules — including `viralscan._internal.*` (such as
+`viralscan._internal.scripts.*`, `viralscan._internal.compute`,
+`viralscan._internal.enrichment`, `viralscan._internal.reads`) and any name
+starting with `_` — are workflow implementation details, not part of the stable
+1.x Python API.
 
 ---
 

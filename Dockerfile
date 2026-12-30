@@ -7,7 +7,7 @@ FROM condaforge/miniforge3@sha256:63d72eadf0ab73ee63bad8f5cfdfe1754530415b4aeba9
 
 LABEL maintainer="m.d.manurung@lumc.nl" \
       version="1.0.0rc1" \
-      description="ViralScan — viral load quantification from single-cell RNA-seq"
+      description="ViralScan — viral load quantification from single-cell and experimental bulk RNA-seq"
 
 # Security updates for the base layers (PLAN REL-11, IMAGE-CVE-01): the Ubuntu libbrotli1, apt, libapt-pkg6.0t64, libc6, libc-bin,
 # login and passwd debs (CVE-2026-136270, CVE-2026-150246) and the Miniforge base-env Python and py-rattler (bundled rust zip crate),

@@ -237,7 +237,7 @@ and `reason`:
   minus retained IDs.
 
 ViralScan validates mate synchronization before and after filtering. For
-validation, the Python-only `viralscan.scripts.host_filter.lost_truth_counts`
+validation, the Python-only `viralscan._internal.scripts.host_filter.lost_truth_counts`
 counts truth-viral fragments and molecules removed at this boundary (protocol
 endpoints D15 and D16). Given the `read_id`s of `mixed_host_virus_manifest.tsv`
 (`mixed_manifest_tsv=`) it also returns `mixed_fragments` and `removed_host_virus_mixed`,

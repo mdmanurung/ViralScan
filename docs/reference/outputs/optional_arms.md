@@ -174,7 +174,7 @@ starsolo`, and an `anello_star/` index next to the kb index (built by
 sdist or wheel, or `--anello-star-only` for an existing build). Otherwise `alignment_status` in `viral_summary.tsv` says which was
 missing.
 
-STAR settings (`viralscan.anello_align.ALIGN_ARGS`):
+STAR settings (`viralscan._internal.anello_align.ALIGN_ARGS`):
 - ≥80 % of the read aligned, ≤8 % mismatches;
 - up to 100 placements, all written to the BAM (`NH` is the true count);
 - two-pass splice discovery;

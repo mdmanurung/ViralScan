@@ -421,7 +421,7 @@ references and the GTF conventions.
 ### The virus name in the output shows the gene_id prefix (e.g. "HUM_SARS"). How do I get the full name?
 
 Viral gene IDs are resolved in two tiers, both in
-`src/viralscan/virus_grouping.py`:
+`src/viralscan/_internal/virus_grouping.py`:
 
 1. `VIRUS_NAME_MAP` — underscore/digit-boundary prefix match. This is strict on
    purpose: it is what stops `EPSTEIN_HHV4_BORF1` being read as Orf virus and
@@ -590,7 +590,7 @@ PYTHONPATH=src python -m pytest tests/ -v -m network
 
 1. Fork the repository on GitHub.
 2. Create a feature branch.
-3. Make your changes (follow the conventions in `CLAUDE.md`).
+3. Make your changes (follow the conventions in `CONTRIBUTING.md`).
 4. Run `ruff check . && ruff format . && pytest tests/`.
 5. Open a pull request against `main`.
 
