@@ -108,7 +108,7 @@ One sample of a finished run, returned by `open_run()` (or `open_runs()`). Attri
 | `run.translated(*, called_only=True, output=None)` | `dict[str, Any]` | `summary.cells.json` (or `summary.all.json`) from `posthoc/translated/`. |
 | `run.evidence(virus, *, output=None)` | `pandas.DataFrame` | `interpretation_flags.tsv` from `posthoc/evidence/<virus>/` (accepts raw or slugged directory names). |
 | `run.enrichment(cell_types, *, viruses=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Tests the viruses the run marks as detected; `viruses=` restricts or replaces that list. `write=True` writes `posthoc/enrichment/cell_type_enrichment.tsv` and never changes `results/`. |
-| `run.coinfection(*, kind="pairs", called_only=True, detected_only=True, exclude_contaminants=True, exclude_bleed=True, viruses=None, min_viruses=2, write=False)` | `pandas.DataFrame` | Single-cell viral coinfection summary from `results/per_cell_viral.tsv` and `results/viral_summary.tsv`. `kind="pairs"` computes pairwise overlap, Jaccard similarity, two-sided Fisher exact OR/p-value, BH FDR (`padj`), and `sibling_bleed_warning`; `kind="cells"` lists barcodes carrying `>= min_viruses` distinct viruses. Excludes `role=contaminant` and `possible_em_bleed`-flagged viruses by default; `write=True` writes `posthoc/coinfection/coinfection_{pairs,cells}.tsv` and never changes `results/`. |
+| `run.coinfection(*, kind="pairs", called_only=True, detected_only=True, exclude_contaminants=True, exclude_bleed=True, viruses=None, min_viruses=2, write=False)` | `pandas.DataFrame` | Single-cell viral coinfection summary from `results/per_cell_viral.tsv` and `results/viral_summary.tsv`. `kind="pairs"` computes pairwise overlap, Jaccard similarity, two-sided Fisher exact OR/p-value, BH FDR (`padj`), `sibling_bleed_warning`, `same_genus`, and `same_family`; `kind="cells"` lists barcodes carrying `>= min_viruses` distinct viruses. Excludes `role=contaminant` and `possible_em_bleed`-flagged viruses by default; `write=True` writes `posthoc/coinfection/coinfection_{pairs,cells}.tsv` and never changes `results/`. |
 | `run.extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses; defaults to `<sample>/posthoc/evidence/`. |
 
 On bulk RNA-seq runs (`run.modality == "bulk"`), `manifest()`, `summary()`, `detected()`,
@@ -149,10 +149,11 @@ cells = run.coinfection(kind="cells")     # barcodes with >= 2 distinct viruses
 
 `kind="pairs"` columns: `virus_a`, `virus_b`, `n_coinfected`, `n_a`, `n_b`, `n_total`,
 `pct_a_with_b`, `pct_b_with_a`, `jaccard`, `expected_coinfected`, `OR`, `pvalue`, `padj`,
-`sibling_bleed_warning`. `kind="cells"` columns: `barcode`, `n_viruses`, `viruses`,
-`total_viral_molecules`, `is_called_cell`. Pass `exclude_bleed=False` or
-`exclude_contaminants=False` (or explicit `viruses=[...]`) to inspect bleed-flagged
-siblings or vector contaminants.
+`sibling_bleed_warning`, `same_genus`, `same_family`. `kind="cells"` columns: `barcode`,
+`n_viruses`, `viruses`, `total_viral_molecules`, `is_called_cell`. Pass `exclude_bleed=False`
+or `exclude_contaminants=False` (or explicit `viruses=[...]`) to inspect bleed-flagged
+siblings or vector contaminants; verify any `same_genus == True` pair on divergent loci with
+`viralscan evidence run`.
 
 #### Read extraction example
 

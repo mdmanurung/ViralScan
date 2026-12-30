@@ -184,6 +184,55 @@ def test_run_coinfection_pairs_filters_bleed_and_contaminants_by_default(tmp_pat
     assert row["pvalue"] == pytest.approx(exp_p)
     assert row["padj"] == pytest.approx(exp_p)
     assert bool(row["sibling_bleed_warning"]) is False
+    assert bool(row["same_genus"]) is False  # Lymphocryptovirus vs Rhadinovirus
+    assert bool(row["same_family"]) is True  # both Orthoherpesviridae
+
+
+def test_coinfection_same_genus_flags_simplexvirus_crossmatch_and_respects_identity(
+    tmp_path: Path,
+) -> None:
+    """HSV-1 + Macacine alphaherpesvirus 1 are both Simplexvirus and must set same_genus=True."""
+    rows = [
+        {"barcode": "C1", "virus_name": "Human herpesvirus 1"},
+        {"barcode": "C1", "virus_name": "Macacine alphaherpesvirus 1"},
+        {"barcode": "C2", "virus_name": "Human herpesvirus 1"},
+        {"barcode": "C2", "virus_name": "Ebolavirus"},
+    ]
+    pairs = coinfection_pairs(pd.DataFrame(rows), n_total_cells=10)
+    hsv_mac = pairs[
+        (pairs["virus_a"] == "Human herpesvirus 1")
+        & (pairs["virus_b"] == "Macacine alphaherpesvirus 1")
+    ].iloc[0]
+    assert bool(hsv_mac["same_genus"]) is True
+    assert bool(hsv_mac["same_family"]) is True
+
+    ebola_hsv = pairs[
+        (pairs["virus_a"] == "Ebolavirus") & (pairs["virus_b"] == "Human herpesvirus 1")
+    ].iloc[0]
+    assert bool(ebola_hsv["same_genus"]) is False
+    assert bool(ebola_hsv["same_family"]) is False
+
+    # Run-level results/virus_identity.tsv overlays packaged taxonomy cleanly.
+    sample_dir = _make_coinfection_run(tmp_path)
+    pd.DataFrame(
+        [
+            {
+                "gene_id": "G1",
+                "virus_name": "Epstein-Barr virus",
+                "genus": "CustomGenus",
+                "family": "CustomFamily",
+            },
+            {
+                "gene_id": "G2",
+                "virus_name": "Human herpesvirus 8",
+                "genus": "CustomGenus",
+                "family": "CustomFamily",
+            },
+        ]
+    ).to_csv(sample_dir / "results" / "virus_identity.tsv", sep="\t", index=False)
+    custom_pairs = open_run(tmp_path).coinfection()
+    assert bool(custom_pairs.iloc[0]["same_genus"]) is True
+    assert bool(custom_pairs.iloc[0]["same_family"]) is True
 
 
 def test_run_coinfection_opt_in_bleed_and_contaminant_flags(tmp_path: Path) -> None:

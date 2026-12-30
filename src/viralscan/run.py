@@ -403,7 +403,8 @@ class Run:
 
         ``kind="pairs"`` (default) returns pairwise virus overlap counts, Jaccard
         similarity, expected co-occurrence under independence, two-sided Fisher exact
-        OR/p-value, BH FDR (``padj``), and ``sibling_bleed_warning``.
+        OR/p-value, BH FDR (``padj``), ``sibling_bleed_warning``, ``same_genus``, and
+        ``same_family``.
         ``kind="cells"`` returns one row per barcode carrying ``>= min_viruses``
         distinct viruses.
 
@@ -423,10 +424,12 @@ class Run:
             coinfection_cells,
             coinfection_pairs,
             select_coinfection_viruses,
+            taxonomy_by_virus,
             write_coinfection_table,
         )
         from viralscan._internal.outputs import posthoc_dir
         from viralscan._internal.scripts.cellcalling import CALLED_CELLS_TSV, read_called_barcodes
+        from viralscan._internal.virus_identity import TABLE_FILENAME
 
         summary_df = self.summary(core=False)
         selected, bleed_flagged = select_coinfection_viruses(
@@ -453,11 +456,18 @@ class Run:
                 if not vals.empty:
                     n_total = int(vals.iloc[0])
 
+            id_path = self.sample_dir / "results" / TABLE_FILENAME
+            id_df = (
+                pd.read_csv(id_path, sep="\t", dtype=str, low_memory=False)
+                if id_path.is_file()
+                else None
+            )
             df = coinfection_pairs(
                 cells_df,
                 n_total_cells=n_total,
                 selected_viruses=selected,
                 bleed_viruses=bleed_flagged,
+                taxonomy=taxonomy_by_virus(id_df),
             )
             out_name = "coinfection_pairs.tsv"
         else:

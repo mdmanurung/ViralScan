@@ -38,6 +38,8 @@ PAIR_COLUMNS = [
     "pvalue",
     "padj",
     "sibling_bleed_warning",
+    "same_genus",
+    "same_family",
 ]
 
 CELL_COLUMNS = [
@@ -121,12 +123,77 @@ def _bh_adjust_with_nan(pvals: np.ndarray) -> np.ndarray:
     return out
 
 
+def _packaged_taxonomy() -> dict[str, tuple[str, str]]:
+    """Map virus display/species names to ``(genus, family)`` from packaged reference tables."""
+    from viralscan._internal.virus_catalog import load_catalogue
+
+    data_dir = Path(__file__).resolve().parents[1] / "data"
+    tax_by_taxid: dict[str, tuple[str, str]] = {}
+    out: dict[str, tuple[str, str]] = {}
+
+    tax_path = data_dir / "virus_taxonomy.tsv"
+    if tax_path.is_file():
+        df = pd.read_csv(tax_path, sep="\t", dtype=str).fillna("")
+        for _, r in df.iterrows():
+            pair = (r.get("genus", "").strip(), r.get("family", "").strip())
+            if not any(pair):
+                continue
+            tid = r.get("taxid", "").strip()
+            if tid:
+                tax_by_taxid[tid] = pair
+            for col in ("name", "species"):
+                nm = r.get(col, "").strip()
+                if nm:
+                    out[nm] = pair
+
+    for row in load_catalogue():
+        tid = str(row.get("taxid", "")).strip()
+        raw_pair = (str(row.get("genus", "")).strip(), str(row.get("family", "")).strip())
+        # Prefer standardized NCBI ICTV taxonomy by taxid over legacy catalogue family names.
+        tax_g, tax_f = tax_by_taxid.get(tid, ("", ""))
+        pair = (tax_g or raw_pair[0], tax_f or raw_pair[1])
+        if not any(pair):
+            continue
+        for col in ("species", "common_name", "organism"):
+            nm = str(row.get(col, "")).strip()
+            if nm:
+                out.setdefault(nm, pair)
+    return out
+
+
+def taxonomy_by_virus(identity_df: pd.DataFrame | None = None) -> dict[str, tuple[str, str]]:
+    """Build ``virus_name -> (genus, family)`` from packaged tables plus ``virus_identity.tsv``.
+
+    Prefers standardized NCBI Taxonomy columns (``genus_ncbi``, ``family_ncbi``) when
+    present so legacy ICTV aliases (e.g. ``Herpesviridae`` vs ``Orthoherpesviridae``)
+    compare consistently across viruses.
+    """
+    out = _packaged_taxonomy()
+    if identity_df is None or identity_df.empty or "virus_name" not in identity_df.columns:
+        return out
+    df = identity_df.fillna("")
+    if "viral" in df.columns:
+        df = df[df["viral"].astype(str).str.strip().str.lower() == "true"]
+    # Only need one representative row per virus_name.
+    for _, r in df.drop_duplicates(subset=["virus_name"]).iterrows():
+        vname = str(r.get("virus_name", "")).strip()
+        if not vname:
+            continue
+        genus = str(r.get("genus_ncbi", "")).strip() or str(r.get("genus", "")).strip()
+        family = str(r.get("family_ncbi", "")).strip() or str(r.get("family", "")).strip()
+        if genus or family:
+            prev_g, prev_f = out.get(vname, ("", ""))
+            out[vname] = (genus or prev_g, family or prev_f)
+    return out
+
+
 def coinfection_pairs(
     cells_df: pd.DataFrame,
     *,
     n_total_cells: int | None = None,
     selected_viruses: Iterable[str] | None = None,
     bleed_viruses: Iterable[str] | None = None,
+    taxonomy: dict[str, tuple[str, str]] | None = None,
 ) -> pd.DataFrame:
     """Compute pairwise viral co-occurrence and two-sided Fisher exact tests.
 
@@ -139,6 +206,7 @@ def coinfection_pairs(
         raise ValueError(f"n_total_cells must be non-negative, got {n_total_cells}")
 
     bleed = set(bleed_viruses or ())
+    tax = _packaged_taxonomy() if taxonomy is None else taxonomy
     if cells_df.empty or "barcode" not in cells_df.columns or "virus_name" not in cells_df.columns:
         work = pd.DataFrame(columns=["barcode", "virus_name"])
     else:
@@ -202,6 +270,10 @@ def coinfection_pairs(
             or SIBLING_VIRUS_PAIRS.get(virus_b) == virus_a
         )
         bleed_warn = (virus_a in bleed) or (virus_b in bleed) or is_sibling
+        genus_a, family_a = tax.get(virus_a, ("", ""))
+        genus_b, family_b = tax.get(virus_b, ("", ""))
+        same_genus = bool(genus_a and genus_b and genus_a.lower() == genus_b.lower())
+        same_family = bool(family_a and family_b and family_a.lower() == family_b.lower())
 
         rows.append(
             {
@@ -218,6 +290,8 @@ def coinfection_pairs(
                 "OR": or_val,
                 "pvalue": p_val,
                 "sibling_bleed_warning": bool(bleed_warn),
+                "same_genus": same_genus,
+                "same_family": same_family,
             }
         )
 

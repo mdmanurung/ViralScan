@@ -89,9 +89,10 @@ Run.coinfection(*, kind="pairs", called_only=True, detected_only=True,
 ```
 
 - `kind="pairs"` (default) returns pairwise overlap counts, Jaccard similarity, expected
-  co-occurrence, two-sided Fisher exact `OR`/`pvalue`, BH `padj`, and `sibling_bleed_warning`
-  against the called-cell denominator (`results/called_cells.tsv`, falling back to
-  `n_called_cells` in `viral_summary.tsv`).
+  co-occurrence, two-sided Fisher exact `OR`/`pvalue`, BH `padj`, `sibling_bleed_warning`,
+  `same_genus`, and `same_family` against the called-cell denominator (`results/called_cells.tsv`,
+  falling back to `n_called_cells` in `viral_summary.tsv`). Verify any `same_genus == True` pair
+  at read level with `viralscan evidence run`.
 - `kind="cells"` returns barcodes carrying `>= min_viruses` distinct viruses
   (`barcode, n_viruses, viruses, total_viral_molecules, is_called_cell`).
 - Excludes `role == "contaminant"` and `possible_em_bleed`-flagged viruses by default; pass
