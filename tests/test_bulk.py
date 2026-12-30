@@ -310,6 +310,7 @@ def test_run_bulk_and_open_run_integration(tmp_path: Path, monkeypatch: pytest.M
         ("host_response", {}),
         ("discovery", {}),
         ("translated", {}),
+        ("coinfection", {}),
     ):
         with pytest.raises(RunOpenError, match="only available for single-cell runs"):
             getattr(run, method)(**kwargs)

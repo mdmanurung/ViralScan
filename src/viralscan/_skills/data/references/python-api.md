@@ -45,6 +45,7 @@ Attributes: `root` (run root), `sample_dir`, `sample` (the sample's directory na
 | `evidence(virus, output=None)` | DataFrame | `interpretation_flags.tsv` from `posthoc/evidence/<virus>/` (works on scRNA and bulk) |
 | `status()` | `list[dict]` | Recorded post-hoc step attempts for this sample, oldest first; empty list when none |
 | `enrichment(cell_types, ...)` | DataFrame | Cell-type enrichment (scRNA only; see below) |
+| `coinfection(kind="pairs", ...)` | DataFrame | Single-cell viral coinfection pairs + two-sided Fisher exact / BH FDR or per-cell multi-virus table (scRNA only; see below) |
 | `extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting the named viruses (scRNA only). Needs BUS files and FASTQs |
 
 Boolean columns read from TSV may arrive as the strings `"True"` or `"False"`; `detected()`
@@ -78,6 +79,24 @@ Run.enrichment(cell_types, *, viruses=None,
 - Every labelled barcode in the matrix is used, called cell or not.
 - `write=True` writes `cell_type_enrichment.tsv` under the sample's post-hoc enrichment
   directory. The `results` directory is never modified.
+
+### `coinfection`
+
+```python
+Run.coinfection(*, kind="pairs", called_only=True, detected_only=True,
+                exclude_contaminants=True, exclude_bleed=True,
+                viruses=None, min_viruses=2, write=False) -> DataFrame
+```
+
+- `kind="pairs"` (default) returns pairwise overlap counts, Jaccard similarity, expected
+  co-occurrence, two-sided Fisher exact `OR`/`pvalue`, BH `padj`, and `sibling_bleed_warning`
+  against the called-cell denominator (`results/called_cells.tsv`, falling back to
+  `n_called_cells` in `viral_summary.tsv`).
+- `kind="cells"` returns barcodes carrying `>= min_viruses` distinct viruses
+  (`barcode, n_viruses, viruses, total_viral_molecules, is_called_cell`).
+- Excludes `role == "contaminant"` and `possible_em_bleed`-flagged viruses by default; pass
+  `exclude_bleed=False`, `exclude_contaminants=False`, or explicit `viruses=[...]` to inspect them.
+- `write=True` writes `posthoc/coinfection/coinfection_{pairs,cells}.tsv`; `results/` is never modified.
 
 ## `viralscan.references`
 
