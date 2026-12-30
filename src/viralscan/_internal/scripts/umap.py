@@ -344,7 +344,7 @@ def _n_hvg(adata):
     return n
 
 
-def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_genes_per_cell=1):
+def umap(adata, found_genes, config, identity=None):
     """
     Creates a UMAP of all single cells.
     If viral load is discovered, it highlights and tests for clustering.

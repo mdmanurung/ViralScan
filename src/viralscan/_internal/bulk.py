@@ -1304,11 +1304,6 @@ def run_bulk(options: BulkOptions) -> Path:
         )
     except (ValueError, OSError) as exc:
         raise BulkError(f"Failed to resolve viral gene identities: {exc}") from exc
-    if not identity_table.viral_gene_ids():
-        log.warning(
-            "No viral genes identified from %s; pass --gtf if the index has no build manifest.",
-            options.transcripts,
-        )
     accessions_by_virus: dict[str, set[str]] = defaultdict(set)
     for rec in identity_table.genes:
         if rec.viral and rec.genome_accession:

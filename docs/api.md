@@ -111,7 +111,7 @@ One sample of a finished run, returned by `open_run()` (or `open_runs()`). Attri
 | `run.coinfection(*, kind="pairs", called_only=True, detected_only=True, exclude_contaminants=True, exclude_bleed=True, viruses=None, min_viruses=2, write=False)` | `pandas.DataFrame` | Single-cell viral coinfection summary from `results/per_cell_viral.tsv` and `results/viral_summary.tsv`. `kind="pairs"` computes pairwise overlap, Jaccard similarity, two-sided Fisher exact OR/p-value, BH FDR (`padj`), `sibling_bleed_warning`, `same_genus`, and `same_family`; `kind="cells"` lists barcodes carrying `>= min_viruses` distinct viruses. Excludes `role=contaminant` and `possible_em_bleed`-flagged viruses by default; `write=True` writes `posthoc/coinfection/coinfection_{pairs,cells}.tsv` and never changes `results/`. |
 | `run.extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses; defaults to `<sample>/posthoc/evidence/`. |
 
-On bulk RNA-seq runs (`run.modality == "bulk"`), `manifest()`, `summary()`, `detected()`,
+On bulk RNA-seq runs (`run.modality == "bulk"`), `manifest()`, `status()`, `summary()`, `detected()`,
 `viral_genes()`, `sensitivity()`, `virus_identity()`, `evidence()`, and `report_path` work as above;
 single-cell-only methods (`cells()`, `called_cells()`, `adata()`, `multimap_evidence()`,
 `count_audit()`, `programs()`, `host_response()`, `discovery()`, `translated()`, `enrichment()`,
@@ -218,12 +218,13 @@ Installs the pinned `tchem` chemistry-detection binary into `<prefix>/opt/tchem`
 
 ```python
 def fetch_reference(
-    accessions: Iterable[str],
-    out_dir: str | os.PathLike[str],
+    accessions: str | Iterable[str],
+    out_dir: str | os.PathLike[str] = "viralscan_ncbi_ref",
     *,
     email: str | None = None,
     api_key: str | None = None,
     cache_dir: str | os.PathLike[str] | None = None,
+    output: str | os.PathLike[str] | None = None,
 ) -> tuple[pathlib.Path, pathlib.Path]: ...
 ```
 
@@ -234,7 +235,7 @@ Downloads viral FASTA and GTF records from NCBI for one or more nucleotide acces
 ```python
 def fetch_host_cdna(
     species: str,
-    out_dir: os.PathLike[str] | str,
+    out_dir: os.PathLike[str] | str = "viralscan_host_ref",
     *,
     cache_dir: os.PathLike[str] | str | None = None,
     ensembl_release: int | None = None,
@@ -299,7 +300,7 @@ Raised when `open_run()` cannot open a run or sample directory (missing, incompl
 ### `ViralScanDataError`
 
 ```python
-class ViralScanDataError(ViralScanError): ...
+class ViralScanDataError(ViralScanError, RuntimeError): ...
 ```
 
 Raised when the external viral annotation panel (`viralscan data fetch`) is missing, incomplete, or fails checksum verification.

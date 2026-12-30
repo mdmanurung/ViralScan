@@ -127,8 +127,8 @@ off-list-drop fields. Use this for molecule-conservation questions.
 ## AnnData layers (`adata_multimap.h5ad`)
 
 Rows are barcodes, columns are genes, values are bustools-resolved molecules (floats).
-Only `counts_unique` and `counts_ambiguous_allocated` are always present; every other layer
-below is written by an optional step. Check `list(adata.layers)` before indexing one.
+All 13 layers below are written unconditionally by the multimapping step (when
+`--no-multimapping` is passed, `adata.h5ad` is written instead without these layers).
 
 | Layer | Holds |
 |---|---|
@@ -162,7 +162,8 @@ At the run root. `options` holds the effective run options (`infected_min_molecu
 `detection_threshold`, `detection_min_cells`, `multimap_method`, cell-calling settings, and
 the rest). Also `run_fingerprint`, `layout_version`, `viralscan_version`,
 `software_identity`, `input_paths`, `input_fingerprints`, per-sample `chemistry_sanity` and
-`catalogue_drift`, and `defaults_status` (`provisional` on pre-release builds).
+`catalogue_drift`, and `defaults_status` (`provisional` until calibration gate G5 closes,
+regardless of release version).
 `run_complete.json` is the completion marker: `run_fingerprint`, `samples`, `completed_at`
 and sha256s of key artifacts. A run without `run_complete.json` was interrupted or is still
 running.

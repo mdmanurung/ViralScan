@@ -903,7 +903,7 @@ def _build_evidence_plot_parser(subparsers: Any) -> None:
         help="Plot UMI-deduplicated viral-call alignments against host versus virus.",
         description=(
             "Draw competitive_alignment.png/.pdf (UMI molecule lanes or aligned-length histogram, host-vs-virus score scatter, human "
-            "loci hit) for each 'viralscan evidence' directory; the evidence files are only read. "
+            "loci hit) for each 'viralscan evidence run' directory; the evidence files are only read. "
             "With --cross-call, also pool the alignments of all given directories into one TSV "
             "and figure of host loci (1 kb bins) and viral positions, recurrent ones first.\n\n"
             "Example:\n"
@@ -916,7 +916,7 @@ def _build_evidence_plot_parser(subparsers: Any) -> None:
         "--evidence-dir",
         nargs="+",
         required=True,
-        help="One or more 'viralscan evidence' output directories.",
+        help="One or more 'viralscan evidence run' output directories.",
     )
     p.add_argument(
         "--output",
@@ -2244,7 +2244,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
             "Second layer: for viruses the detection rule already called, infer the "
             "viral gene programme (latent vs productive) per cell from uniquely-placing "
             "molecules, and write results/gene_program_summary.tsv and "
-            "results/gene_program_cells.tsv. Only nine viruses have a programme model; "
+            "results/gene_program_cells.tsv. Ten viruses have a programme model; "
             "for the rest a 'not_applicable' row is emitted so silence is not read as "
             "'programme not detected'. Off by default. "
             f"Default: {DEFAULTS['gene_programs']}."
@@ -2310,7 +2310,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         # None (not False) when unset, so default runs keep their --resume fingerprint.
         default=None,
         help=(
-            "After detection, run `viralscan evidence` with host confirmation (minimap2 "
+            "After detection, run `viralscan evidence run` with host confirmation (minimap2 "
             "against host + viral) for every detected Anelloviridae genus, writing "
             "results/evidence/<genus>/. Needs --host-fasta, a viral-only FASTA "
             "(--viral-fasta, or viral.fa next to the index, as written by "

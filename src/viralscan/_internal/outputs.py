@@ -284,14 +284,6 @@ class V3Outputs:
         return intermediate_dir(self.output, "read_filtered")
 
     @property
-    def host_filtered_dir(self) -> Path:
-        return intermediate_dir(self.output, "host_filtered")
-
-    @property
-    def star_hostvirus_dir(self) -> Path:
-        return intermediate_dir(self.output, "star_hostvirus")
-
-    @property
     def viral_summary(self) -> Path:
         return self.results_dir / "viral_summary.tsv"
 
@@ -310,10 +302,6 @@ class V3Outputs:
     @property
     def found_genes(self) -> Path:
         return found_genes_path(self.output)
-
-    @property
-    def superexpressor_dir(self) -> Path:
-        return self.results_dir / "superexpressor"
 
     @property
     def hostresponse_dir(self) -> Path:

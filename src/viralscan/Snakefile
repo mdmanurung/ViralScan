@@ -369,7 +369,7 @@ rule umap:
 # Second layer, over viruses the detection rule above already called. It reads
 # results/viral_summary.tsv for its scope and the multimap H5AD for the
 # counts_unique_viral layer it trusts. Kept optional because it only has a
-# programme model for nine viruses, and because a programme call is meaningless
+# programme model for ten viruses, and because a programme call is meaningless
 # for a virus the first layer did not detect.
 if str(config.get("gene_programs", "")).lower() == "true":
     rule gene_programs:

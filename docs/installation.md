@@ -161,7 +161,8 @@ export APPTAINER_TMPDIR=/tmp/$USER-apptainer && mkdir -p "$APPTAINER_TMPDIR"
 apptainer build viralscan-pixi.sif Singularity.pixi.def
 apptainer test viralscan-pixi.sif        # runs viralscan check env --profile full
 apptainer run --bind /path/to/data:/data viralscan-pixi.sif run \
-  -t /data/t2g.txt -i /data/index.idx -o /data/out --r1 /data/a_1.fastq.gz --r2 /data/a_2.fastq.gz
+  -t /data/t2g.txt -i /data/index.idx -o /data/out --strand auto \
+  --r1 /data/a_1.fastq.gz --r2 /data/a_2.fastq.gz
 ```
 
 Release images replay the committed `environment.explicit.txt` lock and install the

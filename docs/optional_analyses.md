@@ -28,9 +28,8 @@ multimapping allocation.
 ### Score viral gene programmes (`--gene-programs` / `rerun programs`)
 
 Classify per-cell viral marker expression into kinetic/lifestyle states
-(`latent`, `reactivating`, `productive`, `mixed`, or
-`indeterminate_with_evidence`). Enable during the primary run with
-`--gene-programs`, or run post-hoc:
+(`latent`, `reactivating`, `productive`, `mixed`, or `indeterminate`). Enable
+during the primary run with `--gene-programs`, or run post-hoc:
 
 ```bash
 viralscan rerun programs \

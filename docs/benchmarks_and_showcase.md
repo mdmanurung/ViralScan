@@ -155,6 +155,7 @@ planted-truth gate G5):
 viralscan check chemistry --r1 sample_R1.fastq.gz --r2 sample_R2.fastq.gz
 
 # Quantify paired-end bulk RNA-seq with competitive minimap2 read evidence
+# (`--viral-fasta` auto-discovers `viral/viral.masked.fa` from `build ref` or `viral.fa`)
 viralscan bulk \
   -i ref_human_virus/index.idx \
   -t ref_human_virus/t2g.txt \
@@ -162,7 +163,6 @@ viralscan bulk \
   --r2 sample_R2.fastq.gz \
   --cores 8 \
   --evidence \
-  --viral-fasta ref_human_virus/viral.fa \
   --host-fasta GRCh38.fa \
   -o bulk_out/
 

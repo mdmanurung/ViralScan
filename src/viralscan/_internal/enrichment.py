@@ -105,9 +105,6 @@ def cell_type_enrichment(
         log.warning("No barcodes overlap between AnnData and cell_types CSV; skipping.")
         return pd.DataFrame()
 
-    if merged.empty:
-        return pd.DataFrame()
-
     idx = merged["idx"].to_numpy()
     cell_types = merged["cell_type"].to_numpy()
     unique_cell_types = sorted(pd.unique(cell_types))

@@ -90,8 +90,9 @@ Run.coinfection(*, kind="pairs", called_only=True, detected_only=True,
 
 - `kind="pairs"` (default) returns pairwise overlap counts, Jaccard similarity, expected
   co-occurrence, two-sided Fisher exact `OR`/`pvalue`, BH `padj`, `sibling_bleed_warning`,
-  `same_genus`, and `same_family` against the called-cell denominator (`results/called_cells.tsv`,
-  falling back to `n_called_cells` in `viral_summary.tsv`). Verify any `same_genus == True` pair
+  `same_genus`, and `same_family` against the called-cell denominator (`results/host_called_cells.tsv`
+  on two-step runs, else `results/called_cells.tsv`, falling back to `n_called_cells` in
+  `viral_summary.tsv`). Verify any `same_genus == True` pair
   at read level with `viralscan evidence run`.
 - `kind="cells"` returns barcodes carrying `>= min_viruses` distinct viruses
   (`barcode, n_viruses, viruses, total_viral_molecules, is_called_cell`).
@@ -126,5 +127,7 @@ Older layouts drop the `intermediate` level. Sparse layers answer `.sum()` direc
 sparse); call `.toarray()` before NumPy fancy indexing. A matrix may also be dense already —
 guard with `scipy.sparse.issparse` instead of calling `.toarray()` unconditionally.
 
-All keyword arguments above are keyword-only: `run.detected(core=False)`,
-`run.cells(called_only=True)` — positional forms raise `TypeError`.
+Analysis options on `Run` methods are keyword-only (`run.detected(core=False)`,
+`run.cells(called_only=True)`, `run.coinfection(write=True)`); positional arguments are
+accepted for `open_run(path, sample=None)`, `run.extract_reads(viruses, out_dir=None, *, ...)`,
+and the leading arguments of `viralscan.references` helpers.

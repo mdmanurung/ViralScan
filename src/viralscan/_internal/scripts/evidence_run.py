@@ -899,48 +899,44 @@ def run_evidence(args: argparse.Namespace) -> None:
 
             blast_rows: list[dict[str, Any]] = []
             if getattr(args, "blast", False):
-                blast_missing = have_tools(["blastn", "makeblastdb"])
-                if blast_missing:
-                    _die(f"--blast requires {', '.join(blast_missing)} on PATH (install blast+).")
-                else:
-                    blast_rows = competitive_blast_identity(
-                        str(umi_fasta),
-                        competitive_fasta,
-                        str(out / "blast"),
-                        threads=int(args.cores),
-                        seed=int(args.sampling_seed),
-                        sampling_manifest=str(out / "blast_sampling.json"),
-                        multi_class=competition is not None,
-                        tie_delta=tie_delta,
+                blast_rows = competitive_blast_identity(
+                    str(umi_fasta),
+                    competitive_fasta,
+                    str(out / "blast"),
+                    threads=int(args.cores),
+                    seed=int(args.sampling_seed),
+                    sampling_manifest=str(out / "blast_sampling.json"),
+                    multi_class=competition is not None,
+                    tie_delta=tie_delta,
+                )
+                used_tools.extend(["blastn", "makeblastdb"])
+                if competition is not None:
+                    competition["blast_status"] = (
+                        "failed"
+                        if any(r.get("diagnostic_class") == "failed" for r in blast_rows)
+                        else "assessed"
                     )
-                    used_tools.extend(["blastn", "makeblastdb"])
-                    if competition is not None:
-                        competition["blast_status"] = (
-                            "failed"
-                            if any(r.get("diagnostic_class") == "failed" for r in blast_rows)
-                            else "assessed"
-                        )
-                    bpath = out / "blast_identity.tsv"
-                    _write_tsv(
-                        bpath,
-                        blast_rows,
-                        [
-                            "read",
-                            "top_viral_hit",
-                            "viral_identity",
-                            "viral_query_coverage",
-                            "viral_evalue",
-                            "viral_bitscore",
-                            "top_host_hit",
-                            "host_identity",
-                            "host_query_coverage",
-                            "host_evalue",
-                            "host_bitscore",
-                            "viral_minus_host_bitscore",
-                            "low_complexity",
-                        ],
-                    )
-                    log.info("Competitive BLAST: %d reads -> %s", len(blast_rows), bpath)
+                bpath = out / "blast_identity.tsv"
+                _write_tsv(
+                    bpath,
+                    blast_rows,
+                    [
+                        "read",
+                        "top_viral_hit",
+                        "viral_identity",
+                        "viral_query_coverage",
+                        "viral_evalue",
+                        "viral_bitscore",
+                        "top_host_hit",
+                        "host_identity",
+                        "host_query_coverage",
+                        "host_evalue",
+                        "host_bitscore",
+                        "viral_minus_host_bitscore",
+                        "low_complexity",
+                    ],
+                )
+                log.info("Competitive BLAST: %d reads -> %s", len(blast_rows), bpath)
             if competition is not None:
                 summary = competitor_summary(
                     blast_rows,

@@ -31,7 +31,7 @@ guessing a flag. Verbs are two words (`rerun multimap`, `check run`), except `ru
 
 ```bash
 viralscan build ref --host human --virus-accessions NC_045512.2 -o ref/ --ncbi-email you@example.org
-viralscan run -t ref/t2g.txt -i ref/index.idx -o output/ --r1 S_R1.fastq.gz --r2 S_R2.fastq.gz
+viralscan run -t ref/t2g.txt -i ref/index.idx -o output/ --strand auto --r1 S_R1.fastq.gz --r2 S_R2.fastq.gz
 viralscan check run --run-dir output/
 ```
 

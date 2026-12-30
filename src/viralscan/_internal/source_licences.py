@@ -6,8 +6,6 @@ Reviewed maintainer summaries of each source's published terms. Keep in step wit
 
 from typing import Any
 
-DRAFT_PREFIX = ""
-
 #: source label (the manifest ``source`` field) -> (terms summary, URL of the published terms)
 SOURCE_LICENCES: dict[str, tuple[str, str]] = {
     "NCBI nuccore": (
@@ -25,7 +23,6 @@ SOURCE_LICENCES: dict[str, tuple[str, str]] = {
         "",
     ),
 }
-_DRAFTS = SOURCE_LICENCES
 
 
 def source_licence(source: str) -> dict[str, Any]:

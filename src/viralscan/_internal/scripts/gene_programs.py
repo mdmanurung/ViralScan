@@ -43,7 +43,6 @@ from viralscan._internal.gene_programs import (
     validate_catalogue,
     write_program_outputs,
 )
-from viralscan._internal.defaults import DEFAULTS
 from viralscan._internal.outputs import V3Outputs
 from viralscan._internal.run_context import RunContext
 from viralscan._internal.runconfig import RunConfig
@@ -65,7 +64,6 @@ _MOLECULE_COLUMNS = ("viral_molecules_total_est", "total_umi")
 # Injected by Snakemake into the script namespace; declared (not assigned) so the
 # `"snakemake" in globals()` guard below still holds when run outside Snakemake.
 snakemake: Any
-panel_form: str = "bundled"
 
 
 def _detected_viruses(path: str) -> tuple[list[str], str]:

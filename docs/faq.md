@@ -94,7 +94,7 @@ to check; see [Results](results.md).
 Yes — provide comma-separated paths to `--r1` and `--r2`:
 
 ```bash
-viralscan run -t t2g.txt -i index.idx -o output/ \
+viralscan run -t t2g.txt -i index.idx -o output/ --strand auto \
   --r1 A_R1.fastq.gz,B_R1.fastq.gz \
   --r2 A_R2.fastq.gz,B_R2.fastq.gz
 ```
@@ -274,7 +274,7 @@ The [CLI reference](cli_reference.md) documents the flags.
 ### Can I compare candidate reads against prespecified viral alternatives?
 
 Add `--competitor-fasta alternatives.fa --competitor-manifest references.tsv`
-to `viralscan evidence` together with `--viral-fasta`, `--host-fasta`, and
+to `viralscan evidence run` together with `--viral-fasta`, `--host-fasta`, and
 optionally `--blast`. The TSV covers every target, host and alternative FASTA
 record exactly once. Its required columns are `reference_id`, `source_role`,
 `class`, `virus_key`, `reporting_group`, `accession`, `display_name`,
@@ -343,9 +343,10 @@ then seeds equally; cells within a fold contribute equally. Equal-group AUC is
 also saved, with single-class groups marked not estimable. Repeated folds are not
 independent biological replicates.
 
-An optional permutation null is available programmatically via the internal host-response
-API (`permutations`, `permutation_unit`, and `permutation_block`), exchanging cell labels
-within blocks or whole label vectors between equally sized groups in sorted barcode order.
+An optional permutation null is available on `viralscan rerun hostresponse` via
+`--permutations`, `--permutation-unit` (`cell_within_block` or `group`), and
+`--permutation-block`, exchanging cell labels within blocks or whole label vectors
+between equally sized groups in sorted barcode order.
 These are declared exchangeability assumptions, not inferences from the grouping column.
 Every replicate refits the evaluation, including label-dependent cohort selection and feature
 learning. Failed replicates are retained; any failure makes the empirical p-value not
@@ -362,7 +363,7 @@ in the [Output reference](output_reference.md).
 
 ### Can we tell whether EBV is latent or lytic? Can we do this for other viruses?
 
-**Yes, as a second layer, for nine viruses — but not by comparing gene totals,
+**Yes, as a second layer, for ten viruses — but not by comparing gene totals,
 and the result is only complete for EBV and KSHV.**
 
 Run it with `--gene-programs`. It writes `results/gene_program_summary.tsv` and
@@ -382,7 +383,7 @@ reports both counts, so the sensitivity gain is visible rather than assumed.
 | `panel_completeness` | Viruses |
 |---|---|
 | `complete` | EBV, KSHV |
-| `partial` | CMV, HSV-1, HSV-2, HHV-6A, HHV-6B, HHV-7, VZV |
+| `partial` | CMV, HSV-1, HSV-2, HHV-6A, HHV-6B, HHV-7, VZV, HPV16 |
 
 For a `partial` virus the latency anchor set is too thin to support an absence
 claim. `latency_observable_in_rna` is `false`, the `latent` state is
@@ -411,7 +412,7 @@ The [Output reference](output_reference.md) lists every state, field and caveat.
 Use `--ncbi-accession` to fetch any RefSeq nucleotide record:
 
 ```bash
-viralscan run --ncbi-accession NC_045512.2 -o output/ --r1 R1.fastq.gz --r2 R2.fastq.gz
+viralscan run --ncbi-accession NC_045512.2 -o output/ --strand auto --r1 R1.fastq.gz --r2 R2.fastq.gz
 ```
 
 Or use `--reference --fasta my_virus.fasta --gtf my_virus.gtf` with your own
@@ -421,7 +422,7 @@ references and the GTF conventions.
 ### The virus name in the output shows the gene_id prefix (e.g. "HUM_SARS"). How do I get the full name?
 
 Viral gene IDs are resolved in two tiers, both in
-`src/viralscan/_internal/virus_grouping.py`:
+`src/viralscan/_internal/constants.py` (consumed by `virus_catalog.py`):
 
 1. `VIRUS_NAME_MAP` — underscore/digit-boundary prefix match. This is strict on
    purpose: it is what stops `EPSTEIN_HHV4_BORF1` being read as Orf virus and
@@ -495,7 +496,7 @@ doi:10.3389/fmicb.2025.1716110, plasma DNA metagenomics), so a detection alone i
 expected background rather than a finding. Known artefacts of this reference
 family are poly-G no-signal reads on two-colour chemistry, and poly-A or
 low-complexity sinks on homopolymer tracts in the reference. No anellovirus call
-in a human sample has been read-validated yet. Use `viralscan evidence` on the
+in a human sample has been read-validated yet. Use `viralscan evidence run` on the
 specific accession before reporting one, and read [Results](results.md) for the
 alignment checks.
 
@@ -534,7 +535,7 @@ Then pass it to ViralScan:
 
 ```bash
 viralscan run \
-  -t t2g.txt -i index.idx -o output/ \
+  -t t2g.txt -i index.idx -o output/ --strand auto \
   --r1 R1.fastq.gz --r2 R2.fastq.gz \
   --host-filter starsolo \
   --host-index /path/to/star_hg38/

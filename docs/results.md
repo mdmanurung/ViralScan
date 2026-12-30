@@ -304,7 +304,7 @@ works through an ambiguous host–virus case on synthetic data.
 
 The [read-level evidence guide](read_level_evidence.md) explains each output below and how to read the coverage map, the igv.js browser page and `strand_qc.tsv`.
 
-**Artifacts.** A `viralscan evidence` output directory. The command needs a
+**Artifacts.** A `viralscan evidence run` output directory. The command needs a
 completed run, an exact target, and, for competitive alignment, both the viral
 and host FASTA. Competitive alignment needs `minimap2` and `samtools` on `PATH`,
 and `--blast` also needs BLAST+ (`blastn`, `makeblastdb`):
@@ -402,7 +402,7 @@ gives the depth, capture and allocation terms behind this.
 **Virus- and chemistry-specific limits.** Keep these with the candidate:
 
 - Anelloviruses are a commensal virome; a detection is expected background. Use
-  `viralscan evidence` on the specific accession before reporting one.
+  `viralscan evidence run` on the specific accession before reporting one.
 - HPV: presence and the E6/E7-versus-L1/L2 contrast are supported; per-genotype
   attribution from L1 or other late-region reads is not, because L1 cross-maps
   between genotypes.
@@ -418,7 +418,7 @@ gives the depth, capture and allocation terms behind this.
 |---|---|
 | "This run produced candidate viral molecule support in N called cells." | Validation passed and the denominator is the one you intend |
 | "The candidate passed the configured detection gate." | `detected = true` in this run |
-| "Reads for this target compete with host sequence and carry complex bodies." | `viralscan evidence` ran with host and target FASTA and shows it |
+| "Reads for this target compete with host sequence and carry complex bodies." | `viralscan evidence run` ran with host and target FASTA and shows it |
 | "The virus was absent." | Almost never from one run; requires an informative negative with measured capture |
 | "These cells are infected." | Not from ViralScan alone; requires orthogonal confirmation |
 

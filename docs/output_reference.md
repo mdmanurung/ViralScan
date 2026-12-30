@@ -311,7 +311,7 @@ ViralScan processes each pair separately:
 
 ```bash
 viralscan run \
-  -t t2g.txt -i index.idx -o output/ \
+  -t t2g.txt -i index.idx -o output/ --strand auto \
   --r1 A_R1.fastq.gz,B_R1.fastq.gz \
   --r2 A_R2.fastq.gz,B_R2.fastq.gz
 ```

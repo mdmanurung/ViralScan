@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Reject staging files larger than ~50 MB, to prevent committing large data by accident.
-# Structural mitigation for the "64 GB references/ was untracked-but-not-gitignored" hazard
-# (see .living/learnings.md). Enable with:  git config core.hooksPath scripts/git-hooks
+# Enable with:  git config core.hooksPath scripts/git-hooks
 # Bypass a specific intentional commit with:  git commit --no-verify
 set -euo pipefail
 
@@ -23,7 +22,7 @@ if [ -n "$big" ]; then
     echo "pre-commit: refusing to stage files larger than ${LIMIT_MB} MB:"
     printf '%b\n' "$big"
     echo "If this is intentional, re-run with 'git commit --no-verify'"
-    echo "(and consider adding the path to .gitignore + registering it via mycelium ingest)."
+    echo "(and consider adding the path to .gitignore)."
   } >&2
   exit 1
 fi

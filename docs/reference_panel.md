@@ -194,7 +194,7 @@ Supplement the cached panel with your own annotation files. Pass the `--gtf` fla
 viralscan run --reference \
   --fasta custom_virus.fasta \
   --gtf   custom_virus.gtf \
-  -o output/ \
+  -o output/ --strand auto \
   --r1 R1.fastq.gz --r2 R2.fastq.gz
 ```
 
@@ -203,7 +203,7 @@ any RefSeq nucleotide accession on the fly; multiple accessions are
 comma-separated:
 
 ```bash
-viralscan run --ncbi-accession NC_002021.3 -o output/ \
+viralscan run --ncbi-accession NC_002021.3 -o output/ --strand auto \
   --r1 R1.fastq.gz --r2 R2.fastq.gz --ncbi-email you@example.org
 ```
 

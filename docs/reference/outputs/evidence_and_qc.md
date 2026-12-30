@@ -1,6 +1,6 @@
 # Multimapping, Homology & Read-Level Evidence Outputs
 
-This page documents multimapping evidence, host-homology loci, ambient/swapping diagnostics, `viralscan evidence` tables, and exploratory plots. See the [Output reference](../../output_reference.md) for the directory layout and [Column vocabulary](../../output_reference.md#column-vocabulary).
+This page documents multimapping evidence, host-homology loci, ambient/swapping diagnostics, `viralscan evidence run` tables, and exploratory plots. See the [Output reference](../../output_reference.md) for the directory layout and [Column vocabulary](../../output_reference.md#column-vocabulary).
 
 ## Ambient RNA and barcode swapping (`M-03`)
 
@@ -12,7 +12,7 @@ so a swapped molecule mostly sits in a barcode the recipient did not call; it ca
 comparing libraries that shared a sequencing pool and a barcode whitelist, which ViralScan cannot
 infer. Both are descriptive: `detected`, `pct_infected_*` and every denominator are unchanged, and
 empty-droplet evidence stays separate from the called-cell denominator. The `contamination` row of
-`interpretation_flags.tsv` (`viralscan evidence`) shows the screen's `soup_tail_p_cells` in `metric`
+`interpretation_flags.tsv` (`viralscan evidence run`) shows the screen's `soup_tail_p_cells` in `metric`
 and the assessment in `basis`, and its `status` stays `not_assessed`: one run never measures swapping.
 
 ### `scripts/swap_check.py` (cross-run, tier 1)
@@ -197,9 +197,9 @@ the `REF-08` calibration).
 ---
 
 
-## `viralscan evidence` output
+## `viralscan evidence run` output
 
-Evidence is generated in the `--output` directory (default `<run-dir>/posthoc/evidence/<virus>`) for one exact
+Evidence is generated in the `--output` directory (default `<run-dir>/<sample>/posthoc/evidence/<virus>`) for one exact
 accession, registered alias, or canonical call. With `--viral-fasta` it also
 requires a full `--host-fasta`; alignment and BLAST are competitive rather
 than virus-only.
@@ -322,10 +322,10 @@ neither infection nor reactivation by itself.
 
 Written only with `--auto-evidence` (off by default; PLAN `ANDET-04`), which needs
 `--host-fasta` and a viral-only FASTA (`--viral-fasta`, default `viral.fa` next to the index).
-After detection, `viralscan evidence` runs with host confirmation once for each
+After detection, `viralscan evidence run` runs with host confirmation once for each
 detected Anelloviridae genus in `results/viral_summary.tsv`, skipping `detection_source =
 alignment_only` rows, whose reads the kallisto replay cannot see. Each `<genus>/` holds the
-normal `viralscan evidence` outputs, including `evidence_manifest.json`; the evidence is
+normal `viralscan evidence run` outputs, including `evidence_manifest.json`; the evidence is
 diagnostic and does not by itself confirm infection. `log/auto_evidence.done` lists the
 genera processed, or `none`.
 

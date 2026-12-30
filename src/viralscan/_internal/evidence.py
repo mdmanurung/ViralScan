@@ -493,20 +493,12 @@ def _capture_flagged_text(
     transcripts: Iterable[str],
     out_stem: Path,
     threads: int,
-    *,
-    complement: bool = False,
 ) -> Path:
-    """``bustools capture -s`` (``-x`` for the complement), sorted by flag, as ``text -f``.
-
-    A record is captured when its equivalence class holds at least one listed transcript, so
-    the complement keeps the records whose class holds none.
-    """
+    """``bustools capture -s``, sorted by flag, as ``text -f``."""
     capture_list = out_stem.parent / f"{out_stem.name}_transcripts.txt"
     capture_list.write_text("\n".join(sorted(set(transcripts))) + "\n")
     captured = out_stem.with_suffix(".bus")
     cmd = [bustools, "capture", "-s"]
-    if complement:
-        cmd.append("-x")
     cmd += [
         "-c",
         str(capture_list),

@@ -7,8 +7,7 @@ runtime dependencies outside the locked package environment.
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -19,9 +18,6 @@ FONT_PT: dict[str, int] = {"main": 8, "small": 6, "tiny": 5, "large": 10}
 
 # Page widths in mm: single journal column or full double-column page.
 PAGE_MM: dict[str, int] = {"single": 89, "double": 183}
-
-# Under this many points per group a box plot misleads; draw points + median.
-FEW_POINTS: int = 10
 
 # Volcano / direction colours: blue down, red up, grey not significant.
 DIRECTION: dict[str, str] = {"down": "#2166AC", "up": "#B2182B", "ns": "#999999"}
@@ -120,7 +116,6 @@ TOL_RAINBOW_INDEX: dict[int, list[int]] = {
     23: [0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 25, 26, 27, 28],
 }
 
-MARKER_SHAPES: tuple[str, ...] = ("o", "s", "^", "D", "v", "P", "X", "<", ">")
 PLOTLY_SYMBOLS: tuple[str, ...] = (
     "circle",
     "square",
@@ -185,29 +180,6 @@ def figsize_mm(width_mm: float, height_mm: float) -> tuple[float, float]:
 def n_tick_label(label: object, n: int) -> str:
     """Format a group tick label with ``(n = k)`` on a second line."""
     return f"{label}\n(n = {n:,})"
-
-
-def wrap_label(text: str, length_mm: float, size_pt: int = FONT_PT["main"]) -> str:
-    """Break *text* into lines that fit *length_mm* at *size_pt*."""
-    from matplotlib.font_manager import FontProperties
-    from matplotlib.textpath import TextToPath
-
-    font = FontProperties(size=size_pt)
-
-    def fits(line: str) -> bool:
-        width_pt = TextToPath().get_text_width_height_descent(line, font, False)[0]
-        return width_pt <= length_mm / 25.4 * 72.0
-
-    if fits(text):
-        return text
-    lines = [""]
-    for word in re.findall(r"[^\s_]*_+|[^\s_]+", text):
-        sep = "" if not lines[-1] or lines[-1].endswith("_") else " "
-        if lines[-1] and not fits(lines[-1] + sep + word):
-            lines.append(word)
-        else:
-            lines[-1] += sep + word
-    return "\n".join(lines)
 
 
 def house_rc_params() -> dict[str, Any]:
@@ -299,8 +271,3 @@ def clipped_text(fig: Any) -> list[str]:
         if not (canvas.contains(box.x0, box.y0) and canvas.contains(box.x1, box.y1)):
             clipped.append(text.get_text())
     return clipped
-
-
-def check_palette_labels(labels: Sequence[object], pal: Mapping[str, str]) -> list[str]:
-    """Validate and return *labels* mapped through *pal* (convenience wrapper)."""
-    return palette_for(labels, pal)
