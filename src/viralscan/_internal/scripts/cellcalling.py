@@ -392,11 +392,17 @@ def host_called_cells(config, solo_dir, min_comparable_umi: float) -> HostCellSe
     out_tsv = _run_emptydrops(solo_dir, rscript=rscript, **params)
     cells = host_cells_from_tsv(out_tsv, min_comparable_umi)
     cells["host_totals"] = _nonzero_totals(barcodes, totals)
+    wl_arg = getattr(config, "whitelist", None)
+    tech = str(getattr(config, "technology", "") or "").lower()
+    whitelist_corrected = bool(wl_arg and str(wl_arg).strip().lower() != "none") or (
+        tech in {"10xv2", "10xv3", "10x_v2", "10x_v3", "10x-v2", "10x-v3"}
+    )
     _write_input_receipt(
         config,
         {
             "method": "emptydrops",
             "count_layer": "GeneFull.raw",
+            "whitelist_corrected": whitelist_corrected,
             "matrix_dir": str(solo_dir),
             "input_sha256": _digests(
                 Path(solo_dir), ("matrix.mtx", "barcodes.tsv", "features.tsv")

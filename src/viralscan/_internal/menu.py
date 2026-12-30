@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -58,6 +59,7 @@ from viralscan._internal.outputs import (
 from viralscan._internal.resources import KB_WORKERS, bounded_workers
 from viralscan._internal.run_safety import (
     COMBINED_SUMMARY,
+    LOCK_NAME,
     RUN_MANIFEST,
     RunSafetyError,
     acquire_run_lock,
@@ -66,6 +68,7 @@ from viralscan._internal.run_safety import (
     record_resume_attempt,
     record_strand_inference,
     recorded_strand_inference,
+    release_run_lock,
     require_fresh_output,
     run_in_group,
     write_run_complete,
@@ -375,6 +378,20 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
     args._posthoc_output = output_dir
     if not source_dir.is_dir():
         _die(f"Source run directory does not exist: {source_dir}")
+    # Refuse copying a source run currently held by an active ViralScan process (CLI-3).
+    source_lock = source_dir / LOCK_NAME
+    if source_lock.is_file():
+        from viralscan._internal.run_safety import _pid_alive
+
+        holder = source_lock.read_text(encoding="utf-8", errors="replace").split()
+        pid = int(holder[0]) if holder and holder[0].isdigit() else None
+        same_host = len(holder) > 1 and holder[1] == socket.gethostname()
+        if pid is None or not same_host or (pid != os.getpid() and _pid_alive(pid)):
+            _die(
+                f"Source run {source_dir} holds {source_lock} "
+                f"({' on '.join(holder[:2]) or 'unreadable'}). "
+                "Wait for the active run to finish or remove a stale lock before rerunning."
+            )
     _require_fresh(output_dir, args, forceable=False)
     if output_dir == source_dir or (
         source_dir in output_dir.parents and not is_posthoc(output_dir, source_dir)
@@ -420,15 +437,23 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
 
     if output_dir.exists():
         output_dir.rmdir()
-    # posthoc/ is never copied (run level or <sample>/posthoc/): a rerun must not carry
-    # other post-hoc results, which describe the source's counts, nor nest itself.
-    shutil.copytree(
-        source_dir,
-        output_dir,
-        ignore=lambda d, names: (
-            [POSTHOC_DIRNAME] if Path(d) == source_dir or Path(d).parent == source_dir else []
-        ),
-    )
+    # posthoc/ and .viralscan.lock are never copied (run level or <sample>/posthoc/): a rerun
+    # must not carry other post-hoc results, which describe the source's counts, nor nest itself
+    # or inherit the source's lock file.
+    def _ignore_copy(d: str, names: list[str]) -> list[str]:
+        ignored: list[str] = []
+        path = Path(d)
+        if (path == source_dir or path.parent == source_dir) and POSTHOC_DIRNAME in names:
+            ignored.append(POSTHOC_DIRNAME)
+        if LOCK_NAME in names:
+            ignored.append(LOCK_NAME)
+        return ignored
+
+    shutil.copytree(source_dir, output_dir, ignore=_ignore_copy)
+    try:
+        acquire_run_lock(output_dir)
+    except RunSafetyError as exc:
+        _die(str(exc))
     # The copy is a new, unfinished run; the source's marker must not vouch for it.
     clear_run_complete(output_dir)
     # The copied READMEs say "finished" and the inventory/summary describe the source's counts;
@@ -511,11 +536,15 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
         _drop_legacy_outputs(sample_dir)
         _backfill_identity_table(run_config)
 
-        # Drop sentinels so snakemake re-runs the right rules.
-        # hostresponse is method-dependent (its per-virus set depends on the
-        # allocation layer) but was omitted here, so it re-ran only if snakemake
-        # happened to judge it stale by mtime.
-        sentinels = ["log/detection.done", "log/umap.done", "log/hostresponse.done"]
+        # Drop sentinels so snakemake re-runs every method-dependent downstream rule (CLI-3).
+        sentinels = [
+            "log/detection.done",
+            "log/umap.done",
+            "log/hostresponse.done",
+            "log/gene_programs.done",
+            "log/auto_evidence.done",
+            "log/scautoqc.done",
+        ]
         if not swapped:
             # EM or fallback: re-run multimap itself too.
             sentinels.insert(0, "log/multimap.done")
@@ -555,6 +584,7 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
         )
     else:
         write_run_complete(output_dir)
+    release_run_lock(output_dir)
     log.info("rerun-multimap complete in new result directory %s.", output_dir)
 
 
@@ -651,7 +681,6 @@ def _rewrite_run_manifest(
     that never exists, so the manifest stopped being updated at all. Confirmed by
     running the pipeline end to end (SW-10) and listing the result tree.
     """
-    import hashlib as _hashlib
     import json as _json
 
     manifest_path = run_root / RUN_MANIFEST
@@ -684,15 +713,11 @@ def _rewrite_run_manifest(
             manifest["options"]["multimap_af_resolution"] = af_resolution
     manifest["layout_version"] = LAYOUT_VERSION  # the copy is rewritten by this version
     manifest["completion_marker"] = True
-    # input_paths (C-04) is run-location metadata, not part of the derived fingerprint.
-    payload = {
-        key: value
-        for key, value in manifest.items()
-        if key not in {"run_fingerprint", "input_paths"}
-    }
-    manifest["run_fingerprint"] = _hashlib.sha256(
-        _json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+    # CLI-3: compute the canonical fingerprint via run_safety._fingerprint so the
+    # derived run remains compatible with --resume and check run integrity checks.
+    from viralscan._internal.run_safety import _fingerprint
+
+    manifest["run_fingerprint"] = _fingerprint(manifest)
     staging = run_root / f".{RUN_MANIFEST}.tmp"
     staging.write_text(_json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     staging.replace(manifest_path)
@@ -2368,37 +2393,55 @@ def _run_subcommand(args: argparse.Namespace) -> None:
             record_manifest_block(output_dir, "chemistry_detection", sample, block)
         record_manifest_block(output_dir, "tool_binaries", "run", tool_block["run"])
 
-    if args.ncbi_accession:
-        from viralscan._internal.scripts.ncbi_fetch import NCBIFetchError, fetch_reference
+    existing_idx = output_dir / "index" / "index.idx"
+    existing_t2g = output_dir / "index" / "t2g.txt"
+    reusing_resumed_index = (
+        status == "resume"
+        and (bool(args.ncbi_accession) or bool(args.reference))
+        and existing_idx.is_file()
+        and existing_idx.stat().st_size > 0
+        and existing_t2g.is_file()
+        and existing_t2g.stat().st_size > 0
+    )
 
-        accessions = split_comma_paths(args.ncbi_accession)
-        ref_dir = output_dir / "ncbi_reference"
-        try:
-            fasta_path, gtf_path = fetch_reference(
-                accessions=accessions,
-                out_dir=ref_dir,
-                email=args.ncbi_email,
-                api_key=args.ncbi_api_key,
-            )
-        except NCBIFetchError as exc:
-            _die(f"NCBI download failed: {exc}")
-        record_fetched_reference(output_dir, accessions, fasta_path, gtf_path)
-        args.fasta = str(fasta_path)
-        args.gtf = str(gtf_path)
-        args.reference = True
-        log.info("Fetched NCBI reference for: %s", ", ".join(accessions))
-
-    if args.reference:
-        transcripts, index, _cdna_fasta = _build_kb_ref(
-            output_dir,
-            args.fasta,
-            args.gtf,
-            args.cores,
-            getattr(args, "reference_host_species", None),
-        )
+    if reusing_resumed_index:
+        # CLI-2: on --resume, reuse the completed in-run index instead of re-fetching
+        # NCBI and rebuilding kb ref --overwrite on every resume attempt.
+        index = str(existing_idx)
+        transcripts = str(existing_t2g)
+        log.info("Reusing existing resumed reference index: %s", index)
     else:
-        transcripts = args.transcripts
-        index = args.index
+        if args.ncbi_accession:
+            from viralscan._internal.scripts.ncbi_fetch import NCBIFetchError, fetch_reference
+
+            accessions = split_comma_paths(args.ncbi_accession)
+            ref_dir = output_dir / "ncbi_reference"
+            try:
+                fasta_path, gtf_path = fetch_reference(
+                    accessions=accessions,
+                    out_dir=ref_dir,
+                    email=args.ncbi_email,
+                    api_key=args.ncbi_api_key,
+                )
+            except NCBIFetchError as exc:
+                _die(f"NCBI download failed: {exc}")
+            record_fetched_reference(output_dir, accessions, fasta_path, gtf_path)
+            args.fasta = str(fasta_path)
+            args.gtf = str(gtf_path)
+            args.reference = True
+            log.info("Fetched NCBI reference for: %s", ", ".join(accessions))
+
+        if args.reference:
+            transcripts, index, _cdna_fasta = _build_kb_ref(
+                output_dir,
+                args.fasta,
+                args.gtf,
+                args.cores,
+                getattr(args, "reference_host_species", None),
+            )
+        else:
+            transcripts = args.transcripts
+            index = args.index
 
     snakefile_path = str(Path(__file__).resolve().parents[1] / "Snakefile")
     samples2 = split_comma_paths(args.sample2)

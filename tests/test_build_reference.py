@@ -1377,8 +1377,15 @@ def test_finish_reference_build_combines_fasta_and_genome_dlist(tmp_path, monkey
     genome.write_text(">chr1\nGGCCAATT\n")
     manifest = tmp_path / "reference_manifest.json"
     commands: list[list[str]] = []
+    dlist_contents: list[str] = []
+
+    def fake_kb_ref(cmd, out):
+        commands.append(cmd)
+        dlist_contents.append(Path(cmd[cmd.index("--d-list") + 1]).read_text())
+        return {}
+
     monkeypatch.setattr(br.shutil, "which", lambda tool: "/native/kb")
-    monkeypatch.setattr(br, "_run_kb_ref", lambda cmd, out: commands.append(cmd) or {})
+    monkeypatch.setattr(br, "_run_kb_ref", fake_kb_ref)
     monkeypatch.setattr(br, "_write_index_manifest", lambda *a, **kw: None)
     monkeypatch.setattr(br, "record_index_inspect", lambda *a, **kw: None)
     monkeypatch.setattr(br, "record_reference_build", lambda *a, **kw: None)
@@ -1400,7 +1407,9 @@ def test_finish_reference_build_combines_fasta_and_genome_dlist(tmp_path, monkey
     cmd = commands[0]
     dlist_path = Path(cmd[cmd.index("--d-list") + 1])
     assert dlist_path == tmp_path / "dlist_combined_genome.fa"
-    text = dlist_path.read_text()
+    text = dlist_contents[0]
     assert ">ENST000001\nACGTACGT" in text
     assert ">NC_045512.2\nTGCATGCA" in text
     assert ">chr1\nGGCCAATT" in text
+    # REF-2: temporary combined D-list FASTA is removed after kb ref finishes.
+    assert not dlist_path.exists()

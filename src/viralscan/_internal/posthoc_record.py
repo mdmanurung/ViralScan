@@ -231,6 +231,9 @@ class Attempt:
 
     def __init__(self, verb: str, args: argparse.Namespace, argv: list[str]) -> None:
         source_value = getattr(args, SOURCE_ARG[verb], None)
+        if not source_value and verb in {"discover-states", "discover-collapse"}:
+            # SAFE-5: discover states/collapse may resolve from --run-dir without --discovery-dir.
+            source_value = getattr(args, "run_dir", None)
         if isinstance(source_value, (list, tuple)):  # evidence-plot takes several --evidence-dir
             source_value = source_value[0] if source_value else None
         self.args = args
@@ -262,7 +265,7 @@ class Attempt:
             "source_path": str(self.source_path) if self.source_path else None,
             "source_root": str(self.source_root) if self.source_root else None,
             "sample": sample,
-            "target": getattr(args, "target", None),
+            "target": getattr(args, "target", None) or getattr(args, "virus", None),
             "requested_output": str(requested) if requested else None,
             "output_path": None,
             "output_preexisting": bool(requested and requested.exists()),

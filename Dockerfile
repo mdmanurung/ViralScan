@@ -16,6 +16,9 @@ RUN apt-get update \
     && apt-get install -y --only-upgrade libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin login passwd \
     && rm -rf /var/lib/apt/lists/*
 
+# Fail fast on non-x86_64 builds: environment.explicit.txt and tchem below are linux-64/x86_64 only (PKG-2).
+RUN [ "$(uname -m)" = "x86_64" ] || { echo "ERROR: ViralScan Docker image requires linux/amd64 (x86_64), got $(uname -m)" >&2; exit 1; }
+
 # tchem v0.1.0 (Tussl-Co/TusslChemistry, Apache-2.0), the chemistry second opinion `run` needs to confirm a 3'
 # library (PLAN TCHEM-SOURCE-01). No conda package exists. The digest is the release's published .sha256 for
 # this asset, copied here on 2026-11-26; the build never trusts a digest it downloaded. The archive's LICENSE and

@@ -424,13 +424,19 @@ def install_tchem(
                 "Installing tchem needs tarfile.data_filter (Python 3.11.4 or newer)."
             )
         dest.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(archive) as tar:
-            for member in tar.getmembers():
-                member.name = member.name.split("/", 1)[1] if "/" in member.name else ""
-                if member.name:
-                    tar.extract(member, dest, filter="data")
+        try:
+            with tarfile.open(archive) as tar:
+                for member in tar.getmembers():
+                    member.name = member.name.split("/", 1)[1] if "/" in member.name else ""
+                    if member.name:
+                        tar.extract(member, dest, filter="data")
+        except (OSError, tarfile.TarError) as exc:
+            raise ViralScanError(f"Failed to extract {asset}: {exc}") from exc
     link = resolved_prefix / "bin" / "tchem"
-    link.parent.mkdir(parents=True, exist_ok=True)
-    link.unlink(missing_ok=True)
-    link.symlink_to(dest / "bin" / "tchem")
+    try:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.unlink(missing_ok=True)
+        link.symlink_to(dest / "bin" / "tchem")
+    except OSError as exc:
+        raise ViralScanError(f"Failed to link {link}: {exc}") from exc
     return link

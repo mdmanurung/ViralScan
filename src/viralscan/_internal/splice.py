@@ -180,8 +180,10 @@ def annotated_introns(
     """
     wanted = set(contigs)
     exons: dict[str, dict[str, list[tuple[int, int]]]] = defaultdict(lambda: defaultdict(list))
+    from viralscan._internal.utils import open_maybe_gzip
+
     for path in gtfs:
-        with open(path, encoding="utf-8") as handle:
+        with open_maybe_gzip(str(path)) as handle:
             for fields in iter_gtf_fields(handle, exact=True):
                 if fields[2] != "exon":
                     continue

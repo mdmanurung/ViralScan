@@ -305,13 +305,28 @@ class Run:
         if output is not None:
             candidates = (Path(output) / "interpretation_flags.tsv",)
         else:
-            slug = re.sub(r"[^\w.-]+", "_", virus) or "target"
-            stripped = slug.strip("_") or "target"
-            candidates = (
+            ev_root = posthoc_dir(self.sample_dir, "evidence").resolve()
+            virus_path = Path(virus)
+            if virus_path.is_absolute() or ".." in virus_path.parts:
+                raise ValueError(
+                    f"Virus label {virus!r} resolves outside {ev_root}; pass output= explicitly."
+                )
+            slug = re.sub(r"[^\w.-]+", "_", virus).replace("..", "_") or "target"
+            stripped = slug.strip("_.") or "target"
+            raw_candidates = (
                 posthoc_dir(self.sample_dir, "evidence", virus) / "interpretation_flags.tsv",
                 posthoc_dir(self.sample_dir, "evidence", slug) / "interpretation_flags.tsv",
                 posthoc_dir(self.sample_dir, "evidence", stripped) / "interpretation_flags.tsv",
             )
+            # API-1: confine implicit virus-name lookup inside posthoc/evidence/.
+            confined = tuple(
+                p for p in raw_candidates if p.resolve().is_relative_to(ev_root)
+            )
+            if not confined:
+                raise ValueError(
+                    f"Virus label {virus!r} resolves outside {ev_root}; pass output= explicitly."
+                )
+            candidates = confined
         for path in candidates:
             if path.is_file():
                 return self._read_tsv(path)

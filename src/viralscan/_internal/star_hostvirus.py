@@ -94,7 +94,9 @@ ALIGN_ARGS: tuple[str, ...] = (
 
 
 def _prefixed_gtf(source: str | Path, prefix: str, target: TextIO) -> None:
-    with open(source, encoding="utf-8") as handle:
+    from viralscan._internal.utils import open_maybe_gzip
+
+    with open_maybe_gzip(str(source)) as handle:
         for line in handle:
             if line.startswith("#") or not line.strip():
                 target.write(line)
@@ -129,11 +131,12 @@ def prepare_viral_gtf(
     ``viral_genes_skipped_no_gene_row``.
     """
     from viralscan._internal.gtf_reader import parse_attributes
+    from viralscan._internal.utils import open_maybe_gzip
 
     has_exon: set[tuple[str, str]] = set()
     gene_rows: dict[tuple[str, str], list[list[str]]] = {}
     seen: set[tuple[str, str]] = set()
-    with open(source, encoding="utf-8") as handle:
+    with open_maybe_gzip(str(source)) as handle:
         for line in handle:
             cols = line.rstrip("\n").split("\t")
             if line.startswith("#") or len(cols) != 9:
@@ -149,7 +152,7 @@ def prepare_viral_gtf(
                 gene_rows.setdefault(key, []).append(cols)
     missing = seen - has_exon
     synth = {k: v for k, v in gene_rows.items() if k in missing}
-    with open(source, encoding="utf-8") as handle:
+    with open_maybe_gzip(str(source)) as handle:
         for line in handle:
             if line.startswith("#") or not line.strip() or prefix is None:
                 target.write(line)

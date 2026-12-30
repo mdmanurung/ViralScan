@@ -552,7 +552,11 @@ def _check_tsv_header(path: Path, required_cols: Iterable[str]) -> ValidationIss
 
 
 def _validate_bulk_run(
-    run_dir: Path, manifest: dict[str, Any], issues: list[ValidationIssue]
+    run_dir: Path,
+    manifest: dict[str, Any],
+    issues: list[ValidationIssue],
+    *,
+    verify_inputs: bool = True,
 ) -> dict[str, Any]:
     """Validate a completed ``viralscan bulk`` run directory."""
     complete_path = run_dir / RUN_COMPLETE
@@ -594,6 +598,23 @@ def _validate_bulk_run(
 
     raw_opts = manifest.get("options")
     opts = raw_opts if isinstance(raw_opts, dict) else {}
+    for req_key in ("schema_version", "viralscan_version", "modality", "options", "samples"):
+        if req_key not in manifest:
+            issues.append(
+                ValidationIssue(
+                    "error",
+                    "invalid_manifest",
+                    f"bulk run_manifest.json missing required field {req_key!r}",
+                    str(run_dir / RUN_MANIFEST),
+                )
+            )
+    if verify_inputs:
+        for opt_key in ("index", "transcripts", "gtf"):
+            val = opts.get(opt_key)
+            if val and not Path(str(val)).is_file():
+                issues.append(
+                    ValidationIssue("error", "missing_input", f"options.{opt_key}", str(val))
+                )
     evidence_on = bool(opts.get("evidence", False))
 
     required_files = (
@@ -671,7 +692,7 @@ def validate_run(run_dir: Path, verify_inputs: bool = True) -> dict[str, Any]:
             manifest = {}
 
     if manifest and manifest.get("modality") == "bulk":
-        return _validate_bulk_run(run_dir, manifest, issues)
+        return _validate_bulk_run(run_dir, manifest, issues, verify_inputs=verify_inputs)
 
     if manifest and manifest.get("schema_version") != SCHEMA_VERSION:
         issues.append(
@@ -706,6 +727,26 @@ def validate_run(run_dir: Path, verify_inputs: bool = True) -> dict[str, Any]:
     issues.extend(_sibling_manifest_issues(run_dir))
     issues.extend(_completion_issues(run_dir, manifest))
     issues.extend(_inventory_issues(run_dir))
+
+    # SAFE-4: recompute run_fingerprint from canonical manifest fields to catch tampering.
+    recorded_fp = manifest.get("run_fingerprint")
+    if (
+        isinstance(recorded_fp, str)
+        and recorded_fp
+        and isinstance(manifest.get("options"), dict)
+        and "derived_from" not in manifest
+    ):
+        from viralscan._internal.run_safety import _fingerprint
+
+        if _fingerprint(manifest) != recorded_fp:
+            issues.append(
+                ValidationIssue(
+                    "error",
+                    "run_fingerprint_mismatch",
+                    "run_manifest.json run_fingerprint does not match its hashed fields",
+                    str(manifest_path),
+                )
+            )
 
     # Wrong-typed sections are reported by the schema check above; here they are only skipped.
     def _section(name: str) -> dict[str, Any]:
@@ -746,7 +787,25 @@ def validate_run(run_dir: Path, verify_inputs: bool = True) -> dict[str, Any]:
     multimapping_enabled = bool(options.get("multimapping", True))
     h5ad_name = "adata_multimap.h5ad" if multimapping_enabled else "adata.h5ad"
     h5ads = sorted(p for p in run_dir.rglob(h5ad_name) if not is_posthoc(p, run_dir))
-    if not h5ads:
+    sample_dirs = sorted(
+        p.parent for p in run_dir.glob("*/config.yaml") if not is_posthoc(p, run_dir)
+    )
+    if sample_dirs:
+        from viralscan._internal.kb_outputs import KbCountOutputs
+
+        for sdir in sample_dirs:
+            kb_out = KbCountOutputs.from_config_output(sdir)
+            expected_h5ad = kb_out.adata_multimap if multimapping_enabled else kb_out.adata
+            if not expected_h5ad.is_file():
+                issues.append(
+                    ValidationIssue(
+                        "error",
+                        "missing_h5ad",
+                        f"Missing {h5ad_name} for sample {sdir.name}",
+                        str(sdir),
+                    )
+                )
+    elif not h5ads:
         issues.append(
             ValidationIssue("error", "missing_h5ad", f"No {h5ad_name} found", str(run_dir))
         )

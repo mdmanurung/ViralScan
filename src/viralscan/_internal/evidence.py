@@ -1489,28 +1489,25 @@ def _star_categories(
 def _split_by_category(bam: str, reference: str, work: Path) -> dict[str, Path]:
     """Indexed per-category BAMs of the reads aligned to *reference* (empty categories omitted).
 
-    minimap2 BAMs: category from each record's ``SA`` tag. STAR BAMs (target records carry
-    ``NH``>1 and no ``SA``): from the other records of the same read, see ``_star_categories``.
-    Memory is bounded by the target's multimapper QNAMEs; records stream through temp files.
+    Inspects both ``SA:Z:`` chimeric partner tags and all other BAM records sharing the same
+    ``(QNAME, is_read2)`` via :func:`_star_categories`, covering STAR ``NH>1`` records and
+    minimap2 ``--secondary=yes`` (``0x100``) secondary alignments alike (ARM-8).
+    Memory is bounded by the target's QNAMEs; records stream through temp files.
     """
     header = _run(["samtools", "view", "-H", bam], capture=True).decode()
     target = work / "target.sam"
     qnames = work / "multi_qnames.txt"
-    multi: set[tuple[str, bool]] = set()
-    saw_sa = False
+    target_keys: set[tuple[str, bool]] = set()
     with open(target, "w", encoding="utf-8") as dst:
         for line in view_lines(bam, region=reference):
             dst.write(line)
-            tags = line.split("\t")[11:]
-            saw_sa = saw_sa or any(t.startswith("SA:Z:") for t in tags)
-            if any(t.startswith("NH:i:") and int(t[5:]) > 1 for t in tags):
-                f = line.split("\t", 2)
-                multi.add((f[0], bool(int(f[1]) & 0x80)))
-    star = bool(multi) and not saw_sa
-    star_cat: dict[tuple[str, bool], str] = {}
-    if star:
-        qnames.write_text("".join(f"{q}\n" for q in sorted({q for q, _ in multi})))
-        star_cat = _star_categories(bam, reference, qnames, multi)
+            f = line.split("\t", 2)
+            target_keys.add((f[0], bool(int(f[1]) & 0x80)))
+    partner_cat: dict[tuple[str, bool], str] = {}
+    if target_keys:
+        qnames.write_text("".join(f"{q}\n" for q in sorted({q for q, _ in target_keys})))
+        partner_cat = _star_categories(bam, reference, qnames, target_keys)
+    _precedence = {"unique": 0, "other_virus": 1, "host_competing": 2}
     sams = {n: work / f"{n}.sam" for n in COVERAGE_CATEGORIES}
     counts = dict.fromkeys(COVERAGE_CATEGORIES, 0)
     with contextlib.ExitStack() as stack:
@@ -1520,11 +1517,11 @@ def _split_by_category(bam: str, reference: str, work: Path) -> dict[str, Path]:
         with open(target, encoding="utf-8") as src:
             for line in src:
                 f = line.split("\t", 2)
-                if star:
-                    cat = star_cat.get((f[0], bool(int(f[1]) & 0x80)), "unique")
-                else:
-                    sa = next((t[5:] for t in line.split("\t")[11:] if t.startswith("SA:Z:")), None)
-                    cat = _read_category(sa, reference)
+                key = (f[0], bool(int(f[1]) & 0x80))
+                p_cat = partner_cat.get(key, "unique")
+                sa = next((t[5:] for t in line.split("\t")[11:] if t.startswith("SA:Z:")), None)
+                sa_cat = _read_category(sa, reference)
+                cat = p_cat if _precedence[p_cat] >= _precedence[sa_cat] else sa_cat
                 handles[cat].write(line)
                 counts[cat] += 1
     paths: dict[str, Path] = {}
@@ -1726,7 +1723,7 @@ def plot_coverage_maps(
                     seqids = {reference, reference.split("|", 1)[-1]}
                     genes = work / "genes.gtf"
                     with (
-                        open(gtf, encoding="utf-8") as src,
+                        _open_maybe_gzip(gtf) as src,
                         open(genes, "w", encoding="utf-8") as dst,
                     ):
                         for line in src:
@@ -1793,7 +1790,7 @@ def resolve_reference_annotation(
     if is_viral_reference(target):
         seqids.add(target.split("|", 1)[-1])
     seen: set[str] = set()
-    with open(annotation_path, encoding="utf-8") as handle:
+    with _open_maybe_gzip(annotation_path) as handle:
         for line in handle:
             if not line.strip() or line.startswith("#"):
                 continue
@@ -2822,6 +2819,27 @@ def competitive_blast_identity(
             Path(sampling_manifest).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
     else:
         rows = [dict(row) for row in _parse_competitive_blast_output(stdout)]
+        # ARM-9: retain 0-hit sampled queries (including DUST-masked low-complexity reads)
+        # with blank hit columns so low_complexity_fraction measures all sampled reads.
+        seen_reads = {str(r["read"]) for r in rows}
+        for qid in query_sequences:
+            if qid not in seen_reads:
+                rows.append(
+                    {
+                        "read": qid,
+                        "top_viral_hit": "",
+                        "viral_identity": "",
+                        "viral_query_coverage": "",
+                        "viral_evalue": "",
+                        "viral_bitscore": "",
+                        "top_host_hit": "",
+                        "host_identity": "",
+                        "host_query_coverage": "",
+                        "host_evalue": "",
+                        "host_bitscore": "",
+                        "viral_minus_host_bitscore": "",
+                    }
+                )
     complexity: dict[str, str] = {}
     identifier = ""
     sequence: list[str] = []

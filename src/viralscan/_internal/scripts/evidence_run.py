@@ -396,11 +396,17 @@ def run_evidence(args: argparse.Namespace) -> None:
     if getattr(args, "review_candidates", False):
         from viralscan._internal.scripts.auto_evidence import review_candidates
 
+        out = Path(args.output or posthoc_dir(args.run_dir, "evidence", "review_candidates")).resolve()
+        try:
+            refuse_primary_tree(out)
+        except RunSafetyError as exc:
+            _die(str(exc))
+        args._posthoc_output = out
         config = RunConfig.load_here(Path(args.run_dir) / "config.yaml")
         review_candidates(
             Path(args.run_dir),
             config,
-            Path(args.output or posthoc_dir(args.run_dir, "evidence", "review_candidates")),
+            out,
             viral_fasta=getattr(args, "viral_fasta", None),
             host_fasta=getattr(args, "host_fasta", None),
         )
@@ -593,6 +599,39 @@ def run_evidence(args: argparse.Namespace) -> None:
                     f"Existing evidence target, method or run provenance does not match {out}; "
                     "use a fresh output directory. Existing outputs were preserved"
                 )
+            # ARM-10: remove stale optional artifacts from an earlier in-place run whose
+            # flags were dropped so _write_evidence_manifest does not hash leftover files.
+            import shutil
+
+            for stale_name in (
+                "blast_identity.tsv",
+                "blast_sampling.json",
+                "competitor_summary.tsv",
+                "competition_failure.txt",
+                "molecule_competition.tsv",
+                "read_verdicts.tsv.gz",
+                "competitive_host_target.fasta",
+                "competitive_reads.bam",
+                "competitive_reads.bam.bai",
+                "competitive_reads.umi_dedup.bam",
+                "competitive_reads.umi_dedup.bam.bai",
+                "competitive_reads.deduplicated.tagged.bam",
+                "competitive_reads.deduplicated.tagged.bam.bai",
+                "competitive_coverage.tsv",
+                "competitive_coverage.raw.tsv",
+                "competitive_coverage.deduplicated.tsv",
+                "competitive_qc.tsv",
+                "read_start_profile.tsv",
+                "viralscan_evidence.igv.xml",
+                "interpretation_flags.tsv",
+            ):
+                (out / stale_name).unlink(missing_ok=True)
+            for stale_html in out.glob("*.html"):
+                stale_html.unlink(missing_ok=True)
+            for stale_dir in ("blast", SPLICE_DIR):
+                cand = out / stale_dir
+                if cand.is_dir():
+                    shutil.rmtree(cand)
     out.mkdir(parents=True, exist_ok=True)
     if not config.index:
         _die("config.yaml has no kallisto index; exact read-lineage replay is impossible.")
@@ -948,12 +987,14 @@ def run_evidence(args: argparse.Namespace) -> None:
                 competition["summary"] = summary
             ambient = next((r for r in summary_rows if r["virus_name"] == target_label), None)
             # BLAST fractions divide by every sampled read, no-hit reads included (EVID-DECISIONS-01).
+            # ARM-9: read n_queried whenever blast_sampling.json records sampled reads, even if 0 hit.
             sampling_path = out / "blast_sampling.json"
-            n_queried = (
-                int(json.loads(sampling_path.read_text())["sampled_reads"])
-                if blast_rows and sampling_path.is_file()
-                else None
+            sampled_n = (
+                int(json.loads(sampling_path.read_text()).get("sampled_reads", 0))
+                if sampling_path.is_file()
+                else 0
             )
+            n_queried = sampled_n if sampled_n > 0 else None
             flag_rows = interpretation_flags(
                 [{"count_layer": "deduplicated", **r} for r in dedup_qc],
                 blast_rows,

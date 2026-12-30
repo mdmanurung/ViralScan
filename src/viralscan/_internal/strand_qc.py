@@ -127,8 +127,10 @@ def load_features(
     by_kind: dict[str, dict[str, list[tuple[int, int, str, str]]]] = defaultdict(
         lambda: defaultdict(list)
     )
+    from viralscan._internal.utils import open_maybe_gzip
+
     for path in gtf_paths:
-        with open(path, encoding="utf-8") as handle:
+        with open_maybe_gzip(str(path)) as handle:
             for line in handle:
                 if line.startswith("#"):
                     continue

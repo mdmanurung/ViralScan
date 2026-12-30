@@ -1016,8 +1016,12 @@ def load_called_cells(
     # space, which is uncorrected without -w (plan §6.3); the overlap below shows the effect.
     if not receipt:
         space = "unknown"  # runs before the receipt existed; see the overlap counts
+    elif receipt.get("count_layer") == "GeneFull.raw":
+        # ARM-2: two-step STARsolo with a barcode whitelist shares kb's barcode space;
+        # un-whitelisted runs (or older receipts without whitelist_corrected) remain "starsolo".
+        space = "kb" if receipt.get("whitelist_corrected") is True else "starsolo"
     else:
-        space = "starsolo" if receipt.get("count_layer") == "GeneFull.raw" else "kb"
+        space = "kb"
     info = {
         "called_cells_sha256": sha256_file(path),
         "n_called_cells": len(called),
@@ -1511,7 +1515,7 @@ def _best_scores_from_bam(bam: str) -> dict[str, dict[str, int]]:
     hits: dict[str, dict[str, int]] = {}
     for line in view_lines(bam):
         f = line.split("\t")
-        if int(f[1]) & 4:
+        if int(f[1]) & (4 | 0x800):
             continue
         score = int_tag(f, "AS", strict=True)
         if score is None:

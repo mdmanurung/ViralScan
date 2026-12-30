@@ -24,6 +24,7 @@ requirements:
     - python >=3.11,<3.13
     - pip
     - setuptools >=77.0
+    - wheel
   run:
     - python >=3.11,<3.13
     # external bioinformatics tools (provide the `kb`/`kallisto`/`bustools`/`STAR` and evidence/cell-calling binaries)

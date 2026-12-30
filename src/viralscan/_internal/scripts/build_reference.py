@@ -82,6 +82,10 @@ _ENSEMBL_FTP = "https://ftp.ensembl.org/pub/release-{release}/fasta/{species}/cd
 _ENSEMBL_GTF = "https://ftp.ensembl.org/pub/release-{release}/gtf/{species}/"
 
 
+class ReferenceBuildError(ViralScanError, RuntimeError):
+    """Raised when a reference download or index build step fails."""
+
+
 def _ensembl_release() -> int:
     """Return the current Ensembl release number.
 
@@ -93,7 +97,7 @@ def _ensembl_release() -> int:
         with urllib.request.urlopen(_ENSEMBL_VERSION_URL, timeout=15) as resp:  # noqa: S310
             return int(resp.read().strip())
     except Exception as exc:
-        raise RuntimeError(
+        raise ReferenceBuildError(
             f"Could not determine the current Ensembl release from {_ENSEMBL_VERSION_URL} "
             f"({exc}). Pin one explicitly with --ensembl-release N."
         ) from exc
@@ -1759,6 +1763,11 @@ def _run_kb_ref(cmd: list[str], out_dir: Path) -> dict[str, object]:
     }
 
 
+def _is_gzip_file(path: Path) -> bool:
+    with open(path, "rb") as fh:
+        return fh.read(2) == b"\x1f\x8b"
+
+
 def _prepare_genome_dlist(fasta: Path, genome_dlist: Path, out_dir: Path) -> Path:
     """Combine *fasta* and *genome_dlist* into one FASTA for ``kb ref --d-list`` (Q77).
 
@@ -1770,7 +1779,7 @@ def _prepare_genome_dlist(fasta: Path, genome_dlist: Path, out_dir: Path) -> Pat
     out = out_dir / "dlist_combined_genome.fa"
     with open(out, "wb") as dst:
         for src_path in (fasta, genome_dlist):
-            if src_path.suffix == ".gz":
+            if _is_gzip_file(src_path):
                 with gzip.open(src_path, "rb") as src:
                     shutil.copyfileobj(src, dst)
             else:
@@ -1817,12 +1826,13 @@ def _finish_reference_build(
             "-f1",
             str(out_dir / "cdna.fa"),
         ]
+        temp_dlist: Optional[Path] = None
         if genome_dlist:
-            dlist_arg = (
-                _prepare_genome_dlist(fasta, genome_dlist, out_dir)
-                if fasta.is_file() and genome_dlist.is_file()
-                else genome_dlist
-            )
+            if fasta.is_file() and genome_dlist.is_file():
+                temp_dlist = _prepare_genome_dlist(fasta, genome_dlist, out_dir)
+                dlist_arg = temp_dlist
+            else:
+                dlist_arg = genome_dlist
             command.extend(["--d-list", str(dlist_arg)])
         command.extend([str(fasta), str(gtf)])
         try:
@@ -1841,6 +1851,9 @@ def _finish_reference_build(
         except subprocess.CalledProcessError as exc:
             log.error("kb ref failed (exit %d); FASTA and GTF are still available.", exc.returncode)
             raise
+        finally:
+            if temp_dlist is not None:
+                temp_dlist.unlink(missing_ok=True)
     record_reference_build(
         manifest,
         fasta=fasta,
@@ -1917,7 +1930,12 @@ def build_combined_reference(
     # Late import to avoid circular dependency at module load time.
     from viralscan._internal.scripts.ncbi_fetch import fetch_reference as _ncbi_fetch
 
-    virus_accessions = list(virus_accessions)
+    # API-2: accept a bare accession string without splitting it into single characters.
+    virus_accessions = (
+        [virus_accessions] if isinstance(virus_accessions, str) else list(virus_accessions)
+    )
+    if not virus_accessions and not include_anellovirus:
+        raise ValueError("virus_accessions must be non-empty unless include_anellovirus=True")
     out_dir = Path(output if output is not None else out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     genome_dlist_path = Path(genome_dlist) if genome_dlist else None
@@ -1934,14 +1952,22 @@ def build_combined_reference(
         host_species, out_dir / "host", cache_dir=cache_dir, ensembl_release=ensembl_release
     )
 
-    log.info("Step 2/5  Fetching %d viral accessions from NCBI …", len(virus_accessions))
-    viral_fasta_path, viral_gtf_path = _ncbi_fetch(
-        virus_accessions,
-        out_dir=out_dir / "viral",
-        email=email,
-        api_key=api_key,
-        cache_dir=ncbi_cache,
-    )
+    if virus_accessions:
+        log.info("Step 2/5  Fetching %d viral accessions from NCBI …", len(virus_accessions))
+        viral_fasta_path, viral_gtf_path = _ncbi_fetch(
+            virus_accessions,
+            out_dir=out_dir / "viral",
+            email=email,
+            api_key=api_key,
+            cache_dir=ncbi_cache,
+        )
+    else:
+        log.info("Step 2/5  No extra --virus-accessions; building host + anellovirus panel …")
+        (out_dir / "viral").mkdir(parents=True, exist_ok=True)
+        viral_fasta_path = out_dir / "viral" / "viral.fa"
+        viral_gtf_path = out_dir / "viral" / "viral.gtf"
+        viral_fasta_path.write_text("", encoding="utf-8")
+        viral_gtf_path.write_text("", encoding="utf-8")
 
     if include_anellovirus:
         from viralscan._internal.anellovirus import load_accession_table as _load_anello_table
@@ -1957,7 +1983,9 @@ def build_combined_reference(
 
         anello_rows = _load_anello_table()
         all_anello_accs = {row["accession"].strip() for row in anello_rows}
-        new_anello = sorted(all_anello_accs - set(virus_accessions))
+        # REF-3: deduplicate by base accession (ignoring .N version mismatch).
+        seen_base = {normalise_accession(a) for a in virus_accessions}
+        new_anello = sorted(a for a in all_anello_accs if normalise_accession(a) not in seen_base)
         anello_cache = ncbi_cache if ncbi_cache is not None else _NCBI_DEFAULT_CACHE
 
         log.info(
@@ -1966,16 +1994,27 @@ def build_combined_reference(
         )
 
         anello_failures: list[str] = []
-        with open(viral_fasta_path, "a") as _anello_fh:
+        with (
+            open(viral_fasta_path, "a", encoding="utf-8") as _anello_fh,
+            open(viral_gtf_path, "a", encoding="utf-8") as _anello_gtf_fh,
+        ):
             for i, acc in enumerate(new_anello, 1):
                 if i % 250 == 0:
                     log.info("  Anellovirus fetch progress: %d / %d", i, len(new_anello))
                 try:
-                    fasta_p, _ = _fetch_one(acc, anello_cache, email, api_key)
+                    fasta_p, gtf_p = _fetch_one(acc, anello_cache, email, api_key)
                     text = fasta_p.read_text()
                     if text and not text.endswith("\n"):
                         text += "\n"
                     _anello_fh.write(text)
+                    # REF-3: preserve fetched NCBI GTFs so uncatalogued anelloviruses
+                    # retain real CDS structure instead of falling back to placeholders.
+                    if gtf_p is not None and gtf_p.is_file():
+                        gtf_text = gtf_p.read_text()
+                        if gtf_text.strip():
+                            if not gtf_text.endswith("\n"):
+                                gtf_text += "\n"
+                            _anello_gtf_fh.write(gtf_text)
                 except _NCBIFetchError as exc:
                     anello_failures.append(f"{acc}: {exc}")
 
@@ -2816,23 +2855,31 @@ def build_ref_main(args: argparse.Namespace) -> None:
 
     reference_panel = getattr(args, "reference_panel", None)
     if reference_panel == "anellovirus":
+        explicit_accessions = getattr(args, "virus_accessions", None)
         bundled_fasta: Optional[Path] = None
-        from viralscan._internal.data_fetch import (
-            ViralScanDataError as _DataError,
-        )
-        from viralscan._internal.data_fetch import (
-            bundled_anellovirus_fasta,
-        )
+        if not explicit_accessions:
+            from viralscan._internal.data_fetch import (
+                ViralScanDataError as _DataError,
+            )
+            from viralscan._internal.data_fetch import (
+                bundled_anellovirus_fasta,
+            )
 
-        try:
-            bundled_fasta = bundled_anellovirus_fasta(getattr(args, "cache_dir", None))
-            log.info("Using bundled anellovirus FASTA from the panel cache: %s", bundled_fasta)
-        except _DataError as exc:
-            log.info("Bundled FASTA not available (%s); falling back to NCBI download.", exc)
+            try:
+                bundled_fasta = bundled_anellovirus_fasta(getattr(args, "cache_dir", None))
+                log.info("Using bundled anellovirus FASTA from the panel cache: %s", bundled_fasta)
+            except _DataError as exc:
+                log.info("Bundled FASTA not available (%s); falling back to NCBI download.", exc)
+        else:
+            log.info(
+                "Explicit --virus-accessions supplied (%d); fetching requested accessions instead "
+                "of the full bundled anellovirus FASTA.",
+                len(explicit_accessions),
+            )
         try:
             result = build_anellovirus_reference(
                 out_dir=args.output,
-                accessions=getattr(args, "virus_accessions", None),
+                accessions=explicit_accessions,
                 mask=not getattr(args, "no_mask", False),
                 cluster=getattr(args, "cluster", False),
                 email=getattr(args, "ncbi_email", None),

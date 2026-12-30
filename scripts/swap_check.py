@@ -100,9 +100,11 @@ def _read_barcodes(path: Path, skip_header: bool = False) -> set[str]:
 
 def load_run(run_dir: Path) -> dict[str, Any]:
     """Per-virus viral barcodes (`called`, `noncalled`) and the non-called universe of one run."""
+    from viralscan._internal.kb_outputs import KbCountOutputs
+
     per_cell = run_dir / "results" / "per_cell_viral.tsv"
     called_file = run_dir / "results" / "called_cells.tsv"
-    barcodes_file = run_dir / "kb-python" / "counts_unfiltered" / "cells_x_genes.barcodes.txt"
+    barcodes_file = KbCountOutputs.from_config_output(run_dir).barcodes
     for needed in (per_cell, called_file, barcodes_file):
         if not needed.is_file():
             raise FileNotFoundError(
@@ -213,7 +215,7 @@ def load_molecule_keys(run_dir):
     identity = load_run_identity(run_dir)
     if identity is None:
         return {"status": "not_assessed", "reason_codes": "identity_missing"}
-    config = RunConfig.from_yaml(Path(run_dir) / "config.yaml")
+    config = RunConfig.load_here(Path(run_dir) / "config.yaml")
     transcripts, t2g = load_transcripts(str(kb.transcripts_txt), config.transcripts)
     genes = kb.genes.read_text().splitlines()
     ec_map = read_ec(str(kb.ec), transcripts, t2g, genes)
