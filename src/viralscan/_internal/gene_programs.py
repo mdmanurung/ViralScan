@@ -872,10 +872,11 @@ def call_cell_programme(
         )
         return lat_veto if real else 0
 
-    calls: list[dict[str, Any]] = []
-    for cell in indices:
-        prod, lat, lat_veto, ie_only = _breadths(unique_matrix, cell)
-        lat_veto = _tested_veto_breadth(lat_veto, unique_matrix, cell, virus_totals)
+    def _score_layer(
+        matrix: sparse.csr_matrix, cell: int, totals: Any
+    ) -> tuple[int, int, str]:
+        prod, lat, lat_veto, ie_only = _breadths(matrix, cell)
+        lat_veto = _tested_veto_breadth(lat_veto, matrix, cell, totals)
         state = _decide(
             prod,
             lat,
@@ -886,27 +887,22 @@ def call_cell_programme(
             absence_assessable,
             lat_veto,
         )
+        if state not in STATES:
+            raise ValueError(f"_decide returned {state!r}, not one of {sorted(STATES)}")
+        return prod, lat, state
 
-        sel_prod = sel_lat = sel_state = None
+    calls: list[dict[str, Any]] = []
+    for cell in indices:
+        prod, lat, state = _score_layer(unique_matrix, cell, virus_totals)
+        sel_prod: int | None
+        sel_lat: int | None
+        sel_state: str | None
         if selected_matrix is not None:
-            sel_prod, sel_lat, sel_lat_veto, sel_ie_only = _breadths(selected_matrix, cell)
-            sel_lat_veto = _tested_veto_breadth(
-                sel_lat_veto, selected_matrix, cell, selected_virus_totals
+            sel_prod, sel_lat, sel_state = _score_layer(
+                selected_matrix, cell, selected_virus_totals
             )
-            sel_state = _decide(
-                sel_prod,
-                sel_lat,
-                min_breadth,
-                latency_observable,
-                latent_min_breadth,
-                sel_ie_only,
-                absence_assessable,
-                sel_lat_veto,
-            )
-
-        for decided in (state, sel_state):
-            if decided is not None and decided not in STATES:
-                raise ValueError(f"_decide returned {decided!r}, not one of {sorted(STATES)}")
+        else:
+            sel_prod = sel_lat = sel_state = None
         calls.append(
             {
                 "state": state,
@@ -1000,40 +996,31 @@ def summarise_programs(
     for virus in ordered:
         group = groups.get(virus)
         info = facts.get(virus)
+        caveats: list[str] = []
         if info is None:
             completeness = "not_applicable"
             observable = False
-            caveat = "no programme model defined for this virus"
+            caveats.append("no programme model defined for this virus")
         else:
             completeness = info["panel_completeness"]
             observable = info["latency_observable"]
-            caveat = (
-                ""
-                if completeness == "complete"
-                else (
+            if completeness != "complete":
+                caveats.append(
                     "panel_completeness=partial: the latency anchor set is too thin to "
                     "support an absence claim, so 'latent' is unreachable for this virus"
                 )
-            )
             uncertain = info.get("capture_uncertain")
             if uncertain:  # PLAN AUD-17, M-02
-                caveat = "; ".join(
-                    filter(
-                        None,
-                        [
-                            caveat,
-                            "polyA capture is not established for catalogue marker(s) "
-                            f"{', '.join(uncertain)}, so no reads on them is not evidence "
-                            "that the transcript is absent"
-                            + (
-                                "; a productive marker is affected, so the absence-based states "
-                                "(reactivating, latent) are not called and read indeterminate"
-                                if info.get("capture_uncertain_productive")
-                                else ""
-                            ),
-                        ],
-                    )
+                caveats.append(
+                    "polyA capture is not established for catalogue marker(s) "
+                    f"{', '.join(uncertain)}, so no reads on them is not evidence "
+                    "that the transcript is absent"
                 )
+                if info.get("capture_uncertain_productive"):
+                    caveats.append(
+                        "a productive marker is affected, so the absence-based states "
+                        "(reactivating, latent) are not called and read indeterminate"
+                    )
         res = (marker_resolution or {}).get(virus)
         n_res = res["resolved"] if res else None
         n_unres = res["unresolved"] if res else None
@@ -1042,35 +1029,24 @@ def summarise_programs(
         absence_ok = absence_ok and not bool(info and info.get("capture_uncertain_productive"))
         if info is not None and res and n_unres:
             n_cat = res["resolved"] + res["unresolved"]
-            caveat = "; ".join(
-                filter(
-                    None,
-                    [
-                        caveat,
-                        ""
-                        if absence_ok or not n_res or info.get("capture_uncertain_productive")
-                        else "productive catalogue markers are unresolved, so the absence-based "
-                        "states (reactivating, latent) are not called and read indeterminate",
-                        f"none of {n_cat} catalogue markers resolved against this index "
-                        "(reference and catalogue disagree), so no programme could be assessed"
-                        if not n_res
-                        else f"{n_unres} of {n_cat} catalogue markers did not resolve against "
-                        "this index; calls use the reduced marker set and panel_completeness "
-                        "describes the catalogue, not this index",
-                    ],
+            if not (absence_ok or not n_res or info.get("capture_uncertain_productive")):
+                caveats.append(
+                    "productive catalogue markers are unresolved, so the absence-based "
+                    "states (reactivating, latent) are not called and read indeterminate"
                 )
+            caveats.append(
+                f"none of {n_cat} catalogue markers resolved against this index "
+                "(reference and catalogue disagree), so no programme could be assessed"
+                if not n_res
+                else f"{n_unres} of {n_cat} catalogue markers did not resolve against "
+                "this index; calls use the reduced marker set and panel_completeness "
+                "describes the catalogue, not this index"
             )
         if group is None:
             if info is not None and not (res and not n_res and n_unres):
-                caveat = "; ".join(
-                    filter(
-                        None,
-                        [
-                            caveat,
-                            "detected by layer 1 but no catalogue marker carried uniquely-"
-                            "placing molecules, so no programme could be assessed",
-                        ],
-                    )
+                caveats.append(
+                    "detected by layer 1 but no catalogue marker carried uniquely-"
+                    "placing molecules, so no programme could be assessed"
                 )
             counts: dict[str, int] = {}
             n_total = 0
@@ -1120,7 +1096,7 @@ def summarise_programs(
                 "productive_min_molecules": productive_min_molecules,
                 "n_markers_resolved": n_res,
                 "n_markers_unresolved": n_unres,
-                "caveat": caveat,
+                "caveat": "; ".join(caveats),
             }
         )
     # ``columns=`` keeps the schema when no virus was detected (PROGRAMS-EMPTY-01).
