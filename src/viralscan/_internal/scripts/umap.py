@@ -6,7 +6,6 @@ the viral load has been detected in that single cell.
 
 # Importing packages
 import csv
-import logging
 import os
 import warnings
 from pathlib import Path
@@ -35,11 +34,9 @@ from viralscan._internal.figure_style import (
     house_rc_context,
     style_axes,
 )
-from viralscan._internal.kb_outputs import KbCountOutputs
 from viralscan._internal.multimapping import select_detection_matrix
 from viralscan._internal.outputs import V3Outputs, found_genes_path
 from viralscan._internal.run_context import RunContext
-from viralscan._internal.runconfig import RunConfig
 from viralscan._internal.scautoqc import add_scautoqc
 from viralscan._internal.utils import infected_masks, setup_script_logging, virus_molecules_per_cell
 from viralscan._internal.virus_catalog import merged_name_map

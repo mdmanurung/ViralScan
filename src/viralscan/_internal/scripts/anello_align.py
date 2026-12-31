@@ -16,7 +16,7 @@ import shutil
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from viralscan._internal.sam import view_lines
 from viralscan._internal.fasta_reader import iter_fasta
@@ -33,6 +33,7 @@ from viralscan._internal.anello_align import (
 )
 from viralscan._internal.chemistry import cb_umi_geometry, onlist_path_or_none
 from viralscan._internal.run_context import RunContext
+from viralscan._internal.star_hostvirus import star_version
 from viralscan._internal.star_run import plain_whitelist, run_star, starsolo_barcode_args
 
 log = logging.getLogger(__name__)
@@ -56,12 +57,6 @@ def _alignments(bam: Path) -> Iterator[Alignment]:
         a = parse_sam_line(line)
         if a is not None:
             yield a
-
-
-def _star_version() -> str:
-    return subprocess.run(
-        ["STAR", "--version"], capture_output=True, text=True, check=True
-    ).stdout.strip()
 
 
 def _run_star(cmd: list[str], work: Path, cb_len: int) -> None:
@@ -103,7 +98,7 @@ def run(ctx: RunContext, identity_tsv: str, done_path: str) -> None:
     acc_rows = accession_metrics(_alignments(bam), lengths)
     molecules = virus_molecules(_alignments(bam), acc_to_virus)
     meta = {
-        "star_version": _star_version(),
+        "star_version": star_version(),
         "anello_index": str(index),
         "n_contigs": len(lengths),
         "barcode_list": whitelist or "none (uncorrected)",

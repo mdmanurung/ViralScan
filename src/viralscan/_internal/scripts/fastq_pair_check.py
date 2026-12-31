@@ -7,15 +7,15 @@ R2 silently drops reads. This rule counts both raw inputs (no dependency on
 An old run resumed after its FASTQs were deleted records ``"pairs": null``.
 """
 
-import gzip
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from viralscan._internal.utils import open_maybe_gzip
+
 
 def _count_reads(path: str | Path) -> int:
-    opener = gzip.open if str(path).endswith(".gz") else open
-    with opener(path, "rt") as fh:
+    with open_maybe_gzip(path, "rt") as fh:
         n_lines = sum(1 for _ in fh)  # constant memory
     if n_lines % 4:
         raise ValueError(f"{path} has {n_lines} lines, not a multiple of 4: truncated FASTQ")

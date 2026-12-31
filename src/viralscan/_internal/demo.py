@@ -19,10 +19,10 @@ from pathlib import Path
 from typing import Any
 
 from viralscan import __version__
+from viralscan._internal.manifest_io import sha256_file
 from viralscan._internal.run_safety import RunSafetyError, require_fresh_output
 from viralscan._internal.validation import missing_tools, tool_path
 
-DEFAULT_OUTPUT = "viralscan_demo"
 DEMO_INPUTS = ("R1.fastq", "R2.fastq", "transcripts.fasta", "t2g.txt", "viral.gtf")
 REPORT = "demo_report.json"
 EXIT_TOOLS = 2
@@ -70,10 +70,10 @@ def output_digests(run: Path) -> dict[str, str]:
     digests: dict[str, str] = {}
     combined = run / "combined_summary.tsv"
     if combined.is_file():
-        digests["combined_summary.tsv"] = hashlib.sha256(combined.read_bytes()).hexdigest()
+        digests["combined_summary.tsv"] = sha256_file(combined)
     for path in sorted((sample / "results").iterdir()):
         if path.is_file() and path.suffix in {".tsv", ".txt"}:
-            digests[f"results/{path.name}"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            digests[f"results/{path.name}"] = sha256_file(path)
     summary = (sample / "summary.txt").read_text(encoding="utf-8").splitlines(keepends=True)
     kept = "".join(line for line in summary if not line.startswith("Runtime:"))
     digests["summary.txt"] = hashlib.sha256(kept.encode("utf-8")).hexdigest()

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from viralscan._internal.chemistry import cb_umi_geometry, onlist_path_or_none
+from viralscan._internal.manifest_io import resolve_manifest_dir, sha256_file, write_json_atomic
 from viralscan._internal.sam import tag_value, view_fields
 from viralscan._internal.star_run import (
     SOLO_STRAND,
@@ -32,6 +33,7 @@ from viralscan._internal.star_run import (
     run_star,
     starsolo_barcode_args,
 )
+from viralscan._internal.utils import write_tsv
 
 #: ``--genomeSAindexNbases 14`` is STAR's value for a 3 Gb genome (the host filter
 #: index uses it too). ``--genomeChrBinNbits 15``: with ~2,500 contigs STAR's
@@ -330,7 +332,6 @@ def write_index_manifest(
     ``viral_genes_cds_only`` ...) plus the optional kb t2g comparison.
     """
     from viralscan import __version__
-    from viralscan._internal.run_safety import sha256_file
 
     if set(inputs) != set(_INPUT_KEYS):
         raise ValueError(f"inputs must have exactly the keys {_INPUT_KEYS}, got {sorted(inputs)}")
@@ -350,11 +351,7 @@ def write_index_manifest(
         "ram_bytes": ram_bytes,
         "viral_gtf_prep": viral_gtf_prep or {},
     }
-    path = Path(index_dir) / INDEX_MANIFEST
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    tmp.replace(path)
-    return path
+    return write_json_atomic(Path(index_dir) / INDEX_MANIFEST, manifest)
 
 
 def resolve_index_dir(index_dir: str | Path) -> Path:
@@ -363,13 +360,7 @@ def resolve_index_dir(index_dir: str | Path) -> Path:
     ``viralscan build star-index -o DIR`` writes ``star_hostvirus_index.json`` into
     ``DIR/index/``; callers may pass either ``DIR`` or ``DIR/index``.
     """
-    path = Path(index_dir)
-    if (path / INDEX_MANIFEST).is_file():
-        return path
-    nested = path / "index"
-    if (nested / INDEX_MANIFEST).is_file():
-        return nested
-    return path
+    return resolve_manifest_dir(index_dir, INDEX_MANIFEST)
 
 
 def read_index_manifest(index_dir: str | Path) -> dict[str, Any]:
@@ -714,12 +705,7 @@ def summarise_by_virus(
 
 def write_summary(rows: Sequence[dict[str, object]], path: str | Path) -> Path:
     """Write ``summarise_by_virus`` rows as a TSV with the STAR_SUMMARY_COLUMNS header."""
-    path = Path(path)
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        w = csv.DictWriter(handle, fieldnames=STAR_SUMMARY_COLUMNS, delimiter="\t")
-        w.writeheader()
-        w.writerows(rows)
-    return path
+    return write_tsv(path, rows, STAR_SUMMARY_COLUMNS, lineterminator="\r\n")
 
 
 def prune_to_viral(bam: str | Path, samtools: str = "samtools") -> Path:

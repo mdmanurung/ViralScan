@@ -41,7 +41,6 @@ from typing import TypedDict
 
 import numpy as np
 
-from viralscan._internal.defaults import DEFAULTS
 from viralscan.errors import ViralScanError
 from viralscan._internal.outputs import analysis_genes_path
 from viralscan._internal.utils import open_maybe_gzip, strip_gem_group

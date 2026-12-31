@@ -32,15 +32,6 @@ from viralscan._internal.contract import (  # noqa: F401  (re-exported)
 POSTHOC_DIRNAME = "posthoc"
 INTERMEDIATE_DIRNAME = "intermediate"
 INTERMEDIATE_SUBDIRS = ("kb-python", "read_filtered", "host_filtered", "star_hostvirus")
-POSTHOC_SUBDIRS = {
-    "programs": "programs",
-    "hostresponse": "hostresponse",
-    "enrichment": "enrichment",
-    "evidence": "evidence",
-    "discovery": "discovery",
-    "translated": "translated",
-    "host_loss": "host_loss",
-}
 ANALYSIS_GENES = "results/analysis_genes.txt"  # v1/v2: log/analysis.txt
 FOUND_GENES = "results/found_genes.txt"  # v1/v2: log/found_genes.txt
 

@@ -558,10 +558,11 @@ def refusal_reasons(rec: kbparams.KbRecommendation, pilot_ran: bool) -> list[str
 
 def sha256_decompressed(path: Path) -> tuple[str, int]:
     """``(sha256 of the decompressed bytes, line count)``; plain files are read as they are."""
+    from viralscan._internal.utils import open_maybe_gzip
+
     digest = hashlib.sha256()
     lines = 0
-    opener = gzip.open if str(path).endswith(".gz") else open
-    with opener(path, "rb") as fh:
+    with open_maybe_gzip(path, "rb") as fh:
         while chunk := fh.read(1 << 20):
             digest.update(chunk)
             lines += chunk.count(b"\n")

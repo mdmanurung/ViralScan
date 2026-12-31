@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any, Union
@@ -56,10 +56,14 @@ _INDEX_VIRAL_FASTA_CANDIDATES: tuple[tuple[str, ...], ...] = (
 )
 
 
-def default_viral_fasta_for_index(index_path: str | os.PathLike[str]) -> Path | None:
+def default_viral_fasta_for_index(
+    index_path: str | os.PathLike[str],
+    *,
+    candidates: Sequence[tuple[str, ...]] = _INDEX_VIRAL_FASTA_CANDIDATES,
+) -> Path | None:
     """Locate a viral-only FASTA written beside *index_path*, or ``None`` if none exists."""
     index_dir = Path(index_path).resolve().parent
-    for parts in _INDEX_VIRAL_FASTA_CANDIDATES:
+    for parts in candidates:
         candidate = index_dir.joinpath(*parts)
         if candidate.is_file():
             return candidate

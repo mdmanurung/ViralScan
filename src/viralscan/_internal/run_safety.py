@@ -27,6 +27,10 @@ from viralscan._internal.manifest_io import (
     RUN_MANIFEST as RUN_MANIFEST,
 )
 from viralscan._internal.manifest_io import (
+    pid_alive,
+    write_json_atomic,
+)
+from viralscan._internal.manifest_io import (
     record_manifest_block as record_manifest_block,
 )
 from viralscan._internal.manifest_io import (
@@ -41,6 +45,7 @@ from viralscan._internal.utils import split_comma_paths
 from viralscan.errors import ViralScanError
 
 log = logging.getLogger(__name__)
+_pid_alive = pid_alive
 
 
 def run_in_group(
@@ -383,12 +388,7 @@ def write_run_complete(run_root: Path) -> None:
 
     run_root = Path(run_root)
     write_layout_docs(run_root)  # README.txt files + results/artifact_inventory.json per sample
-    staging = run_root / f".{RUN_COMPLETE}.tmp"
-    staging.write_text(
-        json.dumps(build_run_complete(run_root), indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    staging.replace(run_root / RUN_COMPLETE)
+    write_json_atomic(run_root / RUN_COMPLETE, build_run_complete(run_root))
     write_combined_summary(run_root)
 
 
@@ -524,16 +524,6 @@ def record_strand_inference(output_dir: Path, sample: str, block: dict[str, Any]
 def _is_litter(path: Path) -> bool:
     """Our own bookkeeping: the run lock and ``.<name>.tmp`` staging files left by a crash."""
     return path.name == LOCK_NAME or (path.name.startswith(".") and path.name.endswith(".tmp"))
-
-
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
 
 
 def acquire_run_lock(output_dir: Path) -> None:

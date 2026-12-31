@@ -13,12 +13,12 @@ from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
-import numpy.typing as npt
 import pandas as pd
-from scipy.stats import false_discovery_control, fisher_exact
+from scipy.stats import fisher_exact
 
 from viralscan._internal.runconfig import RunConfig
 from viralscan._internal.utils import (
+    bh_adjust,
     infected_masks,
     resolve_count_matrix,
     strip_gem_group,
@@ -27,15 +27,7 @@ from viralscan._internal.utils import (
 
 log = logging.getLogger("viralscan")
 
-
-def _bh_adjust(pvals: list[float] | npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """Benjamini-Hochberg correction over finite p-values, preserving NaN entries."""
-    arr = np.asarray(pvals, dtype=float)
-    out = np.full(arr.shape, np.nan, dtype=float)
-    finite = np.isfinite(arr)
-    if np.any(finite):
-        out[finite] = false_discovery_control(arr[finite], method="bh")
-    return out
+_bh_adjust = bh_adjust
 
 
 def cell_type_enrichment(

@@ -12,6 +12,11 @@ def cigar_ops(cigar: str) -> list[tuple[int, str]]:
     return [(int(n), op) for n, op in CIGAR_RE.findall(cigar)]
 
 
+def cigar_ref_span(cigar: str) -> int:
+    """Reference bases consumed by *cigar* (``M``, ``D``, ``N``, ``=``, ``X``)."""
+    return sum(n for n, op in cigar_ops(cigar) if op in "MDN=X")
+
+
 def tag_value(fields: list[str], prefix: str) -> str | None:
     """Text after the first optional tag that starts with *prefix* (e.g. ``"NH:i:"``)."""
     for tag in fields[11:]:

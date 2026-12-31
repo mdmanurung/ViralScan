@@ -17,9 +17,10 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.stats import false_discovery_control, fisher_exact
+from scipy.stats import fisher_exact
 
 from viralscan._internal.constants import SIBLING_VIRUS_PAIRS
+from viralscan._internal.utils import bh_adjust
 
 log = logging.getLogger("viralscan")
 
@@ -114,37 +115,22 @@ def select_coinfection_viruses(
     return selected, bleed_flagged
 
 
-def _bh_adjust_with_nan(pvals: np.ndarray) -> np.ndarray:
-    """Benjamini-Hochberg FDR over finite p-values, preserving NaN entries."""
-    out = np.full(len(pvals), np.nan, dtype=float)
-    finite = np.isfinite(pvals)
-    if np.any(finite):
-        out[finite] = false_discovery_control(pvals[finite], method="bh")
-    return out
-
-
 def _packaged_taxonomy() -> dict[str, tuple[str, str]]:
     """Map virus display/species names to ``(genus, family)`` from packaged reference tables."""
-    from viralscan._internal.virus_catalog import load_catalogue
+    from viralscan._internal.virus_catalog import load_catalogue, taxonomy_by_taxid
 
-    data_dir = Path(__file__).resolve().parents[1] / "data"
     tax_by_taxid: dict[str, tuple[str, str]] = {}
     out: dict[str, tuple[str, str]] = {}
-
-    tax_path = data_dir / "virus_taxonomy.tsv"
-    if tax_path.is_file():
-        df = pd.read_csv(tax_path, sep="\t", dtype=str).fillna("")
-        for _, r in df.iterrows():
-            pair = (r.get("genus", "").strip(), r.get("family", "").strip())
-            if not any(pair):
-                continue
-            tid = r.get("taxid", "").strip()
-            if tid:
-                tax_by_taxid[tid] = pair
-            for col in ("name", "species"):
-                nm = r.get(col, "").strip()
-                if nm:
-                    out[nm] = pair
+    for tid, r in taxonomy_by_taxid().items():
+        pair = ((r.get("genus") or "").strip(), (r.get("family") or "").strip())
+        if not any(pair):
+            continue
+        if tid.strip():
+            tax_by_taxid[tid.strip()] = pair
+        for col in ("name", "species"):
+            nm = (r.get(col) or "").strip()
+            if nm:
+                out[nm] = pair
 
     for row in load_catalogue():
         tid = str(row.get("taxid", "")).strip()
@@ -349,7 +335,7 @@ def coinfection_pairs(
         )
 
     result = pd.DataFrame(rows)
-    result["padj"] = _bh_adjust_with_nan(result["pvalue"].to_numpy(dtype=float))
+    result["padj"] = bh_adjust(result["pvalue"].to_numpy(dtype=float))
     return (
         result[PAIR_COLUMNS]
         .sort_values(

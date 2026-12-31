@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 from viralscan._internal.chemistry import cb_umi_geometry
-from viralscan._internal.utils import strip_gem_group
+from viralscan._internal.utils import is_gzip_file, strip_gem_group
 
 log = logging.getLogger(__name__)
 
@@ -75,16 +75,6 @@ def starsolo_barcode_args(technology: str, whitelist: str | Path | None) -> list
     ]
 
 
-def _is_gzip_file(path: Path) -> bool:
-    if str(path).endswith(".gz"):
-        return True
-    try:
-        with path.open("rb") as fh:
-            return fh.read(2) == b"\x1f\x8b"
-    except OSError:
-        return False
-
-
 def _plain_whitelist_needs_normalization(path: Path) -> bool:
     """True if a plain-text whitelist contains GEM suffixes (-N), CRLF, whitespace, or blanks."""
     prev_newline = True
@@ -114,7 +104,7 @@ def plain_whitelist(
     if not whitelist or whitelist == "None":
         return whitelist
     src = Path(whitelist)
-    gzipped = _is_gzip_file(src)
+    gzipped = is_gzip_file(src, check_suffix=True)
     if not gzipped and (not src.is_file() or not _plain_whitelist_needs_normalization(src)):
         return whitelist
     work_dir.mkdir(parents=True, exist_ok=True)

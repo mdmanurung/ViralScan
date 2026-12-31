@@ -26,7 +26,6 @@ other than 1 is refused, as the tool's own docs ask of consumers.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import platform
@@ -44,6 +43,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from viralscan._internal import chemistry
+from viralscan._internal.manifest_io import sha256_file
 from viralscan.errors import ViralScanError
 
 ENV_BIN = "VIRALSCAN_TCHEM"
@@ -415,7 +415,7 @@ def install_tchem(
             urllib.request.urlretrieve(url, archive)  # nosec B310 - fixed pinned GitHub release URL
         except (OSError, urllib.error.URLError) as exc:
             raise ViralScanError(f"Failed to download {url}: {exc}") from exc
-        got = hashlib.sha256(archive.read_bytes()).hexdigest()
+        got = sha256_file(archive)
         if got != expected:
             raise ViralScanError(f"{asset}: sha256 {got} does not match pinned {expected}.")
         if not hasattr(tarfile, "data_filter"):

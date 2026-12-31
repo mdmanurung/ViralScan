@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import asdict, dataclass, field
-from typing import IO, Any, Optional
+from typing import Any, Optional
 
 from viralscan._internal.utils import open_maybe_gzip, strip_gem_group
 from viralscan.errors import ViralScanError
@@ -203,13 +203,9 @@ def kb_whitelist_arg(technology: str, whitelist: Optional[str]) -> str:
     return "None" if chem is not None and chem.onlist is None else ""
 
 
-def _open(path: str) -> IO[str]:
-    return open_maybe_gzip(path)
-
-
 def sample_r1(path: str, n: int = SAMPLE_READS) -> list[str]:
     seqs: list[str] = []
-    with _open(path) as fh:
+    with open_maybe_gzip(path) as fh:
         for i, line in enumerate(fh):
             if i % 4 == 1:
                 seqs.append(line.strip())
@@ -236,7 +232,7 @@ def match_rates(samples: list[list[str]], lists: dict[str, str]) -> list[dict[st
     rates: list[dict[str, float]] = [{} for _ in samples]
     for label, path in lists.items():
         cb_len = 0
-        with _open(path) as fh:
+        with open_maybe_gzip(path) as fh:
             for line in fh:
                 bc = _barcode(line)
                 if bc:
@@ -249,7 +245,7 @@ def match_rates(samples: list[list[str]], lists: dict[str, str]) -> list[dict[st
         counts = [Counter(s[:cb_len] for s in seqs if len(s) >= cb_len) for seqs in samples]
         hits = [0] * len(samples)
         seen: set[str] = set()
-        with _open(path) as fh:
+        with open_maybe_gzip(path) as fh:
             for line in fh:
                 bc = _barcode(line)
                 if not bc or bc in seen:
@@ -447,7 +443,7 @@ def load_whitelist(path: str) -> set[str]:
     wrong chemistry (P4-04, PLAN WHITELIST-RULE-01).
     """
     wl: set[str] = set()
-    with _open(path) as fh:
+    with open_maybe_gzip(path) as fh:
         for line in fh:
             bc = strip_gem_group(line.strip())
             if bc:
@@ -469,7 +465,7 @@ def whitelist_match_rate(
         raise ValueError("whitelist is empty")
     n = 0
     matched = 0
-    with _open(r1_fastq) as fh:
+    with open_maybe_gzip(r1_fastq) as fh:
         for i, line in enumerate(fh):
             # In a 4-line FASTQ record the sequence is the 2nd line (index % 4 == 1).
             if i % 4 != 1:

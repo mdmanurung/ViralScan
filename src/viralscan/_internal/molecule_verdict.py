@@ -34,7 +34,7 @@ from pathlib import Path
 
 from viralscan._internal.evidence import _cb_umi
 from viralscan._internal.fasta_reader import iter_fasta
-from viralscan._internal.sam import cigar_ops, int_tag
+from viralscan._internal.sam import cigar_ops, int_tag, view_lines
 
 #: SAM flags skipped: unmapped (0x4) and supplementary (0x800). Secondary (0x100) is kept on purpose.
 SKIP_FLAGS = 0x804
@@ -320,11 +320,7 @@ def write_from_bam(
     bam: str | Path, lineage_tsv_gz: str | Path, out_dir: Path
 ) -> list[dict[str, object]]:
     """``write_molecule_verdicts`` on a competitive BAM, streaming ``samtools view`` (KSHV has tens of millions of reads)."""
-    with subprocess.Popen(
-        ["samtools", "view", str(bam)], stdout=subprocess.PIPE, text=True
-    ) as proc:
-        assert proc.stdout is not None
-        summary = write_molecule_verdicts(proc.stdout, lineage_tsv_gz, out_dir)
-    if proc.returncode:
-        raise RuntimeError(f"samtools view failed (exit {proc.returncode}) on {bam}")
-    return summary
+    try:
+        return write_molecule_verdicts(view_lines(bam), lineage_tsv_gz, out_dir)
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"samtools view failed (exit {exc.returncode}) on {bam}") from exc

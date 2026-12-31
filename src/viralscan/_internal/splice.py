@@ -33,7 +33,8 @@ from viralscan._internal.fasta_reader import FastaError, read_fasta
 from viralscan._internal.gtf_reader import iter_gtf_fields, parse_attributes
 from viralscan._internal.molecule_verdict import VERDICTS, _read_number
 from viralscan._internal.run_safety import sha256_file
-from viralscan._internal.sam import cigar_ops, view_lines
+from viralscan._internal.sam import cigar_ops, view_fields
+from viralscan._internal.utils import write_tsv
 from viralscan.errors import ViralScanError
 
 # ---------------------------------------------------------------------------
@@ -325,8 +326,7 @@ def _member_reads(path: Path, molecules: set[tuple[str, str]]) -> dict[int, tupl
 def _stream_bam(bam: Path) -> Iterator[list[str]]:
     """SAM fields of every non-supplementary record, streamed from ``samtools view``."""
     try:
-        for line in view_lines(bam, "-F", "0x800"):
-            yield line.rstrip("\n").split("\t")
+        yield from view_fields(bam, "-F", "0x800")
     except subprocess.CalledProcessError as exc:
         raise SpliceError(f"samtools view failed (exit {exc.returncode}) on {bam}") from exc
 
@@ -431,15 +431,6 @@ def _tally(
 # ---------------------------------------------------------------------------
 
 
-def _write_tsv(path: Path, rows: Sequence[dict[str, object]], fields: Sequence[str]) -> None:
-    with path.open("w", newline="") as handle:
-        writer = csv.DictWriter(
-            handle, fieldnames=list(fields), delimiter="\t", lineterminator="\n"
-        )
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def _finish(
     out: Path,
     summary: dict[str, object],
@@ -447,8 +438,8 @@ def _finish(
     manifest: dict[str, Any],
 ) -> dict[str, object]:
     """Write ``junctions.tsv``, ``splice_summary.tsv`` and the receipt (hashes of every other output)."""
-    _write_tsv(out / "junctions.tsv", junction_rows, JUNCTION_FIELDS)
-    _write_tsv(out / "splice_summary.tsv", [summary], SUMMARY_FIELDS)
+    write_tsv(out / "junctions.tsv", junction_rows, JUNCTION_FIELDS)
+    write_tsv(out / "splice_summary.tsv", [summary], SUMMARY_FIELDS)
     manifest["status"] = summary["status"]
     manifest["reason"] = summary["reason"]
     manifest["outputs"] = {
