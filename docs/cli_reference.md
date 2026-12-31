@@ -88,7 +88,7 @@ removed in 1.0 and now fail with the replacement named; see {ref}`release policy
 | `--host-index PATH` | | *(none)* | Required with `--host-filter`; a full-host-genome STAR index directory. |
 | `--star-confirm` / `--no-star-confirm` | | off | STARsolo confirmation arm: align the host-filtered reads to a host+virus STAR index and add `star_*` support columns to `viral_summary.tsv` plus `results/star_support_by_virus.tsv`. Labels only; no call changes. Requires `--host-filter starsolo`, `--star-hostvirus-index`, and STAR and samtools on `PATH` |
 | `--star-hostvirus-index DIR` | | *(none)* | Index directory from `viralscan build star-index` (must hold `star_hostvirus_index.json`); required by `--star-confirm` |
-| `--read-filter MODE` | | `off` | Read-artefact filter before `kb count` (DEF-01): `off` or `artefact`. Drops TSO/reagent chimeras and reads with no complex body; also drops low-complexity viral reads. |
+| `--read-filter MODE` | | `off` | Read-artefact filter before `kb count` (DEF-01): `off`, `artefact`, or `tso-trim`. Drops TSO/reagent chimeras and reads with no complex body; also drops low-complexity viral reads. |
 
 ### Detection thresholds
 
@@ -157,21 +157,24 @@ fingerprint. `--ncbi-email` and `--ncbi-api-key` are not recorded in the manifes
 
 ---
 
-## `viralscan bulk` — bulk RNA-seq viral quantification
+## `viralscan bulk` — bulk RNA-seq viral quantification (experimental)
 
 ```
 viralscan bulk [OPTIONS]
 ```
 
-Quantify viral RNA from paired-end or single-end bulk RNA-seq FASTQs using ViralScan's
+Experimental arm (thresholds provisional and unvalidated against held-out bulk truth):
+quantify viral RNA from paired-end or single-end bulk RNA-seq FASTQs using ViralScan's
 combined host + virus kallisto index (`index.idx` and `t2g.txt` from `viralscan build ref`).
-Aggregates kallisto transcript `est_counts` and `tpm` to gene and virus level via
-`VirusIdentityTable`, computes fragment-level Poisson LOD95 sensitivity (`sensitivity.tsv`),
+Aggregates unconstrained kallisto transcript `est_counts` and `tpm` to gene and virus level via
+`VirusIdentityTable` (genes with `est_counts >= 1.0` count as expressed), computes a gate-consistent
+fragment-level Poisson LOD95 floor (`sensitivity.tsv`, `lod95_is_floor`, `NA` on virus-only indices),
 and writes `viral_summary.tsv`, `viral_summary_core.tsv`, `viral_genes.tsv`,
-`combined_summary.tsv`, `summary.txt`, `report.html`, `run_manifest.json` (`modality: "bulk"`),
-and `run_complete.json`. Passing `--evidence` runs two-stage competitive `minimap2` viral-vs-host
-alignment per detected virus (writing `viral_reads.bam`, `fragment_verdicts.tsv`, `coverage.tsv`,
-`alignment_qc.tsv`, and `interpretation_flags.tsv` under `<sample>/posthoc/evidence/<virus>/`).
+`combined_summary.tsv`, `summary.txt`, `report.html`, `run_manifest.json` (`modality: "bulk"`,
+`arm_status: "experimental"`), and `run_complete.json`. Passing `--evidence` runs paired-end-aware
+two-stage competitive `minimap2` viral-vs-host alignment per detected virus (writing
+`viral_reads.bam`, `fragment_verdicts.tsv`, `coverage.tsv`, `alignment_qc.tsv`, and
+`interpretation_flags.tsv` under `<sample>/posthoc/evidence/<virus>/`).
 
 <!-- BEGIN GENERATED: bulk -->
 
@@ -214,7 +217,7 @@ viralscan bulk \
 ## `viralscan build ref` — reference builder
 
 ```
-viralscan build ref [OPTIONS]   # --cores N bounds kb ref / minimap2 / cd-hit-est (unset: legacy 8 / 3 / all CPUs)
+viralscan build ref [OPTIONS]   # --cores N bounds kb ref (min(8, N)) and minimap2 (default: 4)
 ```
 
 Build a combined host + virus kallisto reference without running a full
@@ -236,7 +239,11 @@ runs.
 | `--anellovirus` / `--no-anellovirus` | | off | Explicitly include the expanded packaged Anelloviridae table in a host+virus reference |
 | `--reference-panel anellovirus` | | *(none)* | Build a predefined Anelloviridae panel (bundled FASTA if cached, else NCBI download) |
 | `--no-mask` | | off | Skip dustmasker low-complexity masking of the viral sequence (every build path); the k-mer gate then allows a few low-complexity k-mers instead of none |
+| `--genome-dlist FASTA` | | *(none)* | Optional host genome FASTA for D-list masking and host-homology measurement (writes `host_homology_annotations.tsv` and freezes genome SHA-256 in the manifest) |
+| `--strict-reference` / `--no-strict-reference` | | off | Fail the build on near-duplicate reference records instead of logging a warning |
+| `--allow-partial-panel` | | off | Continue when a subset of requested viral accessions cannot be fetched from NCBI |
 | `--list-species` | | off | Print supported host species and exit |
+| `--cores N` | `-c` | `4` | Total CPU budget for `kb ref` and reference preparation |
 | `--verbose` | | off | DEBUG-level logging |
 | `--quiet` | | off | Warnings + errors only |
 
@@ -250,35 +257,20 @@ directory replaces the index and t2g instead of silently keeping the old ones. A
 cDNA cache written by an earlier version (without the `release-N/` level) is
 downloaded again once.
 
-### ⚠ Genome D-list masking is the weakest host-control option, not the strongest
+### ⚠ Genome D-list masking is weaker than STARsolo for divergent host sequence
 
-Measured on the same covid PBMC sample (`LUM-SJ-x213-g`, 1,203,332,091 reads),
-comparing three ways of removing host signal before viral quantification:
-
-| | no filter | genome D-list | `--host-filter starsolo` |
-|---|---:|---:|---:|
-| reads reaching viral quant | 1,203,332,091 | 1,203,332,091 | 120,405,696 |
-| `p_pseudoaligned` | measured | lower than no filter | between the two |
-| **`p_unique`** | middle | **lowest** | **highest** |
-| quantified molecules | 21,613,840 | 8,404,326 | 5,308,302 |
-| called cells | 143,243 | 28,922 | 28,921 |
-
-D-list masking left most of the anellovirus artifact in place (the published covid *Alphatorquevirus* signal was an artefact of poly-G no-signal reads (most) and host-homologous reads (the rest) (F-005, F-019); low-level divergent anellovirus is not excluded) while cutting
-`p_unique` to the lowest of the three arms (one sample; magnitudes not registered), i.e. it destroyed uniquely-placed molecules
-to achieve very little. The reason is mechanical: a kallisto D-list masks shared
-k-mers by *exact match*, so it cannot see host sequence that has diverged even
-slightly. Divergent host sequence is exactly the case that produces the artifact
-in the first place.
-
-In the table above, `--host-filter starsolo` gave the highest `p_unique`
-and genome D-list masking the lowest. The table does not include a
-combined host+virus *genome* reference arm, so this page does not rank that
-option against the other two; no ordering beyond the measured three is claimed.
-Prefer `--host-filter starsolo` over genome D-list masking for host subtraction;
-genome D-list masking is not exposed on the `build ref` CLI. When enabled via the
-internal builder, `host_homology_annotations.tsv` retains maximum identity,
-query coverage, aligned bases, and best host target for every viral sequence;
-the genome path and SHA-256 are frozen in the manifest.
+A kallisto D-list masks shared k-mers by *exact match*, so it cannot remove host
+sequence that has diverged even slightly — which is the main source of
+host-homologous viral signal. In internal three-arm comparisons on deep human
+PBMC libraries (no filter vs. genome D-list vs. `--host-filter starsolo`), genome
+D-list masking left most divergent host-homologous artefacts in place while
+reducing `p_unique` to the lowest of the three arms. Prefer
+`--host-filter starsolo` when irreversible genome-level host subtraction is
+desired; use `--genome-dlist` primarily when raw host-homology measurements
+(`host_homology_annotations.tsv`) are needed. When `--genome-dlist` is supplied
+on `viralscan build ref`, `host_homology_annotations.tsv` retains maximum
+identity, query coverage, aligned bases, and best host target for every viral
+sequence, and the genome path and SHA-256 are frozen in `reference_manifest.json`.
 
 Example:
 
@@ -443,7 +435,7 @@ bins, with distinct molecules, calls and libraries per locus, recurrent loci fir
 
 `viralscan evidence` also writes `viral_reads.umi_dedup.fasta` for BLAST sampling, `molecule_support.tsv` and
 `read_support_summary.tsv` (Q137 provisional flags per molecule and per call; columns in `docs/output_reference.md`;
-loci in `src/viralscan/data/read_support_loci.tsv`; `python -m viralscan.read_support <evidence dir> -o <dir>` recomputes
+loci in `src/viralscan/data/read_support_loci.tsv`; `python -m viralscan._internal.read_support <evidence dir> -o <dir>` recomputes
 them read-only). Flags remove no reads and change no detection threshold. Raw BAMs and raw-read verdict
 tables remain diagnostic artifacts. The package writes no read-verdict table. The DSR post-processing in the
 ViralScan-reproducibility repository writes separate `molecule_read_verdicts.tsv.gz` and
@@ -481,7 +473,7 @@ used without an explicit rerun and audit. This remains tracked as `SW-04` and
 |------|-------|---------|-------------|
 | `--run-dir PATH` | | *(required)* | Completed source run; its own outputs are never modified. |
 | `--output PATH` | `-o` | `<run-dir>/posthoc/multimap_<method>` | New result directory; it must not already be non-empty. |
-| `--multimap-method METHOD` | | *(required)* | Multimapping resolution method: `conservative`, `em`, or `equal` |
+| `--multimap-method METHOD` | | *(required)* | Multimapping resolution method: `conservative-em`, `conservative`, `em`, or `equal` |
 | `--cores N` | `-c` | `6` | Total CPU budget; native workers (kb, bustools, STAR, ...) are bounded to it |
 | `--verbose` | | off | Enable DEBUG-level logging |
 | `--quiet` | | off | Suppress INFO messages |
@@ -522,13 +514,20 @@ completed multimap step (`log/multimap.done`). Results are written to
 |------|-------|---------|-------------|
 | `--run-dir PATH` | | *(required)* | Completed run root (holds `run_manifest.json`) |
 | `--sample NAME` | | *(the run's only sample)* | Sample subdirectory when the run has several |
-| `--output DIR` | `-o` | `<run-dir>/posthoc/hostresponse` | Directory hostresponse writes to |
+| `--output DIR` | `-o` | `<run-dir>/<sample>/posthoc/hostresponse` | Directory hostresponse writes to |
 | `--host-h5ad PATH` | | *(required)* | Host gene-expression h5ad (cells × genes, matched barcodes) |
 | `--min-molecules N` | | from config or `10` | Min selected-method viral molecule estimate for the per-cell raw candidate-support label |
 | `--label {raw,cpm,fraction}` | | `raw` | Candidate-support label (see **Depth-confound controls** below) |
 | `--depth-match` / `--no-depth-match` | | on | Restrict each virus to a coarsened-exact depth-matched cohort to remove measured total-depth imbalance (`--no-depth-match` to disable); residual confounding can remain |
 | `--differential` | | off | Write a genome-wide depth/%mito-adjusted differential table (`<virus>_differential.csv`) |
 | `--enrichment` | | off | Run pathway enrichment via gget (requires `pip install "viralscan[enrichment]"`) |
+| `--cv {auto,cell,group}` | | `auto` | Cross-validation scheme (`auto`, `cell`, or `group` with `--groups`) |
+| `--groups COL` | | *(none)* | `obs` column declaring donor/sample groups for group-disjoint CV |
+| `--cv-folds N` | | `5` | Number of group-CV folds (must be >= 2) |
+| `--panel-in-fold` / `--no-panel-in-fold` | | off | Re-select stability panel inside each training fold for group CV |
+| `--permutations N` | | `0` | Number of permutation null replicates for group CV (`0` disables) |
+| `--permutation-unit {group,cell_within_block}` | | *(none)* | Permutation unit for empirical null calibration |
+| `--permutation-block COL` | | *(none)* | `obs` column defining blocks for `cell_within_block` permutations |
 | `--verbose` | | off | Enable DEBUG-level logging |
 | `--quiet` | | off | Suppress INFO messages |
 
@@ -705,7 +704,7 @@ viralscan build star-index --host-fasta GRCh38.fa --host-gtf GRCh38.gtf \
 |------|-------|---------|-------------|
 | `--host-fasta PATH`, `--host-gtf PATH` | | *required* | Host genome FASTA and annotation |
 | `--viral-fasta PATH`, `--viral-gtf PATH` | | *required* | Viral panel FASTA and annotation |
-| `--output PATH` | `-o` | *required* | Output directory |
+| `--output PATH` | `-o` | `viralscan_star_ref` | Output directory |
 | `--cores N` | `-c` | `4` | STAR threads |
 | `--force` | | off | Rebuild over an existing `<out-dir>/index` (only if it holds a star-index manifest) |
 | `--transcripts PATH` | `-t` | *(none)* | kb `t2g` of the same viral GTF; the build stops if the viral gene sets differ |
@@ -800,10 +799,11 @@ per-cell level `0.01`). A virus without a fit keeps
 `DEFAULTS-CALIBRATION-01`) and `any` for all other viruses.
 
 Unlike `rerun multimap` this does not copy the run. Layer 2 only reads the count
-matrices and layer 1's `viral_summary.tsv` and writes two `gene_program_*.tsv`
-files under `results/` of the output directory (`-o DIR` overrides the default);
-the run's own outputs are not modified. It requires `log/detection.done` in the run
-directory; without it the command refuses rather than emitting empty tables.
+matrices and layer 1's `viral_summary.tsv` and writes `gene_program_summary.tsv`
+and `gene_program_cells.tsv` flat in the output directory (`posthoc/programs/` by
+default; `-o DIR` overrides); the run's own outputs are not modified. It requires
+`log/detection.done` in the run directory; without it the command refuses rather
+than emitting empty tables.
 
 ---
 
@@ -844,7 +844,7 @@ the sections above add context. Do not edit between the markers.
 
 `viralscan run --help` lists 16 essential options: `--output`, `--r1`, `--r2`, `--transcripts`,
 `--index`, `--cores`, `--technology`, `--strand`, `--kb-params`, `--whitelist`, `--reference`, `--gtf`,
-`--fasta`, `--ncbi-accession`, `--cell-calling` and `--resume`. `viralscan run --help-all` lists all 64
+`--fasta`, `--ncbi-accession`, `--cell-calling` and `--resume`. `viralscan run --help-all` lists all 63
 user-tunable options (the table below). Non-tuning internal micro-knobs are fixed to their calibrated
 defaults (and host-response tuning lives on `viralscan rerun hostresponse`); passing a removed option
 (including `--f1`, `--se-threshold`, and `--multimap-primary-call`) exits 2 with a message
@@ -888,13 +888,13 @@ defaults (and host-response tuning lives on `viralscan rerun hostresponse`); pas
 | `--positive-control-virus-key VIRUS_KEY` | *(none)* | Virus row (the name in results/sensitivity.tsv) an exact_sequence control was measured on. Required with --positive-control-scope exact_sequence. |
 | `--positive-control-receipt JSON` | *(none)* | Pinned control identity/measurement receipt required for exact-sequence certification. |
 | `--require-positive-control, --no-require-positive-control` | `False` | Fail the run when nothing is detected and no positive control could measure a capture term. A mechanics/recovery gate: passing it does not certify any virus outside the control's declared scope. Default: False. |
-| `--gene-programs, --no-gene-programs` | `False` | Second layer: for viruses the detection rule already called, infer the viral gene programme (latent vs productive) per cell from uniquely-placing molecules, and write results/gene_program_summary.tsv and results/gene_program_cells.tsv. Only nine viruses have a programme model; for the rest a 'not_applicable' row is emitted so silence is not read as 'programme not detected'. Off by default. Default: False. |
+| `--gene-programs, --no-gene-programs` | `False` | Second layer: for viruses the detection rule already called, infer the viral gene programme (latent vs productive) per cell from uniquely-placing molecules, and write results/gene_program_summary.tsv and results/gene_program_cells.tsv. Ten viruses have a programme model; for the rest a 'not_applicable' row is emitted so silence is not read as 'programme not detected'. Off by default. Default: False. |
 | `--anello-align, --no-anello-align` | `False` | Anellovirus alignment branch: align every host-unmapped read to the panel's anellovirus genomes with STARsolo, independent of kallisto, and add alignment_* evidence columns plus detection_source to viral_summary.tsv. Runs only with --host-filter starsolo and an anello_star/ index next to the kb index (built by scripts/build_bundled_panel_ref.py); otherwise alignment_status records why it was skipped. The columns are labels, never filters. Default: False. |
 | `--star-confirm, --no-star-confirm` | `False` | STARsolo confirmation arm: align the host-filtered reads to the host+virus index given by --star-hostvirus-index (built by `viralscan build star-index`) and add star_* per-virus support columns to viral_summary.tsv, plus results/star_support_by_virus.tsv. Labels only: no call, tier or threshold changes. Requires --host-filter starsolo and STAR/samtools on PATH. Default: False. |
 | `--star-hostvirus-index PATH` | *(none)* | Directory of a finished `viralscan build star-index` index (must hold star_hostvirus_index.json). Required by --star-confirm. |
 | `--discover` | `False` | After the run completes, run `viralscan discover run` on every sample (Kraken2 on the host-unmapped reads using calibrated defaults and poly-A trimming), writing <output>/<sample>/posthoc/discovery/. Requires --host-filter and --kraken2-db; kraken2 and k2 on PATH. Never changes the primary results. |
 | `--kraken2-db DIR` | *(none)* | Kraken2 database directory for --discover (hash.k2d, opts.k2d, taxo.k2d). |
-| `--auto-evidence, --no-auto-evidence` | `off` | After detection, run `viralscan evidence` with host confirmation (minimap2 against host + viral) for every detected Anelloviridae genus, writing results/evidence/<genus>/. Needs --host-fasta, a viral-only FASTA (--viral-fasta, or viral.fa next to the index, as written by scripts/build_bundled_panel_ref.py), minimap2 and samtools, and multimapping. Re-reads the FASTQs once per genus. Opt-in, and stays so until ANELLO-PRIOR.3 closes. Default: off. |
+| `--auto-evidence, --no-auto-evidence` | `off` | After detection, run `viralscan evidence run` with host confirmation (minimap2 against host + viral) for every detected Anelloviridae genus, writing results/evidence/<genus>/. Needs --host-fasta, a viral-only FASTA (--viral-fasta, or viral.fa next to the index, as written by scripts/build_bundled_panel_ref.py), minimap2 and samtools, and multimapping. Re-reads the FASTQs once per genus. Opt-in, and stays so until ANELLO-PRIOR.3 closes. Default: off. |
 | `--host-fasta FASTA` | *(none)* | Full host-genome FASTA for --auto-evidence's competitive alignment. |
 | `--viral-fasta FASTA` | *(none)* | Viral-only FASTA for --auto-evidence. Default: viral.fa next to the kb index. |
 | `--program-min-breadth N` | `2` | Distinct non-overlapping overlap groups required before a program is called. Counted in overlap groups rather than genes because EBV's latent and lytic ORFs share exonic sequence: on the EBV LCL run a naive per-gene comparison gives a latent:lytic ratio of 1.15 in a cell line defined by latency. Must be >= 1. Default: 2. |
@@ -915,6 +915,21 @@ defaults (and host-response tuning lives on `viralscan rerun hostresponse`); pas
 | `--resume` | `False` | Resume only when run_manifest.json exactly matches this invocation and the run was made by the same ViralScan version. |
 | `--force` | `False` | Explicitly replace a non-empty output directory after confirmation. |
 | `--yes, -y` | `False` | Answer the --force confirmation; does not imply force or resume. |
+| `--verbose` | `False` | Enable DEBUG-level logging. |
+| `--quiet` | `False` | Suppress INFO messages. |
+
+<!-- END GENERATED -->
+
+### viralscan data fetch
+
+<!-- BEGIN GENERATED: data fetch -->
+
+| Flag | Default | Help |
+|------|---------|------|
+| `--cache-dir CACHE_DIR` | *(none)* | Root cache directory. Default: ~/.cache/viralscan/ |
+| `--url URL` | *(none)* | Override archive URL (mirrors, tests). Requires --sha256; defaults to GitHub Releases. |
+| `--sha256 SHA256` | *(none)* | Expected SHA-256 digest of the archive. Required with --url. |
+| `--force` | `False` | Re-download and replace cached GTF files even if data already exists. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
 
@@ -971,6 +986,9 @@ defaults (and host-response tuning lives on `viralscan rerun hostresponse`); pas
 | `--no-mask` | `False` | Skip dustmasker hard-masking of low-complexity viral sequence; the k-mer gate then allows a few. |
 | `--reference-panel PANEL` | *(none)* | Build a pre-defined reference panel. Currently supported: 'anellovirus'. Uses the bundled FASTA from `viralscan data fetch` when available, otherwise falls back to NCBI accession download (same as --anellovirus). Combine with --no-mask if dustmasker is unavailable. |
 | `--list-species` | `False` | Print all supported host species and exit. |
+| `--genome-dlist FASTA` | *(none)* | Optional host genome FASTA for D-list masking and host-homology measurement (writes host_homology_annotations.tsv and freezes genome SHA-256 in the manifest). |
+| `--strict-reference, --no-strict-reference` | `False` | Fail the build on near-duplicate reference records instead of logging a warning. |
+| `--allow-partial-panel` | `False` | Continue when a subset of requested viral accessions cannot be fetched from NCBI. |
 | `--cores, -c N` | `4` | Total CPU budget for kb ref and reference preparation. Native workers are bounded to N (kb ref min(8, N)). Default: 4. |
 | `--verbose` | `False` | Enable DEBUG-level logging. |
 | `--quiet` | `False` | Suppress INFO messages. |
@@ -1010,7 +1028,7 @@ defaults (and host-response tuning lives on `viralscan rerun hostresponse`); pas
 
 | Flag | Default | Help |
 |------|---------|------|
-| `--evidence-dir EVIDENCE_DIR` | *required* | One or more 'viralscan evidence' output directories. |
+| `--evidence-dir EVIDENCE_DIR` | *required* | One or more 'viralscan evidence run' output directories. |
 | `--output, -o OUTPUT` | *(none)* | Write <output>/<evidence dir name>/competitive_alignment.{png,pdf}; a name given by two samples becomes <sample>_<name>. Default: inside each evidence directory. |
 | `--cross-call PREFIX` | *(none)* | Also write PREFIX.tsv and PREFIX.png pooling all --evidence-dir directories. |
 | `--coverage-map` | `False` | Draw coverage and optional gene track from retained BAMs. |
@@ -1174,6 +1192,11 @@ the row not estimable.
 | `--groups GROUPS` | *(none)* | obs column declaring donor/sample groups; used by --cv group and --cv auto (ignored, with a warning, under --cv cell). |
 | `--cell-type-column CELL_TYPE_COLUMN` | *(none)* | obs column used for cell-type baselines and strata. |
 | `--cell-types CELL_TYPES` | *(none)* | Declared cell types to analyze separately (space- or comma-separated). |
+| `--cv-folds N` | `5` | Number of group-CV folds (default: 5; must be >= 2). |
+| `--panel-in-fold, --no-panel-in-fold` | `off` | Re-select stability panel inside each training fold for group CV (default: off). |
+| `--permutations N` | *(none)* | Number of permutation null replicates for group CV (default: 0 = disabled). |
+| `--permutation-unit PERMUTATION_UNIT` | *(none)* | Permutation unit for empirical null calibration ('group' or 'cell_within_block'). |
+| `--permutation-block PERMUTATION_BLOCK` | *(none)* | obs column defining permutation blocks when --permutation-unit cell_within_block. |
 
 <!-- END GENERATED -->
 

@@ -64,3 +64,22 @@ def test_flag_is_off_by_default():
     parser = bp._build_arg_parser()
     assert parser.parse_args(["--out", "x"]).lowcomplexity_kmer_mask is False
     assert parser.parse_args(["--out", "x", "--lowcomplexity-kmer-mask"]).lowcomplexity_kmer_mask
+
+
+def test_prepare_genome_dlist_combines_transcriptome_and_genome(tmp_path):
+    import gzip
+
+    combined = tmp_path / "combined.fa"
+    combined.write_text(">ENST1\nACGTACGT\n>VIR1\nTGCATGCA\n")
+    genome = tmp_path / "genome.fa"
+    genome.write_text(">chr1\nGGGGCCCC\n")
+    out = bp._prepare_genome_dlist(combined, genome, tmp_path)
+    text = out.read_text()
+    assert ">ENST1" in text and ">VIR1" in text and ">chr1" in text
+
+    genome_gz = tmp_path / "genome.fa.gz"
+    with gzip.open(genome_gz, "wt") as gz:
+        gz.write(">chr2\nAAAATTTT\n")
+    out_gz = bp._prepare_genome_dlist(combined, genome_gz, tmp_path)
+    text_gz = out_gz.read_text()
+    assert ">ENST1" in text_gz and ">chr2" in text_gz

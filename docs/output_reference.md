@@ -237,7 +237,7 @@ and `reason`:
   minus retained IDs.
 
 ViralScan validates mate synchronization before and after filtering. For
-validation, the Python-only `viralscan.scripts.host_filter.lost_truth_counts`
+validation, the Python-only `viralscan._internal.scripts.host_filter.lost_truth_counts`
 counts truth-viral fragments and molecules removed at this boundary (protocol
 endpoints D15 and D16). Given the `read_id`s of `mixed_host_virus_manifest.tsv`
 (`mixed_manifest_tsv=`) it also returns `mixed_fragments` and `removed_host_virus_mixed`,
@@ -282,13 +282,13 @@ sample's `README.txt`.
 
 | Path (under `<sample>/`) | What it is |
 |---|---|
-| `read_filtered/` | FASTQs after the read filter |
-| `host_filtered/` | STARsolo host-filter work dir and filtered FASTQs |
-| `star_hostvirus/` | STAR host+virus confirmation BAM |
-| `kb-python/` except `counts_unfiltered/` | BUS files and `run_info.json` |
-| `.kb-count.*`, `.kb-previous.*` | staging left by an interrupted `kb count` |
+| `intermediate/read_filtered/` | FASTQs after the read filter |
+| `intermediate/host_filtered/` | STARsolo host-filter work dir and filtered FASTQs |
+| `intermediate/star_hostvirus/` | STAR host+virus confirmation BAM |
+| `intermediate/kb-python/` except `counts_unfiltered/` | BUS files and `run_info.json` |
+| `intermediate/.kb-count.*`, `intermediate/.kb-previous.*` | staging left by an interrupted `kb count` |
 
-Keep `kb-python/counts_unfiltered/`, `results/`, `plots/`, `config.yaml` and the run-root files.
+Keep `intermediate/kb-python/counts_unfiltered/`, `results/`, `plots/`, `config.yaml` and the run-root files.
 
 ### README.txt
 
@@ -311,7 +311,7 @@ ViralScan processes each pair separately:
 
 ```bash
 viralscan run \
-  -t t2g.txt -i index.idx -o output/ \
+  -t t2g.txt -i index.idx -o output/ --strand auto \
   --r1 A_R1.fastq.gz,B_R1.fastq.gz \
   --r2 A_R2.fastq.gz,B_R2.fastq.gz
 ```

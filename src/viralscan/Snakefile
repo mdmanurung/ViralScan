@@ -1,7 +1,9 @@
 import os
+import sys
 import yaml
 
 from viralscan._internal.chemistry import kb_whitelist_arg
+from viralscan._internal.kb_outputs import allow_zero_pseudoaligned
 from viralscan._internal.outputs import ANALYSIS_GENES
 from viralscan._internal.resources import KB_WORKERS, bounded_workers
 
@@ -184,16 +186,18 @@ rule kb_count:
         # Same None -> "None" hazard (SW-13): `--strand None` would be rejected by
         # kb. Unset means "kb's per-technology default", so omit the flag.
         strand = lambda wildcards: config.get("strand") or "",
+        allow_zero_pseudoaligned = lambda wildcards: "1" if allow_zero_pseudoaligned(config) else "0",
+        py = sys.executable,
     shell:
         """
         echo -e "\033[0;33mStarting to quantify the data...\033[0m"
         KB_STAGE=$(mktemp -d {config[output]:q}.kb-count.XXXXXX)
 
-        # bustools cannot read a GZIPPED whitelist: it reads the compressed bytes
-        # as barcodes and dies with "on-list file malformed" — kb count then leaves
-        # counts_unfiltered/ unwritten. Decompress the whitelist first if needed.
+        # bustools cannot read a GZIPPED whitelist or Cell Ranger `-1` GEM suffixes:
+        # normalize via star_run.plain_whitelist (matching chemistry preflight) before
+        # invoking `kb count -w`.
         WL={params.whitelist:q}
-        WL_PLAIN=""
+        WL_STAGE=""
         KB_PREVIOUS=""
         mkdir -p {config[output]:q}intermediate
         KB_FINAL={config[output]:q}intermediate/kb-python
@@ -204,39 +208,45 @@ rule kb_count:
                 fi
             fi
             rm -rf "$KB_STAGE"
-            if [ -n "$WL_PLAIN" ]; then rm -f "$WL_PLAIN"; fi
+            if [ -n "$WL_STAGE" ]; then rm -rf "$WL_STAGE"; fi
         ' EXIT
-        case "$WL" in
-            *.gz)
-                WL_PLAIN=$(mktemp {config[output]:q}.whitelist.XXXXXX)
-                zcat "$WL" > "$WL_PLAIN"
-                WL="$WL_PLAIN"
-                ;;
-        esac
+        if [ -n "$WL" ] && [ "$WL" != "None" ]; then
+            WL_STAGE=$(mktemp -d {config[output]:q}.whitelist.XXXXXX)
+            WL=$({params.py:q} -c "import sys; from pathlib import Path; from viralscan._internal.star_run import plain_whitelist; print(plain_whitelist(sys.argv[1], Path(sys.argv[2]), name='whitelist.txt') or '')" "$WL" "$WL_STAGE")
+        fi
 
         # Do NOT swallow kb's output — tee it to a log so failures are visible.
         KB_LOG={config[output]:q}log/kb_count.log
         ST={params.strand:q}
+        ALLOW_ZERO={params.allow_zero_pseudoaligned:q}
         # Empty ST expands to nothing, so kb keeps its per-technology default.
         # No -w lets kb use its pre-packaged on-list for the technology.
         # Native workers = rule threads = min(legacy 8, --cores). Numerical libraries stay
         # at one worker, as before (Snakemake would export OMP etc = threads).
         export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
-        {{
-            if [ -z "$WL" ]; then
-                kb count -t {threads} -i {config[index]:q} -g {config[transcripts]:q} --overwrite -o "$KB_STAGE" -x {config[technology]:q} ${{ST:+--strand "$ST"}} {config[kb_r1]:q} {config[kb_r2]:q} --h5ad > "$KB_LOG" 2>&1
-            else
-                kb count -t {threads} -i {config[index]:q} -g {config[transcripts]:q} --overwrite -o "$KB_STAGE" -x {config[technology]:q} -w "$WL" ${{ST:+--strand "$ST"}} {config[kb_r1]:q} {config[kb_r2]:q} --h5ad > "$KB_LOG" 2>&1
-            fi
-        }} || {{
-            echo -e "\033[0;31mERROR: kb count failed. Last kb_count.log lines:\033[0m" >&2
-            tail -40 "$KB_LOG" >&2
-            exit 1
-        }}
+        KB_RC=0
+        if [ -z "$WL" ]; then
+            kb count -t {threads} -i {config[index]:q} -g {config[transcripts]:q} --overwrite -o "$KB_STAGE" -x {config[technology]:q} ${{ST:+--strand "$ST"}} {config[kb_r1]:q} {config[kb_r2]:q} --h5ad > "$KB_LOG" 2>&1 || KB_RC=$?
+        else
+            kb count -t {threads} -i {config[index]:q} -g {config[transcripts]:q} --overwrite -o "$KB_STAGE" -x {config[technology]:q} -w "$WL" ${{ST:+--strand "$ST"}} {config[kb_r1]:q} {config[kb_r2]:q} --h5ad > "$KB_LOG" 2>&1 || KB_RC=$?
+        fi
 
-        [ -n "$WL_PLAIN" ] && rm -f "$WL_PLAIN"
+        [ -n "$WL_STAGE" ] && rm -rf "$WL_STAGE" && WL_STAGE=""
 
+        ZERO_ALIGNED=0
         if grep -qi "no reads pseudoaligned" "$KB_LOG"; then
+            ZERO_ALIGNED=1
+        fi
+
+        if [ "$KB_RC" -ne 0 ]; then
+            if [ "$ALLOW_ZERO" = "1" ] && [ "$ZERO_ALIGNED" = "1" ]; then
+                echo -e "\033[0;33mWARNING: kb count pseudoaligned 0 reads on two-step/virus-only run; recording zero-detection counts.\033[0m" >&2
+            else
+                echo -e "\033[0;31mERROR: kb count failed. Last kb_count.log lines:\033[0m" >&2
+                tail -40 "$KB_LOG" >&2
+                exit 1
+            fi
+        elif [ "$ZERO_ALIGNED" = "1" ] && [ "$ALLOW_ZERO" != "1" ]; then
             echo -e "\033[0;31mERROR: kb count failed! No reads pseudoaligned. Check your sample or reference index.\033[0m"
             tail -30 "$KB_LOG" >&2
             exit 1
@@ -244,9 +254,13 @@ rule kb_count:
 
         # Verify by artifact, not exit code: kb can exit 0 with no counts.
         if [ ! -s "$KB_STAGE/counts_unfiltered/adata.h5ad" ]; then
-            echo -e "\033[0;31mERROR: kb count produced no counts_unfiltered/. Last kb_count.log lines:\033[0m" >&2
-            tail -40 "$KB_LOG" >&2
-            exit 1
+            if [ "$ALLOW_ZERO" = "1" ] && [ "$ZERO_ALIGNED" = "1" ]; then
+                {params.py:q} -c "import sys; from viralscan._internal.kb_outputs import ensure_empty_kb_counts; ensure_empty_kb_counts(sys.argv[1], sys.argv[2])" "$KB_STAGE" {config[transcripts]:q}
+            else
+                echo -e "\033[0;31mERROR: kb count produced no counts_unfiltered/. Last kb_count.log lines:\033[0m" >&2
+                tail -40 "$KB_LOG" >&2
+                exit 1
+            fi
         fi
 
         echo -e "\033[0;32mQuantifying the data is done!\033[0m"
@@ -355,7 +369,7 @@ rule umap:
 # Second layer, over viruses the detection rule above already called. It reads
 # results/viral_summary.tsv for its scope and the multimap H5AD for the
 # counts_unique_viral layer it trusts. Kept optional because it only has a
-# programme model for nine viruses, and because a programme call is meaningless
+# programme model for ten viruses, and because a programme call is meaningless
 # for a virus the first layer did not detect.
 if str(config.get("gene_programs", "")).lower() == "true":
     rule gene_programs:

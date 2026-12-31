@@ -221,12 +221,86 @@ def _gene_vector(matrix: Any, gene_idx: int) -> Any:
     return np.asarray(values).reshape(-1)
 
 
-def _csr_from_entries(
-    rows: list[int], cols: list[int], data: list[float], n_cells: int, n_genes: int
-) -> sparse.csr_matrix:
-    if not data:
-        return _empty_matrix(n_cells, n_genes)
-    return sparse.csr_matrix((data, (rows, cols)), shape=(n_cells, n_genes), dtype=float)
+class _SparseCOO:
+    """Minimal COO-triple accumulator for building CSR count matrices."""
+
+    __slots__ = ("rows", "cols", "data")
+
+    def __init__(self) -> None:
+        self.rows: list[int] = []
+        self.cols: list[int] = []
+        self.data: list[float] = []
+
+    def add(self, row: int, col: int, val: float) -> None:
+        self.rows.append(row)
+        self.cols.append(col)
+        self.data.append(val)
+
+    def to_csr(self, n_rows: int, n_cols: int) -> sparse.csr_matrix:
+        if not self.data:
+            return _empty_matrix(n_rows, n_cols)
+        return sparse.csr_matrix(
+            (self.data, (self.rows, self.cols)), shape=(n_rows, n_cols), dtype=float
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _GeneTupleInfo:
+    genes: list[int]
+    n_genes: int
+    distinct_key: tuple[int, ...]
+    viral_genes: list[int]
+    has_both: bool
+    is_viral_pos: list[bool]
+    cons_eligible: list[bool]
+    sel_eligible: list[bool]
+    genes_arr: np.ndarray
+
+
+def _classify_gene_tuple(
+    distinct_key: tuple[int, ...], viral_gene_indices: set[int]
+) -> _GeneTupleInfo:
+    """Precompute viral/host membership and eligibility masks for a sorted gene tuple."""
+    genes_in_ec = list(distinct_key)
+    viral_genes = [gid for gid in genes_in_ec if gid in viral_gene_indices]
+    has_both = bool(viral_genes) and len(viral_genes) != len(genes_in_ec)
+    is_viral_pos = [gid in viral_gene_indices for gid in genes_in_ec]
+    # conservative keeps a position unless it is a viral gene in a host+viral EC.
+    cons_eligible = [not (has_both and v) for v in is_viral_pos]
+    sel_eligible = [has_both and v for v in is_viral_pos]
+    return _GeneTupleInfo(
+        genes=genes_in_ec,
+        n_genes=len(genes_in_ec),
+        distinct_key=distinct_key,
+        viral_genes=viral_genes,
+        has_both=has_both,
+        is_viral_pos=is_viral_pos,
+        cons_eligible=cons_eligible,
+        sel_eligible=sel_eligible,
+        genes_arr=np.asarray(genes_in_ec, dtype=np.intp),
+    )
+
+
+def _unique_weighted_shares(
+    unique_indptr: np.ndarray,
+    unique_indices: np.ndarray,
+    unique_values: np.ndarray,
+    cell_idx: int,
+    genes_arr: np.ndarray,
+    pseudocount: float,
+    count: float = 1.0,
+) -> np.ndarray:
+    """Allocate *count* across *genes_arr* in proportion to *cell_idx*'s unique counts + pseudocount."""
+    start = unique_indptr[cell_idx]
+    row_cols = unique_indices[start : unique_indptr[cell_idx + 1]]
+    if row_cols.shape[0] == 0:
+        weights = np.full(len(genes_arr), pseudocount, dtype=float)
+    else:
+        pos = np.searchsorted(row_cols, genes_arr)
+        safe = np.minimum(pos, row_cols.shape[0] - 1)
+        hit = row_cols[safe] == genes_arr
+        weights = np.where(hit, unique_values[start + safe], 0.0) + pseudocount
+    return cast(np.ndarray, count * weights / float(weights.sum()))
 
 
 def em_nonconvergence_note(diagnostics: dict[str, Any] | None) -> str | None:
@@ -394,6 +468,7 @@ def em_cell_abundances(
         # while preserving one unit of molecule mass.
         return np.zeros_like(unique)
     ec_counts = {genes: n for genes, n in ec_counts.items() if genes not in unsupported}
+    active = sorted({g for genes in ec_counts for g in genes})
     prior = prior_strength * global_theta / (float(global_theta.sum()) or 1.0)
     theta = unique + prior
     for iteration in range(1, int(max_iter) + 1):
@@ -406,8 +481,14 @@ def em_cell_abundances(
                 new[gidx] += count * weights / denom
             else:
                 new[gidx] += count / len(gidx)
-        denom = float(theta.sum()) or 1.0
-        if float(np.abs(new - theta).sum()) / denom < tol:
+        # Measure relative L1 change over the active ambiguous genes so abundant
+        # host unique UMIs do not prematurely terminate viral EM convergence.
+        if active:
+            denom = float(theta[active].sum()) or 1.0
+            delta = float(np.abs(new[active] - theta[active]).sum()) / denom
+        else:
+            delta = 0.0
+        if delta < tol:
             if diagnostics is not None:
                 diagnostics.update(iterations=iteration, converged=True, fallback_reason=None)
             return cast(np.ndarray, new)
@@ -690,75 +771,34 @@ def build_multimap_layers(
     ambiguous_records: list[tuple[int, tuple[int, ...], float]] = []
     em_ec_counts: dict[tuple[int, ...], float] = {}
 
-    equal_rows: list[int] = []
-    equal_cols: list[int] = []
-    equal_data: list[float] = []
-    conservative_rows: list[int] = []
-    conservative_cols: list[int] = []
-    conservative_data: list[float] = []
-    weighted_rows: list[int] = []
-    weighted_cols: list[int] = []
-    weighted_data: list[float] = []
-    sibling_rows: list[int] = []
-    sibling_cols: list[int] = []
-    sibling_data: list[float] = []
+    equal_acc = _SparseCOO()
+    conservative_acc = _SparseCOO()
+    weighted_acc = _SparseCOO()
+    sibling_acc = _SparseCOO()
     host_virus_ambiguous_molecules = 0
-    unique_rows: list[int] = []
-    unique_cols: list[int] = []
-    unique_data: list[float] = []
-    unique_viral_rows: list[int] = []
-    unique_viral_cols: list[int] = []
-    unique_viral_data: list[float] = []
-    host_viral_rows: list[int] = []
-    host_viral_cols: list[int] = []
-    host_viral_data: list[float] = []
-    selected_host_viral_rows: list[int] = []
-    selected_host_viral_cols: list[int] = []
-    selected_host_viral_data: list[float] = []
+    unique_acc = _SparseCOO()
+    unique_viral_acc = _SparseCOO()
+    host_viral_acc = _SparseCOO()
+    selected_host_viral_acc = _SparseCOO()
     # Per-method host-viral-selected diagnostic layers, collected for every
     # deterministic method regardless of the selected one, so a layer swap
     # (`rerun-multimap`) can swap this diagnostic along with the count layers.
     # The host-conservative variant is identically zero and needs no entries.
-    hv_equal_rows: list[int] = []
-    hv_equal_cols: list[int] = []
-    hv_equal_data: list[float] = []
-    hv_weighted_rows: list[int] = []
-    hv_weighted_cols: list[int] = []
-    hv_weighted_data: list[float] = []
-    upper_rows: list[int] = []
-    upper_cols: list[int] = []
-    upper_data: list[float] = []
+    hv_equal_acc = _SparseCOO()
+    hv_weighted_acc = _SparseCOO()
+    upper_acc = _SparseCOO()
 
     # Per-EC invariants are hoisted out of the per-molecule loop: there are far fewer
     # distinct ECs than BUS records (388k vs ~100M on deep samples), and the gene
     # classification / conservative & selected masks depend only on the EC, not the
     # cell or molecule.
-    ec_info: dict[int, Any] = {}
-    gene_tuple_info: dict[tuple[int, ...], Any] = {}
-    for ec_id, genes in ec_map.items():
-        genes_in_ec = sorted(set(genes))
-        if not genes_in_ec:
-            ec_info[ec_id] = None
-            continue
-        distinct_genes = genes_in_ec
-        viral_genes = [gid for gid in distinct_genes if gid in viral_gene_indices]
-        has_both = bool(viral_genes) and len(viral_genes) != len(distinct_genes)
-        is_viral_pos = [gid in viral_gene_indices for gid in genes_in_ec]
-        # conservative keeps a position unless it is a viral gene in a host+viral EC.
-        cons_eligible = [not (has_both and v) for v in is_viral_pos]
-        sel_eligible = [has_both and v for v in is_viral_pos]
-        ec_info[ec_id] = (
-            genes_in_ec,
-            len(genes_in_ec),
-            tuple(distinct_genes),
-            viral_genes,
-            has_both,
-            is_viral_pos,
-            cons_eligible,
-            sel_eligible,
-            np.asarray(genes_in_ec, dtype=np.intp),
-        )
-        gene_tuple_info[tuple(distinct_genes)] = ec_info[ec_id]
+    gene_tuple_info: dict[tuple[int, ...], _GeneTupleInfo] = {}
+    for genes in ec_map.values():
+        distinct_genes = tuple(sorted(set(genes)))
+        if distinct_genes and distinct_genes not in gene_tuple_info:
+            gene_tuple_info[distinct_genes] = _classify_gene_tuple(
+                distinct_genes, viral_gene_indices
+            )
 
     audit_counter = _AuditCounter()
     # ponytail: one entry per distinct (cell, gene set) of viral molecules; bounded by viral molecules
@@ -808,91 +848,48 @@ def build_multimap_layers(
         # cached EC classification where possible, otherwise classify the tuple.
         info = gene_tuple_info.get(distinct_key)
         if info is None:
-            genes_in_ec = list(distinct_key)
-            viral_genes = [gid for gid in genes_in_ec if gid in viral_gene_indices]
-            has_both = bool(viral_genes) and len(viral_genes) != len(genes_in_ec)
-            is_viral_pos = [gid in viral_gene_indices for gid in genes_in_ec]
-            info = (
-                genes_in_ec,
-                len(genes_in_ec),
-                distinct_key,
-                viral_genes,
-                has_both,
-                is_viral_pos,
-                [not (has_both and v) for v in is_viral_pos],
-                [has_both and v for v in is_viral_pos],
-                np.asarray(genes_in_ec, dtype=np.intp),
-            )
+            info = _classify_gene_tuple(distinct_key, viral_gene_indices)
             gene_tuple_info[distinct_key] = info
-        (
-            genes_in_ec,
-            n_genes_in_ec,
-            distinct_key,
-            viral_genes,
-            has_both,
-            is_viral_pos,
-            cons_eligible,
-            sel_eligible,
-            genes_arr,
-        ) = info
         count = 1.0
-        if viral_genes:
+        if info.viral_genes:
             viral_keys[(cell_idx, distinct_key)] += 1
 
-        if n_genes_in_ec == 1:
-            unique_rows.append(cell_idx)
-            unique_cols.append(genes_in_ec[0])
-            unique_data.append(count)
-            if is_viral_pos[0]:
-                unique_viral_rows.append(cell_idx)
-                unique_viral_cols.append(genes_in_ec[0])
-                unique_viral_data.append(count)
+        if info.n_genes == 1:
+            unique_acc.add(cell_idx, info.genes[0], count)
+            if info.is_viral_pos[0]:
+                unique_viral_acc.add(cell_idx, info.genes[0], count)
             continue
 
         ambiguous_records.append((cell_idx, distinct_key, count))
         if use_em:
             em_ec_counts[distinct_key] = em_ec_counts.get(distinct_key, 0.0) + count
 
-        equal_share = count / n_genes_in_ec
+        equal_share = count / info.n_genes
+        cons_share = count / sum(info.cons_eligible)
 
-        for i, gid in enumerate(genes_in_ec):
-            equal_rows.append(cell_idx)
-            equal_cols.append(gid)
-            equal_data.append(equal_share)
+        for i, gid in enumerate(info.genes):
+            equal_acc.add(cell_idx, gid, equal_share)
+            if info.cons_eligible[i]:
+                conservative_acc.add(cell_idx, gid, cons_share)
+            if info.sel_eligible[i]:
+                hv_equal_acc.add(cell_idx, gid, equal_share)
+                if not use_em and method != "unique-weighted":
+                    selected_host_viral_acc.add(
+                        cell_idx, gid, 0.0 if method == "host-conservative" else equal_share
+                    )
 
-            if cons_eligible[i]:
-                conservative_rows.append(cell_idx)
-                conservative_cols.append(gid)
-                conservative_data.append(count / sum(cons_eligible))
-
-            if sel_eligible[i]:
-                hv_equal_rows.append(cell_idx)
-                hv_equal_cols.append(gid)
-                hv_equal_data.append(equal_share)
-                if method != "unique-weighted":
-                    selected_host_viral_rows.append(cell_idx)
-                    selected_host_viral_cols.append(gid)
-                if method == "host-conservative":
-                    selected_host_viral_data.append(0.0)
-                elif method != "unique-weighted":
-                    selected_host_viral_data.append(equal_share)
-
-        if has_both:
+        if info.has_both:
             host_virus_ambiguous_molecules += 1
-            host_viral_share = count / len(viral_genes)
-            for gid in viral_genes:
-                host_viral_rows.append(cell_idx)
-                host_viral_cols.append(gid)
-                host_viral_data.append(host_viral_share)
+            host_viral_share = count / len(info.viral_genes)
+            for gid in info.viral_genes:
+                host_viral_acc.add(cell_idx, gid, host_viral_share)
 
-        if viral_genes:
-            upper_share = count / len(viral_genes)
-            for gid in viral_genes:
-                upper_rows.append(cell_idx)
-                upper_cols.append(gid)
-                upper_data.append(upper_share)
+        if info.viral_genes:
+            upper_share = count / len(info.viral_genes)
+            for gid in info.viral_genes:
+                upper_acc.add(cell_idx, gid, upper_share)
 
-    unique = _csr_from_entries(unique_rows, unique_cols, unique_data, n_cells, n_genes)
+    unique = unique_acc.to_csr(n_cells, n_genes)
     unique.sort_indices()
     unique_indptr, unique_indices, unique_values = unique.indptr, unique.indices, unique.data
     sibling_gene_tuples = (
@@ -907,65 +904,37 @@ def build_multimap_layers(
         else set()
     )
     for cell_idx, distinct_key, count in ambiguous_records:
-        genes_arr = np.asarray(distinct_key, dtype=np.intp)
-        start = unique_indptr[cell_idx]
-        row_cols = unique_indices[start : unique_indptr[cell_idx + 1]]
-        if row_cols.shape[0] == 0:
-            weights = np.full(len(genes_arr), pseudocount, dtype=float)
-        else:
-            pos = np.searchsorted(row_cols, genes_arr)
-            safe = np.minimum(pos, row_cols.shape[0] - 1)
-            hit = row_cols[safe] == genes_arr
-            weights = np.where(hit, unique_values[start + safe], 0.0) + pseudocount
-        shares = count * weights / float(weights.sum())
-        has_viral = any(int(gene) in viral_gene_indices for gene in genes_arr)
-        has_host = any(int(gene) not in viral_gene_indices for gene in genes_arr)
+        info = gene_tuple_info[distinct_key]
+        shares = _unique_weighted_shares(
+            unique_indptr,
+            unique_indices,
+            unique_values,
+            cell_idx,
+            info.genes_arr,
+            pseudocount,
+            count,
+        )
         within_sibling = distinct_key in sibling_gene_tuples
-        for gene, share in zip(genes_arr, shares):
-            gid = int(gene)
-            weighted_rows.append(cell_idx)
-            weighted_cols.append(gid)
-            weighted_data.append(float(share))
+        equal_share = count / info.n_genes
+        for gid, share, is_viral in zip(info.genes, shares, info.is_viral_pos):
+            share_f = float(share)
+            weighted_acc.add(cell_idx, gid, share_f)
             if within_sibling:
-                sibling_rows.append(cell_idx)
-                sibling_cols.append(gid)
-                sibling_data.append(float(share) - count / len(genes_arr))
-            if has_viral and has_host and gid in viral_gene_indices:
-                hv_weighted_rows.append(cell_idx)
-                hv_weighted_cols.append(gid)
-                hv_weighted_data.append(float(share))
-            if method == "unique-weighted" and has_viral and has_host and gid in viral_gene_indices:
-                selected_host_viral_rows.append(cell_idx)
-                selected_host_viral_cols.append(gid)
-                selected_host_viral_data.append(float(share))
+                sibling_acc.add(cell_idx, gid, share_f - equal_share)
+            if info.has_both and is_viral:
+                hv_weighted_acc.add(cell_idx, gid, share_f)
+                if method == "unique-weighted":
+                    selected_host_viral_acc.add(cell_idx, gid, share_f)
 
-    equal = _csr_from_entries(equal_rows, equal_cols, equal_data, n_cells, n_genes)
-    host_conservative = _csr_from_entries(
-        conservative_rows, conservative_cols, conservative_data, n_cells, n_genes
-    )
-    unique_weighted = _csr_from_entries(
-        weighted_rows, weighted_cols, weighted_data, n_cells, n_genes
-    )
+    equal = equal_acc.to_csr(n_cells, n_genes)
+    host_conservative = conservative_acc.to_csr(n_cells, n_genes)
+    unique_weighted = weighted_acc.to_csr(n_cells, n_genes)
     # Store only changed within-group shares; reuse equal when no group applies.
-    sibling_weighted = (
-        equal + _csr_from_entries(sibling_rows, sibling_cols, sibling_data, n_cells, n_genes)
-        if sibling_data
-        else equal
-    )
-    host_viral_selected = _csr_from_entries(
-        selected_host_viral_rows,
-        selected_host_viral_cols,
-        selected_host_viral_data,
-        n_cells,
-        n_genes,
-    )
-    host_viral_selected_equal = _csr_from_entries(
-        hv_equal_rows, hv_equal_cols, hv_equal_data, n_cells, n_genes
-    )
-    host_viral_selected_host_conservative = _csr_from_entries([], [], [], n_cells, n_genes)
-    host_viral_selected_unique_weighted = _csr_from_entries(
-        hv_weighted_rows, hv_weighted_cols, hv_weighted_data, n_cells, n_genes
-    )
+    sibling_weighted = equal + sibling_acc.to_csr(n_cells, n_genes) if sibling_acc.data else equal
+    host_viral_selected = selected_host_viral_acc.to_csr(n_cells, n_genes)
+    host_viral_selected_equal = hv_equal_acc.to_csr(n_cells, n_genes)
+    host_viral_selected_host_conservative = _empty_matrix(n_cells, n_genes)
+    host_viral_selected_unique_weighted = hv_weighted_acc.to_csr(n_cells, n_genes)
 
     method_diagnostics: dict[str, Any] = {
         "method": method,
@@ -1011,12 +980,8 @@ def build_multimap_layers(
                 diagnostics=global_diagnostics,
             )
             method_diagnostics["global_model"] = global_diagnostics
-        corr_rows: list[int] = []
-        corr_cols: list[int] = []
-        corr_data: list[float] = []
-        sel_rows: list[int] = []
-        sel_cols: list[int] = []
-        sel_data: list[float] = []
+        corr_acc = _SparseCOO()
+        sel_acc = _SparseCOO()
         # EMC-01: keep each cell's fitted abundance only at the genes its ambiguous molecules are
         # compatible with (sorted genes, values). Those are the only entries the allocation reads;
         # a dense n_genes vector per cell was ~130 GB at 793k cells x 20k genes.
@@ -1085,16 +1050,14 @@ def build_multimap_layers(
             }
 
         for cell_idx, ec_genes, count in ambiguous_records:
-            gidx = np.asarray(ec_genes, dtype=int)
-            if hybrid and _is_host_virus_class(ec_genes, viral_gene_indices):
+            info = gene_tuple_info[ec_genes]
+            gidx = info.genes_arr
+            if hybrid and info.has_both:
                 # host-conservative: equal split over the host genes; viral genes get zero.
-                for g in gidx:
-                    if int(g) not in viral_gene_indices:
-                        corr_rows.append(cell_idx)
-                        corr_cols.append(int(g))
-                        corr_data.append(
-                            count / sum(int(x) not in viral_gene_indices for x in gidx)
-                        )
+                host_share = count / sum(not v for v in info.is_viral_pos)
+                for gid, is_viral in zip(info.genes, info.is_viral_pos):
+                    if not is_viral:
+                        corr_acc.add(cell_idx, gid, host_share)
                 continue
             if cell_model:
                 compatible, fitted, unsupported = cell_theta[cell_idx]
@@ -1105,19 +1068,13 @@ def build_multimap_layers(
                 w = theta[gidx]
             s = float(w.sum())
             shares = (count * w / s) if s > 0.0 else np.full(len(gidx), count / len(gidx))
-            has_viral = any(int(g) in viral_gene_indices for g in gidx)
-            has_host = any(int(g) not in viral_gene_indices for g in gidx)
-            for g, share in zip(gidx, shares):
-                gi = int(g)
-                corr_rows.append(cell_idx)
-                corr_cols.append(gi)
-                corr_data.append(float(share))
-                if has_viral and has_host and gi in viral_gene_indices:
-                    sel_rows.append(cell_idx)
-                    sel_cols.append(gi)
-                    sel_data.append(float(share))
-        selected = _csr_from_entries(corr_rows, corr_cols, corr_data, n_cells, n_genes)
-        host_viral_selected = _csr_from_entries(sel_rows, sel_cols, sel_data, n_cells, n_genes)
+            for gid, share, is_viral in zip(info.genes, shares, info.is_viral_pos):
+                share_f = float(share)
+                corr_acc.add(cell_idx, gid, share_f)
+                if info.has_both and is_viral:
+                    sel_acc.add(cell_idx, gid, share_f)
+        selected = corr_acc.to_csr(n_cells, n_genes)
+        host_viral_selected = sel_acc.to_csr(n_cells, n_genes)
     else:
         selected = {
             "equal": equal,
@@ -1133,17 +1090,14 @@ def build_multimap_layers(
             return np.full(len(genes), 1.0 / len(genes))
 
         def unique_weighted_weights(cell: int, genes: tuple[int, ...]) -> np.ndarray:
-            genes_arr = np.asarray(genes, dtype=np.intp)
-            start = unique_indptr[cell]
-            row_cols = unique_indices[start : unique_indptr[cell + 1]]
-            if row_cols.shape[0] == 0:
-                weights = np.full(len(genes_arr), pseudocount, dtype=float)
-            else:
-                pos = np.searchsorted(row_cols, genes_arr)
-                safe = np.minimum(pos, row_cols.shape[0] - 1)
-                hit = row_cols[safe] == genes_arr
-                weights = np.where(hit, unique_values[start + safe], 0.0) + pseudocount
-            return cast(np.ndarray, weights / float(weights.sum()))
+            return _unique_weighted_shares(
+                unique_indptr,
+                unique_indices,
+                unique_values,
+                cell,
+                np.asarray(genes, dtype=np.intp),
+                pseudocount,
+            )
 
         def fitted_weights(fitted: np.ndarray, genes: tuple[int, ...]) -> np.ndarray:
             total = float(fitted.sum())
@@ -1196,19 +1150,13 @@ def build_multimap_layers(
         host_conservative=host_conservative,
         unique_weighted=unique_weighted,
         sibling_weighted=sibling_weighted,
-        unique_viral=_csr_from_entries(
-            unique_viral_rows, unique_viral_cols, unique_viral_data, n_cells, n_genes
-        ),
-        host_viral_ambiguous=_csr_from_entries(
-            host_viral_rows, host_viral_cols, host_viral_data, n_cells, n_genes
-        ),
+        unique_viral=unique_viral_acc.to_csr(n_cells, n_genes),
+        host_viral_ambiguous=host_viral_acc.to_csr(n_cells, n_genes),
         host_viral_selected=host_viral_selected,
         host_viral_selected_equal=host_viral_selected_equal,
         host_viral_selected_host_conservative=host_viral_selected_host_conservative,
         host_viral_selected_unique_weighted=host_viral_selected_unique_weighted,
-        viral_ambiguous_upper=_csr_from_entries(
-            upper_rows, upper_cols, upper_data, n_cells, n_genes
-        ),
+        viral_ambiguous_upper=upper_acc.to_csr(n_cells, n_genes),
         host_virus_ambiguous_molecules=host_virus_ambiguous_molecules,
         audit=audit,
         method_diagnostics=method_diagnostics,
@@ -1230,27 +1178,22 @@ def viral_group_matrices(
     for those groups when a host gene is also compatible. These do not depend on the multimap method:
     unique <= any method's total <= compatible for a group (PLAN ``TAXO-01``).
     """
-    cols: dict[str, tuple[list[int], list[int], list[float]]] = {
-        k: ([], [], []) for k in ("unique", "compatible", "host")
-    }
-
-    def add(kind: str, cell: int, group: int, n: int) -> None:
-        r, c, d = cols[kind]
-        r.append(cell)
-        c.append(group)
-        d.append(float(n))
-
+    accs = {k: _SparseCOO() for k in ("unique", "compatible", "host")}
     for (cell, genes), n in viral_molecule_keys.items():
         groups = {gene_group[g] for g in genes if g in gene_group}
         has_host = any(g not in gene_group for g in genes)
+        val = float(n)
         for group in groups:
-            add("compatible", cell, group, n)
+            accs["compatible"].add(cell, group, val)
             if has_host:
-                add("host", cell, group, n)
+                accs["host"].add(cell, group, val)
         if len(groups) == 1 and not has_host:
-            add("unique", cell, next(iter(groups)), n)
-    unique, compatible, host = (_csr_from_entries(*cols[k], n_cells, n_groups) for k in cols)
-    return unique, compatible, host
+            accs["unique"].add(cell, next(iter(groups)), val)
+    return (
+        accs["unique"].to_csr(n_cells, n_groups),
+        accs["compatible"].to_csr(n_cells, n_groups),
+        accs["host"].to_csr(n_cells, n_groups),
+    )
 
 
 def _molecule_evidence_tier(

@@ -7,7 +7,7 @@ FROM condaforge/miniforge3@sha256:63d72eadf0ab73ee63bad8f5cfdfe1754530415b4aeba9
 
 LABEL maintainer="m.d.manurung@lumc.nl" \
       version="1.0.0rc1" \
-      description="ViralScan — viral load quantification from single-cell RNA-seq"
+      description="ViralScan — viral load quantification from single-cell and experimental bulk RNA-seq"
 
 # Security updates for the base layers (PLAN REL-11, IMAGE-CVE-01): the Ubuntu libbrotli1, apt, libapt-pkg6.0t64, libc6, libc-bin,
 # login and passwd debs (CVE-2026-136270, CVE-2026-150246) and the Miniforge base-env Python and py-rattler (bundled rust zip crate),
@@ -15,6 +15,9 @@ LABEL maintainer="m.d.manurung@lumc.nl" \
 RUN apt-get update \
     && apt-get install -y --only-upgrade libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin login passwd \
     && rm -rf /var/lib/apt/lists/*
+
+# Fail fast on non-x86_64 builds: environment.explicit.txt and tchem below are linux-64/x86_64 only (PKG-2).
+RUN [ "$(uname -m)" = "x86_64" ] || { echo "ERROR: ViralScan Docker image requires linux/amd64 (x86_64), got $(uname -m)" >&2; exit 1; }
 
 # tchem v0.1.0 (Tussl-Co/TusslChemistry, Apache-2.0), the chemistry second opinion `run` needs to confirm a 3'
 # library (PLAN TCHEM-SOURCE-01). No conda package exists. The digest is the release's published .sha256 for
@@ -30,7 +33,7 @@ RUN python -c "import urllib.request; urllib.request.urlretrieve('https://github
     && tchem --version
 
 COPY environment.explicit.txt /tmp/environment.explicit.txt
-RUN conda install --yes --name base 'python>=3.14.10,<3.15' 'py-rattler>=0.28.1' \
+RUN conda install --yes --name base 'python>=3.14.11,<3.15' 'py-rattler>=0.28.1' \
     && mamba create --yes --name viralscan --file /tmp/environment.explicit.txt \
     && mamba clean --all --force-pkgs-dirs --yes
 

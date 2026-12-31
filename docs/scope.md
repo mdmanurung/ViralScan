@@ -17,8 +17,8 @@ of infection.
 
 ## What the input must be
 
-- Paired-end FASTQ where R1 carries the cell barcode and UMI. Supported
-  chemistries are 10x 3′, 10x 5′ and Drop-seq ([Quickstart](quickstart.md)).
+- For single-cell (`viralscan run`): paired-end FASTQ where R1 carries the cell barcode and UMI. Supported
+  chemistries are 10x 3′, 10x 5′ and Drop-seq ([Quickstart](quickstart.md)). For bulk RNA-seq (`viralscan bulk`, experimental): paired-end or single-end (`--single`) FASTQ files without cell barcodes.
 - A reference built with `viralscan build ref` or fetched with `viralscan data fetch`,
   so host and virus transcripts compete in one index
   ([Reference panel](reference_panel.md)).
@@ -40,8 +40,10 @@ of infection.
 - `pct_infected_called` is not comparable across host-filtering strategies.
   `pct_infected_comparable` is, and it can be blank ([Results](results.md)).
 - `detected = true` passed the gate set for this run. `detected = false` is a
-  candidate, not absence. A negative is informative only where
-  `informative_negative` is true in `results/sensitivity.tsv`.
+  candidate, not absence. Default 1.0 runs (`infected_min_molecules = 2.0`) do **not**
+  certify negative absence: `lod95_is_floor` is `true` and `informative_negative` is
+  `false` in `results/sensitivity.tsv`, so LOD95 is reported as a pooled-library Poisson
+  depth floor only.
 
 ## Conditions under which not to use a result
 

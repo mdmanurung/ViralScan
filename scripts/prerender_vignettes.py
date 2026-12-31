@@ -17,9 +17,7 @@ from nbclient import NotebookClient
 
 ROOT = Path(__file__).resolve().parents[1]
 VIGNETTES_DIR = ROOT / "docs" / "vignettes"
-DEFAULT_OFFLINE_CACHE = Path(
-    "/exports/archive/hg-funcgenom-research/mdmanurung/viralscan_e2e_2026-12-16/cache/data"
-)
+OFFLINE_CACHE_ENV = "VIRALSCAN_OFFLINE_CACHE"
 INSTITUTIONAL_PATH_RE = re.compile(r"/(?:exports|home|lustre|gpfs)/")
 URL_RE = re.compile(r"https?://\S+")
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -217,6 +215,15 @@ def main() -> int:
         help="Optional notebook paths (defaults to all docs/vignettes/*.ipynb).",
     )
     parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument(
+        "--offline-cache",
+        type=Path,
+        default=None,
+        help=(
+            "Optional offline ViralScan data-cache directory (falls back to "
+            f"${OFFLINE_CACHE_ENV} when set)."
+        ),
+    )
     args = parser.parse_args()
 
     notebooks = sorted(args.notebooks) if args.notebooks else sorted(VIGNETTES_DIR.glob("*.ipynb"))
@@ -224,7 +231,9 @@ def main() -> int:
     if home_dir.exists():
         shutil.rmtree(home_dir)
     home_dir.mkdir(parents=True, exist_ok=True)
-    _prepare_home(home_dir, DEFAULT_OFFLINE_CACHE if DEFAULT_OFFLINE_CACHE.is_dir() else None)
+    env_cache = os.environ.get(OFFLINE_CACHE_ENV)
+    offline_cache = args.offline_cache or (Path(env_cache) if env_cache else None)
+    _prepare_home(home_dir, offline_cache if offline_cache and offline_cache.is_dir() else None)
     bin_dir = Path(tempfile.gettempdir()) / "vs_vignette_bin"
     _prepare_bin(bin_dir)
     site_dir = Path(tempfile.gettempdir()) / "vs_vignette_site"

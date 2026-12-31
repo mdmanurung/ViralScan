@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from viralscan._internal.run_safety import run_in_group
+from viralscan._internal.star_run import plain_whitelist
 from viralscan._internal.utils import open_maybe_gzip
 
 PILOT_READS = 1_000_000
@@ -57,8 +58,12 @@ def _kb_pilot(
         "kb", "count", "-i", index, "-g", t2g, "-x", technology, "-t", str(cores),
         "--overwrite", "-o", str(out), "--strand", strand,
     ]  # fmt: skip
-    if whitelist:
-        cmd += ["-w", whitelist]
+    if whitelist and whitelist != "None":
+        wl = plain_whitelist(whitelist, out.parent, name="pilot_whitelist.txt")
+        if wl:
+            cmd += ["-w", wl]
+    elif whitelist == "None":
+        cmd += ["-w", "None"]
     run_in_group(cmd + [str(r1), str(r2)], capture_output=True)
     return float(json.loads((out / "run_info.json").read_text())["p_pseudoaligned"])
 

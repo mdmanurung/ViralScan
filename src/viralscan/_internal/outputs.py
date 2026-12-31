@@ -32,15 +32,6 @@ from viralscan._internal.contract import (  # noqa: F401  (re-exported)
 POSTHOC_DIRNAME = "posthoc"
 INTERMEDIATE_DIRNAME = "intermediate"
 INTERMEDIATE_SUBDIRS = ("kb-python", "read_filtered", "host_filtered", "star_hostvirus")
-POSTHOC_SUBDIRS = {
-    "programs": "programs",
-    "hostresponse": "hostresponse",
-    "enrichment": "enrichment",
-    "evidence": "evidence",
-    "discovery": "discovery",
-    "translated": "translated",
-    "host_loss": "host_loss",
-}
 ANALYSIS_GENES = "results/analysis_genes.txt"  # v1/v2: log/analysis.txt
 FOUND_GENES = "results/found_genes.txt"  # v1/v2: log/found_genes.txt
 
@@ -284,14 +275,6 @@ class V3Outputs:
         return intermediate_dir(self.output, "read_filtered")
 
     @property
-    def host_filtered_dir(self) -> Path:
-        return intermediate_dir(self.output, "host_filtered")
-
-    @property
-    def star_hostvirus_dir(self) -> Path:
-        return intermediate_dir(self.output, "star_hostvirus")
-
-    @property
     def viral_summary(self) -> Path:
         return self.results_dir / "viral_summary.tsv"
 
@@ -310,10 +293,6 @@ class V3Outputs:
     @property
     def found_genes(self) -> Path:
         return found_genes_path(self.output)
-
-    @property
-    def superexpressor_dir(self) -> Path:
-        return self.results_dir / "superexpressor"
 
     @property
     def hostresponse_dir(self) -> Path:

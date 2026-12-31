@@ -6,7 +6,6 @@ the viral load has been detected in that single cell.
 
 # Importing packages
 import csv
-import logging
 import os
 import warnings
 from pathlib import Path
@@ -35,11 +34,9 @@ from viralscan._internal.figure_style import (
     house_rc_context,
     style_axes,
 )
-from viralscan._internal.kb_outputs import KbCountOutputs
 from viralscan._internal.multimapping import select_detection_matrix
 from viralscan._internal.outputs import V3Outputs, found_genes_path
 from viralscan._internal.run_context import RunContext
-from viralscan._internal.runconfig import RunConfig
 from viralscan._internal.scautoqc import add_scautoqc
 from viralscan._internal.utils import infected_masks, setup_script_logging, virus_molecules_per_cell
 from viralscan._internal.virus_catalog import merged_name_map
@@ -263,10 +260,11 @@ def host_only_pca(adata, viral_gene_ids, hvg_min_mean, hvg_max_mean, hvg_min_dis
         host, min_mean=hvg_min_mean, max_mean=hvg_max_mean, min_disp=hvg_min_disp
     )
     hvgs = list(host.var_names[host.var["highly_variable"].values])
-    if len(hvgs) < 2:
+    if host.n_obs < 2 or len(hvgs) < 2:
         log.warning(
-            "Only %d host genes are highly variable (need >= 2): no PCA, no UMAP / "
+            "Only %d cell(s) and %d host HVG(s) (need >= 2 each): no PCA, no UMAP / "
             "neighbour-enrichment test. Check the HVG thresholds or the matrix.",
+            host.n_obs,
             len(hvgs),
         )
         return None, hvgs
@@ -286,49 +284,37 @@ def viral_neighbor_enrichment(coords, labels, k, n_permutations=1000, random_sta
     """
     rng = np.random.default_rng(random_state)
 
-    viral_cells = np.where(labels == 1)[0]
+    labels_arr = np.asarray(labels)
+    viral_cells = np.where(labels_arr == 1)[0]
     if len(viral_cells) == 0 or len(coords) < 2:
         # No viral-positive cells or no other cell to compare — skip enrichment.
         return 0.0, 0.0, 1.0
 
     k = min(len(coords), max(2, k))
     nbrs = NearestNeighbors(n_neighbors=k).fit(coords)
-    distances, indices = nbrs.kneighbors(coords)
+    _distances, indices = nbrs.kneighbors(coords)
+    # Exclude self even when coordinate ties place self past position 0.
+    n_obs = len(coords)
+    k_eff = k - 1
+    neighbors_all = np.empty((n_obs, k_eff), dtype=int)
+    for i in range(n_obs):
+        row = [int(j) for j in indices[i] if int(j) != i]
+        neighbors_all[i] = row[:k_eff]
 
-    binary_labels = (
-        type(labels) is np.ndarray
-        and labels.ndim == 1
-        and len(labels) == len(coords)
-        and labels.dtype.kind in "biu"
-        and np.all((labels == 0) | (labels == 1))
+    observed = float(np.mean(np.mean(labels_arr[neighbors_all[viral_cells]], axis=1)))
+
+    permuted: list[float] = []
+    for _ in range(max(0, int(n_permutations))):
+        shuffled = rng.permutation(labels_arr)
+        perm_viral = np.where(shuffled == 1)[0]
+        permuted.append(float(np.mean(np.mean(shuffled[neighbors_all[perm_viral]], axis=1))))
+
+    expected = float(np.mean(permuted)) if permuted else float("nan")
+    p_value = (
+        float((np.sum(np.array(permuted) >= observed) + 1) / (len(permuted) + 1))
+        if permuted
+        else 1.0
     )
-    counts: np.ndarray | list[float]
-    if binary_labels:
-        # Binary sums are exact; keep the original outer mean and random draws.
-        neighbors = indices[viral_cells, 1:]
-        counts = np.mean(labels[neighbors], axis=1)
-    else:
-        counts = []
-        for i in viral_cells:
-            neighbor_idx = indices[i][1:]
-            counts.append(np.mean(labels[neighbor_idx]))
-    observed = np.mean(counts)
-
-    permuted = []
-    for _ in range(n_permutations):
-        shuffled = rng.permutation(labels)
-        counts_perm: np.ndarray | list[float]
-        if binary_labels:
-            counts_perm = np.mean(shuffled[neighbors], axis=1)
-        else:
-            counts_perm = []
-            for i in viral_cells:
-                neighbor_idx = indices[i][1:]
-                counts_perm.append(np.mean(shuffled[neighbor_idx]))
-        permuted.append(np.mean(counts_perm))
-
-    expected = np.mean(permuted)
-    p_value = (np.sum(np.array(permuted) >= observed) + 1) / (n_permutations + 1)
     return observed, expected, p_value
 
 
@@ -344,7 +330,7 @@ def _n_hvg(adata):
     return n
 
 
-def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_genes_per_cell=1):
+def umap(adata, found_genes, config, identity=None):
     """
     Creates a UMAP of all single cells.
     If viral load is discovered, it highlights and tests for clustering.
@@ -439,11 +425,19 @@ def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_ge
             max_mean=hvg_max_mean,
             min_disp=hvg_min_disp,
         )
-        if _n_hvg(adata) < 2:
+        n_hvg = _n_hvg(adata)
+        n_comps = min(50, n_hvg - 1, adata.n_obs - 1)
+        if n_hvg < 2 or n_comps < 1:
             return
-        sc.tl.pca(adata, mask_var="highly_variable", svd_solver="arpack")
-        sc.pp.neighbors(adata, n_neighbors=umap_n_neighbors)
-        sc.tl.umap(adata)
+        sc.tl.pca(
+            adata,
+            n_comps=n_comps,
+            mask_var="highly_variable",
+            svd_solver="arpack",
+            random_state=0,
+        )
+        sc.pp.neighbors(adata, n_neighbors=min(umap_n_neighbors, adata.n_obs), random_state=0)
+        sc.tl.umap(adata, random_state=0)
 
         df = pd.DataFrame(
             {
@@ -497,10 +491,12 @@ def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_ge
         )
         # Force-include viral genes so they survive HVG filtering
         adata.var["highly_variable"] |= adata.var_names.isin(list(found_genes))
-        if _n_hvg(adata) < 2:
+        n_hvg = _n_hvg(adata)
+        n_comps = min(50, n_hvg - 1, adata.n_obs - 1)
+        if n_hvg < 2 or n_comps < 1:
             return
-        sc.pp.pca(adata, mask_var="highly_variable", random_state=0)
-        sc.pp.neighbors(adata, n_neighbors=umap_n_neighbors, random_state=0)
+        sc.pp.pca(adata, n_comps=n_comps, mask_var="highly_variable", random_state=0)
+        sc.pp.neighbors(adata, n_neighbors=min(umap_n_neighbors, adata.n_obs), random_state=0)
         sc.tl.umap(adata, random_state=0)
 
     df = pd.DataFrame(
@@ -538,6 +534,19 @@ def umap(adata, found_genes, config, identity=None, min_reads_per_cell=2, min_ge
     df["point_size"] = np.where(df["virus_positive"], 7, 4)
     df_bin = df.sort_values("virus_positive", kind="mergesort")
     pos_levels = sorted(v for v in df_bin["virus_detected"].unique() if v != "No Virus")
+    if len(pos_levels) > 23:
+        top_levels = set(
+            df_bin.loc[df_bin["virus_detected"] != "No Virus", "virus_detected"]
+            .value_counts()
+            .head(22)
+            .index
+        )
+        other_label = "Other (>22 viruses)"
+        df_bin = df_bin.copy()
+        df_bin["virus_detected"] = df_bin["virus_detected"].where(
+            df_bin["virus_detected"].isin(top_levels | {"No Virus"}), other_label
+        )
+        pos_levels = sorted(top_levels) + [other_label]
     bin_pal = {"No Virus": CONTEXT_GREY}
     if pos_levels:
         bin_pal.update(categorical_palette(pos_levels))

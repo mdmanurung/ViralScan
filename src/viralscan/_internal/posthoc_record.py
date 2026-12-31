@@ -33,6 +33,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from viralscan._internal.manifest_io import pid_alive, sha256_file, write_json_atomic
 from viralscan._internal.outputs import POSTHOC_DIRNAME
 
 log = logging.getLogger(__name__)
@@ -41,7 +42,6 @@ SCHEMA = "viralscan.posthoc-record.v1"
 RECORDS_DIRNAME = "records"
 INDEX_NAME = "index.json"
 EXTERNAL_SUFFIX = ".records"
-TERMINAL_STATES = ("succeeded", "failed", "interrupted")
 # outputs at most this large are hashed; larger files (BAMs, h5ad) record size and mtime only
 MAX_HASH_BYTES = 64 * 1024 * 1024
 MAX_OUTPUT_FILES = 10_000
@@ -99,12 +99,6 @@ def new_attempt_id(verb: str) -> str:
     return f"{stamp}-{verb}-{secrets.token_hex(4)}"
 
 
-def _sha256(path: Path) -> str:
-    from viralscan._internal.run_safety import sha256_file
-
-    return sha256_file(path)
-
-
 def _file_entry(path: Path, root: Path | None = None) -> dict[str, Any]:
     stat = path.stat()
     entry: dict[str, Any] = {
@@ -113,7 +107,7 @@ def _file_entry(path: Path, root: Path | None = None) -> dict[str, Any]:
         "mtime": dt.datetime.fromtimestamp(stat.st_mtime, dt.timezone.utc).isoformat(
             timespec="seconds"
         ),
-        "sha256": _sha256(path) if stat.st_size <= MAX_HASH_BYTES else None,
+        "sha256": sha256_file(path) if stat.st_size <= MAX_HASH_BYTES else None,
     }
     return entry
 
@@ -157,24 +151,6 @@ def _settings(args: argparse.Namespace) -> dict[str, Any]:
     return settings
 
 
-def _write_json(path: Path, payload: Any) -> None:
-    """Write *payload* to *path* atomically: a temp file in the same directory, then rename."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.parent / f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
-    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n")
-    os.replace(tmp, path)
-
-
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
 def effective_state(record: dict[str, Any]) -> str:
     """The record's state, with an abandoned ``started`` read as ``interrupted`` or ``unfinished``."""
     state = str(record.get("state"))
@@ -184,7 +160,7 @@ def effective_state(record: dict[str, Any]) -> str:
     # A missing, null or non-positive pid cannot be probed (kill(-1, 0) hits every process).
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return "unfinished"
-    if record.get("host") == socket.gethostname() and not _pid_alive(pid):
+    if record.get("host") == socket.gethostname() and not pid_alive(pid):
         return "interrupted"
     return "unfinished"
 
@@ -222,7 +198,7 @@ def rebuild_index(directory: Path) -> dict[str, Any]:
         for r in read_records(directory)
     ]
     index = {"schema": SCHEMA.replace("record", "index"), "built_at": _now(), "attempts": entries}
-    _write_json(directory / INDEX_NAME, index)
+    write_json_atomic(directory / INDEX_NAME, index, default=str, unique_tmp=True, mkdir=True)
     return index
 
 
@@ -231,6 +207,9 @@ class Attempt:
 
     def __init__(self, verb: str, args: argparse.Namespace, argv: list[str]) -> None:
         source_value = getattr(args, SOURCE_ARG[verb], None)
+        if not source_value and verb in {"discover-states", "discover-collapse"}:
+            # SAFE-5: discover states/collapse may resolve from --run-dir without --discovery-dir.
+            source_value = getattr(args, "run_dir", None)
         if isinstance(source_value, (list, tuple)):  # evidence-plot takes several --evidence-dir
             source_value = source_value[0] if source_value else None
         self.args = args
@@ -262,7 +241,7 @@ class Attempt:
             "source_path": str(self.source_path) if self.source_path else None,
             "source_root": str(self.source_root) if self.source_root else None,
             "sample": sample,
-            "target": getattr(args, "target", None),
+            "target": getattr(args, "target", None) or getattr(args, "virus", None),
             "requested_output": str(requested) if requested else None,
             "output_path": None,
             "output_preexisting": bool(requested and requested.exists()),
@@ -296,7 +275,7 @@ class Attempt:
         if self.path is None:
             return
         try:
-            _write_json(self.path, self.record)
+            write_json_atomic(self.path, self.record, default=str, unique_tmp=True, mkdir=True)
         except OSError as exc:
             log.warning("Could not write post-hoc record %s: %s", self.path, exc)
 

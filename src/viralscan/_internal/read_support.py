@@ -51,7 +51,8 @@ from viralscan._internal.molecule_verdict import (
     side_score,
     verdict_of,
 )
-from viralscan._internal.sam import cigar_ops
+from viralscan._internal.sam import cigar_ops, cigar_ref_span, view_lines
+from viralscan._internal.utils import write_tsv
 
 log = logging.getLogger("viralscan")
 
@@ -156,10 +157,6 @@ def load_loci(path: str | Path = LOCI_TSV) -> list[dict[str, str]]:
     return list(csv.DictReader(rows, delimiter="\t"))
 
 
-def _ref_span(cigar: str) -> int:
-    return sum(n for n, op in cigar_ops(cigar) if op in "MDN=X")
-
-
 def _aligned_positions(cigar: str, reverse: bool) -> tuple[set[int], int]:
     """M/=/X read positions (sequencing orientation) and the full read length, hard clips included."""
     pos = 0
@@ -251,7 +248,7 @@ def molecule_support_rows(
         at = max(sum(seq[p] == b for p in positions) for b in "AT") / aligned if aligned else 0.0
         ref = hit_rec[2].split("|", 1)[-1] if hit_rec else ""
         v_start = int(hit_rec[3]) if hit_rec else 0
-        v_end = v_start + _ref_span(hit_rec[5]) - 1 if hit_rec else 0
+        v_end = v_start + cigar_ref_span(hit_rec[5]) - 1 if hit_rec else 0
         hot = next(
             (
                 h
@@ -260,7 +257,7 @@ def molecule_support_rows(
                 and all(
                     f[2].split("|", 1)[-1] == h["reference"]
                     and int(h["start"]) <= int(f[3])
-                    and int(f[3]) + _ref_span(f[5]) - 1 <= int(h["end"])
+                    and int(f[3]) + cigar_ref_span(f[5]) - 1 <= int(h["end"])
                     for f in viral
                 )
             ),
@@ -275,7 +272,7 @@ def molecule_support_rows(
                 for f in host_best
                 if f[2].split("|", 1)[-1] == d["reference"]
                 and int(f[3]) <= int(d["end"])
-                and int(f[3]) + _ref_span(f[5]) - 1 >= int(d["start"])
+                and int(f[3]) + cigar_ref_span(f[5]) - 1 >= int(d["start"])
             ),
             None,
         )
@@ -375,29 +372,17 @@ def summarise_support(rows: list[dict[str, object]], evidence_dir: str = "") -> 
     }
 
 
-def _write(path: Path, rows: list[dict[str, object]], fields: Iterable[str]) -> None:
-    with path.open("w", newline="") as handle:
-        writer = csv.DictWriter(
-            handle, fieldnames=list(fields), delimiter="\t", lineterminator="\n"
-        )
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def write_molecule_support(
     bam: str | Path, out_dir: Path, counted_reads: set[int] | None = None
 ) -> list[dict[str, object]]:
     """Write ``molecule_support.tsv`` and ``read_support_summary.tsv`` for one competitive BAM."""
-    with subprocess.Popen(
-        ["samtools", "view", str(bam)], stdout=subprocess.PIPE, text=True
-    ) as proc:
-        assert proc.stdout is not None
-        rows = molecule_support_rows(proc.stdout, counted_reads=counted_reads)
-    if proc.returncode:
-        raise RuntimeError(f"samtools view failed (exit {proc.returncode}) on {bam}")
+    try:
+        rows = molecule_support_rows(view_lines(bam), counted_reads=counted_reads)
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"samtools view failed (exit {exc.returncode}) on {bam}") from exc
     out_dir.mkdir(parents=True, exist_ok=True)
-    _write(out_dir / "molecule_support.tsv", rows, ROW_FIELDS)
-    _write(
+    write_tsv(out_dir / "molecule_support.tsv", rows, ROW_FIELDS)
+    write_tsv(
         out_dir / "read_support_summary.tsv",
         [summarise_support(rows, out_dir.name)],
         SUMMARY_FIELDS,
@@ -420,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
         write_molecule_support(d / "competitive_reads.raw.bam", out, counted)
         with (out / "read_support_summary.tsv").open() as handle:
             summaries.append(next(csv.DictReader(handle, delimiter="\t")))
-    _write(args.output / "read_support_calls.tsv", summaries, SUMMARY_FIELDS)
+    write_tsv(args.output / "read_support_calls.tsv", summaries, SUMMARY_FIELDS)
     return 0
 
 

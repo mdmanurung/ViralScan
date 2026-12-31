@@ -1,12 +1,23 @@
-# API
+# Python API
 
-This page documents the importable ViralScan Python API. The `viralscan` CLI covers
-most use. Import these symbols to write notebooks, tests, or automation around
-ViralScan runs and references.
+Import ViralScan as:
 
-Internal modules — including `viralscan.scripts.*`, `viralscan.compute`,
-`viralscan.enrichment`, `viralscan.reads`, and any name starting with `_` — are
-workflow implementation details, not part of the stable 1.x Python API.
+```python
+import viralscan
+```
+
+This page documents the stable 1.x Python API for inspecting finished runs,
+running downstream enrichment and coinfection analyses, and building combined
+references in notebooks or scripts. The `viralscan` CLI ([CLI reference](cli_reference.md))
+covers end-to-end FASTQ workflows.
+
+:::{note}
+Internal modules — including `viralscan._internal.*` (such as
+`viralscan._internal.scripts.*`, `viralscan._internal.compute`,
+`viralscan._internal.enrichment`, `viralscan._internal.reads`) and any name
+starting with `_` — are workflow implementation details, not part of the stable
+1.x Python API.
+:::
 
 ---
 
@@ -106,13 +117,14 @@ One sample of a finished run, returned by `open_run()` (or `open_runs()`). Attri
 | `run.translated(*, called_only=True, output=None)` | `dict[str, Any]` | `summary.cells.json` (or `summary.all.json`) from `posthoc/translated/`. |
 | `run.evidence(virus, *, output=None)` | `pandas.DataFrame` | `interpretation_flags.tsv` from `posthoc/evidence/<virus>/` (accepts raw or slugged directory names). |
 | `run.enrichment(cell_types, *, viruses=None, min_molecules=None, write=False)` | `pandas.DataFrame` | One-sided Fisher exact test + BH FDR per virus × cell type using the run's `virus_identity.tsv` and recorded `infected_min_molecules` threshold. Tests the viruses the run marks as detected; `viruses=` restricts or replaces that list. `write=True` writes `posthoc/enrichment/cell_type_enrichment.tsv` and never changes `results/`. |
+| `run.coinfection(*, kind="pairs", called_only=True, detected_only=True, exclude_contaminants=True, exclude_bleed=True, viruses=None, min_viruses=2, write=False)` | `pandas.DataFrame` | Single-cell viral coinfection summary from `results/per_cell_viral.tsv` and `results/viral_summary.tsv`. `kind="pairs"` computes pairwise overlap, Jaccard similarity, two-sided Fisher exact OR/p-value, BH FDR (`padj`), `sibling_bleed_warning`, `same_genus`, and `same_family`; `kind="cells"` lists barcodes carrying `>= min_viruses` distinct viruses. Excludes `role=contaminant` and `possible_em_bleed`-flagged viruses by default; `write=True` writes `posthoc/coinfection/coinfection_{pairs,cells}.tsv` and never changes `results/`. |
 | `run.extract_reads(viruses, out_dir=None, *, cores=4, viral_fasta=None, host_fasta=None)` | `dict[str, VirusReads]` | Extracts reads supporting one or more detected viruses; defaults to `<sample>/posthoc/evidence/`. |
 
-On bulk RNA-seq runs (`run.modality == "bulk"`), `manifest()`, `summary()`, `detected()`,
+On bulk RNA-seq runs (`run.modality == "bulk"`), `manifest()`, `status()`, `summary()`, `detected()`,
 `viral_genes()`, `sensitivity()`, `virus_identity()`, `evidence()`, and `report_path` work as above;
 single-cell-only methods (`cells()`, `called_cells()`, `adata()`, `multimap_evidence()`,
 `count_audit()`, `programs()`, `host_response()`, `discovery()`, `translated()`, `enrichment()`,
-and `extract_reads()`) raise `RunOpenError`.
+`coinfection()`, and `extract_reads()`) raise `RunOpenError`.
 
 #### Cell-type enrichment example
 
@@ -133,6 +145,24 @@ print(df.sort_values("padj").head())
 ```
 
 Returned columns: `virus`, `cell_type`, `n_infected`, `n_total`, `pct`, `OR`, `pvalue`, `padj`.
+
+#### Coinfection example
+
+```python
+from viralscan import open_run
+
+run = open_run("output/sample_A")
+pairs = run.coinfection()                 # pairwise co-occurrence + two-sided Fisher + BH FDR
+cells = run.coinfection(kind="cells")     # barcodes with >= 2 distinct viruses
+```
+
+`kind="pairs"` columns: `virus_a`, `virus_b`, `n_coinfected`, `n_a`, `n_b`, `n_total`,
+`pct_a_with_b`, `pct_b_with_a`, `jaccard`, `expected_coinfected`, `OR`, `pvalue`, `padj`,
+`sibling_bleed_warning`, `same_genus`, `same_family`. `kind="cells"` columns: `barcode`,
+`n_viruses`, `viruses`, `total_viral_molecules`, `is_called_cell`. Pass `exclude_bleed=False`
+or `exclude_contaminants=False` (or explicit `viruses=[...]`) to inspect bleed-flagged
+siblings or vector contaminants; verify any `same_genus == True` pair on divergent loci with
+`viralscan evidence run`.
 
 #### Read extraction example
 
@@ -197,12 +227,13 @@ Installs the pinned `tchem` chemistry-detection binary into `<prefix>/opt/tchem`
 
 ```python
 def fetch_reference(
-    accessions: Iterable[str],
-    out_dir: str | os.PathLike[str],
+    accessions: str | Iterable[str],
+    out_dir: str | os.PathLike[str] = "viralscan_ncbi_ref",
     *,
     email: str | None = None,
     api_key: str | None = None,
     cache_dir: str | os.PathLike[str] | None = None,
+    output: str | os.PathLike[str] | None = None,
 ) -> tuple[pathlib.Path, pathlib.Path]: ...
 ```
 
@@ -213,7 +244,7 @@ Downloads viral FASTA and GTF records from NCBI for one or more nucleotide acces
 ```python
 def fetch_host_cdna(
     species: str,
-    out_dir: os.PathLike[str] | str,
+    out_dir: os.PathLike[str] | str = "viralscan_host_ref",
     *,
     cache_dir: os.PathLike[str] | str | None = None,
     ensembl_release: int | None = None,
@@ -278,7 +309,7 @@ Raised when `open_run()` cannot open a run or sample directory (missing, incompl
 ### `ViralScanDataError`
 
 ```python
-class ViralScanDataError(ViralScanError): ...
+class ViralScanDataError(ViralScanError, RuntimeError): ...
 ```
 
 Raised when the external viral annotation panel (`viralscan data fetch`) is missing, incomplete, or fails checksum verification.

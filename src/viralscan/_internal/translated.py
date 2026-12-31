@@ -30,8 +30,9 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from viralscan._internal import validation
+from viralscan._internal.manifest_io import resolve_manifest_dir
 from viralscan._internal.run_safety import RunSafetyError, require_fresh_output, sha256_file
-from viralscan._internal.utils import open_maybe_gzip, strip_gem_group
+from viralscan._internal.utils import is_gzip_file, open_maybe_gzip, strip_gem_group, write_tsv
 from viralscan._internal.validation import MIN_KALLISTO
 from viralscan._internal.validation import kallisto_translated_ok as kallisto_translated_ok
 from viralscan.errors import ViralScanError
@@ -286,12 +287,7 @@ def _read_tsv(path: Path, delimiter: str = "\t") -> list[dict[str, str]]:
 
 
 def _write_tsv(path: Path, rows: list[dict[str, Any]]) -> None:
-    with path.open("w") as handle:
-        writer = csv.DictWriter(
-            handle, fieldnames=list(rows[0]), delimiter="\t", lineterminator="\n"
-        )
-        writer.writeheader()
-        writer.writerows(rows)
+    write_tsv(path, rows, list(rows[0]))
 
 
 def _label(row: dict[str, str], rep: str) -> str:
@@ -634,8 +630,11 @@ def count_translated(
 ) -> list[str]:
     """``kb count --aa --parity single`` (six-frame search, so no strand flag); returns the command."""
     from viralscan._internal.chemistry import kb_whitelist_arg
+    from viralscan._internal.star_run import plain_whitelist
 
     wl = kb_whitelist_arg(technology, whitelist)
+    if wl and wl != "None":
+        wl = plain_whitelist(wl, out.parent, name="translated_whitelist.txt") or wl
     cmd = [
         _kb(), "count", "--aa", "--parity", "single", "-x", technology, "-t", str(threads),
         *(["-w", wl] if wl else []), "--num", "--tmp", str(out.with_name(out.name + "_tmp")),
@@ -650,8 +649,7 @@ def count_translated(
 
 def require_fasta(path: str | Path, flag: str) -> None:
     """Refuse a file that is not a FASTA. Gzip is detected by content, as kallisto does."""
-    with open(path, "rb") as probe:
-        gzipped = probe.read(2) == b"\x1f\x8b"
+    gzipped = is_gzip_file(path)
     try:
         with (gzip.open if gzipped else open)(path, "rb") as stream:
             first = next((ln for ln in stream if ln.strip()), b"")
@@ -740,13 +738,7 @@ def resolve_index_dir(index_dir: str | Path) -> Path:
     ``viralscan build translated-index -o DIR`` writes ``translated_index.json`` into
     ``DIR/index/``; callers may pass either ``DIR`` or ``DIR/index``.
     """
-    path = Path(index_dir).resolve()
-    if (path / INDEX_MANIFEST).is_file():
-        return path
-    nested = path / "index"
-    if (nested / INDEX_MANIFEST).is_file():
-        return nested
-    return path
+    return resolve_manifest_dir(index_dir, INDEX_MANIFEST, resolve=True)
 
 
 def _starsolo_nonzero_barcodes(sample_dir: Path) -> list[str]:

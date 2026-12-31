@@ -88,7 +88,7 @@ first look: `virus_name`, `role`, `detected`, `viral_molecules_total_est`, `infe
 | `n_features_supported`, `n_index_genes` | Tier measure F and its ceiling (`calibration.freeze_scope`, Q135): the number of the virus's index genes whose summed `adata.X` over the **called cells** is ≥1 molecule (fractions kept; ≥1, not >0, so 0.5 + 0.5 over two cells counts and a 0.5/0.5 split over two genes does not), and the number of index genes. A virus with fewer index genes than the cutoff `f` cannot reach `probable` | observation |
 | `host_viral_ambig_fraction` | Host-virus mixed molecules over (unique viral + mixed) molecules, from the `counts_unique` and `counts_host_viral_ambiguous` layers, so it does not depend on the multimap method. NA only when both are 0 | diagnostic flag |
 | `eve_risk` | Flag copied from the identity table's `risk_class` (`eve` families: germline endogenous viral elements). No shipped family has it: Anelloviridae were cleared on 2026-10-03, because no germline human anellovirus EVE is known (F-019 revised the original basis) | diagnostic flag |
-| `artifact_risk` | `low_complexity` when the virus's family is prone to low-complexity read artefacts (poly-G no-signal reads, poly-A sinks; F-019, F-021), otherwise empty. Today this is Anelloviridae only. It is a label, **not a filter**: anelloviruses are commensal and a real call is expected. Check reads with `viralscan evidence` | diagnostic flag |
+| `artifact_risk` | `low_complexity` when the virus's family is prone to low-complexity read artefacts (poly-G no-signal reads, poly-A sinks; F-019, F-021), otherwise empty. Today this is Anelloviridae only. It is a label, **not a filter**: anelloviruses are commensal and a real call is expected. Check reads with `viralscan evidence run` | diagnostic flag |
 | `claim_scope` | What the call may claim. `screening_only` for Anelloviridae (by catalogue family; genus-name fallback on legacy indexes): no orthogonally confirmed anellovirus-positive sample exists (`REF-10`), so a call is a screen, never a confirmed infection or a sensitivity claim. Empty means no scope restriction | diagnostic flag |
 | `host_homology_status` | Genome-level host homology of the virus's reference genomes, read from `reference_manifest.json` beside the index (populated when built with a host genome D-list): `measured` (every genome), `partial` (some) or `not_measured` (none, or no manifest). `not_measured` is not zero homology; indexes built without a host genome, or by another builder, always report it (the build now logs a warning when it records this status, AUD3-05) | observation |
 | `host_homology_max_identity` | Highest minimap2 `asm10` identity of any alignment of the virus's genomes to the host genome (maximum over genomes). Empty when `not_measured`. No threshold is applied; where reads land is the evidence route's question (`ANDET-02`, `REF-08`) | observation |
@@ -246,18 +246,19 @@ informative and why. The "LOD95" statements are probabilities under stated assum
 capture, a fixed gate), not a guarantee that a virus above the limit would have been
 reported.
 
-**`informative_negative` is the column that matters, and it is false almost
-always.** Depth is not the limiting term in practice: the three real covid
-configurations produced LOD95 values of 0.0003–0.0056 estimated viral molecules per 10k host molecules, all in
-the `informative` band, and the covid samples called SARS-CoV-2 = 0 at 21.6 M
-quantified molecules. What cannot be measured from inside a run is the k-mer
+**`informative_negative` is always `false` under ViralScan 1.0 default settings (`infected_min_molecules = 2.0`), and default 1.0 runs do not certify negative absence.**
+Under the default cell-level rule (`infected_min_molecules = 2.0`), `lod95_is_floor` is `true`,
+so `lod95_per_10k` is reported purely as a pooled-library Poisson depth floor (not a certified
+detection limit) and `negative_blockers` includes `lod95-is-floor`. Depth is rarely the
+limiting term in practice: a deep library with 10 M quantified called-cell host molecules
+yields a depth-only floor of `0.003` estimated viral molecules per 10k host molecules
+(inside the `informative` band). What cannot be measured from inside a run is the k-mer
 **capture** term. As a **substitution-only heuristic** (exact for i.i.d. substitutions
 against one target; 90 bp, k=31; it ignores indels, sequencing error and competition
 from the host and other panel members, so it is not a measurement) capture falls to
 0.25 at 10 % sequence divergence, 0.063 at 15 % and 0.013 at 20 %. <!-- viralscan-claim:capture-cliff-substitution-model status=validated_v3 --> Without
-a measured capture term a negative cannot be certified at any depth — which is why
-`informative_negative` requires an adequate depth, a measured capture **and** an
-undetected row.
+a measured capture term and a matching 1-molecule/1-cell gate (`lod95_is_floor = false`),
+a negative cannot be certified at any depth.
 
 Depth is the sum of the count matrix, **not** raw reads: only quantified
 molecules can be detected, and the two differ substantially — in this repo's own
@@ -274,7 +275,7 @@ Written on every run. Present so a negative can be audited.
 | Field | Description | Kind |
 |-------|-------------|------|
 | `status` | `not-configured` / `measured` / `failed` / `over-recovered` / `gene-not-in-reference` | diagnostic flag |
-| `certifies_negatives` | `true` only when `informative_negative_targets` is non-empty, i.e. at least one undetected row has a measured, in-scope capture **and** adequate adjusted depth. A run with a valid control on a shallow library, or on a virus that was called, is `false` | diagnostic flag |
+| `certifies_negatives` | `true` only when `informative_negative_targets` is non-empty, i.e. at least one undetected row has a measured, in-scope capture, adequate adjusted depth, **and** `lod95_is_floor = false` (always `false` under default `infected_min_molecules = 2.0`). A run with a valid control on a shallow library, on a virus that was called, or under default 1.0 cell thresholds is `false` | diagnostic flag |
 | `scope`, `target` | What the control certifies: `exact_sequence`, `virus_key` (rejected until a transfer calibration exists) or `panel_mechanics` (certifies no virus); `target` names the virus. A control with no scope is treated as `panel_mechanics` and warns | diagnostic flag |
 | `certified_targets` | The sensitivity rows whose capture was measured in the control's scope (`capture_measured` in `sensitivity.tsv`); never panel-wide. A called or shallow row can be listed here without being an informative negative | diagnostic flag |
 | `informative_negative_targets` | The subset of `certified_targets` that is also an informative negative (`informative_negative` in `sensitivity.tsv`) | diagnostic flag |
@@ -503,23 +504,24 @@ barcodes, columns are genes; values are bustools-resolved molecules (`count_sche
 per-virus group matrices sit in `obsm["viral_groups_{unique,compatible,host_shared}"]` (names in
 `uns["viral_groups"]`). To load without the diagnostics, read `X` and `counts_unique` only.
 
-Four alias layers written by earlier versions are gone (output change, 2026-11-01): `counts_original` is `counts_unique`, `counts_corrected` is `counts_ambiguous_allocated`, `counts_combined` is `adata.X`, and `counts_host_viral_selected_sibling_weighted` is `counts_host_viral_selected_equal` (`rerun-multimap --multimap-method sibling-weighted` reads the latter). Older h5ads keep the old names; the package reads the new name and falls back to the old one.
+Four alias layers written by earlier versions are gone (output change, 2026-11-01): `counts_original` is `counts_unique`, `counts_corrected` is `counts_ambiguous_allocated`, `counts_combined` is `adata.X`, and `counts_host_viral_selected_sibling_weighted` is `counts_host_viral_selected_equal` (`rerun multimap --multimap-method sibling-weighted` reads the latter). Older h5ads keep the old names; the package reads the new name and falls back to the old one.
 
 ---
 
-## Bulk RNA-seq outputs (`viralscan bulk`)
+## Bulk RNA-seq outputs (`viralscan bulk`, experimental)
 
-When run with `viralscan bulk`, ViralScan writes fragment-level quantification tables under `<sample>/results/` and a stacked `combined_summary.tsv` at the run root. `viral_summary_core.tsv` retains the 12 core columns (`sample`, `virus_name`, `virus_key`, `taxid`, `detected`, `est_counts`, `tpm`, `rpm`, `n_genes_expressed`, `n_genes_indexed`, `lod95_rpm`, `evidence_status`).
+When run with `viralscan bulk` (experimental arm; thresholds are provisional and unvalidated against held-out bulk ground truth), ViralScan writes fragment-level quantification tables under `<sample>/results/` and a stacked `combined_summary.tsv` at the run root. `viral_summary_core.tsv` retains the 12 core columns (`sample`, `virus_name`, `virus_key`, `taxid`, `detected`, `est_counts`, `tpm`, `rpm`, `n_genes_expressed`, `n_genes_indexed`, `lod95_rpm`, `evidence_status`).
 
 | Column | Description | Kind |
 |--------|-------------|------|
 | `sample` | Sample name (from `--sample`, R1 stem, or `--samplesheet`) | observation |
 | `virus_name`, `virus_key`, `taxid` | Display name, canonical key, and NCBI taxid from `virus_identity.tsv` | observation |
-| `detected` | `True` when `est_counts >= --min-counts` (default 10.0) and `n_genes_expressed >= --min-genes` (default 1) | evidence tier |
-| `est_counts`, `tpm`, `rpm` | Summed kallisto transcript `est_counts`, `tpm`, and reads per million pseudoaligned fragments (`rpm`) | model estimate |
-| `n_genes_expressed`, `n_genes_indexed`, `gene_breadth` | Number and fraction of indexed viral genes with `est_counts > 0` | observation |
+| `detected` | `True` when `est_counts >= --min-counts` (default 10.0), `n_genes_expressed >= --min-genes` (default 1), and `rpm >= --min-rpm` (default 0.5) | evidence tier |
+| `est_counts`, `tpm`, `rpm` | Summed unconstrained kallisto transcript `est_counts` (no host-conservative masking), `tpm`, and reads per million pseudoaligned fragments (`rpm`) | model estimate |
+| `n_genes_expressed`, `n_genes_indexed`, `gene_breadth` | Number and fraction of indexed viral genes with `est_counts >= 1.0` (filters sub-fragment EM dust) | observation |
 | `top_gene`, `top_gene_counts` | Highest-count expressed viral gene ID and its `est_counts` | observation |
-| `lod95_rpm` | Fragment-level Poisson 95% detection-limit floor (`2.996 / n_pseudoaligned * 1e6`) | model estimate |
+| `lod95_rpm` | Gate-consistent fragment-level Poisson 95% detection-limit floor (`NA` on virus-only indices); see `lod95_is_floor` in `sensitivity.tsv` | model estimate |
+| `lod95_is_floor` | `True` when multi-gene or other gate rules make `lod95_rpm` a lower bound rather than an exact 95% detection limit (`informative_negative` is always `False` in bulk runs) | diagnostic flag |
 | `claim_scope`, `eve_risk`, `host_homology_loci` | Reference-level caveats copied from `virus_identity.tsv` and index metadata | diagnostic flag |
 | `evidence_virus_best`, `evidence_host_best`, `evidence_tie`, `evidence_virus_best_frac` | Competitive `minimap2` fragment verdicts (`AS` margin 5) when `--evidence` is enabled; blank otherwise | observation |
 | `evidence_coverage_breadth`, `evidence_mean_depth` | Target viral contig breadth and mean depth from `viral_reads.bam`; blank when `--evidence` is off | observation |

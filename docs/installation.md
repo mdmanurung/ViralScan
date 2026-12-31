@@ -1,8 +1,45 @@
 # Installation
 
+## Quick install
+
+Install ViralScan into a fresh `conda` environment (recommended for the full
+single-cell and bulk quantification workflow) or via `pip` for lightweight
+reference inspection, validation, and post-hoc Python analysis.
+
+::::{tab-set}
+
+:::{tab-item} Conda (full workflow)
+```bash
+git clone https://github.com/mdmanurung/ViralScan && cd ViralScan
+conda env create -f environment.yml
+conda activate viralscan
+python -m pip install .
+viralscan data install-tchem
+viralscan check env --profile full
+```
+:::
+
+:::{tab-item} pip (lightweight tier)
+```bash
+python -m venv .viralscan-env
+source .viralscan-env/bin/activate
+pip install ViralScan
+viralscan check env --profile pip
+```
+:::
+
+:::{tab-item} Verify offline (~2.5 min)
+```bash
+viralscan demo
+```
+:::
+::::
+
+## Installation tiers and prerequisites
+
 ViralScan installs in two tiers.
 
-- **pip tier** (`pip install ViralScan`, Python ≥ 3.11): `build ref`, `evidence run`,
+- **pip tier** (`pip install ViralScan`, Python 3.11–3.12, `requires-python = ">=3.11,<3.13"`): `build ref`, `evidence run`,
   `check run`, `check env --profile pip`. No Snakemake is needed, but some commands call
   native tools that `check env --profile pip` does not test. `build ref` exits 2 without
   `kb` and `dustmasker` (BLAST+), so with pip alone run it as
@@ -51,16 +88,19 @@ benchmark table and real public dataset runs.
 
 | Step | Input | Cores | Wall time | Peak memory |
 |---|---|---:|---:|---:|
-| `viralscan build ref` | human Ensembl 116 plus 393 viral annotations (`552df863`) | 8 | 9 h 50 min | 45.8 GiB |
+| `viralscan build ref` | human Ensembl 116 plus 393 viral annotations (`552df863`, pre-`BUILDREF-SPEED-01`) | 8 | 9 h 50 min | 45.8 GiB |
 | `viralscan run` (10x 3′ v3 negative) | PBMC 1k v3 (66.6 M pairs, 1,183 called cells; `1.0.0rc1`) | 8 | 24 min 15 sec | 4.04 GiB |
 | `viralscan run` (10x 3′ v2 EBV LCL) | `SRR12682296` (127.0 M pairs, 2,662 called cells; `1.0.0rc1`) | 8 | 1 h 04 min | 10.78 GiB |
 | `viralscan run` (Drop-seq Ebolavirus) | `SRR12698509` (273.9 M pairs, 2,402 called cells; `1.0.0rc1`) | 8 | 1 h 29 min | 23.51 GiB |
 | `viralscan run` (10x 3′ v3 HPV16) | `SRR13927092` (310.5 M pairs, 13,896 called cells; `1.0.0rc1`) | 8 | 2 h 24 min | 11.01 GiB |
-| `viralscan bulk --samplesheet --evidence` | Influenza A `SRR25779462` (26.7 M) + mock `SRR25779471` (25.6 M) + `minimap2` (`1.0.0rc1`) | 8 | 23 min 54 sec | 6.72 GiB |
+| `viralscan bulk --samplesheet --evidence` (experimental) | Influenza A `SRR25779462` (26.7 M) + mock `SRR25779471` (25.6 M) + `minimap2` (`1.0.0rc1`) | 8 | 23 min 54 sec | 6.72 GiB |
 | `viralscan demo` | bundled synthetic self-check + `kb ref` + 16/16 SHA-256 digests (`1.0.0rc1`) | 4 | 2 min 26 sec | 4.00 GiB |
 
-In the reference build, about 6.5 h went to writing the reference manifest (a pure-Python k-mer screen over the
-host transcripts) and about 3.2 h to `kb ref`. The resulting index was 482–506 MB.
+In that pre-optimization (`552df863`) reference build, ~6.5 h went to the Python manifest k-mer
+screen (since cut to ~6–8 min by `BUILDREF-SPEED-01` + `D3`; full re-timing on `1.0.0rc1` is
+pending) and ~3.2 h to `kb ref`. The resulting index was 482–506 MB. Allow ~15–20 GiB free
+disk for `combined.fa`, `combined.gtf`, and index build intermediates, and at least 16–32 GiB
+RAM for routine full-depth single-cell runs (48 GiB for a full human+393 reference build).
 
 ## tchem (chemistry second opinion)
 
@@ -158,7 +198,8 @@ export APPTAINER_TMPDIR=/tmp/$USER-apptainer && mkdir -p "$APPTAINER_TMPDIR"
 apptainer build viralscan-pixi.sif Singularity.pixi.def
 apptainer test viralscan-pixi.sif        # runs viralscan check env --profile full
 apptainer run --bind /path/to/data:/data viralscan-pixi.sif run \
-  -t /data/t2g.txt -i /data/index.idx -o /data/out --r1 /data/a_1.fastq.gz --r2 /data/a_2.fastq.gz
+  -t /data/t2g.txt -i /data/index.idx -o /data/out --strand auto \
+  --r1 /data/a_1.fastq.gz --r2 /data/a_2.fastq.gz
 ```
 
 Release images replay the committed `environment.explicit.txt` lock and install the
@@ -180,7 +221,7 @@ pending.
 
 ```bash
 pip install ViralScan                 # pip tier
-pip install "viralscan[full]"         # adds snakemake, scanpy, scikit-learn, plotly, seaborn, pyfiglet
+pip install "viralscan[full]"         # adds snakemake, scanpy, scikit-learn, plotly, pyfiglet
 conda install -c bioconda -c conda-forge kb-python kallisto bustools star   # native tools
 viralscan check env --profile full
 ```

@@ -163,8 +163,10 @@ def bed12(
     wanted = set(contigs)
     by_contig: dict[str, list[tuple[list[str], dict[str, str]]]] = {c: [] for c in sorted(wanted)}
     n_rows = 0
+    from viralscan._internal.utils import open_maybe_gzip
+
     for path in gtfs:
-        with open(path, encoding="utf-8") as handle:
+        with open_maybe_gzip(str(path)) as handle:
             for f in iter_gtf_fields(handle, exact=True):
                 if plain_contig(f[0]) not in wanted:
                     continue

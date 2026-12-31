@@ -15,6 +15,7 @@ from jsonschema.exceptions import SchemaError
 INSTITUTIONAL_PREFIXES = tuple(
     f"/{directory}/" for directory in ("exports", "home", "lustre", "gpfs", "scratch")
 )
+PRIVATE_SAMPLE_TOKENS = ("-".join(("LUM", "SJ", "")),)
 
 
 class DuplicateKeyError(ValueError):

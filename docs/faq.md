@@ -4,6 +4,15 @@ Troubleshooting answers, symptom first. For the guided path use
 [Run ViralScan](quickstart.md) and [Results](results.md); exact file and field
 definitions are in the [Output reference](output_reference.md).
 
+<div class="vs-jump-row">
+<a href="#installation">Installation</a>
+<a href="#running-viralscan">Running ViralScan</a>
+<a href="#results">Results &amp; denominators</a>
+<a href="#reference-panel">Reference panel</a>
+<a href="#reducing-false-positives">False positives &amp; host control</a>
+<a href="#development">Development</a>
+</div>
+
 ## Installation
 
 ### Why do I get an error about `connection_pool` when installing with pip?
@@ -94,7 +103,7 @@ to check; see [Results](results.md).
 Yes — provide comma-separated paths to `--r1` and `--r2`:
 
 ```bash
-viralscan run -t t2g.txt -i index.idx -o output/ \
+viralscan run -t t2g.txt -i index.idx -o output/ --strand auto \
   --r1 A_R1.fastq.gz,B_R1.fastq.gz \
   --r2 A_R2.fastq.gz,B_R2.fastq.gz
 ```
@@ -219,38 +228,22 @@ is measurable from inside a run:
 3. **Allocation survival.** The default `host-conservative-em-cell-af` multimap method
    credits host–virus-ambiguous molecules *zero* to the virus.
 
-Read `informative_negative` in `results/sensitivity.tsv`. It is `false` unless
-the virus was not detected, depth is sufficient **and** a k-mer capture term was
-*measured* for that row (`negative_blockers` says which condition failed). Since
-capture cannot be measured without a control, that column is `false` on almost
-every run — deliberately.
+Read `informative_negative` in `results/sensitivity.tsv`. Under ViralScan 1.0's
+default gate (`infected_min_molecules = 2.0`), **`informative_negative` is always
+`false`**, and default 1.0 runs do **not** certify negative absence: `lod95_is_floor`
+is `true`, `negative_blockers` includes `lod95-is-floor`, and `lod95_per_10k` is
+reported purely as a pooled-library Poisson depth floor over called-cell host
+molecules.
 
-The LOD95 above is a **pooled-library floor**. It counts molecules anywhere in
-the library, but a call needs `--detection-min-cells` called cells that each hold
-`infected_min_molecules` molecules (default 2.0). When either setting is above 1,
-`lod95_is_floor` is `true`, a virus at the limit is not guaranteed the stated
-95 % probability of being reported, and `informative_negative` is `false` with
-the blocker `lod95-is-floor`. With the default gate that holds on every run; set
-the cell rule to one molecule in one cell to lift it. The measured capture also
-carries an exact 95 % interval (`capture_lo`, `capture_hi`).
-
-To make a negative certifiable:
-
-```bash
-# plant a spike-in at a known abundance, then require it
-viralscan ... --positive-control-gene SPIKEIN_gp1 \
-              --positive-control-molecules 1000 \
-              --positive-control-scope exact_sequence \
-              --positive-control-virus-key "Torque teno virus" \
-              --require-positive-control
-```
-
-The recovered fraction is the capture term, and `results/positive_control.json`
-reports it along with the divergence a substitution-only model would imply. It
-certifies only the row named by `--positive-control-virus-key`: a control with no
-`--positive-control-scope` is read as `panel_mechanics` and certifies no virus.
-Alternatively, align the reads to the target directly with `viralscan evidence`.
-[Results](results.md) lists the full negative checklist.
+The LOD95 above counts molecules anywhere in called cells, whereas a call needs
+`--detection-min-cells` called cells that each hold `--infected-min-molecules`
+molecules (default `2.0`). Whenever either setting exceeds 1, a virus at the
+pooled floor is not guaranteed the stated 95 % probability of being reported.
+Only if you explicitly relax the gate to 1 molecule in 1 cell **and** supply a
+receipt-verified `exact_sequence` positive control can `informative_negative`
+become `true` (`capture_lo` and `capture_hi` give the exact 95 % Clopper-Pearson
+interval of `capture`). Otherwise, align candidate reads to the target directly
+with `viralscan evidence run` ([Results](results.md)).
 
 A concrete reference case: the bundled 20-genome Torque teno virus panel shares
 only a small part of the 31-mer space of the 2,042 real human anellovirus genomes (the
@@ -273,9 +266,15 @@ To reduce and diagnose measured depth imbalance:
 - `--label cpm` — a prevalence-matched label based on the viral molecule estimate
   divided by the total molecule estimate;
 - `--depth-match` — a coarsened-exact depth-matched case/control cohort (enabled by default; pass `--no-depth-match` for an unmatched cohort);
-- per-gene **E-values** in `<virus>_depth_diagnostics.csv` (≥ 2 = robust to
-  moderate confounding), reported automatically. `%mito` is controlled by
-  default.
+- per-gene **E-values** in `<virus>_depth_diagnostics.csv`, reported automatically
+  with `%mito` controlled by default. When cohort outcome prevalence is in `(0.15, 0.85)`
+  (always true under default `--depth-match`, where prevalence is 50%), ViralScan
+  applies VanderWeele & Ding's common-outcome conversion (`RR ≈ sqrt(OR)`) instead
+  of treating `adj_OR` as `RR`, and reports both the point `E_value` (`< 1.5`
+  fragile, `1.5–3.0` moderate, `≥ 3.0` robust) and `E_value_ci` (evaluated at the
+  95% Wald CI limit closest to 1). Because these genes were stability-selected on
+  the same labels, treat E-values as descriptive sensitivity diagnostics rather
+  than causal proof.
 
 None of these controls proves that all depth, technical, or biological
 confounding has been removed. Inspect cohort balance and the depth-only baseline.
@@ -284,7 +283,7 @@ The [CLI reference](cli_reference.md) documents the flags.
 ### Can I compare candidate reads against prespecified viral alternatives?
 
 Add `--competitor-fasta alternatives.fa --competitor-manifest references.tsv`
-to `viralscan evidence` together with `--viral-fasta`, `--host-fasta`, and
+to `viralscan evidence run` together with `--viral-fasta`, `--host-fasta`, and
 optionally `--blast`. The TSV covers every target, host and alternative FASTA
 record exactly once. Its required columns are `reference_id`, `source_role`,
 `class`, `virus_key`, `reporting_group`, `accession`, `display_name`,
@@ -353,9 +352,10 @@ then seeds equally; cells within a fold contribute equally. Equal-group AUC is
 also saved, with single-class groups marked not estimable. Repeated folds are not
 independent biological replicates.
 
-An optional permutation null is available programmatically via the internal host-response
-API (`permutations`, `permutation_unit`, and `permutation_block`), exchanging cell labels
-within blocks or whole label vectors between equally sized groups in sorted barcode order.
+An optional permutation null is available on `viralscan rerun hostresponse` via
+`--permutations`, `--permutation-unit` (`cell_within_block` or `group`), and
+`--permutation-block`, exchanging cell labels within blocks or whole label vectors
+between equally sized groups in sorted barcode order.
 These are declared exchangeability assumptions, not inferences from the grouping column.
 Every replicate refits the evaluation, including label-dependent cohort selection and feature
 learning. Failed replicates are retained; any failure makes the empirical p-value not
@@ -372,7 +372,7 @@ in the [Output reference](output_reference.md).
 
 ### Can we tell whether EBV is latent or lytic? Can we do this for other viruses?
 
-**Yes, as a second layer, for nine viruses — but not by comparing gene totals,
+**Yes, as a second layer, for ten viruses — but not by comparing gene totals,
 and the result is only complete for EBV and KSHV.**
 
 Run it with `--gene-programs`. It writes `results/gene_program_summary.tsv` and
@@ -392,7 +392,7 @@ reports both counts, so the sensitivity gain is visible rather than assumed.
 | `panel_completeness` | Viruses |
 |---|---|
 | `complete` | EBV, KSHV |
-| `partial` | CMV, HSV-1, HSV-2, HHV-6A, HHV-6B, HHV-7, VZV |
+| `partial` | CMV, HSV-1, HSV-2, HHV-6A, HHV-6B, HHV-7, VZV, HPV16 |
 
 For a `partial` virus the latency anchor set is too thin to support an absence
 claim. `latency_observable_in_rna` is `false`, the `latent` state is
@@ -421,7 +421,7 @@ The [Output reference](output_reference.md) lists every state, field and caveat.
 Use `--ncbi-accession` to fetch any RefSeq nucleotide record:
 
 ```bash
-viralscan run --ncbi-accession NC_045512.2 -o output/ --r1 R1.fastq.gz --r2 R2.fastq.gz
+viralscan run --ncbi-accession NC_045512.2 -o output/ --strand auto --r1 R1.fastq.gz --r2 R2.fastq.gz
 ```
 
 Or use `--reference --fasta my_virus.fasta --gtf my_virus.gtf` with your own
@@ -431,7 +431,7 @@ references and the GTF conventions.
 ### The virus name in the output shows the gene_id prefix (e.g. "HUM_SARS"). How do I get the full name?
 
 Viral gene IDs are resolved in two tiers, both in
-`src/viralscan/virus_grouping.py`:
+`src/viralscan/_internal/constants.py` (consumed by `virus_catalog.py`):
 
 1. `VIRUS_NAME_MAP` — underscore/digit-boundary prefix match. This is strict on
    purpose: it is what stops `EPSTEIN_HHV4_BORF1` being read as Orf virus and
@@ -505,7 +505,7 @@ doi:10.3389/fmicb.2025.1716110, plasma DNA metagenomics), so a detection alone i
 expected background rather than a finding. Known artefacts of this reference
 family are poly-G no-signal reads on two-colour chemistry, and poly-A or
 low-complexity sinks on homopolymer tracts in the reference. No anellovirus call
-in a human sample has been read-validated yet. Use `viralscan evidence` on the
+in a human sample has been read-validated yet. Use `viralscan evidence run` on the
 specific accession before reporting one, and read [Results](results.md) for the
 alignment checks.
 
@@ -544,7 +544,7 @@ Then pass it to ViralScan:
 
 ```bash
 viralscan run \
-  -t t2g.txt -i index.idx -o output/ \
+  -t t2g.txt -i index.idx -o output/ --strand auto \
   --r1 R1.fastq.gz --r2 R2.fastq.gz \
   --host-filter starsolo \
   --host-index /path/to/star_hg38/
@@ -600,7 +600,7 @@ PYTHONPATH=src python -m pytest tests/ -v -m network
 
 1. Fork the repository on GitHub.
 2. Create a feature branch.
-3. Make your changes (follow the conventions in `CLAUDE.md`).
+3. Make your changes (follow the conventions in `CONTRIBUTING.md`).
 4. Run `ruff check . && ruff format . && pytest tests/`.
 5. Open a pull request against `main`.
 

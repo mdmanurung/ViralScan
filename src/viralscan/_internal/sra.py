@@ -128,7 +128,14 @@ def _checked_ids(run: str, experiment: str) -> None:
 
 
 def _https(url: str) -> str:
-    return url if url.startswith("http") else f"https://{url}"
+    clean = url.strip()
+    if clean.startswith("https://"):
+        return clean
+    if clean.startswith("http://"):
+        return "https://" + clean[len("http://") :]
+    if clean.startswith("ftp://"):
+        return "https://" + clean[len("ftp://") :]
+    return f"https://{clean}"
 
 
 def parse_ena_filereport(text: str) -> list[RunRecord]:
@@ -330,6 +337,7 @@ def stream_head(url: str, dest: Path, n_spots: int, get: Callable[..., Any] = re
     """Write the first ``n_spots`` records of a remote ``.fastq.gz`` to ``dest`` as plain FASTQ.
 
     The connection closes once enough lines arrive, so a large file is never downloaded in full.
+    Supports both single-member gzip and multi-member / BGZF ``.fastq.gz`` streams (ARM-4).
     """
     need = 4 * n_spots
     inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
@@ -338,14 +346,24 @@ def stream_head(url: str, dest: Path, n_spots: int, get: Callable[..., Any] = re
         if resp.status_code != 200:
             raise SraError(f"{url} answered HTTP {resp.status_code}")
         for raw in resp.iter_content(1 << 16):
-            chunk = inflater.decompress(raw)
-            lines = chunk.count(b"\n")
-            if seen + lines >= need:
-                out.write(_cut_after_lines(chunk, need - seen))
-                seen = need
+            buf = raw
+            while buf and seen < need:
+                chunk = inflater.decompress(buf)
+                if chunk:
+                    lines = chunk.count(b"\n")
+                    if seen + lines >= need:
+                        out.write(_cut_after_lines(chunk, need - seen))
+                        seen = need
+                        break
+                    out.write(chunk)
+                    seen += lines
+                if inflater.eof:
+                    buf = inflater.unused_data
+                    inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                else:
+                    break
+            if seen >= need:
                 break
-            out.write(chunk)
-            seen += lines
     return seen // 4
 
 
@@ -540,10 +558,11 @@ def refusal_reasons(rec: kbparams.KbRecommendation, pilot_ran: bool) -> list[str
 
 def sha256_decompressed(path: Path) -> tuple[str, int]:
     """``(sha256 of the decompressed bytes, line count)``; plain files are read as they are."""
+    from viralscan._internal.utils import open_maybe_gzip
+
     digest = hashlib.sha256()
     lines = 0
-    opener = gzip.open if str(path).endswith(".gz") else open
-    with opener(path, "rb") as fh:
+    with open_maybe_gzip(path, "rb") as fh:
         while chunk := fh.read(1 << 20):
             digest.update(chunk)
             lines += chunk.count(b"\n")
@@ -798,9 +817,12 @@ def run_command(
     t2g: str,
     experiments: Optional[dict[str, list[str]]] = None,
 ) -> str:
-    """One ``viralscan run`` line per experiment; its runs are lanes of one sample.
+    """One ``viralscan run`` line per experiment.
 
     ``experiments`` maps experiment to run accessions; without it all files form one line.
+    When an experiment has multiple runs, comma-separated ``--r1``/``--r2`` quantifies each
+    run as its own sample directory under ``<output-dir>/<exp>/``; concatenate lane FASTQs
+    first if multiple SRRs are sequencing lanes of one single-cell library.
     Paths are shell-quoted. ``<output-dir>`` is a placeholder the reader replaces.
     """
     groups = experiments or {"": sorted({f.get("run", "") for f in run_files})}
@@ -886,9 +908,14 @@ def fetch_sra(
     with ``status`` ``refused`` and the advice, so the reason is on disk.
     """
     from viralscan import __version__
+    from viralscan._internal.run_safety import RunSafetyError, refuse_primary_tree
     from viralscan._internal.validation import missing_tools, require_schema_valid
 
     outdir = Path(outdir).resolve()
+    try:
+        refuse_primary_tree(outdir)
+    except RunSafetyError as exc:
+        raise SraError(str(exc)) from exc
     tmp_root = Path(tmp_dir or os.environ.get("TMPDIR") or tempfile.gettempdir())
     runs = resolver(accession)
     expected = check_size_cap(runs, max_sra_gb)

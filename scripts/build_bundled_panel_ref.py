@@ -303,6 +303,37 @@ def _read_fasta(path: Path) -> list[tuple[str, str]]:
     return records
 
 
+def _is_gzip_file(path: Path) -> bool:
+    with open(path, "rb") as fh:
+        return fh.read(2) == b"\x1f\x8b"
+
+
+def _prepare_genome_dlist(combined_fa: Path, genome_dlist: Path, out_dir: Path) -> Path:
+    """Concatenate *combined_fa* and *genome_dlist* into a single D-list FASTA (Q77).
+
+    Passing ``--d-list <genome.fa>`` alone overrides ``kb ref``'s default ``combined.fa``
+    D-list and drops ~9.2% of panel k-mers relative to the Q77 reference. Concatenating both
+    preserves the default transcriptome/viral D-list while adding genomic masking.
+    """
+    dlist_out = out_dir / "dlist_combined_genome.fa"
+    with open(dlist_out, "wb") as dst:
+        if _is_gzip_file(combined_fa):
+            with gzip.open(combined_fa, "rb") as gz:
+                shutil.copyfileobj(gz, dst)
+        else:
+            with open(combined_fa, "rb") as src:
+                shutil.copyfileobj(src, dst)
+        if combined_fa.stat().st_size > 0:
+            dst.write(b"\n")
+        if _is_gzip_file(genome_dlist):
+            with gzip.open(genome_dlist, "rb") as gz:
+                shutil.copyfileobj(gz, dst)
+        else:
+            with open(genome_dlist, "rb") as src:
+                shutil.copyfileobj(src, dst)
+    return dlist_out
+
+
 def _merge_masked_fastas(original: Path, masked_passes: list[Path], out_path: Path) -> None:
     """Write *original* with any position masked in ANY pass replaced by N."""
     base = dict(_read_fasta(original))
@@ -819,8 +850,9 @@ def main() -> None:
         print(f"  dustmask complete: {n_dust:,} base(s) masked to N")
         if n_dust == 0:
             print(
-                "  WARNING: the dustmasker pass added 0 N (its lowercase soft mask is not "
-                "merged as N); only the later passes mask this panel"
+                "  NOTE: dustmasker added 0 N (lowercase soft-mask intentionally not promoted to N "
+                "per reference-1 2026-12-25: 99.90% of lost 31-mers were virus-only); homopolymer "
+                "and low-complexity passes perform the hard-masking"
             )
         n_masked = _mask_homopolymer_runs(viral_fa, args.homopolymer_run_length)
         print(
@@ -898,27 +930,8 @@ def main() -> None:
     panel_t2g = out / "panel.t2g"
     cdna_fa = out / "cdna.fa"
 
-    cmd = [
-        kb_bin,
-        "ref",
-        "-i",
-        str(panel_idx),
-        "-g",
-        str(panel_t2g),
-        "-f1",
-        str(cdna_fa),
-        "--overwrite",
-    ]
-    if args.genome_dlist:
-        if not args.genome_dlist.exists():
-            sys.exit(f"ERROR: --genome-dlist path does not exist: {args.genome_dlist}")
-        cmd += ["--d-list", str(args.genome_dlist)]
-        print(
-            f"  genome D-list: {args.genome_dlist}\n"
-            f"  k-mers shared with genome will be masked (F-005 fix)"
-        )
-    cmd += [str(combined_fa), str(combined_gtf)]
-    print(f"  {' '.join(cmd)}")
+    if args.genome_dlist and not args.genome_dlist.exists():
+        sys.exit(f"ERROR: --genome-dlist path does not exist: {args.genome_dlist}")
 
     # AUD3-05: near-copy screen on host + viral records, and say plainly when host homology is unmeasured.
     from viralscan._internal.scripts.build_reference import (  # noqa: E402
@@ -939,12 +952,7 @@ def main() -> None:
             file=sys.stderr,
         )
 
-    # Low-complexity k-mer gate (CAT-17). This builder never called dustmasker, so
-    # nothing upstream guarantees the panel is free of homopolymer k-mers — and
-    # those k-mers match the poly-A/poly-T tails that dominate 10x R2 reads. A
-    # D-list cannot remove them: it filters host-homologous k-mers, not
-    # self-similarity within a viral contig. Check before spending ~64 GB and
-    # ~8 h on a kallisto build that would bake the artifact into the index.
+    # Low-complexity k-mer gate (CAT-17). Check before creating the ~3 GB D-list or running kb ref.
     viral_fa = out / "viral.fa"
     if viral_fa.exists():
         try:
@@ -976,7 +984,35 @@ def main() -> None:
     scale = run_scale_gate(viral_gtf, args.scale_baseline_gtf, out / "scale_check.json")
     print(f"  scale check: {scale}")
 
-    subprocess.run(cmd, check=True)  # noqa: S603
+    cmd = [
+        kb_bin,
+        "ref",
+        "-t",
+        str(args.threads),
+        "-i",
+        str(panel_idx),
+        "-g",
+        str(panel_t2g),
+        "-f1",
+        str(cdna_fa),
+        "--overwrite",
+    ]
+    dlist_path: Path | None = None
+    if args.genome_dlist:
+        dlist_path = _prepare_genome_dlist(combined_fa, args.genome_dlist, out)
+        cmd += ["--d-list", str(dlist_path)]
+        print(
+            f"  genome D-list (combined.fa + genome): {dlist_path}\n"
+            f"  preserves kb ref's combined.fa D-list while masking genome-shared k-mers (Q77)"
+        )
+    cmd += [str(combined_fa), str(combined_gtf)]
+    print(f"  {' '.join(cmd)}")
+
+    try:
+        subprocess.run(cmd, check=True)  # noqa: S603
+    finally:
+        if dlist_path is not None:
+            dlist_path.unlink(missing_ok=True)
 
     # ── Verify output ─────────────────────────────────────────────────────────
     for path in [panel_idx, panel_t2g, cdna_fa]:

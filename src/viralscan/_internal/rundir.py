@@ -18,6 +18,8 @@ import argparse
 import sys
 from pathlib import Path
 
+import yaml
+
 from viralscan._internal.discovery import DiscoveryError, resolve_sample_dir
 from viralscan._internal.run_safety import RUN_MANIFEST
 from viralscan._internal.utils import deprecation_message
@@ -43,6 +45,16 @@ def resolve_sample(
     """
     path = Path(run_dir).resolve()
     if sample_dir_ok and is_sample_dir(path):
+        try:
+            cfg = yaml.safe_load((path / "config.yaml").read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError):
+            cfg = {}
+        if isinstance(cfg, dict) and cfg.get("modality") == "bulk":
+            raise DiscoveryError(
+                f"{path} is a bulk RNA-seq sample directory (`modality: bulk`). Single-cell "
+                "post-hoc commands require a `viralscan run` output; use "
+                "`viralscan bulk --evidence` for bulk read verification."
+            )
         if sample is not None and sample != path.name:
             raise DiscoveryError(
                 f"--sample {sample!r} does not match the sample directory {path}; "

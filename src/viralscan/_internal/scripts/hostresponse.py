@@ -60,7 +60,7 @@ import warnings
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
@@ -71,7 +71,6 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import balanced_accuracy_score, matthews_corrcoef, roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
-from viralscan.errors import ViralScanError
 from viralscan._internal.defaults import DEFAULTS
 from viralscan._internal.hostresponse_contract import (  # noqa: F401  (re-exported)
     CV_MODES,
@@ -80,12 +79,18 @@ from viralscan._internal.hostresponse_contract import (  # noqa: F401  (re-expor
     validate_evaluation,
     validate_null_spec,
 )
+from viralscan._internal.manifest_io import write_json_atomic
 from viralscan._internal.outputs import V3Outputs, analysis_genes_path
 from viralscan._internal.run_context import RunContext
 from viralscan._internal.run_safety import sha256_file as _sha256_file
 from viralscan._internal.run_safety import software_identity
 from viralscan._internal.scripts.cellcalling import CALLED_CELLS_TSV
-from viralscan._internal.utils import _sparse_row_block, setup_script_logging
+from viralscan._internal.utils import (
+    _sparse_row_block,
+    bh_adjust,
+    setup_script_logging,
+    strip_gem_group,
+)
 from viralscan._internal.virus_catalog import merged_name_map
 from viralscan._internal.virus_grouping import (
     group_genes_by_identity,
@@ -93,6 +98,7 @@ from viralscan._internal.virus_grouping import (
     identity_path,
 )
 from viralscan._internal.virus_identity import TABLE_FILENAME, VirusIdentityTable
+from viralscan.errors import ViralScanError
 
 #: Full host-called set written by detection for two-step and external-host runs.
 HOST_CALLED_CELLS_TSV = "host_called_cells.tsv"
@@ -179,6 +185,16 @@ def _status_row(
     return row
 
 
+def _is_owned_output(name: str, *, include_metrics: bool = False) -> bool:
+    """True when *name* is a hostresponse-owned CSV/TSV output filename."""
+    return (
+        name.endswith(_OWNED_OUTPUT_SUFFIXES)
+        or "_enrichment_" in name
+        or name == STATUS_FILENAME
+        or (include_metrics and name == "hostresponse_metrics.csv")
+    )
+
+
 def clear_stale_virus_outputs(out_dir) -> list[str]:
     """Remove the previous run's per-virus CSVs before regenerating.
 
@@ -204,12 +220,7 @@ def clear_stale_virus_outputs(out_dir) -> list[str]:
                 subdir.rmdir()
     (directory / MANIFEST_FILENAME).unlink(missing_ok=True)
     for path in sorted([*directory.glob("*.csv"), *directory.glob("*.tsv")]):
-        name = path.name
-        if (
-            name.endswith(_OWNED_OUTPUT_SUFFIXES)
-            or "_enrichment_" in name
-            or name == STATUS_FILENAME
-        ):
+        if _is_owned_output(path.name):
             path.unlink()
             removed.append(str(path))
     if removed:
@@ -529,6 +540,49 @@ def _hvg_mask(x_train: np.ndarray) -> np.ndarray:
     return np.asarray(mask)
 
 
+class _WeightAccumulator:
+    """Accumulate L2 logistic weights across seeds/folds (fixed or per-fold HVG features)."""
+
+    def __init__(self, n_features: int, use_hvg: bool) -> None:
+        self.use_hvg = use_hvg
+        self.coef_sum = np.zeros(n_features)
+        self.coef_sq = np.zeros(n_features)
+        self.coef_cnt = np.zeros(n_features, dtype=int)
+        self.simple_weights: list = []
+
+    def add(self, coef: np.ndarray, mask: Optional[np.ndarray]) -> None:
+        if mask is not None:
+            gi = np.where(mask)[0]
+            self.coef_sum[gi] += coef
+            self.coef_sq[gi] += coef**2
+            self.coef_cnt[gi] += 1
+        else:
+            self.simple_weights.append(coef)
+
+    def to_frame(self, feature_names) -> pd.DataFrame:
+        if self.use_hvg:
+            safe = np.maximum(self.coef_cnt, 1)
+            wmean = self.coef_sum / safe
+            wsd = np.sqrt(np.maximum(self.coef_sq / safe - wmean**2, 0.0))
+            selected = self.coef_cnt > 0
+            return pd.DataFrame(
+                {
+                    "gene": feature_names,
+                    "weight_mean": np.where(selected, wmean, 0.0),
+                    "weight_sd": np.where(selected, wsd, 0.0),
+                    "n_folds_selected": self.coef_cnt,
+                }
+            )
+        arr = np.stack(self.simple_weights)
+        return pd.DataFrame(
+            {
+                "gene": feature_names,
+                "weight_mean": arr.mean(axis=0),
+                "weight_sd": arr.std(axis=0),
+            }
+        )
+
+
 def _run_l2_regression(
     X,
     virus_presence,
@@ -562,12 +616,7 @@ def _run_l2_regression(
         "auc": [],
         "mcc": [],
     }
-    n_genes = X.shape[1]
-    # Per-fold HVG sets differ, so weights are accumulated per global gene index.
-    coef_sum = np.zeros(n_genes)
-    coef_sq = np.zeros(n_genes)
-    coef_cnt = np.zeros(n_genes, dtype=int)
-    simple_weights: list = []  # used only on the use_hvg=False path (fixed feature set)
+    weights_acc = _WeightAccumulator(X.shape[1], use_hvg)
     n_fit = 0
     test_pos_counts: list = []
 
@@ -607,14 +656,7 @@ def _run_l2_regression(
         with contextlib.suppress(ValueError):
             metric_lists["auc"].append(float(roc_auc_score(y_test, y_prob)))
 
-        coef = model.coef_[0]
-        if mask is not None:
-            gi = np.where(mask)[0]
-            coef_sum[gi] += coef
-            coef_sq[gi] += coef**2
-            coef_cnt[gi] += 1
-        else:
-            simple_weights.append(coef)
+        weights_acc.add(model.coef_[0], mask)
         n_fit += 1
 
     if test_pos_counts and min(test_pos_counts) < MIN_TEST_POSITIVES:
@@ -637,28 +679,7 @@ def _run_l2_regression(
     if n_fit == 0:
         return None, None
 
-    if use_hvg:
-        safe = np.maximum(coef_cnt, 1)
-        wmean = coef_sum / safe
-        wsd = np.sqrt(np.maximum(coef_sq / safe - wmean**2, 0.0))
-        selected = coef_cnt > 0
-        weights_df = pd.DataFrame(
-            {
-                "gene": feature_names,
-                "weight_mean": np.where(selected, wmean, 0.0),
-                "weight_sd": np.where(selected, wsd, 0.0),
-                "n_folds_selected": coef_cnt,
-            }
-        )
-    else:
-        weights_arr = np.stack(simple_weights)
-        weights_df = pd.DataFrame(
-            {
-                "gene": feature_names,
-                "weight_mean": weights_arr.mean(axis=0),
-                "weight_sd": weights_arr.std(axis=0),
-            }
-        )
+    weights_df = weights_acc.to_frame(feature_names)
     metrics = {
         k: {"mean": float(np.mean(v)), "sd": float(np.std(v))} for k, v in metric_lists.items() if v
     }
@@ -793,19 +814,46 @@ def _depth_match_indices(virus_presence, depth, n_bins: int = 20, seed: int = 42
     return np.array(sorted(keep), dtype=int)
 
 
-def _e_value(or_: float) -> float:
-    """Ding & VanderWeele (2016) E-value from an odds ratio (approx risk ratio).
+def _e_value(or_: float, *, prevalence: float | None = None) -> float:
+    """Ding & VanderWeele (2016, 2017) E-value from an odds ratio.
 
-    The E-value is the minimum strength of association (on the risk-ratio scale)
-    that an unmeasured confounder would need with BOTH the exposure and the
-    outcome to fully explain away the observed odds ratio. E ~ 1 means the
-    association is fragile (a weak confounder could explain it); E >= 2 means a
-    confounder would have to be at least a 2-fold risk factor on both arms.
+    For rare outcomes (``prevalence <= 0.15`` or unspecified), ``OR`` approximates the
+    risk ratio directly (``RR ≈ OR``). For common outcomes (``0.15 < prevalence < 0.85``,
+    which always holds under 1:1 ``--depth-match`` where prevalence is 0.50), applies
+    VanderWeele & Ding's square-root approximation (``RR ≈ sqrt(OR)``) so odds ratios
+    from balanced cohorts do not inflate E-values.
     """
     if not np.isfinite(or_) or or_ <= 0:
         return float("nan")
-    rr = or_ if or_ >= 1 else 1.0 / or_
+    eff = or_ if or_ >= 1.0 else 1.0 / or_
+    if prevalence is not None and np.isfinite(prevalence) and 0.15 < prevalence < 0.85:
+        rr = float(np.sqrt(eff))
+    else:
+        rr = float(eff)
     return float(rr + np.sqrt(rr * (rr - 1.0)))
+
+
+def _balanced_split_auc(
+    pos_idx, neg_idx, X, depth, seeds, top_depth_frac: float = TOP_DEPTH_FRAC
+):
+    """Multi-seed L2 logistic AUC on standardised ``X`` over :func:`_balanced_split`."""
+    aucs: list = []
+    for seed in seeds:
+        split = _balanced_split(pos_idx, neg_idx, depth, X, seed, top_depth_frac=top_depth_frac)
+        if split is None:
+            continue
+        x_train, y_train, x_test_pos, x_test_neg = split
+        scaler = StandardScaler().fit(x_train)
+        model = LogisticRegression(max_iter=1000, random_state=seed)
+        model.fit(scaler.transform(x_train), y_train)
+        x_test = np.vstack([x_test_pos, x_test_neg])
+        y_test = np.array([1] * len(x_test_pos) + [0] * len(x_test_neg))
+        prob = model.predict_proba(scaler.transform(x_test))[:, 1]
+        with contextlib.suppress(ValueError):
+            aucs.append(float(roc_auc_score(y_test, prob)))
+    if not aucs:
+        return None
+    return {"mean": float(np.mean(aucs)), "sd": float(np.std(aucs))}
 
 
 def _depth_alone_auc(pos_idx, neg_idx, depth, seeds, top_depth_frac: float = TOP_DEPTH_FRAC):
@@ -822,23 +870,7 @@ def _depth_alone_auc(pos_idx, neg_idx, depth, seeds, top_depth_frac: float = TOP
     Returns {"mean", "sd"} over the seeds, or None if no split was valid.
     """
     logd = np.log1p(depth).reshape(-1, 1).astype(np.float32)
-    aucs: list = []
-    for seed in seeds:
-        split = _balanced_split(pos_idx, neg_idx, depth, logd, seed, top_depth_frac=top_depth_frac)
-        if split is None:
-            continue
-        x_train, y_train, x_test_pos, x_test_neg = split
-        scaler = StandardScaler().fit(x_train)
-        model = LogisticRegression(max_iter=1000, random_state=seed)
-        model.fit(scaler.transform(x_train), y_train)
-        x_test = np.vstack([x_test_pos, x_test_neg])
-        y_test = np.array([1] * len(x_test_pos) + [0] * len(x_test_neg))
-        prob = model.predict_proba(scaler.transform(x_test))[:, 1]
-        with contextlib.suppress(ValueError):
-            aucs.append(float(roc_auc_score(y_test, prob)))
-    if not aucs:
-        return None
-    return {"mean": float(np.mean(aucs)), "sd": float(np.std(aucs))}
+    return _balanced_split_auc(pos_idx, neg_idx, logd, depth, seeds, top_depth_frac=top_depth_frac)
 
 
 def _panel_depth_adjusted_auc(
@@ -860,23 +892,9 @@ def _panel_depth_adjusted_auc(
     """
     logd = np.log1p(depth).reshape(-1, 1).astype(np.float32)
     X_aug = np.hstack([np.asarray(X_panel, dtype=np.float32), logd])
-    aucs: list = []
-    for seed in seeds:
-        split = _balanced_split(pos_idx, neg_idx, depth, X_aug, seed, top_depth_frac=top_depth_frac)
-        if split is None:
-            continue
-        x_train, y_train, x_test_pos, x_test_neg = split
-        scaler = StandardScaler().fit(x_train)
-        model = LogisticRegression(max_iter=1000, random_state=seed)
-        model.fit(scaler.transform(x_train), y_train)
-        x_test = np.vstack([x_test_pos, x_test_neg])
-        y_test = np.array([1] * len(x_test_pos) + [0] * len(x_test_neg))
-        prob = model.predict_proba(scaler.transform(x_test))[:, 1]
-        with contextlib.suppress(ValueError):
-            aucs.append(float(roc_auc_score(y_test, prob)))
-    if not aucs:
-        return None
-    return {"mean": float(np.mean(aucs)), "sd": float(np.std(aucs))}
+    return _balanced_split_auc(
+        pos_idx, neg_idx, X_aug, depth, seeds, top_depth_frac=top_depth_frac
+    )
 
 
 # 13 protein-coding mitochondrial genes (Ensembl gene IDs, version-stripped). Used
@@ -944,12 +962,26 @@ def _per_gene_evalues(
     ``mt_total_counts`` and ``raw_total`` are used to leave that gene out of its
     own %mito covariate. A zero-variance %mito covariate is skipped.
     """
+    y_arr = np.asarray(y, dtype=float)
+    prevalence = float(np.mean(y_arr)) if len(y_arr) else float("nan")
+    scale_label = (
+        "common_outcome_sqrt_or"
+        if (np.isfinite(prevalence) and 0.15 < prevalence < 0.85)
+        else "rare_outcome_or"
+    )
     logd = StandardScaler().fit_transform(np.log1p(np.asarray(depth)).reshape(-1, 1))[:, 0]
     xs = StandardScaler().fit_transform(np.asarray(x_genes, dtype=float))
     pm = np.asarray(pct_mito, dtype=float) if pct_mito is not None else None
     mt_self_counts = mt_self_counts or {}
+    def _nan_row(gene: str) -> tuple:
+        nan = float("nan")
+        return (gene, nan, nan, nan, nan, nan, scale_label)
+
     rows: list = []
     for j, g in enumerate(gene_names):
+        if float(np.std(xs[:, j])) == 0.0:
+            rows.append(_nan_row(g))
+            continue
         cols = [xs[:, j], logd]
         if pm is not None:
             pm_g = pm
@@ -969,20 +1001,55 @@ def _per_gene_evalues(
             # diverge to a meaningless huge odds ratio via quasi-separation.
             model = LogisticRegression(max_iter=1000, C=1.0)
             model.fit(feat, y)
-            or_g = float(np.exp(model.coef_[0][0]))
-            rows.append((g, or_g, _e_value(or_g)))
+            beta = float(model.coef_[0][0])
+            or_g = float(np.exp(beta))
+            # Penalized Fisher information Wald SE for 95% CI and CI-bound E-value.
+            probs = model.predict_proba(feat)[:, 1]
+            weights = probs * (1.0 - probs)
+            x_des = np.column_stack([np.ones(len(y_arr), dtype=float), feat])
+            hess = (x_des.T * weights) @ x_des
+            hess[1:, 1:] += np.eye(feat.shape[1], dtype=float)
+            cov = np.linalg.pinv(hess)
+            se_beta = float(np.sqrt(max(float(cov[1, 1]), 0.0)))
+            ci_lo = float(np.exp(beta - 1.96 * se_beta))
+            ci_hi = float(np.exp(beta + 1.96 * se_beta))
+            ev_pt = _e_value(or_g, prevalence=prevalence)
+            if ci_lo <= 1.0 <= ci_hi:
+                ev_ci = 1.0
+            elif or_g >= 1.0:
+                ev_ci = _e_value(ci_lo, prevalence=prevalence)
+            else:
+                ev_ci = _e_value(ci_hi, prevalence=prevalence)
+            rows.append((g, or_g, ci_lo, ci_hi, ev_pt, ev_ci, scale_label))
         except Exception:  # noqa: BLE001 — a single separated gene is recorded as NaN, not dropped
-            rows.append((g, float("nan"), float("nan")))
-    df = pd.DataFrame(rows, columns=["gene", "adj_OR", "E_value"])
-    df["evalue_flag"] = df["E_value"].apply(
-        lambda e: (
-            "robust"
-            if (np.isfinite(e) and e >= 3.0)
-            else "moderate"
-            if (np.isfinite(e) and e >= 1.5)
-            else "fragile"
-        )
+            rows.append(_nan_row(g))
+    df = pd.DataFrame(
+        rows,
+        columns=[
+            "gene",
+            "adj_OR",
+            "adj_OR_ci_low",
+            "adj_OR_ci_high",
+            "E_value",
+            "E_value_ci",
+            "evalue_scale",
+        ],
     )
+    def _flag_row(row: pd.Series) -> str:
+        ev = float(row["E_value"])
+        ev_ci = float(row["E_value_ci"])
+        if not np.isfinite(ev):
+            return "not_estimable"
+        # A 95% CI crossing 1.0 (E_value_ci <= 1.0) is never robust or moderate.
+        if not np.isfinite(ev_ci) or ev_ci <= 1.0:
+            return "fragile"
+        if ev >= 3.0:
+            return "robust"
+        if ev >= 1.5:
+            return "moderate"
+        return "fragile"
+
+    df["evalue_flag"] = df.apply(_flag_row, axis=1)
     return df
 
 
@@ -994,7 +1061,6 @@ def _bh_fdr(pvals) -> np.ndarray:
     logged as a warning.
     """
     p = np.asarray(pvals, dtype=float)
-    out = np.full(p.shape, np.nan)
     finite = np.isfinite(p)
     if not finite.all():
         log.warning(
@@ -1002,17 +1068,7 @@ def _bh_fdr(pvals) -> np.ndarray:
             int((~finite).sum()),
             p.size,
         )
-    pf = p[finite]
-    n = pf.size
-    if n == 0:
-        return out
-    order = np.argsort(pf)
-    ranked = pf[order] * n / (np.arange(n) + 1)
-    ranked = np.minimum.accumulate(ranked[::-1])[::-1]  # enforce monotonicity
-    adj = np.empty(n)
-    adj[order] = np.clip(ranked, 0.0, 1.0)
-    out[finite] = adj
-    return out
+    return bh_adjust(p)
 
 
 def _residualize(Y: np.ndarray, C: np.ndarray) -> np.ndarray:
@@ -1066,20 +1122,26 @@ def _genome_wide_differential(
             }
         )
     x_genes = np.asarray(x_genes, dtype=float)
-    n_bad = int((~np.isfinite(x_genes).all(axis=0)).sum())
+    finite_cols = np.isfinite(x_genes).all(axis=0)
+    n_bad = int((~finite_cols).sum())
     if n_bad:
         log.warning("differential: %d gene(s) have NaN/inf values; their p-value is NaN.", n_bad)
-    xr = _residualize(x_genes, cov)
+    xr = np.full(x_genes.shape, np.nan, dtype=float)
+    x_sd = np.zeros(x_genes.shape[1], dtype=float)
+    if finite_cols.any():
+        xr_fin = _residualize(x_genes[:, finite_cols], cov)
+        xr_fin = xr_fin - xr_fin.mean(0)
+        xr[:, finite_cols] = xr_fin
+        x_sd[finite_cols] = xr_fin.std(0)
     yr = _residualize(np.asarray(y, dtype=float).reshape(-1, 1), cov).ravel()
-    xr = xr - xr.mean(0)
     yr = yr - yr.mean()
     # A gene (or label) with no variance left after residualisation has no defined
     # partial correlation: report NaN / "none", not r=0, p=1, "up" (it is outside the BH family).
-    x_sd, y_sd = xr.std(0), yr.std()
-    testable = (x_sd > 1e-10) & (y_sd > 1e-10)
-    xr = xr / np.where(testable, x_sd, 1.0)
-    yr = yr / (y_sd if y_sd > 1e-10 else 1.0)
-    r = np.where(testable, (xr * yr[:, None]).mean(0), np.nan)
+    y_sd = float(yr.std())
+    testable = finite_cols & (x_sd > 1e-10) & (y_sd > 1e-10)
+    xr_norm = np.where(testable, xr / np.where(testable, x_sd, 1.0), 0.0)
+    yr_norm = yr / (y_sd if y_sd > 1e-10 else 1.0)
+    r = np.where(testable, (xr_norm * yr_norm[:, None]).mean(0), np.nan)
     df_resid = n - 2 - k
     t = r * np.sqrt(df_resid / np.maximum(1 - r**2, 1e-12))
     p = 2 * stats.t.sf(np.abs(t), df_resid)
@@ -1168,7 +1230,6 @@ def _map_ensembl_to_symbols(ensembl_ids: list) -> dict:
     returns ``{}`` so the caller silently falls back to Ensembl IDs. Folded from
     analysis/hostresponse_ebv_matched/scripts/go_enrichment.py:map_symbols.
     """
-    import json  # noqa: PLC0415
     import urllib.parse  # noqa: PLC0415
     import urllib.request  # noqa: PLC0415
 
@@ -1736,10 +1797,7 @@ def evaluate_group_cv(
     fold_features: dict = {}
     plan_methods: dict = {}
     seed_stats: list = []
-    coef_sum = np.zeros(n_features)
-    coef_sq = np.zeros(n_features)
-    coef_cnt = np.zeros(n_features, dtype=int)
-    simple_weights: list = []
+    weights_acc = _WeightAccumulator(n_features, use_hvg)
 
     for seed in seeds:
         try:
@@ -1829,15 +1887,8 @@ def evaluate_group_cv(
                         **_fold_metrics(y[te], probs),
                     }
                 )
-            coef = model.coef_[0]
             if collect_weights:
-                if mask is not None:
-                    gi = np.where(mask)[0]
-                    coef_sum[gi] += coef
-                    coef_sq[gi] += coef**2
-                    coef_cnt[gi] += 1
-                else:
-                    simple_weights.append(coef)
+                weights_acc.add(model.coef_[0], mask)
         # Fold of every cell; test_eligible marks survivors of the test-cohort rule.
         eligible = np.zeros(n, dtype=bool)
         for _, te in sides:
@@ -1884,25 +1935,7 @@ def evaluate_group_cv(
         statistic["n_groups_auc_estimable"] = int(
             round(float(np.mean([s["n_groups_auc_estimable"] for s in seed_stats])))
         )
-    weights = None
-    if collect_weights and n_valid:
-        if use_hvg:
-            safe = np.maximum(coef_cnt, 1)
-            wmean = coef_sum / safe
-            wsd = np.sqrt(np.maximum(coef_sq / safe - wmean**2, 0.0))
-            weights = pd.DataFrame(
-                {
-                    "gene": fnames,
-                    "weight_mean": wmean,
-                    "weight_sd": wsd,
-                    "n_folds_selected": coef_cnt,
-                }
-            )
-        else:
-            arr = np.stack(simple_weights)
-            weights = pd.DataFrame(
-                {"gene": fnames, "weight_mean": arr.mean(axis=0), "weight_sd": arr.std(axis=0)}
-            )
+    weights = weights_acc.to_frame(fnames) if collect_weights and n_valid else None
     fold_metrics = pd.DataFrame(metric_rows, columns=list(_FOLD_COLUMNS))
     return CVResult(
         status=status,
@@ -2031,11 +2064,16 @@ def permute_labels(y, cell_ids, groups, unit: str, block=None, seed: int = 0):
         by_size: dict = {}
         for k, pos in members.items():
             by_size.setdefault(len(pos), []).append(k)
+        # Whole-group vector exchange requires EVERY group to have at least one
+        # equal-size partner; leaving singleton-size donors unpermuted would keep
+        # their true observed labels fixed across every null replicate.
+        if any(len(keys) < 2 for keys in by_size.values()):
+            return None, "no_exchangeable_groups"
         perm = y_c.copy()
         exchangeable = False
         for _, keys in sorted(by_size.items()):
             vectors = {k: tuple(y_c[members[k]].tolist()) for k in keys}
-            if len(keys) < 2 or len(set(vectors.values())) < 2:
+            if len(set(vectors.values())) < 2:
                 continue
             exchangeable = True
             donors = [keys[i] for i in rng.permutation(len(keys))]
@@ -2108,30 +2146,30 @@ def run_structured_null(
     if n_req == 0:
         return NullResult(empty, {**base, "status": "disabled", "reason": "permutations=0"})
 
+    def _null_row(
+        r: int, s: int, *, status: str = "failed", reason: str = "", **extra
+    ) -> dict:
+        row: dict = dict.fromkeys(_NULL_COLUMNS, float("nan"))
+        row.update(
+            virus=virus,
+            permutation_id=r,
+            seed=s,
+            permutation_unit=unit,
+            status=status,
+            reason=reason,
+            **extra,
+        )
+        return row
+
     if observed is None:
         try:
             observed = procedure(np.asarray(y).astype(int))
         except FoldDesignError as exc:
-            rows = []
-            for r in range(1, n_req + 1):
-                failed_row: dict = dict.fromkeys(_NULL_COLUMNS, float("nan"))
-                failed_row.update(
-                    virus=virus,
-                    permutation_id=r,
-                    seed=_null_seed(seed, r),
-                    permutation_unit=unit,
-                    status="failed",
-                    reason=f"observed_invalid: {exc}",
-                )
-                rows.append(failed_row)
+            reason = f"observed_invalid: {exc}"
+            rows = [_null_row(r, _null_seed(seed, r), reason=reason) for r in range(1, n_req + 1)]
             return NullResult(
                 pd.DataFrame(rows, columns=list(_NULL_COLUMNS)),
-                {
-                    **base,
-                    "n_failed": n_req,
-                    "status": "not_estimable",
-                    "reason": f"observed_invalid: {exc}",
-                },
+                {**base, "n_failed": n_req, "status": "not_estimable", "reason": reason},
             )
     obs_cv_auc = float(observed["auc"])
     base["observed_cv_auc"] = obs_cv_auc
@@ -2141,29 +2179,30 @@ def run_structured_null(
     rows = []
     for r in range(1, n_req + 1):
         s = _null_seed(seed, r)
-        row: dict = dict.fromkeys(_NULL_COLUMNS, float("nan"))
-        row.update(virus=virus, permutation_id=r, seed=s, permutation_unit=unit, reason="")
         y_perm, why = permute_labels(y, cell_ids, groups, unit, block, seed=s)
         if observed is None:
-            row.update(status="failed", reason="observed_statistic_not_finite")
+            rows.append(_null_row(r, s, reason="observed_statistic_not_finite"))
         elif y_perm is None:
-            row.update(status="failed", reason=why)
+            rows.append(_null_row(r, s, reason=why))
         else:
             try:
                 stat = procedure(y_perm)
                 if not all(np.isfinite(stat[k]) for k in ("auc", "balanced_accuracy", "mcc")):
                     raise FoldDesignError("nonfinite_null_statistic", "null metrics must be finite")
-                row.update(
-                    status="ok",
-                    auc=float(stat["auc"]),
-                    balanced_accuracy=float(stat["balanced_accuracy"]),
-                    mcc=float(stat["mcc"]),
-                    n_groups=int(stat["n_groups"]),
-                    n_cells=int(stat["n_cells"]),
+                rows.append(
+                    _null_row(
+                        r,
+                        s,
+                        status="ok",
+                        auc=float(stat["auc"]),
+                        balanced_accuracy=float(stat["balanced_accuracy"]),
+                        mcc=float(stat["mcc"]),
+                        n_groups=int(stat["n_groups"]),
+                        n_cells=int(stat["n_cells"]),
+                    )
                 )
             except FoldDesignError as exc:
-                row.update(status="failed", reason=str(exc))
-        rows.append(row)
+                rows.append(_null_row(r, s, reason=str(exc)))
     reps = pd.DataFrame(rows, columns=list(_NULL_COLUMNS))
     ok = reps[reps["status"] == "ok"]
     base["n_valid"] = len(ok)
@@ -2359,6 +2398,19 @@ def _warn_cv_leakage(cv_mode: str, groups_column, *obs_frames, auto: bool = Fals
         )
 
 
+def _extract_obs_column(
+    host_obs: pd.DataFrame,
+    virus_obs: pd.DataFrame,
+    barcodes,
+    column: str,
+    *,
+    what: str = "group",
+) -> np.ndarray:
+    """Validate and extract *column* from ``host_obs`` (preferred) or ``virus_obs``."""
+    obs_src = host_obs if column in host_obs else virus_obs
+    return validate_obs_column(obs_src.loc[barcodes], column, what=what)
+
+
 def _resolve_auto_cv(
     groups_column, host_obs, virus_obs, barcodes, raw_depth_source, min_groups
 ) -> tuple:
@@ -2379,9 +2431,7 @@ def _resolve_auto_cv(
     col = candidates[0]
     reason = None
     try:
-        groups = validate_obs_column(
-            (host_obs if col in host_obs else virus_obs).loc[barcodes], col
-        )
+        groups = _extract_obs_column(host_obs, virus_obs, barcodes, col)
     except ValueError as exc:
         reason = str(exc)
     else:
@@ -2401,6 +2451,320 @@ def _resolve_auto_cv(
         return "cell", None, f"{col}: {reason}"
     log.info("--cv auto: using obs column %r as the CV group (group-disjoint folds).", col)
     return "group", col, None
+
+
+@dataclass(frozen=True)
+class _MitoCovariates:
+    pct_mito: Optional[np.ndarray] = None
+    mt_total: Optional[np.ndarray] = None
+    raw_total: Optional[np.ndarray] = None
+    mt_self: dict = field(default_factory=dict)
+
+    def subset(self, idx) -> "_MitoCovariates":
+        return _MitoCovariates(
+            pct_mito=None if self.pct_mito is None else np.asarray(self.pct_mito)[idx],
+            mt_total=None if self.mt_total is None else np.asarray(self.mt_total)[idx],
+            raw_total=None if self.raw_total is None else np.asarray(self.raw_total)[idx],
+            mt_self={g: c[idx] for g, c in self.mt_self.items()},
+        )
+
+
+@dataclass(frozen=True)
+class _CohortData:
+    X_full: np.ndarray
+    X_stab: np.ndarray
+    all_gene_names: list
+    stab_feature_names: list
+    depth: np.ndarray
+    obs_names: np.ndarray
+    groups_arr: Optional[np.ndarray]
+    ct_full: Optional[np.ndarray]
+    block_arr: Optional[np.ndarray]
+    symbol_map: dict
+    out_dir: Any
+    opts: _RunOpts
+    prov_viruses: dict
+    baseline_models: list
+
+
+@dataclass(frozen=True)
+class _VirusSlice:
+    presence_full: np.ndarray
+    X_full: np.ndarray
+    X_stab: np.ndarray
+    presence: np.ndarray
+    depth: np.ndarray
+    ct: Optional[np.ndarray]
+    mito: _MitoCovariates
+    top_depth_frac: float
+
+
+def _compute_mito_covariates(host_adata, control_mito: bool) -> _MitoCovariates:
+    """Compute raw-count %mito and per-gene MT counts before host normalisation."""
+    if not control_mito:
+        return _MitoCovariates()
+    mt_mask = _mt_gene_mask(host_adata.var_names)
+    raw_counts = host_adata.layers.get("counts", host_adata.X)
+    raw_total = np.asarray(raw_counts.sum(axis=1)).ravel().astype(float)
+    if not mt_mask.any():
+        log.info("%%mito control requested but no mitochondrial genes found; skipping.")
+        return _MitoCovariates(raw_total=raw_total)
+    mt_sub = raw_counts[:, mt_mask]
+    mt_sub = mt_sub.toarray() if sp.issparse(mt_sub) else np.asarray(mt_sub)
+    mt_total = mt_sub.sum(axis=1).astype(float)
+    pct_mito = mt_total / np.maximum(raw_total, 1.0) * 100.0
+    mt_self = {str(g): mt_sub[:, k] for k, g in enumerate(host_adata.var_names[mt_mask].tolist())}
+    log.info(
+        "%%mito control: %d mitochondrial genes found (median %.1f%%).",
+        int(mt_mask.sum()),
+        float(np.median(pct_mito)),
+    )
+    return _MitoCovariates(
+        pct_mito=pct_mito, mt_total=mt_total, raw_total=raw_total, mt_self=mt_self
+    )
+
+
+def _score_virus_cv(virus: str, cohort: _CohortData, vslice: _VirusSlice):
+    """Fit group-disjoint or cell-split L2 CV (plus optional permutation null) for one virus."""
+    o = cohort.opts
+    cv = None
+    cv_extra: dict = {"cv_mode": o.cv_mode}
+    if o.cv_mode == "group":
+        assert cohort.groups_arr is not None
+        cv = evaluate_group_cv(
+            cohort.X_full,
+            vslice.presence_full,
+            cohort.groups_arr,
+            cohort.depth,
+            cohort.obs_names,
+            seeds=o.seeds,
+            n_folds=o.cv_folds,
+            feature_names=cohort.all_gene_names,
+            use_hvg=o.use_hvg,
+            depth_match=o.depth_match,
+            collect_weights=True,
+            cell_type=cohort.ct_full,
+            baselines=cohort.baseline_models,
+            panel_iters=o.n_stab_iter if o.panel_in_fold else 0,
+            stab_min_prob=o.stab_min_prob,
+        )
+        _write_cv_tables(cohort.out_dir, virus, cv)
+        cohort.prov_viruses[virus] = cv.provenance()
+        if cv.status == "failed":
+            reasons = "; ".join(f["message"] for f in cv.failures)
+            log.warning("[%s] Group CV invalid for every seed: %s", virus, reasons)
+            return None, None, cv, cv_extra, ("group_cv_failed", reasons)
+        weights_df = cv.weights
+        metrics = _legacy_metrics(cv.summary, "expression")
+        cv_extra.update(
+            group_column=o.groups_column,
+            cv_status=cv.status,
+            cv_n_groups=cv.n_groups,
+            cv_n_valid_seeds=cv.n_seeds_valid,
+            cv_n_folds=int(
+                cv.fold_metrics.loc[cv.fold_metrics["status"] == "ok", "fold"].nunique()
+            ),
+            cv_group_equal_auc=(cv.statistic or {}).get("group_equal_auc"),
+        )
+        if o.permutations > 0:
+            null = group_cv_permutation_null(
+                cohort.X_full,
+                vslice.presence_full,
+                cohort.groups_arr,
+                cohort.depth,
+                cohort.obs_names,
+                unit=o.permutation_unit,
+                n_permutations=o.permutations,
+                seed=o.seeds[0] if o.seeds else 0,
+                block=cohort.block_arr,
+                virus=virus,
+                observed=cv.statistic,
+                seeds=o.seeds,
+                n_folds=o.cv_folds,
+                feature_names=cohort.all_gene_names,
+                use_hvg=o.use_hvg,
+                depth_match=o.depth_match,
+            )
+            null.replicates.to_csv(
+                Path(cohort.out_dir) / f"{_safe_name(virus)}_permutation_metrics.tsv",
+                sep="\t",
+                index=False,
+            )
+            cohort.prov_viruses[virus]["null"] = null.summary
+            cv_extra.update(
+                {
+                    k: null.summary[k]
+                    for k in (
+                        "observed_cv_auc",
+                        "null_auc_mean",
+                        "null_auc_sd",
+                        "empirical_p_auc",
+                        "observed_minus_null_auc",
+                    )
+                    if null.summary[k] is not None
+                },
+                permutation_status=null.summary["status"],
+                permutation_unit=o.permutation_unit,
+                permutation_n_requested=null.summary["n_requested"],
+                permutation_n_valid=null.summary["n_valid"],
+                permutation_n_failed=null.summary["n_failed"],
+            )
+            if null.summary["status"] != "ok":
+                log.warning(
+                    "[%s] Permutation null not estimable: %s", virus, null.summary["reason"]
+                )
+    else:
+        # ── L2 multi-seed regression (per-fold HVG when use_hvg) ───────────
+        weights_df, metrics = _run_l2_regression(
+            vslice.X_full,
+            vslice.presence,
+            vslice.depth,
+            o.seeds,
+            cohort.all_gene_names,
+            use_hvg=o.use_hvg,
+            top_depth_frac=vslice.top_depth_frac,
+            label=virus,
+        )
+    if weights_df is None:
+        log.info("[%s] Skipping: balanced split produced no valid models.", virus)
+        return None, None, cv, cv_extra, ("no_valid_models", "balanced split failed")
+    return weights_df, metrics, cv, cv_extra, None
+
+
+def _score_virus_diagnostics(
+    virus: str,
+    cohort: _CohortData,
+    vslice: _VirusSlice,
+    stab_df: pd.DataFrame,
+    cv: Optional[CVResult],
+) -> tuple[dict, Optional[dict], Optional[dict], int, int, Optional[int]]:
+    """Run depth/baseline diagnostics, per-gene E-values, and optional differential scan."""
+    o = cohort.opts
+    pos_v, neg_v = np.where(vslice.presence)[0], np.where(~vslice.presence)[0]
+    baseline_means: dict = {}
+    cv_panel_auc = None
+    if o.cv_mode == "group":
+        assert cv is not None
+        # Baselines were scored on the group folds themselves (fold-local fits).
+        ok = cv.fold_metrics[cv.fold_metrics["status"] == "ok"]
+        n_expr = int((ok["model"] == "expression").sum())
+        depth_alone = _summary_auc(cv.summary, "depth_only", n_expr)
+        for m in (*BASELINE_MODELS, "panel_depth"):
+            s = _summary_auc(cv.summary, m, n_expr)
+            if s is None and m in set(ok["model"]):
+                log.warning(
+                    "[%s] Baseline %s was not estimable in every fold; not reported.", virus, m
+                )
+            if m == "panel_depth":
+                cv_panel_auc = s
+            elif s is not None:
+                baseline_means[m] = s["mean"]
+    else:
+        depth_alone = _depth_alone_auc(
+            pos_v, neg_v, vslice.depth, o.seeds, top_depth_frac=vslice.top_depth_frac
+        )
+        if vslice.ct is not None:
+            cell_base = _cell_mode_baselines(
+                pos_v,
+                neg_v,
+                vslice.depth,
+                vslice.ct,
+                o.seeds,
+                models=("cell_type_only", "depth_plus_cell_type"),
+                top_depth_frac=vslice.top_depth_frac,
+            )
+            baseline_means.update({m: v["mean"] for m, v in cell_base.items() if v})
+    if depth_alone is not None:
+        baseline_means["depth_only"] = depth_alone["mean"]
+
+    stable_genes_list = stab_df.loc[stab_df["stable"], "gene"].tolist()
+    name_to_col = {g: i for i, g in enumerate(cohort.stab_feature_names)}
+    ev_cols = [name_to_col[g] for g in stable_genes_list if g in name_to_col]
+    n_evalue_ge2 = 0
+    depth_adj_auc = cv_panel_auc  # None in cell mode (whole-cohort panel computed below)
+    if ev_cols:
+        ev_df = _per_gene_evalues(
+            vslice.X_stab[:, ev_cols],
+            [cohort.stab_feature_names[i] for i in ev_cols],
+            vslice.presence.astype(int),
+            vslice.depth,
+            pct_mito=vslice.mito.pct_mito,
+            mt_total_counts=vslice.mito.mt_total,
+            raw_total=vslice.mito.raw_total,
+            mt_self_counts=vslice.mito.mt_self,
+        )
+        ev_df.insert(0, "virus", virus)
+        ev_csv = Path(cohort.out_dir) / f"{_safe_name(virus)}_depth_diagnostics.csv"
+        _add_symbol_column(ev_df, cohort.symbol_map).to_csv(ev_csv, index=False)
+        n_evalue_ge2 = int((ev_df["E_value"] >= 2.0).sum())
+        # The panel is chosen from the WHOLE cohort, so its AUC is descriptive and
+        # not a held-out estimate; it is therefore only reported in cell mode.
+        if o.cv_mode != "group":
+            depth_adj_auc = _panel_depth_adjusted_auc(
+                pos_v,
+                neg_v,
+                vslice.X_stab[:, ev_cols],
+                vslice.depth,
+                o.seeds,
+                top_depth_frac=vslice.top_depth_frac,
+            )
+        log.info("[%s] Depth-adjusted E-values written to %s", virus, ev_csv)
+
+    # ── Optional genome-wide depth-(and mito-)adjusted differential test ──
+    n_diff_fdr05 = None
+    if o.differential:
+        diff_df = _genome_wide_differential(
+            vslice.X_stab,
+            cohort.stab_feature_names,
+            vslice.presence.astype(int),
+            vslice.depth,
+            pct_mito=vslice.mito.pct_mito,
+        )
+        diff_df.insert(0, "virus", virus)
+        diff_df = diff_df.assign(
+            fdr_family="selected_host_hvg" if o.use_hvg else "all_host_genes",
+            n_genes_tested=len(diff_df),
+            n_finite_pvalues=int(np.isfinite(diff_df["p_value"]).sum()),
+            inference_unit="cell",
+            donor_adjusted=False,
+        )
+        diff_csv = Path(cohort.out_dir) / f"{_safe_name(virus)}_differential.csv"
+        _add_symbol_column(diff_df, cohort.symbol_map).to_csv(diff_csv, index=False)
+        n_diff_fdr05 = int((diff_df["fdr"] < 0.05).sum())
+        log.info(
+            "[%s] Host differential (%d genes, %d at FDR<0.05) written to %s",
+            virus,
+            len(diff_df),
+            n_diff_fdr05,
+            diff_csv,
+        )
+        if o.do_enrichment:
+            log.warning(
+                "[%s] Differential enrichment uses cell-level p-values with no donor "
+                "term (donor_adjusted=False); donor or batch genes can dominate it.",
+                virus,
+            )
+            sig_genes = diff_df.loc[diff_df["fdr"] < 0.05, "gene"].tolist()
+            # Enrichr needs symbols; map when a symbol table is available.
+            if cohort.symbol_map:
+                sig_genes = [cohort.symbol_map.get(str(g).split(".")[0], str(g)) for g in sig_genes]
+                bg = [
+                    cohort.symbol_map.get(str(g).split(".")[0], str(g))
+                    for g in cohort.stab_feature_names
+                ]
+            else:
+                bg = cohort.stab_feature_names
+            if sig_genes:
+                _run_enrichment(
+                    sig_genes[: o.top_n_genes],
+                    bg,
+                    virus,
+                    cohort.out_dir,
+                    o.enrichment_db,
+                    kind="differential",
+                )
+
+    return baseline_means, depth_alone, depth_adj_auc, len(ev_cols), n_evalue_ge2, n_diff_fdr05
 
 
 def _run_cohort(
@@ -2423,17 +2787,6 @@ def _run_cohort(
     outputs are written into ``out_dir``. ``stratum`` is ``"ALL"`` for the pooled
     analysis, otherwise the cell-type name (added to every metrics row).
     """
-    (
-        use_hvg, seeds, n_stab_iter, stab_min_prob, top_n_genes, detection_threshold,
-        do_enrichment, enrichment_db, label, depth_match, control_mito, annotate_symbols,
-        differential, cv_mode, groups_column, cv_folds, panel_in_fold, permutations,
-        permutation_unit,
-    ) = (
-        o.use_hvg, o.seeds, o.n_stab_iter, o.stab_min_prob, o.top_n_genes, o.detection_threshold,
-        o.do_enrichment, o.enrichment_db, o.label, o.depth_match, o.control_mito, o.annotate_symbols,
-        o.differential, o.cv_mode, o.groups_column, o.cv_folds, o.panel_in_fold, o.permutations,
-        o.permutation_unit,
-    )  # fmt: skip
     status_rows: list = []
     cnt: dict = {}
 
@@ -2441,30 +2794,8 @@ def _run_cohort(
         return _status_row(virus, status, reason, stratum=stratum, **cnt)
 
     # Compute %mito from RAW counts BEFORE normalization (so the QC covariate for
-    # the E-values is a real fraction, not a normalized artifact). Keep the raw
-    # per-gene MT counts so a mitochondrial gene can be left out of its own %mito
-    # covariate (avoids the MT-ND4L self-suppression circularity; see go_enrichment.py).
-    mt_total_counts = raw_total = pct_mito = None
-    mt_self_counts: dict = {}
-    if control_mito:
-        mt_mask = _mt_gene_mask(host_adata.var_names)
-        raw_counts = host_adata.layers.get("counts", host_adata.X)
-        raw_total = np.asarray(raw_counts.sum(axis=1)).ravel().astype(float)
-        if mt_mask.any():
-            mt_sub = raw_counts[:, mt_mask]
-            mt_sub = mt_sub.toarray() if sp.issparse(mt_sub) else np.asarray(mt_sub)
-            mt_total_counts = mt_sub.sum(axis=1).astype(float)
-            pct_mito = mt_total_counts / np.maximum(raw_total, 1.0) * 100.0
-            mt_self_counts = {
-                str(g): mt_sub[:, k] for k, g in enumerate(host_adata.var_names[mt_mask].tolist())
-            }
-            log.info(
-                "%%mito control: %d mitochondrial genes found (median %.1f%%).",
-                int(mt_mask.sum()),
-                float(np.median(pct_mito)),
-            )
-        else:
-            log.info("%%mito control requested but no mitochondrial genes found; skipping.")
+    # the E-values is a real fraction, not a normalized artifact).
+    mito = _compute_mito_covariates(host_adata, o.control_mito)
 
     # Normalise host data; stores raw depth in obs["_raw_depth"] first.
     _detect_and_normalize(host_adata)
@@ -2475,78 +2806,94 @@ def _run_cohort(
     X_full, all_gene_names = _select_features(host_adata, use_hvg=False)
     # HVG subset for stability selection / enrichment background (descriptive gene
     # ranking, not a held-out metric). When use_hvg is False these coincide.
-    if use_hvg:
+    if o.use_hvg:
         X_stab, stab_feature_names = _select_features(host_adata, use_hvg=True)
     else:
         X_stab, stab_feature_names = X_full, all_gene_names
-    background_names = stab_feature_names  # used as enrichment background
 
-    # Optional Ensembl→symbol map (network, best-effort). Built once over the HVG
-    # feature set so every output CSV can carry a human-readable `symbol` column.
+    # Optional Ensembl→symbol map (network, best-effort). Built over all host
+    # genes so inner-fold HVGs absent from the global HVG set also get symbols.
     symbol_map: dict = {}
-    if annotate_symbols:
-        if _looks_like_ensembl(stab_feature_names):
-            symbol_map = _map_ensembl_to_symbols(stab_feature_names)
+    if o.annotate_symbols:
+        if _looks_like_ensembl(all_gene_names):
+            symbol_map = _map_ensembl_to_symbols(all_gene_names)
             log.info("Annotated %d gene symbols from Ensembl IDs.", len(symbol_map))
         else:
             log.info("Gene symbols requested but genes are not Ensembl IDs; skipping.")
 
+    cohort = _CohortData(
+        X_full=X_full,
+        X_stab=X_stab,
+        all_gene_names=all_gene_names,
+        stab_feature_names=stab_feature_names,
+        depth=depth,
+        obs_names=host_adata.obs_names.to_numpy(),
+        groups_arr=groups_arr,
+        ct_full=ct_full,
+        block_arr=block_arr,
+        symbol_map=symbol_map,
+        out_dir=out_dir,
+        opts=o,
+        prov_viruses=prov_viruses,
+        baseline_models=baseline_models,
+    )
     all_metrics = []
 
     for virus in viral_vars:
         counts = virus_adata[:, virus].X
         counts = counts.toarray().flatten() if sp.issparse(counts) else np.asarray(counts).flatten()
 
-        virus_presence_full = _virus_presence_label(counts, depth, detection_threshold, label)
+        virus_presence_full = _virus_presence_label(
+            counts, depth, o.detection_threshold, o.label
+        )
         log.info(
             "[%s] %d / %d cells positive (label=%s, detection_threshold=%d).",
             virus,
             int(virus_presence_full.sum()),
             len(virus_presence_full),
-            label,
-            detection_threshold,
+            o.label,
+            o.detection_threshold,
         )
 
         # Optionally restrict to a depth-matched cohort so any surviving signal is
         # depth-independent by construction; then the in-split top-depth filter is
         # disabled (top_depth_frac=1.0) because matching already equalized depth.
-        def _sub(a, idx):
-            return None if a is None else np.asarray(a)[idx]
-
-        if depth_match:
+        if o.depth_match:
             midx = _depth_match_indices(virus_presence_full, depth)
-            X_full_v, X_stab_v = X_full[midx], X_stab[midx]
-            vp_v, depth_v = virus_presence_full[midx], depth[midx]
-            pct_mito_v, mt_total_v, raw_total_v = (
-                _sub(pct_mito, midx),
-                _sub(mt_total_counts, midx),
-                _sub(raw_total, midx),
+            vslice = _VirusSlice(
+                virus_presence_full,
+                X_full[midx],
+                X_stab[midx],
+                virus_presence_full[midx],
+                depth[midx],
+                None if ct_full is None else np.asarray(ct_full)[midx],
+                mito.subset(midx),
+                1.0,
             )
-            mt_self_v = {g: c[midx] for g, c in mt_self_counts.items()}
-            ct_v = _sub(ct_full, midx)
-            top_depth_frac = 1.0
             log.info("[%s] Depth-matched cohort: %d cells (from %d).", virus, len(midx), len(depth))
         else:
-            X_full_v, X_stab_v = X_full, X_stab
-            vp_v, depth_v = virus_presence_full, depth
-            pct_mito_v, mt_total_v, raw_total_v = pct_mito, mt_total_counts, raw_total
-            mt_self_v = mt_self_counts
-            ct_v = ct_full
-            top_depth_frac = TOP_DEPTH_FRAC
+            vslice = _VirusSlice(
+                virus_presence_full,
+                X_full,
+                X_stab,
+                virus_presence_full,
+                depth,
+                ct_full,
+                mito,
+                TOP_DEPTH_FRAC,
+            )
 
         # Group mode gates on the full label (its folds build their own cohorts);
         # cell mode gates on the (optionally depth-matched) analysis cohort.
-        n_pos = int(virus_presence_full.sum()) if cv_mode == "group" else int(vp_v.sum())
-        n_neg = (
-            len(virus_presence_full) - int(virus_presence_full.sum())
-            if cv_mode == "group"
-            else len(vp_v) - int(vp_v.sum())
-        )
+        active_presence = virus_presence_full if o.cv_mode == "group" else vslice.presence
+        n_pos = int(active_presence.sum())
+        n_neg = len(active_presence) - n_pos
+        n_groups = len(set(groups_arr.tolist())) if groups_arr is not None else None
         cnt.update(
             n_cells=n_pos + n_neg,
             n_positive=n_pos,
             n_negative=n_neg,
-            n_groups=len(set(groups_arr.tolist())) if groups_arr is not None else "",
+            n_groups=n_groups if n_groups is not None else "",
         )
         if n_pos < MIN_VIRUS_CELLS:
             log.info(
@@ -2556,126 +2903,26 @@ def _run_cohort(
             )
             status_rows.append(_st(virus, "skipped_min_positive", f"{n_pos} < {MIN_VIRUS_CELLS}"))
             continue
-
         if n_neg < o.min_negative_cells:
             status_rows.append(
                 _st(virus, "skipped_min_negative", f"{n_neg} < {o.min_negative_cells}")
             )
             continue
-        if groups_arr is not None and len(set(groups_arr.tolist())) < o.min_groups:
+        if n_groups is not None and n_groups < o.min_groups:
             status_rows.append(
                 _st(
                     virus,
-                    "group_cv_failed"
-                    if len(set(groups_arr.tolist())) < 2
-                    else "skipped_min_groups",
-                    f"insufficient_groups: {len(set(groups_arr.tolist()))} < {o.min_groups}",
+                    "group_cv_failed" if n_groups < 2 else "skipped_min_groups",
+                    f"insufficient_groups: {n_groups} < {o.min_groups}",
                 )
             )
             continue
 
-        cv_extra: dict = {"cv_mode": cv_mode}
-        if cv_mode == "group":
-            assert groups_arr is not None
-            cv = evaluate_group_cv(
-                X_full,
-                virus_presence_full,
-                groups_arr,
-                depth,
-                host_adata.obs_names.to_numpy(),
-                seeds=seeds,
-                n_folds=cv_folds,
-                feature_names=all_gene_names,
-                use_hvg=use_hvg,
-                depth_match=depth_match,
-                collect_weights=True,
-                cell_type=ct_full,
-                baselines=baseline_models,
-                panel_iters=n_stab_iter if panel_in_fold else 0,
-                stab_min_prob=stab_min_prob,
-            )
-            _write_cv_tables(out_dir, virus, cv)
-            prov_viruses[virus] = cv.provenance()
-            if cv.status == "failed":
-                reasons = "; ".join(f["message"] for f in cv.failures)
-                log.warning("[%s] Group CV invalid for every seed: %s", virus, reasons)
-                status_rows.append(_st(virus, "group_cv_failed", reasons))
-                continue
-            weights_df = cv.weights
-            metrics = _legacy_metrics(cv.summary, "expression")
-            cv_extra.update(
-                group_column=groups_column,
-                cv_status=cv.status,
-                cv_n_groups=cv.n_groups,
-                cv_n_valid_seeds=cv.n_seeds_valid,
-                cv_n_folds=int(
-                    cv.fold_metrics.loc[cv.fold_metrics["status"] == "ok", "fold"].nunique()
-                ),
-                cv_group_equal_auc=(cv.statistic or {}).get("group_equal_auc"),
-            )
-            if permutations > 0:
-                null = group_cv_permutation_null(
-                    X_full,
-                    virus_presence_full,
-                    groups_arr,
-                    depth,
-                    host_adata.obs_names.to_numpy(),
-                    unit=permutation_unit,
-                    n_permutations=permutations,
-                    seed=seeds[0] if seeds else 0,
-                    block=block_arr,
-                    virus=virus,
-                    observed=cv.statistic,
-                    seeds=seeds,
-                    n_folds=cv_folds,
-                    feature_names=all_gene_names,
-                    use_hvg=use_hvg,
-                    depth_match=depth_match,
-                )
-                null.replicates.to_csv(
-                    Path(out_dir) / f"{_safe_name(virus)}_permutation_metrics.tsv",
-                    sep="\t",
-                    index=False,
-                )
-                prov_viruses[virus]["null"] = null.summary
-                cv_extra.update(
-                    {
-                        k: null.summary[k]
-                        for k in (
-                            "observed_cv_auc",
-                            "null_auc_mean",
-                            "null_auc_sd",
-                            "empirical_p_auc",
-                            "observed_minus_null_auc",
-                        )
-                        if null.summary[k] is not None
-                    },
-                    permutation_status=null.summary["status"],
-                    permutation_unit=permutation_unit,
-                    permutation_n_requested=null.summary["n_requested"],
-                    permutation_n_valid=null.summary["n_valid"],
-                    permutation_n_failed=null.summary["n_failed"],
-                )
-                if null.summary["status"] != "ok":
-                    log.warning(
-                        "[%s] Permutation null not estimable: %s", virus, null.summary["reason"]
-                    )
-        else:
-            # ── L2 multi-seed regression (per-fold HVG when use_hvg) ───────────
-            weights_df, metrics = _run_l2_regression(
-                X_full_v,
-                vp_v,
-                depth_v,
-                seeds,
-                all_gene_names,
-                use_hvg=use_hvg,
-                top_depth_frac=top_depth_frac,
-                label=virus,
-            )
-        if weights_df is None:
-            log.info("[%s] Skipping: balanced split produced no valid models.", virus)
-            status_rows.append(_st(virus, "no_valid_models", "balanced split failed"))
+        weights_df, metrics, cv, cv_extra, cv_failure = _score_virus_cv(virus, cohort, vslice)
+        if cv_failure is not None:
+            status_rows.append(_st(virus, cv_failure[0], cv_failure[1]))
             continue
+        assert weights_df is not None
 
         weights_df["virus"] = virus
         # With per-fold HVG, most genes are never selected (weight 0); drop them so
@@ -2687,161 +2934,45 @@ def _run_cohort(
         log.info("[%s] Gene weights written to %s", virus, weights_csv)
 
         # ── Randomized Lasso selection frequency (uncalibrated, descriptive ranking) ──
-        if int(vp_v.sum()) > STAB_SELECTION_MAX_POSITIVES:
+        if int(vslice.presence.sum()) > STAB_SELECTION_MAX_POSITIVES:
             log.warning(
                 "[%s] %d positive cells > %d: randomized-Lasso selection frequency is "
                 "uncalibrated and noise genes can exceed --stab-min-prob at this size "
                 "(see STAB_SELECTION_MAX_POSITIVES). Read `stable` as a ranking, not as evidence.",
                 virus,
-                int(vp_v.sum()),
+                int(vslice.presence.sum()),
                 STAB_SELECTION_MAX_POSITIVES,
             )
         stab_probs = _run_stability_selection(
-            X_stab_v, vp_v, n_stab_iter, seed=seeds[0] if seeds else 42
+            vslice.X_stab, vslice.presence, o.n_stab_iter, seed=o.seeds[0] if o.seeds else 42
         )
         stab_df = pd.DataFrame({"gene": stab_feature_names, "stab_prob": stab_probs})
         stab_df = stab_df.merge(
             weights_df[["gene", "weight_mean", "weight_sd"]], on="gene", how="left"
         )
-        stab_df["stable"] = stab_df["stab_prob"] >= stab_min_prob
+        stab_df["stable"] = stab_df["stab_prob"] >= o.stab_min_prob
         stab_csv = Path(out_dir) / f"{_safe_name(virus)}_stability.csv"
         _add_symbol_column(stab_df, symbol_map).to_csv(stab_csv, index=False)
         log.info("[%s] Uncalibrated selection frequencies written to %s", virus, stab_csv)
 
-        # ── Depth-confound diagnostics (always on; F-001/F-003) ────────────
-        # The raw >=N-UMI label tracks sequencing depth, so a naive host-gene
-        # AUC is partly a depth artifact. We always report (a) the AUC using
-        # depth ALONE under the identical split, and (b) per-gene depth-adjusted
-        # E-values on the genes above the selection-frequency threshold — so a reader sees the confound
-        # next to the headline number without having to run an external script.
-        baseline_means: dict = {}
-        cv_panel_auc = None
-        if cv_mode == "group":
-            # Baselines were scored on the group folds themselves (fold-local fits).
-            ok = cv.fold_metrics[cv.fold_metrics["status"] == "ok"]
-            n_expr = int((ok["model"] == "expression").sum())
-            depth_alone = _summary_auc(cv.summary, "depth_only", n_expr)
-            for m in (*BASELINE_MODELS, "panel_depth"):
-                s = _summary_auc(cv.summary, m, n_expr)
-                if s is None and m in set(ok["model"]):
-                    log.warning(
-                        "[%s] Baseline %s was not estimable in every fold; not reported.",
-                        virus,
-                        m,
-                    )
-                if m == "panel_depth":
-                    cv_panel_auc = s
-                elif s is not None:
-                    baseline_means[m] = s["mean"]
-        else:
-            depth_alone = _depth_alone_auc(
-                np.where(vp_v)[0],
-                np.where(~vp_v)[0],
-                depth_v,
-                seeds,
-                top_depth_frac=top_depth_frac,
-            )
-            if ct_v is not None:
-                cell_base = _cell_mode_baselines(
-                    np.where(vp_v)[0],
-                    np.where(~vp_v)[0],
-                    depth_v,
-                    ct_v,
-                    seeds,
-                    models=("cell_type_only", "depth_plus_cell_type"),
-                    top_depth_frac=top_depth_frac,
-                )
-                baseline_means.update({m: v["mean"] for m, v in cell_base.items() if v})
-        if depth_alone is not None:
-            baseline_means["depth_only"] = depth_alone["mean"]
-        stable_genes_list = stab_df.loc[stab_df["stable"], "gene"].tolist()
-        name_to_col = {g: i for i, g in enumerate(stab_feature_names)}
-        ev_cols = [name_to_col[g] for g in stable_genes_list if g in name_to_col]
-        n_evalue_ge2 = 0
-        depth_adj_auc = cv_panel_auc  # None in cell mode (whole-cohort panel computed below)
-        if ev_cols:
-            ev_df = _per_gene_evalues(
-                X_stab_v[:, ev_cols],
-                [stab_feature_names[i] for i in ev_cols],
-                vp_v.astype(int),
-                depth_v,
-                pct_mito=pct_mito_v,
-                mt_total_counts=mt_total_v,
-                raw_total=raw_total_v,
-                mt_self_counts=mt_self_v,
-            )
-            ev_df.insert(0, "virus", virus)
-            ev_csv = Path(out_dir) / f"{_safe_name(virus)}_depth_diagnostics.csv"
-            _add_symbol_column(ev_df, symbol_map).to_csv(ev_csv, index=False)
-            n_evalue_ge2 = int((ev_df["E_value"] >= 2.0).sum())
-            # The panel is chosen from the WHOLE cohort, so its AUC is descriptive and
-            # not a held-out estimate; it is therefore only reported in cell mode.
-            if cv_mode != "group":
-                depth_adj_auc = _panel_depth_adjusted_auc(
-                    np.where(vp_v)[0],
-                    np.where(~vp_v)[0],
-                    X_stab_v[:, ev_cols],
-                    depth_v,
-                    seeds,
-                    top_depth_frac=top_depth_frac,
-                )
-            log.info("[%s] Depth-adjusted E-values written to %s", virus, ev_csv)
-
-        # ── Optional genome-wide depth-(and mito-)adjusted differential test ──
-        n_diff_fdr05 = None
-        if differential:
-            diff_df = _genome_wide_differential(
-                X_stab_v, stab_feature_names, vp_v.astype(int), depth_v, pct_mito=pct_mito_v
-            )
-            diff_df.insert(0, "virus", virus)
-            diff_df = diff_df.assign(
-                fdr_family="selected_host_hvg" if use_hvg else "all_host_genes",
-                n_genes_tested=len(diff_df),
-                n_finite_pvalues=int(np.isfinite(diff_df["p_value"]).sum()),
-                inference_unit="cell",
-                donor_adjusted=False,
-            )
-            diff_csv = Path(out_dir) / f"{_safe_name(virus)}_differential.csv"
-            _add_symbol_column(diff_df, symbol_map).to_csv(diff_csv, index=False)
-            n_diff_fdr05 = int((diff_df["fdr"] < 0.05).sum())
-            log.info(
-                "[%s] Host differential (%d genes, %d at FDR<0.05) written to %s",
-                virus,
-                len(diff_df),
-                n_diff_fdr05,
-                diff_csv,
-            )
-            if do_enrichment:
-                log.warning(
-                    "[%s] Differential enrichment uses cell-level p-values with no donor "
-                    "term (donor_adjusted=False); donor or batch genes can dominate it.",
-                    virus,
-                )
-                sig_genes = diff_df.loc[diff_df["fdr"] < 0.05, "gene"].tolist()
-                # Enrichr needs symbols; map when a symbol table is available.
-                if symbol_map:
-                    sig_genes = [symbol_map.get(str(g).split(".")[0], str(g)) for g in sig_genes]
-                    bg = [symbol_map.get(str(g).split(".")[0], str(g)) for g in background_names]
-                else:
-                    bg = background_names
-                if sig_genes:
-                    _run_enrichment(
-                        sig_genes[:top_n_genes],
-                        bg,
-                        virus,
-                        out_dir,
-                        enrichment_db,
-                        kind="differential",
-                    )
+        # ── Depth-confound diagnostics & optional differential scan ──────────
+        (
+            baseline_means,
+            depth_alone,
+            depth_adj_auc,
+            n_stable_genes,
+            n_evalue_ge2,
+            n_diff_fdr05,
+        ) = _score_virus_diagnostics(virus, cohort, vslice, stab_df, cv)
 
         # Collect summary metrics.
         row: dict = {
             "virus": virus,
             "stratum": stratum,
             "n_positive": n_pos,
-            "label": label,
-            "depth_matched": depth_match,
-            "mito_controlled": bool(control_mito and pct_mito_v is not None),
+            "label": o.label,
+            "depth_matched": o.depth_match,
+            "mito_controlled": bool(o.control_mito and vslice.mito.pct_mito is not None),
             **cv_extra,
         }
         status_rows.append(_st(virus, "ok", cv_extra.get("cv_status", "")))
@@ -2855,7 +2986,7 @@ def _run_cohort(
         if depth_alone is not None:
             row["depth_alone_auc_mean"] = depth_alone["mean"]
             row["depth_alone_auc_sd"] = depth_alone["sd"]
-        row["n_stable_genes"] = len(ev_cols)
+        row["n_stable_genes"] = n_stable_genes
         row["n_genes_evalue_ge2"] = n_evalue_ge2
         if depth_adj_auc is not None:
             row["model_auc_depth_adjusted_mean"] = depth_adj_auc["mean"]
@@ -2881,7 +3012,7 @@ def _run_cohort(
                 depth_alone["mean"],
                 _depth_adj_str,
                 n_evalue_ge2,
-                len(ev_cols),
+                n_stable_genes,
             )
             if depth_alone["mean"] >= model_auc - 0.02:
                 log.warning(
@@ -2894,7 +3025,7 @@ def _run_cohort(
                 )
 
         # ── Optional pathway enrichment ───────────────────────────────────
-        if do_enrichment:
+        if o.do_enrichment:
             stable_genes = (
                 stab_df[stab_df["stable"]]
                 .assign(_abs_w=lambda df: df["weight_mean"].abs())
@@ -2903,11 +3034,11 @@ def _run_cohort(
             )
             if stable_genes:
                 _run_enrichment(
-                    stable_genes[:top_n_genes],
-                    background_names,
+                    stable_genes[: o.top_n_genes],
+                    stab_feature_names,
                     virus,
                     out_dir,
-                    enrichment_db,
+                    o.enrichment_db,
                 )
             else:
                 log.info(
@@ -2951,8 +3082,9 @@ def _restrict_to_called_cells(host_adata, called_cells_file):
             f"{path} is missing; hostresponse uses only the run's called cells and will not "
             "fall back to all barcodes. Rerun the run's detection step to write it."
         )
-    called = read_called_barcodes(path)
-    keep = np.isin(np.asarray(host_adata.obs_names, dtype=str), list(called))
+    called = {strip_gem_group(b) for b in read_called_barcodes(path)}
+    host_stripped = np.array([strip_gem_group(str(b)) for b in host_adata.obs_names], dtype=str)
+    keep = np.isin(host_stripped, list(called))
     n_kept = int(keep.sum())
     if n_kept == 0:
         raise ViralScanError(
@@ -3194,6 +3326,17 @@ def run_hostresponse(
     aligned_barcodes = sorted(host_adata_full.obs_names)
     n_kept = int(virus_adata.obs_names.isin(aligned_barcodes).sum())
     if virus_adata.n_obs and n_kept == 0:
+        # Handle standard Cell Ranger '-1' suffixes on one side (matching detection/enrichment).
+        host_norm = pd.Index([strip_gem_group(str(b)) for b in host_adata_full.obs_names])
+        virus_norm = pd.Index([strip_gem_group(str(b)) for b in virus_adata.obs_names])
+        if host_norm.is_unique and virus_norm.is_unique and int(virus_norm.isin(host_norm).sum()):
+            host_adata_full = host_adata_full.copy()
+            host_adata_full.obs_names = host_norm
+            virus_adata = virus_adata.copy()
+            virus_adata.obs_names = virus_norm
+            aligned_barcodes = sorted(host_adata_full.obs_names)
+            n_kept = int(virus_adata.obs_names.isin(aligned_barcodes).sum())
+    if virus_adata.n_obs and n_kept == 0:
         raise ValueError(
             "no viral barcode matches any host barcode; check that both h5ad files use "
             "identical barcode strings (refusing to zero-fill the whole host cell set)"
@@ -3246,21 +3389,26 @@ def run_hostresponse(
     groups_arr = None
     if cv_mode == "group":
         assert groups_column is not None
-        obs_src = host_adata_full.obs if groups_column in host_adata_full.obs else virus_adata.obs
-        groups_arr = validate_obs_column(obs_src.loc[shared_barcodes], groups_column)
+        groups_arr = _extract_obs_column(
+            host_adata_full.obs, virus_adata.obs, shared_barcodes, groups_column
+        )
     ct_full = None
     if cell_type_column:
-        ct_src = host_adata_full.obs if cell_type_column in host_adata_full.obs else virus_adata.obs
-        ct_full = validate_obs_column(
-            ct_src.loc[shared_barcodes], cell_type_column, what="cell-type"
+        ct_full = _extract_obs_column(
+            host_adata_full.obs,
+            virus_adata.obs,
+            shared_barcodes,
+            cell_type_column,
+            what="cell-type",
         )
     block_arr = None
     if permutations > 0 and permutation_block:
-        blk_src = (
-            host_adata_full.obs if permutation_block in host_adata_full.obs else virus_adata.obs
-        )
-        block_arr = validate_obs_column(
-            blk_src.loc[shared_barcodes], permutation_block, what="permutation block"
+        block_arr = _extract_obs_column(
+            host_adata_full.obs,
+            virus_adata.obs,
+            shared_barcodes,
+            permutation_block,
+            what="permutation block",
         )
     provenance["n_cells_aligned"] = len(shared_barcodes)
     provenance["cell_type_column"] = cell_type_column
@@ -3287,27 +3435,27 @@ def run_hostresponse(
     if len(set(virus_names)) != len(virus_names):
         raise ValueError("viral output names collide after path sanitization")
     opts = _RunOpts(
-        use_hvg,
-        seeds,
-        n_stab_iter,
-        stab_min_prob,
-        top_n_genes,
-        detection_threshold,
-        do_enrichment,
-        enrichment_db,
-        label,
-        depth_match,
-        control_mito,
-        annotate_symbols,
-        differential,
-        cv_mode,
-        groups_column,
-        cv_folds,
-        panel_in_fold,
-        permutations,
-        permutation_unit,
-        min_negative_cells,
-        min_groups,
+        use_hvg=use_hvg,
+        seeds=seeds,
+        n_stab_iter=n_stab_iter,
+        stab_min_prob=stab_min_prob,
+        top_n_genes=top_n_genes,
+        detection_threshold=detection_threshold,
+        do_enrichment=do_enrichment,
+        enrichment_db=enrichment_db,
+        label=label,
+        depth_match=depth_match,
+        control_mito=control_mito,
+        annotate_symbols=annotate_symbols,
+        differential=differential,
+        cv_mode=cv_mode,
+        groups_column=groups_column,
+        cv_folds=cv_folds,
+        panel_in_fold=panel_in_fold,
+        permutations=permutations,
+        permutation_unit=permutation_unit,
+        min_negative_cells=min_negative_cells,
+        min_groups=min_groups,
     )
 
     os.makedirs(out_dir, exist_ok=True)
@@ -3436,11 +3584,7 @@ def _write_manifest(out_dir, provenance: dict, status_rows: list) -> None:
         for path in sorted(directory.rglob("*"))
         if path.is_file()
         and not path.is_symlink()
-        and (
-            path.name.endswith(_OWNED_OUTPUT_SUFFIXES)
-            or "_enrichment_" in path.name
-            or path.name in (STATUS_FILENAME, "hostresponse_metrics.csv")
-        )
+        and _is_owned_output(path.name, include_metrics=True)
         and (path.parent == directory or path.parent.name.startswith("cell_type_"))
     }
 
@@ -3457,10 +3601,7 @@ def _write_manifest(out_dir, provenance: dict, status_rows: list) -> None:
     cleaned = finite(provenance)
     provenance.clear()
     provenance.update(cleaned)
-    target = directory / MANIFEST_FILENAME
-    temporary = target.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(provenance, indent=2, sort_keys=True, allow_nan=False) + "\n")
-    temporary.replace(target)
+    write_json_atomic(directory / MANIFEST_FILENAME, provenance, allow_nan=False)
 
 
 # ── Snakemake entry point ─────────────────────────────────────────────────────

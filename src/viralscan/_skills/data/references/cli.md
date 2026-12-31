@@ -1,13 +1,13 @@
 # CLI map
 
 `viralscan <subcommand> --help` is authoritative and self-documenting; check it before
-guessing a flag. Verbs are two words (`rerun multimap`, `check run`), except `run`, `status`
-and `demo`.
+guessing a flag. Verbs are two words (`rerun multimap`, `check run`), except `run`, `bulk`,
+`status` and `demo`.
 
 | Verb | Does |
 |---|---|
 | `run` | Quantify viral load from paired single-cell FASTQ samples |
-| `bulk` | Quantify viral load from paired-end or single-end bulk RNA-seq FASTQ samples |
+| `bulk` | Quantify viral load from paired-end or single-end bulk RNA-seq FASTQ samples (experimental) |
 | `status` | List the post-hoc steps already run on a completed run |
 | `demo` | Run the bundled tiny dataset and check it against pinned digests |
 | `data fetch` | Download the viral annotation panel from GitHub Releases |
@@ -31,7 +31,7 @@ and `demo`.
 
 ```bash
 viralscan build ref --host human --virus-accessions NC_045512.2 -o ref/ --ncbi-email you@example.org
-viralscan run -t ref/t2g.txt -i ref/index.idx -o output/ --r1 S_R1.fastq.gz --r2 S_R2.fastq.gz
+viralscan run -t ref/t2g.txt -i ref/index.idx -o output/ --strand auto --r1 S_R1.fastq.gz --r2 S_R2.fastq.gz
 viralscan check run --run-dir output/
 ```
 
@@ -63,7 +63,7 @@ the run or sample unless `--output` is given, and each records an attempt that
 
 ```bash
 viralscan rerun multimap --run-dir out/ --multimap-method conservative
-viralscan evidence run --run-dir out/ --sample S1 --virus EBV --viral-fasta viruses.fa
+viralscan evidence run --run-dir out/ --sample S1 --virus EBV --viral-fasta viruses.fa --host-fasta GRCh38.fa
 viralscan status --run-dir out/
 ```
 

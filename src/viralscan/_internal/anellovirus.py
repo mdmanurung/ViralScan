@@ -159,6 +159,17 @@ def load_accession_table(path: str | Path | None = None) -> list[Row]:
     return rows
 
 
+@lru_cache(maxsize=8)
+def _load_gene_table_cached(
+    resolved_path: str, mtime_ns: int, size: int
+) -> tuple[tuple[tuple[str, Any], ...], ...]:
+    rows: list[tuple[tuple[str, Any], ...]] = []
+    with open(resolved_path, newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            rows.append(tuple(_coerce_gene_row(dict(row)).items()))
+    return tuple(rows)
+
+
 def load_gene_table(path: str | Path | None = None) -> list[GeneRow]:
     """Load the packaged per-genome gene catalogue.
 
@@ -175,11 +186,9 @@ def load_gene_table(path: str | Path | None = None) -> list[GeneRow]:
     tsv_path = Path(path) if path is not None else _default_gene_tsv_path()
     if not tsv_path.is_file():
         return []
-    rows: list[GeneRow] = []
-    with open(tsv_path, newline="", encoding="utf-8") as fh:
-        for row in csv.DictReader(fh, delimiter="\t"):
-            rows.append(_coerce_gene_row(dict(row)))
-    return rows
+    st = tsv_path.stat()
+    cached = _load_gene_table_cached(str(tsv_path.resolve()), st.st_mtime_ns, st.st_size)
+    return [dict(items) for items in cached]
 
 
 def annotated_accessions(path: str | Path | None = None) -> set[str]:

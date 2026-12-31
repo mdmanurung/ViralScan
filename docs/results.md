@@ -11,6 +11,13 @@ to "what this candidate supports". Exact column definitions are in the
 [Output reference](output_reference.md). All `results/` paths are under
 `output/<sample>/`.
 
+```{topic} Related tutorials:
+
+- {doc}`/vignettes/cell_calling_denominators` — called-cell vs all-barcode denominators and `--cell-calling external`
+- {doc}`/vignettes/multimapping_correction` — how `conservative-em` allocates ambiguous molecules
+- {doc}`/vignettes/specificity_true_negative` — evaluating true-negative specificity and whitelist preflight
+```
+
 ## Which file answers which question
 
 | Question | File | First fields to read |
@@ -152,21 +159,25 @@ when host depth cannot be established, `capture` when no control certifies the
 row, and the anellovirus alignment columns when that branch did not run. Report
 these as unavailable.
 
-## Bulk RNA-seq results (`viralscan bulk`)
+## Bulk RNA-seq results (`viralscan bulk`, experimental)
 
-Bulk runs (`run_manifest.json` with `modality: "bulk"`) quantify fragment-level
-kallisto abundance (`est_counts`, `tpm`, `rpm`) aggregated to virus level via
+Bulk runs (`run_manifest.json` with `modality: "bulk"`, `arm_status: "experimental"`)
+quantify unconstrained fragment-level kallisto abundance (`est_counts`, `tpm`,
+`rpm`; no host-conservative multimap masking) aggregated to virus level via
 `VirusIdentityTable`, without cell barcodes or AnnData matrices. Each sample
 directory writes `report.html`, `summary.txt`, `results/viral_summary.tsv`,
 `results/viral_summary_core.tsv`, `results/viral_genes.tsv`,
-`results/sensitivity.tsv` (fragment-level Poisson `lod95_rpm` floor), and
-`results/virus_identity.tsv`; the run root holds `combined_summary.tsv`.
+`results/sensitivity.tsv` (gate-consistent fragment-level Poisson `lod95_rpm`
+floor with `lod95_is_floor`; `NA` on virus-only indices; `informative_negative`
+is always `false`), and `results/virus_identity.tsv`; the run root holds
+`combined_summary.tsv`.
 
 A virus row is marked `detected = true` when `est_counts` reaches
-`--min-counts` (default 10.0), expressed viral genes reach `--min-genes`
-(default 1), and viral RPM reaches `--min-rpm` (default 0.5, which scales with
-sequencing depth to suppress sub-0.5-RPM host-homologous background on deep
->100 M-pair libraries); all three thresholds are provisional
+`--min-counts` (default 10.0), expressed viral genes (`est_counts >= 1.0`,
+filtering sub-fragment EM dust) reach `--min-genes` (default 1), and viral RPM
+reaches `--min-rpm` (default 0.5, which scales with sequencing depth to suppress
+sub-0.5-RPM host-homologous background on deep >100 M-pair libraries); all three
+thresholds are provisional and unvalidated against held-out bulk ground truth
 (`defaults_status: "provisional"`).
 When `--evidence` is enabled, ViralScan runs two-stage competitive `minimap2`
 alignment per detected virus against the target viral contigs and read-only
@@ -300,7 +311,7 @@ works through an ambiguous host–virus case on synthetic data.
 
 The [read-level evidence guide](read_level_evidence.md) explains each output below and how to read the coverage map, the igv.js browser page and `strand_qc.tsv`.
 
-**Artifacts.** A `viralscan evidence` output directory. The command needs a
+**Artifacts.** A `viralscan evidence run` output directory. The command needs a
 completed run, an exact target, and, for competitive alignment, both the viral
 and host FASTA. Competitive alignment needs `minimap2` and `samtools` on `PATH`,
 and `--blast` also needs BLAST+ (`blastn`, `makeblastdb`):
@@ -366,16 +377,18 @@ single run cannot measure barcode swapping; the cross-run `scripts/swap_check.py
 (source checkout only) is a screening check, and without a pool manifest
 swapping stays `not_assessed`.
 
-**Negatives.** A negative depends on reference coverage and sensitivity, not only
-on depth. Start with `results/sensitivity.tsv`:
+**Negatives.** ViralScan 1.0 does **not** certify negative absence under default
+settings (`infected_min_molecules = 2.0`), where `lod95_is_floor` is `true` and
+`informative_negative` is always `false`. Start with `results/sensitivity.tsv`:
 
-- `informative_negative` is true only when the virus was not detected, depth is
-  sufficient, a capture term was measured for that row **and** `lod95_is_floor`
-  is false. It is false on almost every run, deliberately; `negative_blockers`
-  says which condition failed. `lod95_is_floor` is true when the gate needs more
-  than one molecule in one cell or more than one cell (the default needs 2
-  molecules): the LOD95 is then a pooled-library floor, not the detection limit.
-  `capture_lo` and `capture_hi` give the exact 95 % interval of `capture`.
+- `lod95_per_10k` is reported as a **pooled-library Poisson depth floor** over
+  called-cell host molecules (not a cell-rule detection limit when
+  `infected_min_molecules > 1` or `detection_min_cells > 1`). `informative_negative`
+  is `true` only when the virus was not detected, depth is sufficient, a verified
+  `exact_sequence` capture control covers that row, **and** `lod95_is_floor` is
+  `false` (`infected_min_molecules = 1`, `detection_min_cells = 1`).
+  `negative_blockers` lists every unmet condition; `capture_lo` and `capture_hi`
+  give the exact 95 % interval of `capture`.
 - `capture` is measured only by a valid positive control whose scope covers the
   row. Without one, `capture` stays empty and `capture_status` says why; the
   depth-only floor in `lod95_per_10k` is not a capture measurement.
@@ -384,10 +397,11 @@ on depth. Start with `results/sensitivity.tsv`:
   set, so a negative from that panel is not a statement about the sample. Build
   with `--anellovirus` when anellovirus sensitivity matters.
 
-For a certifiable negative, plant a control at a known abundance and require it:
-`--positive-control-gene`, `--positive-control-molecules`,
-`--positive-control-scope exact_sequence`, `--positive-control-virus-key`,
-`--positive-control-receipt` and `--require-positive-control`. The recovered
+If you explicitly override the cell rule to 1 molecule in 1 cell and plant a
+receipt-verified control at a known abundance, pass `--positive-control-gene`,
+`--positive-control-molecules`, `--positive-control-scope exact_sequence`,
+`--positive-control-virus-key`, `--positive-control-receipt` and
+`--require-positive-control`. The recovered
 fraction is the capture term, and it certifies only the named target. The FAQ
 entry [ViralScan found nothing](faq.md#viralscan-found-nothing-is-there-really-nothing-there)
 gives the depth, capture and allocation terms behind this.
@@ -395,7 +409,7 @@ gives the depth, capture and allocation terms behind this.
 **Virus- and chemistry-specific limits.** Keep these with the candidate:
 
 - Anelloviruses are a commensal virome; a detection is expected background. Use
-  `viralscan evidence` on the specific accession before reporting one.
+  `viralscan evidence run` on the specific accession before reporting one.
 - HPV: presence and the E6/E7-versus-L1/L2 contrast are supported; per-genotype
   attribution from L1 or other late-region reads is not, because L1 cross-maps
   between genotypes.
@@ -411,7 +425,7 @@ gives the depth, capture and allocation terms behind this.
 |---|---|
 | "This run produced candidate viral molecule support in N called cells." | Validation passed and the denominator is the one you intend |
 | "The candidate passed the configured detection gate." | `detected = true` in this run |
-| "Reads for this target compete with host sequence and carry complex bodies." | `viralscan evidence` ran with host and target FASTA and shows it |
+| "Reads for this target compete with host sequence and carry complex bodies." | `viralscan evidence run` ran with host and target FASTA and shows it |
 | "The virus was absent." | Almost never from one run; requires an informative negative with measured capture |
 | "These cells are infected." | Not from ViralScan alone; requires orthogonal confirmation |
 

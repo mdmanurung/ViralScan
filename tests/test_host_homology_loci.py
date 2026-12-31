@@ -51,7 +51,7 @@ def test_parser_keeps_every_locus_in_both_coordinate_systems() -> None:
         },
     ]
     assert out["V1.1"]["host_homology_best_target"] == "chr2"
-    assert out["V1.1"]["host_homology_max_identity"] == 0.75
+    assert out["V1.1"]["host_homology_max_identity"] == pytest.approx(0.9)
     assert out["V1.1"]["host_homology_max_query_coverage"] == 0.8
     assert out["V2.1"]["host_homology_loci"] == []
 

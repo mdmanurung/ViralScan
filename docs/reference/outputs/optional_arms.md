@@ -121,7 +121,7 @@ column was removed.
 
 | Column | Description | Kind |
 |---|---|------|
-| `panel_completeness` | `complete` (EBV and KSHV — a real latency *and* reactivation split; KSHV since 2026-10-03, `PROG-08`), `partial` (CMV, HSV-1/2, HHV-6A/6B, HHV-7, VZV), `not_applicable`. CMV is partial because single-cell latency mirrors a low-level late-lytic programme (PMID 29535194), so no marker's presence separates the states | diagnostic flag |
+| `panel_completeness` | `complete` (EBV and KSHV — a real latency *and* reactivation split; KSHV since 2026-10-03, `PROG-08`), `partial` (CMV, HSV-1/2, HHV-6A/6B, HHV-7, VZV, HPV16), `not_applicable`. CMV is partial because single-cell latency mirrors a low-level late-lytic programme (PMID 29535194), so no marker's presence separates the states | diagnostic flag |
 | `latency_observable_in_rna` | Whether a `latent` call is reachable. `false` ⇒ `n_cells_latent` and `n_cells_mixed` are 0 **by construction** | diagnostic flag |
 | `evidence_layer` | Always `counts_unique_viral` | observation |
 | `min_breadth` | The `--program-min-breadth` used | observation |
@@ -174,7 +174,7 @@ starsolo`, and an `anello_star/` index next to the kb index (built by
 sdist or wheel, or `--anello-star-only` for an existing build). Otherwise `alignment_status` in `viral_summary.tsv` says which was
 missing.
 
-STAR settings (`viralscan.anello_align.ALIGN_ARGS`):
+STAR settings (`viralscan._internal.anello_align.ALIGN_ARGS`):
 - ≥80 % of the read aligned, ≤8 % mismatches;
 - up to 100 placements, all written to the BAM (`NH` is the true count);
 - two-pass splice discovery;
@@ -248,8 +248,8 @@ These are **labels, not a gate**: no call, tier, threshold or `detection_source`
 There is one post-hoc level: `<sample>/posthoc/<verb>/`. Each verb writes there by default and
 never modifies the run's own outputs (matrix, `results/`, `config.yaml`, `run_manifest.json`,
 `run_complete.json`). `--output` overrides the location. `check run` ignores `posthoc/`.
-A verb refuses an `--output` that already holds files; `dev host-loss`, `rerun programs` and `rerun hostresponse` take `--force` to write into it (same-named files are replaced, nothing is deleted). `rerun multimap` and `translated` need an empty or absent directory, and `discover` and `evidence` check their own earlier publication.
-`--run-dir` is the **run root** for every post-hoc verb. `dev host-loss`, `rerun programs`, `rerun hostresponse`, `evidence`, `discover run`, `discover states` and `translated` act on one sample and take `--sample NAME`, which is optional when the run has one sample; `rerun multimap`, `check run` and `status` act on the whole run. A run that is not finished (no `run_complete.json`) is refused. Before 1.0.0rc1 `dev host-loss`, `rerun programs`, `rerun hostresponse` and `evidence` took the sample directory as `--run-dir`; that form still works, with a deprecation warning, until 1.1.0.
+A verb refuses an `--output` that already holds files; `dev host-loss`, `rerun programs` and `rerun hostresponse` take `--force` to write into it (same-named files are replaced, nothing is deleted). `rerun multimap` and `discover translated` need an empty or absent directory, and `discover` and `evidence run` check their own earlier publication.
+`--run-dir` is the **run root** for every post-hoc verb. `dev host-loss`, `rerun programs`, `rerun hostresponse`, `evidence run`, `discover run`, `discover states` and `discover translated` act on one sample and take `--sample NAME`, which is optional when the run has one sample; `rerun multimap`, `check run` and `status` act on the whole run. A run that is not finished (no `run_complete.json`) is refused. Before 1.0.0rc1 `dev host-loss`, `rerun programs`, `rerun hostresponse` and `evidence run` took the sample directory as `--run-dir`; that form still works, with a deprecation warning, until 1.1.0.
 The one exception is `rerun multimap`, which copies the whole run and so writes
 `<run>/posthoc/multimap_<method>/`. Layout v2 put `discover` and `translated` under
 `<run>/posthoc/<verb>/<sample>/`; those directories are still readable.
@@ -259,10 +259,10 @@ The one exception is `rerun multimap`, which copies the whole run and so writes
 | `evidence run` | `<sample>/posthoc/evidence/<virus>/` (`.../evidence/review_candidates/` with `--review-candidates`) |
 | `evidence plot` | inside each `--evidence-dir` (unchanged) |
 | `rerun multimap` | `<run>/posthoc/multimap_<method>/` (a complete copy of the run; `posthoc/` itself is not copied) |
-| `rerun programs` | `<sample>/posthoc/programs/results/gene_program_{summary,cells}.tsv` |
+| `rerun programs` | `<sample>/posthoc/programs/gene_program_{summary,cells}.tsv` (flat in layout v4) |
 | `rerun hostresponse` | `<sample>/posthoc/hostresponse/` |
 | `discover run` | `<sample>/posthoc/discovery/` (`candidates.tsv`, `cell_taxon.h5ad`, `qc.json`, `provenance.json`; `discover states` adds `candidate_states.tsv`) |
-| `translated` | `<sample>/posthoc/translated/` (`counts/`, `summary.all.json`, `summary.cells.json`, `barcode_check.json`, `translated_receipt.json`, `translated_complete.json`; exploratory, never changes `detected`) |
+| `discover translated` | `<sample>/posthoc/translated/` (`counts/`, `summary.all.json`, `summary.cells.json`, `barcode_check.json`, `translated_receipt.json`, `translated_complete.json`; exploratory, never changes `detected`) |
 
 `run --host-h5ad` and `--auto-evidence` are part of the run itself and still write
 `<sample>/results/hostresponse/` and `results/evidence/<genus>/`.
@@ -354,11 +354,11 @@ string are refused rather than overwritten.
 | `label`, `depth_matched`, `mito_controlled` | Which de-confounding design was used (`raw`/`cpm`/`fraction`; depth-matched cohort; %mito covariate) | observation |
 | `auc_mean` / `sensitivity_*` / `specificity_*` / `balanced_acc_*` / `mcc_*` | Held-out model metrics (mean/SD over seeds) | model estimate |
 | `depth_alone_auc_mean` | **AUC from sequencing depth ALONE** under the identical split. If this ≈ `auc_mean`, the model AUC is a depth artifact | diagnostic flag |
-| `n_stable_genes`, `n_genes_evalue_ge2` | Genes at or above the stability threshold (`0.6`, uncalibrated selection frequency; the column name is kept), and how many survive depth adjustment with an E-value ≥ 2 | model estimate |
+| `n_stable_genes`, `n_genes_evalue_ge2` | Genes at or above the stability threshold (`0.6`, uncalibrated selection frequency; the column name is kept), and how many survive depth adjustment with a point E-value ≥ 2 (computed with VanderWeele–Ding's common-outcome `RR ≈ sqrt(OR)` transform whenever outcome prevalence is in `(0.15, 0.85)`, including default 1:1 `--depth-match`) | model estimate |
 | `n_differential_fdr05` | (with `--differential`) genes significant at FDR < 0.05 in the selected host-gene family. Counts testable genes only: a gene with no residual variance has a NaN `fdr` and is not counted | model estimate |
-| `observed_cv_auc` | (group CV with programmatic permutation null) the observed statistic the permutation null is compared with: the mean over seeds of the fold-mean held-out AUC (`auc_statistic` in `hostresponse_manifest.json`). It equals `auc_mean` of the same row. Called `observed_group_auc` before 2026-10-11 although it is not group-specific | model estimate |
-| `empirical_p_auc` | (group CV with programmatic permutation null) the permutation p-value of `observed_cv_auc`: `(1 + k) / (1 + n)` over `n` replicates, `k` of them at least as large. Absent unless every replicate was valid; see `permutation_status` | model estimate |
-| `null_auc_mean`, `null_auc_sd`, `observed_minus_null_auc` | (group CV with programmatic permutation null) mean and SD of the null AUCs, and `observed_cv_auc` minus the null mean | model estimate |
+| `observed_cv_auc` | (group CV with `--permutations`) the observed statistic the permutation null is compared with: the mean over seeds of the fold-mean held-out AUC (`auc_statistic` in `hostresponse_manifest.json`). It equals `auc_mean` of the same row. Called `observed_group_auc` before 2026-10-11 although it is not group-specific | model estimate |
+| `empirical_p_auc` | (group CV with `--permutations`) the permutation p-value of `observed_cv_auc`: `(1 + k) / (1 + n)` over `n` replicates, `k` of them at least as large. Absent unless every replicate was valid; see `permutation_status` | model estimate |
+| `null_auc_mean`, `null_auc_sd`, `observed_minus_null_auc` | (group CV with `--permutations`) mean and SD of the null AUCs, and `observed_cv_auc` minus the null mean | model estimate |
 
 **`<virus>_gene_weights.csv`** — per-fold-HVG L2 coefficients (`weight_mean/sd`,
 `n_folds_selected`). **`<virus>_stability.csv`** — per-gene randomized-Lasso
@@ -370,9 +370,12 @@ A failed requested selection-frequency fit stops the analysis; failed fits are n
 silently removed from the selection-frequency denominator.
 
 **`<virus>_depth_diagnostics.csv`** — per above-threshold gene, the depth- (and, by
-default, %mito-) adjusted odds ratio (`adj_OR`) and its `E_value` (the confounder
-strength needed to explain the association away under the stated sensitivity
-model). It does not prove absence of residual or unmeasured confounding.
+default, %mito-) adjusted odds ratio (`adj_OR`, with 95% Wald CI `adj_OR_ci_low` /
+`adj_OR_ci_high`), point `E_value`, CI-bound `E_value_ci`, `evalue_scale`
+(`common_outcome_sqrt_or` when prevalence is in `(0.15, 0.85)` such as default
+`--depth-match`, else `rare_outcome_or`), and `evalue_flag` (`fragile` < 1.5,
+`moderate` 1.5–3.0, `robust` ≥ 3.0). Post-selection E-values are descriptive
+sensitivity diagnostics and do not prove absence of residual or unmeasured confounding.
 
 **`<virus>_differential.csv`** (with `--differential`) — a
 depth/%mito-adjusted differential table over selected host HVGs, or all host
@@ -402,7 +405,7 @@ raises an error. Barcode strings must match exactly.
 
 ## `viralscan discover run` output (PLAN `DISC`)
 
-A separate directory written by `viralscan discover run -o DIR`, never inside the run. It holds
+A separate directory written by `viralscan discover run` (default `<run-dir>/<sample>/posthoc/discovery/`, or an external `-o DIR`; never inside the primary `results/` tree). It holds
 Kraken2 classifications of host-unmapped reads grouped by (corrected barcode, UMI). They
 are taxonomic observations, not infection calls, and nothing here changes `detected`, the
 tiers or the primary H5AD layers. Full description, `qc.json` reading guide and limits:

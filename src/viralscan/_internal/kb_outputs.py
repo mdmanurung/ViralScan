@@ -12,9 +12,10 @@ failed counts preserve the previous tree. ``counts_unfiltered/`` holds the matri
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Union
+from typing import Any, Union
 
 from viralscan._internal.outputs import intermediate_dir
 
@@ -111,3 +112,85 @@ class KbCountOutputs:
         a silent downgrade to the uncorrected matrix.
         """
         return self.adata_multimap if multimapping else self.adata
+
+
+def allow_zero_pseudoaligned(config: Mapping[str, Any]) -> bool:
+    """True when zero pseudoaligned reads in ``kb count`` is a valid true-negative run.
+
+    Single-step combined (host+virus) runs must fail loudly if zero reads pseudoalign
+    (wrong strand, swapped R1/R2, or corrupted index). Two-step host-subtracted runs
+    and explicit ``virus_only`` indices legitimately yield zero viral reads on negative
+    samples.
+    """
+    if config.get("host_index"):
+        return True
+    index_path = str(config.get("index") or "").strip()
+    if not index_path:
+        return False
+    try:
+        from viralscan._internal.virus_identity import (
+            load_build_manifest,
+            manifest_path_for_index,
+        )
+
+        manifest = manifest_path_for_index(index_path)
+        if manifest is not None and manifest.is_file():
+            bm = load_build_manifest(manifest)
+            return not bm.host_gene_ids and bool(bm.viral_gene_ids)
+    except Exception:
+        return False
+    return False
+
+
+def ensure_empty_kb_counts(kb_stage: str | Path, t2g_path: str | Path) -> Path:
+    """Materialize a valid 0-cell ``counts_unfiltered/adata.h5ad`` when 0 viral reads align.
+
+    Used only when :func:`allow_zero_pseudoaligned` is True and ``kb count`` exited with
+    zero pseudoaligned reads without producing ``counts_unfiltered/adata.h5ad``.
+    """
+    import anndata as ad
+    import numpy as np
+    import pandas as pd
+    import scipy.sparse as sp
+
+    stage = Path(kb_stage)
+    counts_dir = stage / "counts_unfiltered"
+    counts_dir.mkdir(parents=True, exist_ok=True)
+    adata_path = counts_dir / "adata.h5ad"
+    if adata_path.is_file() and adata_path.stat().st_size > 0:
+        return adata_path
+
+    gene_ids: list[str] = []
+    gene_names: list[str] = []
+    seen_genes: set[str] = set()
+    t2g = Path(t2g_path)
+    if t2g.is_file():
+        with t2g.open(encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.rstrip("\r\n").split("\t")
+                if len(parts) < 2 or not parts[1]:
+                    continue
+                gid = parts[1]
+                if gid in seen_genes:
+                    continue
+                seen_genes.add(gid)
+                gene_ids.append(gid)
+                gene_names.append(parts[2] if len(parts) >= 3 and parts[2] else gid)
+
+    barcodes_file = counts_dir / "cells_x_genes.barcodes.txt"
+    genes_file = counts_dir / "cells_x_genes.genes.txt"
+    names_file = counts_dir / "cells_x_genes.genes.names.txt"
+    if not barcodes_file.exists():
+        barcodes_file.write_text("", encoding="utf-8")
+    if not genes_file.exists():
+        genes_file.write_text("".join(f"{g}\n" for g in gene_ids), encoding="utf-8")
+    if not names_file.exists():
+        names_file.write_text("".join(f"{n}\n" for n in gene_names), encoding="utf-8")
+
+    adata = ad.AnnData(
+        X=sp.csr_matrix((0, len(gene_ids)), dtype=np.float32),
+        obs=pd.DataFrame(index=pd.Index([], dtype=str)),
+        var=pd.DataFrame({"gene_name": gene_names}, index=pd.Index(gene_ids, dtype=str)),
+    )
+    adata.write(str(adata_path))
+    return adata_path

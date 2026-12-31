@@ -4,12 +4,13 @@ message: >-
   metadata from this file.
 title: ViralScan
 abstract: >-
-  ViralScan is a Snakemake-driven Python bioinformatics command-line
-  tool that quantifies viral load from paired-end FASTQ samples using
-  kb-python (kallisto + bustools). It supports pre-built indices,
-  user-supplied FASTA/GTF references, or on-the-fly NCBI accession
-  download, and produces per-cell viral molecule estimates, normalised metrics,
-  and an HTML report.
+  ViralScan (Leiden University Medical Centre; distinct from huangyh09/ViralScan,
+  Ban et al. Brain 2024) is a Snakemake-driven Python bioinformatics command-line
+  tool that quantifies viral RNA from single-cell RNA-seq (paired-end FASTQ) and
+  experimental bulk RNA-seq (paired-end or single-end FASTQ) using kb-python
+  (kallisto + bustools). It builds combined host + virus indices, applies
+  host-conservative EM multimapping allocation, and produces per-virus and
+  per-cell/gene summaries, competitive read-level evidence, and an HTML report.
 version: 1.0.0rc1
 license: MIT
 repository-code: https://github.com/mdmanurung/ViralScan
@@ -17,6 +18,7 @@ url: https://mdmanurung.github.io/ViralScan/
 keywords:
   - virology
   - single-cell RNA-seq
+  - bulk RNA-seq
   - viral load
   - kallisto
   - bustools

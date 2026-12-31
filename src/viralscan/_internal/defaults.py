@@ -44,7 +44,6 @@ MULTIMAP_METHOD_ALIASES = {
 }
 # Methods that act on --multimap-af-small-thresh (they call em_cell_af_abundances).
 AF_SMALL_THRESH_METHODS = ("em-cell-af", HOST_CONSERVATIVE_EM_CELL_AF)
-MULTIMAP_PRIMARY_CALLS = ("selected-method",)
 # Molecule resolution of `em-cell-af` (PLAN EMAF-PARSIMONY-01): `cb-umi` intersects the ECs of one
 # corrected CB-UMI (every other method); `parsimony` ports alevin-fry's per-cell UMI graph. Not a
 # DEFAULTS entry on purpose: an unset flag stays None and adds no manifest option, so run
@@ -139,7 +138,7 @@ DEFAULTS: dict[str, Any] = {
     "anellovirus_gene_ids": True,
     # Layer 2 (gene-programme inference). Off by default: it is a second layer
     # over viruses layer 1 already detected, and it only has a programme model
-    # for nine viruses. min_breadth counts distinct non-overlapping overlap
+    # for ten viruses. min_breadth counts distinct non-overlapping overlap
     # groups; see viralscan._internal.gene_programs for why a gene count is not usable.
     "gene_programs": False,
     # Anellovirus alignment branch (PLAN ANDET-09): STARsolo on host-unmapped

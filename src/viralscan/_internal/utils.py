@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import csv
 import gzip
 import logging
 import os
 import sys
 import warnings
-from typing import IO, Any, cast
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import IO, Any, Literal, cast
 
 import numpy as np
 
@@ -215,11 +218,60 @@ def strip_gem_group(barcode: str) -> str:
     return barcode
 
 
-def open_maybe_gzip(path: str | os.PathLike[str], mode: str = "rt", **kwargs: Any) -> IO[str]:
+def open_maybe_gzip(path: str | os.PathLike[str], mode: str = "rt", **kwargs: Any) -> IO[Any]:
     """Open *path* with ``gzip.open`` when it ends in ``.gz``, else with ``open``."""
     if str(path).endswith(".gz"):
-        return cast(IO[str], gzip.open(path, mode, **kwargs))
+        return cast(IO[Any], gzip.open(path, mode, **kwargs))
     return open(path, mode, **kwargs)
+
+
+def is_gzip_file(path: str | os.PathLike[str], *, check_suffix: bool = False) -> bool:
+    """True when *path* begins with the gzip magic header (or ends in ``.gz`` if *check_suffix*)."""
+    if check_suffix and str(path).endswith(".gz"):
+        return True
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(2) == b"\x1f\x8b"
+    except OSError:
+        return False
+
+
+def write_tsv(
+    path: str | os.PathLike[str],
+    rows: Iterable[Mapping[str, Any]],
+    fieldnames: Sequence[str],
+    *,
+    lineterminator: str = "\n",
+    extrasaction: Literal["raise", "ignore"] = "raise",
+    mkdir: bool = False,
+) -> Path:
+    """Write dict *rows* to *path* as a headered tab-separated file."""
+    target = Path(path)
+    if mkdir:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=list(fieldnames),
+            delimiter="\t",
+            lineterminator=lineterminator,
+            extrasaction=extrasaction,
+        )
+        writer.writeheader()
+        writer.writerows(rows)
+    return target
+
+
+def bh_adjust(pvals: Any) -> np.ndarray:
+    """Benjamini-Hochberg FDR over finite p-values, preserving NaN/inf entries."""
+    from scipy.stats import false_discovery_control
+
+    arr = np.asarray(pvals, dtype=float)
+    out = np.full(arr.shape, np.nan, dtype=float)
+    finite = np.isfinite(arr)
+    if np.any(finite):
+        out[finite] = false_discovery_control(arr[finite], method="bh")
+    return out
 
 
 def to_int(value: object, default: int = 0) -> int:

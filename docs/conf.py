@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 project = "ViralScan"
 copyright = "2025-2026, Leiden University Medical Centre"
 author = "Emma Vonk, Mikhael D. Manurung"
+repository_url = "https://github.com/mdmanurung/ViralScan"
 
 # Single-source the version from the package (src/viralscan/__init__.py), so the
 # docs never advertise a stale release. Fall back gracefully if the import fails.
@@ -25,29 +26,39 @@ version = ".".join(release.split(".")[:2])
 
 extensions = [
     "sphinx.ext.autodoc",
+    "sphinx.ext.autosummary",
     "sphinx.ext.napoleon",  # NumPy / Google docstrings
     "sphinx.ext.viewcode",
     "sphinx.ext.intersphinx",
+    "sphinx.ext.mathjax",
     "sphinx_autodoc_typehints",  # render type annotations in docs
     "myst_parser",  # Markdown source files
     "nbsphinx",  # Jupyter notebook vignettes
-    "sphinx_design",  # cards and grids on the landing page
+    "sphinx_design",  # cards, grids, and tabs (scvi-tools style)
     "sphinx_copybutton",  # copy button on code blocks
 ]
+autosummary_generate = False
 
-# MyST extensions
+# MyST extensions (aligned with scvi-tools)
 myst_enable_extensions = [
+    "amsmath",
     "colon_fence",
     "deflist",
+    "dollarmath",
+    "html_admonition",
+    "html_image",
     "tasklist",
 ]
+myst_url_schemes = ("http", "https", "mailto")
 myst_heading_anchors = 3
 
 templates_path = ["_templates"]
 exclude_patterns = [
     "_build",
+    "plans",
     "Thumbs.db",
     ".DS_Store",
+    "**.ipynb_checkpoints",
 ]
 
 # Source file suffixes (nbsphinx registers .ipynb itself)
@@ -65,9 +76,13 @@ root_doc = "index"
 
 # Intersphinx — link to external docs
 intersphinx_mapping = {
+    "anndata": ("https://anndata.scverse.org/en/stable/", None),
+    "matplotlib": ("https://matplotlib.org/stable/", None),
+    "numpy": ("https://numpy.org/doc/stable/", None),
+    "pandas": ("https://pandas.pydata.org/docs/", None),
     "python": ("https://docs.python.org/3", None),
-    "pandas": ("https://pandas.pydata.org/docs", None),
-    "scanpy": ("https://scanpy.readthedocs.io/en/stable", None),
+    "scanpy": ("https://scanpy.scverse.org/en/stable/", None),
+    "scipy": ("https://docs.scipy.org/doc/scipy/", None),
 }
 
 # Link checking (`sphinx -W -b linkcheck`). Release compare/tag URLs in the
@@ -79,6 +94,8 @@ intersphinx_mapping = {
 linkcheck_ignore = [
     r"https://github\.com/mdmanurung/ViralScan/(compare|releases/tag)/.*",
     r"https://doi\.org/10\.7326/.*",
+    # Oxford Academic (Bioinformatics, Brain) answers bots with 403 although DOIs resolve in a browser.
+    r"https://doi\.org/10\.1093/.*",
     r"https://www\.ensembl\.org/info/.*",
     r"https://www\.10xgenomics\.com/.*",
     r"https://(www\.)?kallistobus\.tools/.*",
@@ -86,16 +103,34 @@ linkcheck_ignore = [
     r"https://img\.shields\.io/.*",
 ]
 
-# -- Options for HTML output ---------------------------------------------------
+# -- Options for HTML output (scvi-tools 1.3.3 sphinx-book-theme layout) -------
 
-html_theme = "scanpydoc"  # the scverse theme, as used by pertpy
-html_title = "ViralScan"
+html_theme = "sphinx_book_theme"
+html_title = project
 html_static_path = ["_static"]
+html_css_files = ["css/override.css"]
 html_show_sphinx = False
+pygments_style = "default"
 
-html_theme_options = {}
+html_theme_options = {
+    "logo": {
+        "image_light": "_static/logo.svg",
+        "image_dark": "_static/logo_dark.svg",
+        "alt_text": "ViralScan documentation",
+    },
+    "repository_url": repository_url,
+    "use_repository_button": True,
+    "use_issues_button": True,
+    "use_edit_page_button": False,
+    "use_download_button": True,
+    "show_prev_next": True,
+    "show_toc_level": 1,
+    "path_to_docs": "docs/",
+    "repository_branch": "main",
+    "navigation_with_keys": False,
+}
 
-# -- Autodoc configuration -----------------------------------------------------
+# -- Autodoc & Napoleon configuration ------------------------------------------
 
 autodoc_default_options = {
     "members": True,
@@ -104,3 +139,9 @@ autodoc_default_options = {
 }
 autodoc_member_order = "bysource"
 add_module_names = False
+napoleon_google_docstring = True
+napoleon_numpy_docstring = True
+napoleon_include_init_with_doc = False
+napoleon_use_rtype = True
+napoleon_use_param = True
+typehints_defaults = "braces"

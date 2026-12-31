@@ -1,31 +1,32 @@
 # Reviewed grype exceptions for the product image (PLAN REL-11). Read by release.yml and
 # image-audit.yml, which run grype from the repository root. One entry per CVE; every entry
-# is reviewed again by 2027-02-01, except the python entry (2027-01-15). Drop an entry when a fixed
+# is reviewed again by 2027-02-01, except docutils (2027-03-01). Drop an entry when a fixed
 # release exists or the package is gone.
 ignore:
-  # krb5 1.22.2 (conda-forge libkrb5, /opt/conda/envs/viralscan/lib/libkrb5.so.3.3).
-  # Reason: grype lists no fixed version for any of these; the lock already has the
-  # newest krb5 on conda-forge. Review by 2027-02-01.
+  # krb5 1.22.5 (conda-forge libkrb5, /opt/conda/envs/viralscan/lib/libkrb5.so.3.3).
+  # Reason: grype lists no fixed version for these; the lock already has the
+  # newest krb5 on conda-forge (bumped from 1.22.2 -> 1.22.5 alongside curl 8.24.0).
+  # Review by 2027-02-01.
   - vulnerability: CVE-2007-3149
     package:
       name: krb5
-      version: 1.22.2
+      version: 1.22.5
   - vulnerability: CVE-2007-5894
     package:
       name: krb5
-      version: 1.22.2
+      version: 1.22.5
   - vulnerability: CVE-2026-107778
     package:
       name: krb5
-      version: 1.22.2
+      version: 1.22.5
   - vulnerability: CVE-2026-40355
     package:
       name: krb5
-      version: 1.22.2
+      version: 1.22.5
   - vulnerability: CVE-2026-40356
     package:
       name: krb5
-      version: 1.22.2
+      version: 1.22.5
   # gcc 4.8.5: not a real gcc 4.8.5. Grype matched the conda gcc 16.2.0 driver
   # /opt/conda/envs/viralscan/libexec/gcc/x86_64-conda-linux-gnu/16.2.0/gcc and read a
   # wrong version from its binary (SBOM sourceInfo, run 41605114607). Review by 2027-02-01.
@@ -41,13 +42,14 @@ ignore:
     package:
       name: gcc
       version: 4.8.5
-  # python 3.14.10 (CVE-2026-119170): the Miniforge base-env interpreter of the image, not the
-  # python 3.11 of the viralscan env that runs the pipeline. Fixed in 3.14.11; conda-forge has no
-  # 3.14.11 as of 2026-11-26 (the Dockerfile already asks for python >=3.14.10). Scoped to this
-  # CVE, this package name and this version, so 3.14.11 or any other python CVE is not silenced.
-  # Review by 2027-01-15 (proposed date; the owner may change it). Drop the entry once conda-forge
-  # ships 3.14.11 and the Dockerfile pin moves. Reviewed by Mikhael D. Manurung on 2026-12-19 (PLAN REL-11).
-  - vulnerability: CVE-2026-119170
+  # docutils 0.22.4 (GHSA-c3cf-rq9c-2hg9 / CVE-2026-144963): TeX injection in docutils's
+  # LaTeX writer via percent-encoded image URIs in untrusted reStructuredText. Pulled
+  # transitively only by snakemake-minimal 9.23.1, which hard-pins docutils >=0.20,<0.23
+  # across all current snakemake 9.x releases (up to 9.27.2). Unreachable: ViralScan never
+  # invokes docutils or compiles LaTeX, and no TeX toolchain ships in the image. Scoped to
+  # this advisory, package, and version; drop once snakemake-minimal lifts <0.23.
+  # Reviewed and approved by Mikhael D. Manurung on 2026-12-31; review by 2027-03-01 (PLAN REL-11).
+  - vulnerability: GHSA-c3cf-rq9c-2hg9
     package:
-      name: python
-      version: 3.14.10
+      name: docutils
+      version: 0.22.4

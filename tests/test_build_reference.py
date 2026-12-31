@@ -501,6 +501,15 @@ class TestViralGtfBlock:
         assert source == "ncbi"
         assert "NC_001526.4_HpV16gp3" in block
 
+    def test_unannotated_anellovirus_accession_reports_placeholder_not_catalogue(self) -> None:
+        # reference-4: anellovirus accessions absent from anellovirus_genes.tsv must be
+        # labelled "placeholder" (not "catalogue") when falling back to a whole-genome gene.
+        acc = "UNANNOTATED_ANELLO.1"
+        fasta = f">{acc} unannotated anellovirus\n{'ACGT' * 40}\n"
+        block, source = viral_gtf_block(fasta, acc, anello_accessions={acc}, real_gtf_blocks={})
+        assert source == "placeholder"
+        assert f'gene_id "{acc}_gene1"' in block
+
 
 class TestReferenceManifest:
     def test_duplicate_identifier_fails_closed(self, tmp_path):
@@ -588,11 +597,29 @@ class TestReferenceManifest:
         )
         annotation = _parse_host_homology_paf(paf, {"V1": 100, "V2": 50})
         assert annotation["V1"]["host_homology_best_target"] == "chr2"
-        assert annotation["V1"]["host_homology_max_identity"] == pytest.approx(0.75)
+        # reference-9: max_identity tracks true max across all alignments (0.90 on chr1),
+        # while max_aligned_bases & best_target track the longest block (80 bp on chr2).
+        assert annotation["V1"]["host_homology_max_identity"] == pytest.approx(0.90)
         # coverage is of the VIRAL genome (80 of 100 bases), not of the host contig
         assert annotation["V1"]["host_homology_max_query_coverage"] == pytest.approx(0.8)
         assert annotation["V1"]["host_homology_max_aligned_bases"] == 80
         assert annotation["V2"]["host_homology_max_aligned_bases"] == 0
+
+    def test_manifest_low_complexity_entropy_ignores_masked_n_bases(self, tmp_path):
+        # reference-6: N-masked bases must not deflate ACGT entropy into a false flag.
+        fasta = tmp_path / "masked.fa"
+        fasta.write_text(">V_MASKED\n" + ("ACGT" * 20) + ("N" * 240) + "\n")
+        output = write_reference_manifest(
+            fasta,
+            tmp_path / "reference_manifest.json",
+            profile="curated",
+            host_species="none",
+            viral_identifiers={"V_MASKED"},
+        )
+        rec = json.loads(output.read_text())["sequences"][0]
+        assert rec["low_complexity_max_base_fraction"] == pytest.approx(0.25)
+        assert rec["low_complexity_entropy"] == pytest.approx(2.0)
+        assert rec["low_complexity_flag"] is False
 
     @pytest.mark.skipif(shutil.which("minimap2") is None, reason="minimap2 not installed")
     def test_measure_host_homology_finds_a_viral_fragment_in_a_host_genome(self, tmp_path):
@@ -1336,3 +1363,53 @@ def test_emitted_viral_gtf_reads_flatfiles_from_the_custom_ncbi_cache(tmp_path, 
     fasta.write_text(">NC_X.1\n" + "ACGT" * 50 + "\n")
     _emit_viral_gtf(fasta, tmp_path / "v.gtf", ncbi_cache=tmp_path / "ncbi")
     assert seen == [tmp_path / "ncbi"]
+
+
+def test_finish_reference_build_combines_fasta_and_genome_dlist(tmp_path, monkeypatch):
+    """Q77: viralscan build ref --genome-dlist passes combined fasta + genome to kb ref."""
+    from viralscan._internal.scripts import build_reference as br
+
+    fasta = tmp_path / "combined.fa"
+    fasta.write_text(">ENST000001\nACGTACGT\n>NC_045512.2\nTGCATGCA\n")
+    gtf = tmp_path / "combined.gtf"
+    gtf.write_text("")
+    genome = tmp_path / "GRCh38.fa"
+    genome.write_text(">chr1\nGGCCAATT\n")
+    manifest = tmp_path / "reference_manifest.json"
+    commands: list[list[str]] = []
+    dlist_contents: list[str] = []
+
+    def fake_kb_ref(cmd, out):
+        commands.append(cmd)
+        dlist_contents.append(Path(cmd[cmd.index("--d-list") + 1]).read_text())
+        return {}
+
+    monkeypatch.setattr(br.shutil, "which", lambda tool: "/native/kb")
+    monkeypatch.setattr(br, "_run_kb_ref", fake_kb_ref)
+    monkeypatch.setattr(br, "_write_index_manifest", lambda *a, **kw: None)
+    monkeypatch.setattr(br, "record_index_inspect", lambda *a, **kw: None)
+    monkeypatch.setattr(br, "record_reference_build", lambda *a, **kw: None)
+
+    br._finish_reference_build(
+        tmp_path,
+        fasta,
+        gtf,
+        manifest,
+        run_kb_ref=True,
+        genome_dlist=genome,
+        host_gtf=None,
+        viral_gtf=gtf,
+        builder="test",
+        extra={},
+        cores=2,
+    )
+    assert len(commands) == 1
+    cmd = commands[0]
+    dlist_path = Path(cmd[cmd.index("--d-list") + 1])
+    assert dlist_path == tmp_path / "dlist_combined_genome.fa"
+    text = dlist_contents[0]
+    assert ">ENST000001\nACGTACGT" in text
+    assert ">NC_045512.2\nTGCATGCA" in text
+    assert ">chr1\nGGCCAATT" in text
+    # REF-2: temporary combined D-list FASTA is removed after kb ref finishes.
+    assert not dlist_path.exists()

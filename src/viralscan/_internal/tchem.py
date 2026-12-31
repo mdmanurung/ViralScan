@@ -26,7 +26,6 @@ other than 1 is refused, as the tool's own docs ask of consumers.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import platform
@@ -44,6 +43,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from viralscan._internal import chemistry
+from viralscan._internal.manifest_io import sha256_file
 from viralscan.errors import ViralScanError
 
 ENV_BIN = "VIRALSCAN_TCHEM"
@@ -415,7 +415,7 @@ def install_tchem(
             urllib.request.urlretrieve(url, archive)  # nosec B310 - fixed pinned GitHub release URL
         except (OSError, urllib.error.URLError) as exc:
             raise ViralScanError(f"Failed to download {url}: {exc}") from exc
-        got = hashlib.sha256(archive.read_bytes()).hexdigest()
+        got = sha256_file(archive)
         if got != expected:
             raise ViralScanError(f"{asset}: sha256 {got} does not match pinned {expected}.")
         if not hasattr(tarfile, "data_filter"):
@@ -424,13 +424,19 @@ def install_tchem(
                 "Installing tchem needs tarfile.data_filter (Python 3.11.4 or newer)."
             )
         dest.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(archive) as tar:
-            for member in tar.getmembers():
-                member.name = member.name.split("/", 1)[1] if "/" in member.name else ""
-                if member.name:
-                    tar.extract(member, dest, filter="data")
+        try:
+            with tarfile.open(archive) as tar:
+                for member in tar.getmembers():
+                    member.name = member.name.split("/", 1)[1] if "/" in member.name else ""
+                    if member.name:
+                        tar.extract(member, dest, filter="data")
+        except (OSError, tarfile.TarError) as exc:
+            raise ViralScanError(f"Failed to extract {asset}: {exc}") from exc
     link = resolved_prefix / "bin" / "tchem"
-    link.parent.mkdir(parents=True, exist_ok=True)
-    link.unlink(missing_ok=True)
-    link.symlink_to(dest / "bin" / "tchem")
+    try:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.unlink(missing_ok=True)
+        link.symlink_to(dest / "bin" / "tchem")
+    except OSError as exc:
+        raise ViralScanError(f"Failed to link {link}: {exc}") from exc
     return link

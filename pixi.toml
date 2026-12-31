@@ -22,7 +22,6 @@ numpy = ">=1.24"
 pandas = ">=1.5"
 scipy = ">=1.11"
 matplotlib = ">=3.7"
-seaborn = "*"
 scanpy = ">=1.10"
 anndata = ">=0.9"
 jsonschema = ">=4.0"
@@ -50,7 +49,6 @@ kraken2 = "==2.17.2"
 
 [feature.docs.pypi-dependencies]
 sphinx = ">=8.0"
-scanpydoc = "*"
 sphinx-book-theme = "*"
 sphinx-design = "*"
 sphinx-copybutton = "*"
@@ -66,6 +64,6 @@ discovery = ["discovery"]
 
 [tasks]
 doctor = "viralscan check env --profile full"
-install-tchem = "python scripts/install_tchem.py --prefix $CONDA_PREFIX"
+install-tchem = "viralscan data install-tchem"
 test = { cmd = "python -m pytest tests -q", env = { PYTHONPATH = "src" } }
 docs = "python -m sphinx -b html docs docs/_build/html"

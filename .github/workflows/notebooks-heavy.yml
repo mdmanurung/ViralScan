@@ -1,6 +1,6 @@
-# Scheduled run of the two heavy vignettes that ci.yml skips (PLAN DOC-07).
-# They build a kallisto index and run `kb count`, so they need the full conda
-# environment. Logs and SHA-256 hashes are kept as a workflow artifact.
+# Scheduled run of the seven heavy `[skip-ci]` vignettes that ci.yml skips (PLAN DOC-07).
+# They build a kallisto index, run `kb count`, or load cached public-cohort showcase outputs,
+# so they need the full conda environment. Logs and SHA-256 hashes are kept as a workflow artifact.
 name: Heavy notebooks
 
 on:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   heavy:
-    name: Execute quickstart and building_a_reference
+    name: Execute heavy [skip-ci] vignettes
     runs-on: ubuntu-latest
     timeout-minutes: 180
     defaults:
@@ -36,8 +36,9 @@ jobs:
         run: |
           python -m pip install pytest nbmake ipykernel
           python -m pip install --no-deps .
+          viralscan data install-tchem
           viralscan check env --profile full
-      - name: Execute the two heavy notebooks
+      - name: Execute the seven heavy notebooks
         env:
           MPLBACKEND: Agg
         run: |

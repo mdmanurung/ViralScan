@@ -1,6 +1,6 @@
 # Multimapping, Homology & Read-Level Evidence Outputs
 
-This page documents multimapping evidence, host-homology loci, ambient/swapping diagnostics, `viralscan evidence` tables, and exploratory plots. See the [Output reference](../../output_reference.md) for the directory layout and [Column vocabulary](../../output_reference.md#column-vocabulary).
+This page documents multimapping evidence, host-homology loci, ambient/swapping diagnostics, `viralscan evidence run` tables, and exploratory plots. See the [Output reference](../../output_reference.md) for the directory layout and [Column vocabulary](../../output_reference.md#column-vocabulary).
 
 ## Ambient RNA and barcode swapping (`M-03`)
 
@@ -12,7 +12,7 @@ so a swapped molecule mostly sits in a barcode the recipient did not call; it ca
 comparing libraries that shared a sequencing pool and a barcode whitelist, which ViralScan cannot
 infer. Both are descriptive: `detected`, `pct_infected_*` and every denominator are unchanged, and
 empty-droplet evidence stays separate from the called-cell denominator. The `contamination` row of
-`interpretation_flags.tsv` (`viralscan evidence`) shows the screen's `soup_tail_p_cells` in `metric`
+`interpretation_flags.tsv` (`viralscan evidence run`) shows the screen's `soup_tail_p_cells` in `metric`
 and the assessment in `basis`, and its `status` stays `not_assessed`: one run never measures swapping.
 
 ### `scripts/swap_check.py` (cross-run, tier 1)
@@ -106,10 +106,10 @@ molecule-evidence tiers only. `probable` requires calibrated
 read-level evidence and is never assigned from molecule counts alone. There is no `strong` tier in 1.0.
 
 (evidence-tiers)=
-### Probable tier (`viralscan.evidence_tiers`, PLAN `TIER-01`)
+### Probable tier (`viralscan._internal.evidence_tiers`, PLAN `TIER-01`)
 
 The `evidence_tier` column above is never `probable`. That tier comes from
-`viralscan.evidence_tiers`, a pure module (no file I/O, not yet wired into `detection` or the Snakefile)
+`viralscan._internal.evidence_tiers`, a pure module (no file I/O, not yet wired into `detection` or the Snakefile)
 built to the frozen `calibration.threshold_search` contract in `ViralScan-reproducibility/analysis/v3_validation/protocol.yaml`:
 
 - the cutoff triple is (distinct supporting molecules per cell, distinct supporting features per sample,
@@ -197,9 +197,9 @@ the `REF-08` calibration).
 ---
 
 
-## `viralscan evidence` output
+## `viralscan evidence run` output
 
-Evidence is generated in the `--output` directory (default `<run-dir>/posthoc/evidence/<virus>`) for one exact
+Evidence is generated in the `--output` directory (default `<run-dir>/<sample>/posthoc/evidence/<virus>`) for one exact
 accession, registered alias, or canonical call. With `--viral-fasta` it also
 requires a full `--host-fasta`; alignment and BLAST are competitive rather
 than virus-only.
@@ -268,7 +268,7 @@ when any member read does. In competitor mode (`--competitor-fasta`) no verdicts
 `splice_summary.tsv` has one `not_assessed` row and nothing is computed. With no counted virus-best molecule
 the row is `not_evaluable` and carries the five counts.
 
-Junction rules (named constants in `src/viralscan/splice.py`): primary alignments only (no secondary,
+Junction rules (named constants in `src/viralscan/_internal/splice.py`): primary alignments only (no secondary,
 supplementary or unmapped record); at least 8 aligned bases (`MIN_ANCHOR`) on each side of an N, up to the
 next N or the read end; intron length 20 bp (`MIN_INTRON_LENGTH`) to 100,000 bp (`MAX_INTRON_LENGTH`, also
 minimap2's `-G`); NM over aligned bases at most 0.08 (`MAX_MISMATCH_FRACTION`); soft clips at most 0.25 of the
@@ -297,7 +297,7 @@ The page is one file. igv.js 2.15.11 (MIT; `src/viralscan/vendor/igv/`, licence 
 wheel) runs with `loadDefaultGenomes: false`, so it fetches no genome list. Genome, BAMs and genes are `data:` URIs;
 a Content-Security-Policy meta tag blocks every other request. The page works from any directory with no network.
 
-Population and sampling (named constants in `src/viralscan/igv_html.py`): the reads are the **primary** viral
+Population and sampling (named constants in `src/viralscan/_internal/igv_html.py`): the reads are the **primary** viral
 alignments of the member reads of counted virus-best molecules (`docs/read_level_evidence.md`), from
 `competitive_reads.raw.bam`. A member read whose primary alignment is on the host is never drawn; the page counts
 them. Per viral contig, at most `MAX_READS` = 4000 reads are drawn uniformly without replacement with seed
@@ -322,10 +322,10 @@ neither infection nor reactivation by itself.
 
 Written only with `--auto-evidence` (off by default; PLAN `ANDET-04`), which needs
 `--host-fasta` and a viral-only FASTA (`--viral-fasta`, default `viral.fa` next to the index).
-After detection, `viralscan evidence` runs with host confirmation once for each
+After detection, `viralscan evidence run` runs with host confirmation once for each
 detected Anelloviridae genus in `results/viral_summary.tsv`, skipping `detection_source =
 alignment_only` rows, whose reads the kallisto replay cannot see. Each `<genus>/` holds the
-normal `viralscan evidence` outputs, including `evidence_manifest.json`; the evidence is
+normal `viralscan evidence run` outputs, including `evidence_manifest.json`; the evidence is
 diagnostic and does not by itself confirm infection. `log/auto_evidence.done` lists the
 genera processed, or `none`.
 
@@ -380,15 +380,32 @@ available. No diagnostic flag is an automatic biological conclusion.
 ## Exploratory high-burden plots and opt-in evidence diagnostics
 
 When visuals are enabled, `plots/SuperExpressor_<virus>.png` shows allocated viral
-molecules across the run's called-cell mask. The exploratory cutoff remains
-10 allocated molecules by default; fractional allocations are compared without
-rounding. This is descriptive high viral burden, not proof of infection.
+molecules across the run's called-cell mask and highlights cells classified as
+super-expressors by a depth- and ambient-aware three-gate model: (1) upper-tail
+Poisson excess over the empty-droplet `ambient_viral_fraction_ub95` null (or
+host-depth proportional null when empty droplets are unavailable) at BH FDR
+`q < 0.01`, `>= 2` molecules, viral fraction `>= 1e-3`, and `>= 5x` fold
+enrichment; (2) an adaptive deterministic 1- vs 2-component Gaussian mixture BIC
+check (`delta_BIC > 10`, separation `>= 0.5` dex, high-mode posterior `>= 0.95`)
+on positive cells when `>= 20` positive cells exist, falling back to Gate 1 when
+unimodal; and (3) `>= 2` distinct viral genes in `counts_unique` for multi-gene
+viruses. When host depth is unavailable, calling falls back transparently to the
+legacy `se_threshold` cutoff (default `10`). Both `n_super_expressors` and the
+legacy fixed-cutoff count `n_high_burden` are reported, along with threshold-free
+concentration metrics (`viral_gini`, `viral_gini_positive`, `top_1pct_viral_share`)
+and `n_uncalled_high_burden` to flag high-burden apoptotic barcodes sitting
+outside `called_mask`. This is descriptive high viral burden, not proof of infection.
 
 The matching TSV contains every barcode in that universe, including exact zeros:
 `barcode`, `viral_molecules`, `host_molecules`, `is_called`, `null_expected`,
-`rank_observed`, `rank_null`. Missing host depth and null values are blank. The JSON
+`rank_observed`, `rank_null`, followed by the statistical columns
+`viral_fraction`, `se_null_expected`, `se_fold_enrichment`, `se_pvalue`,
+`se_qvalue`, `se_high_mode_prob`, `n_unique_viral_genes`, and
+`is_super_expressor`. Missing host depth and null values are blank. The JSON
 records sample, virus, count layer/allocation method, cutoff, `null_status`,
-`denominator_kind`, universe/display/zero/high-burden sizes, display floor,
+`denominator_kind`, universe/display/zero/high-burden/super-expressor sizes,
+statistical model metadata (`se_method`, `se_null_basis`, `se_regime`,
+`se_delta_bic`, Gini/top-1% shares, uncalled high-burden audit), display floor,
 truncation limit, software identity, host partition source, called-mask source,
 and the called-cell file digest when available. The host-depth null excludes all
 viral features and uses the same called cells as the observed curve. Without host

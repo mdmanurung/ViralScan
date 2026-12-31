@@ -14,7 +14,6 @@ reachable through :func:`run` / :func:`obtain_gtf` for direct testing.
 
 # Importing packages
 import json
-from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 

@@ -82,7 +82,11 @@ def test_supported_geometries_are_unchanged() -> None:
     assert chemistry.cb_umi_geometry("0,0,16:0,16,28:1,0,0") == (16, 12)
     assert chemistry.cb_umi_geometry("0,0,12:0,12,20:1,0,0") == (12, 8)
     for name, c in chemistry.CHEMISTRIES.items():
-        assert chemistry.cb_umi_geometry(name) == (c.cb_len, c.umi_len)
+        if name == "10xv1":
+            with pytest.raises(chemistry.ChemistryError, match="separate read"):
+                chemistry.cb_umi_geometry(name)
+        else:
+            assert chemistry.cb_umi_geometry(name) == (c.cb_len, c.umi_len)
     args = starsolo_barcode_args("10xv3", None)
     assert args[args.index("--soloCBstart") + 1] == "1"
     assert args[args.index("--soloUMIstart") + 1] == "17"

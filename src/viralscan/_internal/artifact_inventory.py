@@ -31,7 +31,6 @@ INTERMEDIATE_DIRS = frozenset(
 )
 LEGACY_INTERMEDIATE_DIRS = frozenset(INTERMEDIATE_SUBDIRS)
 ALL_INTERMEDIATE_DIRS = INTERMEDIATE_DIRS | LEGACY_INTERMEDIATE_DIRS
-SKIP_DIRS = ALL_INTERMEDIATE_DIRS | {"posthoc", ".snakemake"}
 KEEP_SUFFIXES = (".h5ad",)  # matrices inside a skipped work dir
 INVENTORY_REL = "results/artifact_inventory.json"
 
@@ -58,7 +57,8 @@ def _manifest_options(run_root: Path) -> dict[str, Any]:
 
 def write_artifact_inventory(sample_dir: Path, options: dict[str, Any] | None = None) -> Path:
     """Write ``README.txt`` and ``results/artifact_inventory.json`` for one sample."""
-    from viralscan._internal.run_safety import sha256_file, software_identity
+    from viralscan._internal.manifest_io import sha256_file, write_json_atomic
+    from viralscan._internal.run_safety import software_identity
 
     sample_dir = Path(sample_dir)
     (sample_dir / "README.txt").write_text(
@@ -95,12 +95,8 @@ def write_artifact_inventory(sample_dir: Path, options: dict[str, Any] | None = 
             }
         )
     target = V3Outputs(sample_dir).artifact_inventory
-    target.parent.mkdir(parents=True, exist_ok=True)
-    staging = target.with_suffix(".json.tmp")
     payload = {"schema_version": INVENTORY_SCHEMA_VERSION, "artifacts": artifacts}
-    staging.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    staging.replace(target)
-    return target
+    return write_json_atomic(target, payload, sort_keys=False, mkdir=True)
 
 
 def write_layout_docs(run_root: Path) -> None:

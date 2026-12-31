@@ -194,15 +194,12 @@ def prepare_resolved_bus(
     try:
         if whitelist:
             whitelist_path = Path(whitelist)
-            tool_whitelist = whitelist_path
-            if whitelist_path.suffix == ".gz":
-                plain_whitelist = Path(
-                    star_run.plain_whitelist(
-                        str(whitelist_path), sorted_path.parent, name="v3_whitelist.txt"
-                    )
-                    or whitelist_path
-                )
-                tool_whitelist = plain_whitelist
+            normalized = star_run.plain_whitelist(
+                str(whitelist_path), sorted_path.parent, name="v3_whitelist.txt"
+            )
+            tool_whitelist = Path(normalized) if normalized else whitelist_path
+            if tool_whitelist != whitelist_path:
+                plain_whitelist = tool_whitelist
             corrected_stage = corrected_path.with_suffix(corrected_path.suffix + ".tmp")
             subprocess.run(
                 [
@@ -590,7 +587,8 @@ def final_results(
     # counts_host_viral_selected_sibling_weighted) are no longer written.
     adata.layers["counts_unique"] = layers.unique
     adata.layers["counts_ambiguous_allocated"] = layers.corrected
-    adata.X = adata.layers["counts_unique"] + adata.layers["counts_ambiguous_allocated"]
+    if adata.X is None or adata.X.shape != layers.unique.shape:
+        adata.X = adata.layers["counts_unique"] + adata.layers["counts_ambiguous_allocated"]
 
     # The `layers` object is not used after this function,
     # so assign its sparse matrices directly instead of duplicating each one with

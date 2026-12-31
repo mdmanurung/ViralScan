@@ -3,7 +3,6 @@
 KB_WORKERS = 8  # legacy ``kb count`` / ``kb ref`` request
 HOMOLOGY_WORKERS = 3  # legacy minimap2 host-homology request
 CDHIT_MEMORY_MB = 8000
-RESOURCE_POLICY = "total_budget_v1"
 
 
 def bounded_workers(legacy_request: int, cores: int | None) -> int:

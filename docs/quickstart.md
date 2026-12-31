@@ -6,13 +6,21 @@ Every command below assumes the full installation
 ([Installation](installation.md)) and paired-end FASTQ files in the current
 directory.
 
+```{topic} Related tutorials:
+
+- {doc}`/vignettes/quickstart_fastq_to_viral_load` — end-to-end single-cell quantification from FASTQ to per-cell viral load
+- {doc}`/vignettes/building_a_reference` — fetching the 393-virus panel or building a custom host + virus index
+```
+
 ## Before you run
 
-Check the toolchain before starting a long job:
+Verify the toolchain and run the bundled offline self-check (~2.5 min, no downloads)
+before starting a long job:
 
 ```bash
 viralscan --help
 viralscan check env --profile full      # also prints the tchem version; 0.1.0 expected
+viralscan demo                          # offline 16-file SHA-256 end-to-end check (~2.5 min)
 kb info
 snakemake --version
 ```
@@ -234,13 +242,14 @@ Without a host genome D-list, `build ref` warns that host homology was not measu
 (which is not the same as zero), and it warns about reference records that are
 near-copies of each other on either strand (see [Reference panel](reference_panel.md)).
 
-## Bulk RNA-seq quickstart (`viralscan bulk`)
+## Bulk RNA-seq quickstart (`viralscan bulk`, experimental)
 
-Bulk RNA-seq libraries reuse the exact same combined host + virus index from
-Step 1 (`index.idx` and `t2g.txt`). Paired-end (`--r1` + `--r2`), single-end
-(`--single`), and multi-sample (`--samplesheet`) inputs are supported; add
-`--evidence` with `--host-fasta` for two-stage competitive `minimap2` viral-vs-host
-read verification:
+Bulk RNA-seq quantification is an **experimental arm** (provisional thresholds, not yet
+validated on held-out bulk truth cohorts) that reuses the exact same combined host + virus
+index from Step 1 (`index.idx` and `t2g.txt`). Paired-end (`--r1` + `--r2`), single-end
+(`--single`), and multi-sample (`--samplesheet`) inputs are supported; add `--evidence` with
+`--host-fasta` for paired-end-aware two-stage competitive `minimap2` viral-vs-host read
+verification:
 
 ```bash
 viralscan bulk \

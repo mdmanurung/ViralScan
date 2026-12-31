@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -45,6 +46,7 @@ from viralscan._internal.defaults import (
     DEFAULTS,
     EM_MULTIMAP_METHODS,
 )
+from viralscan._internal.manifest_io import write_manifest_atomic
 from viralscan._internal.outputs import (
     ANALYSIS_GENES,
     INTERMEDIATE_DIRNAME,
@@ -58,6 +60,7 @@ from viralscan._internal.outputs import (
 from viralscan._internal.resources import KB_WORKERS, bounded_workers
 from viralscan._internal.run_safety import (
     COMBINED_SUMMARY,
+    LOCK_NAME,
     RUN_MANIFEST,
     RunSafetyError,
     acquire_run_lock,
@@ -66,6 +69,7 @@ from viralscan._internal.run_safety import (
     record_resume_attempt,
     record_strand_inference,
     recorded_strand_inference,
+    release_run_lock,
     require_fresh_output,
     run_in_group,
     write_run_complete,
@@ -191,7 +195,6 @@ def _run_host_loss(args: argparse.Namespace) -> None:
 def _run_rerun_programs(args: argparse.Namespace) -> None:
     """Run layer 2 in place on a completed run directory."""
     from viralscan._internal.kb_outputs import KbCountOutputs
-    from viralscan._internal.runconfig import RunConfig
     from viralscan._internal.scripts import gene_programs as gp_script
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
@@ -362,7 +365,6 @@ def _run_snakemake(command: list[str], *, what: str, hint: str) -> None:
 def _run_rerun_multimap(args: argparse.Namespace) -> None:
     """Re-run multimap → detection → umap with a different method, skipping kb_count."""
     from viralscan._internal.kb_outputs import KbCountOutputs
-    from viralscan._internal.runconfig import RunConfig
 
     configure_logging(verbose=args.verbose, quiet=args.quiet)
     _check_required_tools()
@@ -375,6 +377,20 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
     args._posthoc_output = output_dir
     if not source_dir.is_dir():
         _die(f"Source run directory does not exist: {source_dir}")
+    # Refuse copying a source run currently held by an active ViralScan process (CLI-3).
+    source_lock = source_dir / LOCK_NAME
+    if source_lock.is_file():
+        from viralscan._internal.run_safety import _pid_alive
+
+        holder = source_lock.read_text(encoding="utf-8", errors="replace").split()
+        pid = int(holder[0]) if holder and holder[0].isdigit() else None
+        same_host = len(holder) > 1 and holder[1] == socket.gethostname()
+        if pid is None or not same_host or (pid != os.getpid() and _pid_alive(pid)):
+            _die(
+                f"Source run {source_dir} holds {source_lock} "
+                f"({' on '.join(holder[:2]) or 'unreadable'}). "
+                "Wait for the active run to finish or remove a stale lock before rerunning."
+            )
     _require_fresh(output_dir, args, forceable=False)
     if output_dir == source_dir or (
         source_dir in output_dir.parents and not is_posthoc(output_dir, source_dir)
@@ -404,9 +420,10 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
 
     # Validate every merged config before anything is copied: a bad override must not
     # leave a half-built result tree that refuses a retry.
+    overrides = _rerun_overrides(args)
     for rel in source_config_rels:
         try:
-            checked = RunConfig.load(source_dir / rel).with_overrides(**_rerun_overrides(args))
+            checked = RunConfig.load(source_dir / rel).with_overrides(**overrides)
         except ValueError as exc:
             _die(f"Invalid rerun-multimap options for {rel.parent.name}: {exc}", 2)
         # Detection reruns with the same fail-closed cell caller (REVIEW cli-5).
@@ -420,15 +437,24 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
 
     if output_dir.exists():
         output_dir.rmdir()
-    # posthoc/ is never copied (run level or <sample>/posthoc/): a rerun must not carry
-    # other post-hoc results, which describe the source's counts, nor nest itself.
-    shutil.copytree(
-        source_dir,
-        output_dir,
-        ignore=lambda d, names: (
-            [POSTHOC_DIRNAME] if Path(d) == source_dir or Path(d).parent == source_dir else []
-        ),
-    )
+
+    # posthoc/ and .viralscan.lock are never copied (run level or <sample>/posthoc/): a rerun
+    # must not carry other post-hoc results, which describe the source's counts, nor nest itself
+    # or inherit the source's lock file.
+    def _ignore_copy(d: str, names: list[str]) -> list[str]:
+        ignored: list[str] = []
+        path = Path(d)
+        if (path == source_dir or path.parent == source_dir) and POSTHOC_DIRNAME in names:
+            ignored.append(POSTHOC_DIRNAME)
+        if LOCK_NAME in names:
+            ignored.append(LOCK_NAME)
+        return ignored
+
+    shutil.copytree(source_dir, output_dir, ignore=_ignore_copy)
+    try:
+        acquire_run_lock(output_dir)
+    except RunSafetyError as exc:
+        _die(str(exc))
     # The copy is a new, unfinished run; the source's marker must not vouch for it.
     clear_run_complete(output_dir)
     # The copied READMEs say "finished" and the inventory/summary describe the source's counts;
@@ -458,9 +484,7 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
 
         # Update multimap parameters in the working copy. The trailing separator
         # matters: the Snakefile builds paths as f"{config['output']}log/...".
-        run_config = cfg.with_overrides(
-            output=str(output_dir / rel) + os.sep, **_rerun_overrides(args)
-        )
+        run_config = cfg.with_overrides(output=str(output_dir / rel) + os.sep, **overrides)
 
         use_em = new_method in EM_MULTIMAP_METHODS
         swapped = False
@@ -511,11 +535,15 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
         _drop_legacy_outputs(sample_dir)
         _backfill_identity_table(run_config)
 
-        # Drop sentinels so snakemake re-runs the right rules.
-        # hostresponse is method-dependent (its per-virus set depends on the
-        # allocation layer) but was omitted here, so it re-ran only if snakemake
-        # happened to judge it stale by mtime.
-        sentinels = ["log/detection.done", "log/umap.done", "log/hostresponse.done"]
+        # Drop sentinels so snakemake re-runs every method-dependent downstream rule (CLI-3).
+        sentinels = [
+            "log/detection.done",
+            "log/umap.done",
+            "log/hostresponse.done",
+            "log/gene_programs.done",
+            "log/auto_evidence.done",
+            "log/scautoqc.done",
+        ]
         if not swapped:
             # EM or fallback: re-run multimap itself too.
             sentinels.insert(0, "log/multimap.done")
@@ -544,7 +572,7 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
         source_dir=source_dir,
         new_method=new_method,
         af_small_thresh=getattr(args, "multimap_af_small_thresh", None),
-        af_resolution=_rerun_overrides(args).get("multimap_af_resolution"),
+        af_resolution=overrides.get("multimap_af_resolution"),
         em_max_iter=args.multimap_em_max_iter,
         em_tol=args.multimap_em_tol,
     ):
@@ -555,6 +583,7 @@ def _run_rerun_multimap(args: argparse.Namespace) -> None:
         )
     else:
         write_run_complete(output_dir)
+    release_run_lock(output_dir)
     log.info("rerun-multimap complete in new result directory %s.", output_dir)
 
 
@@ -651,51 +680,43 @@ def _rewrite_run_manifest(
     that never exists, so the manifest stopped being updated at all. Confirmed by
     running the pipeline end to end (SW-10) and listing the result tree.
     """
-    import hashlib as _hashlib
-    import json as _json
-
     manifest_path = run_root / RUN_MANIFEST
     if not manifest_path.is_file():
         return False
-    manifest = _json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["derived_from"] = str(source_dir)
     manifest["parent_run_fingerprint"] = manifest.get("run_fingerprint")
     manifest["allocation_method"] = new_method
-    # Keep the recorded option in step with the allocation the copy now holds.
-    if isinstance(manifest.get("options"), dict) and "multimap_method" in manifest["options"]:
-        manifest["options"]["multimap_method"] = new_method
-    # A rerun --multimap-af-small-thresh N replaces the source's value; 0 means off, so drop the key.
-    if af_small_thresh is not None and isinstance(manifest.get("options"), dict):
-        if af_small_thresh:
-            manifest["options"]["multimap_af_small_thresh"] = af_small_thresh
-        else:
-            manifest["options"].pop("multimap_af_small_thresh", None)
-    # REVIEW cli-4: a rerun --multimap-em-max-iter / --multimap-em-tol replaces the source's value.
-    if isinstance(manifest.get("options"), dict):
+    options = manifest.get("options")
+    if isinstance(options, dict):
+        # Keep the recorded option in step with the allocation the copy now holds.
+        if "multimap_method" in options:
+            options["multimap_method"] = new_method
+        # A rerun --multimap-af-small-thresh N replaces the source's value; 0 means off, so drop the key.
+        if af_small_thresh is not None:
+            if af_small_thresh:
+                options["multimap_af_small_thresh"] = af_small_thresh
+            else:
+                options.pop("multimap_af_small_thresh", None)
+        # REVIEW cli-4: a rerun --multimap-em-max-iter / --multimap-em-tol replaces the source's value.
         if em_max_iter is not None:
-            manifest["options"]["multimap_em_max_iter"] = em_max_iter
+            options["multimap_em_max_iter"] = em_max_iter
         if em_tol is not None:
-            manifest["options"]["multimap_em_tol"] = em_tol
-    if af_resolution is not None and isinstance(manifest.get("options"), dict):
-        # EMAF-PARSIMONY-01: the default resolution is recorded as no key, like an unset flag.
-        if af_resolution == DEFAULT_AF_RESOLUTION:
-            manifest["options"].pop("multimap_af_resolution", None)
-        else:
-            manifest["options"]["multimap_af_resolution"] = af_resolution
+            options["multimap_em_tol"] = em_tol
+        if af_resolution is not None:
+            # EMAF-PARSIMONY-01: the default resolution is recorded as no key, like an unset flag.
+            if af_resolution == DEFAULT_AF_RESOLUTION:
+                options.pop("multimap_af_resolution", None)
+            else:
+                options["multimap_af_resolution"] = af_resolution
     manifest["layout_version"] = LAYOUT_VERSION  # the copy is rewritten by this version
     manifest["completion_marker"] = True
-    # input_paths (C-04) is run-location metadata, not part of the derived fingerprint.
-    payload = {
-        key: value
-        for key, value in manifest.items()
-        if key not in {"run_fingerprint", "input_paths"}
-    }
-    manifest["run_fingerprint"] = _hashlib.sha256(
-        _json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-    staging = run_root / f".{RUN_MANIFEST}.tmp"
-    staging.write_text(_json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-    staging.replace(manifest_path)
+    # CLI-3: compute the canonical fingerprint via run_safety._fingerprint so the
+    # derived run remains compatible with --resume and check run integrity checks.
+    from viralscan._internal.run_safety import _fingerprint
+
+    manifest["run_fingerprint"] = _fingerprint(manifest)
+    write_manifest_atomic(run_root, manifest)
     return True
 
 
@@ -732,7 +753,6 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
     """Run host-response analysis on an existing viralscan output directory."""
     from viralscan._internal.hostresponse_contract import validate_evaluation
     from viralscan._internal.kb_outputs import KbCountOutputs
-    from viralscan._internal.runconfig import RunConfig
     from viralscan._internal.scripts.cellcalling import CALLED_CELLS_TSV
     from viralscan._internal.scripts.hostresponse import resolve_seeds, run_hostresponse
 
@@ -756,22 +776,19 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
     if not Path(virus_h5ad).exists():
         _die(f"Virus h5ad not found at {virus_h5ad}. Ensure the multimap step has completed.")
 
-    n_seeds = args.n_seeds if args.n_seeds is not None else cfg.hostresponse_n_seeds
+    def _override(val: Any, fallback: Any) -> Any:
+        return fallback if val is None else val
+
     try:
-        seeds = resolve_seeds(n_seeds)
+        seeds = resolve_seeds(_override(args.n_seeds, cfg.hostresponse_n_seeds))
     except ValueError as exc:
         _die(str(exc))
-    n_stab_iter = args.n_stab_iter if args.n_stab_iter is not None else cfg.hostresponse_n_stab_iter
-    stab_min_prob = (
-        args.stab_min_prob if args.stab_min_prob is not None else cfg.hostresponse_stab_min_prob
-    )
-    top_n_genes = args.top_n_genes if args.top_n_genes is not None else cfg.hostresponse_top_n_genes
+    n_stab_iter = _override(args.n_stab_iter, cfg.hostresponse_n_stab_iter)
+    stab_min_prob = _override(args.stab_min_prob, cfg.hostresponse_stab_min_prob)
+    top_n_genes = _override(args.top_n_genes, cfg.hostresponse_top_n_genes)
     # B-16: the per-cell positive label has its own threshold; the sample gate
     # (cfg.detection_threshold) is never used for it.
-    if args.hostresponse_min_umi is not None:
-        min_umi = args.hostresponse_min_umi
-    else:
-        min_umi = cfg.hostresponse_min_umi
+    min_umi = _override(args.hostresponse_min_umi, cfg.hostresponse_min_umi)
     enrichment_db = (
         args.enrichment_db or cfg.hostresponse_enrichment_db or "GO_Biological_Process_2023"
     )
@@ -801,6 +818,12 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
     shutil.rmtree(backup, ignore_errors=True)
     if Path(out_dir).is_dir() and any(Path(out_dir).iterdir()):
         shutil.copytree(out_dir, backup, symlinks=True)
+
+    def _restore_backup() -> None:
+        if backup.is_dir():
+            shutil.rmtree(out_dir, ignore_errors=True)
+            backup.rename(out_dir)
+
     try:
         provenance = run_hostresponse(
             virus_h5ad=virus_h5ad,
@@ -824,14 +847,10 @@ def _run_hostresponse_subcommand(args: argparse.Namespace) -> None:
             **evaluation,
         )
     except BaseException:
-        if backup.is_dir():
-            shutil.rmtree(out_dir, ignore_errors=True)
-            backup.rename(out_dir)
+        _restore_backup()
         raise
     if provenance and provenance.get("status") == "too_few_shared_barcodes":
-        if backup.is_dir():  # the run cleared the old results before it gave up
-            shutil.rmtree(out_dir, ignore_errors=True)
-            backup.rename(out_dir)
+        _restore_backup()  # the run cleared the old results before it gave up
         _die(f"hostresponse did not run: too few shared barcodes (see {out_dir}).")
     shutil.rmtree(backup, ignore_errors=True)
     log.info("hostresponse complete. Results in %s", out_dir)
@@ -1068,7 +1087,7 @@ def errorhandler(args: argparse.Namespace) -> None:
     for flag, attr in (
         ("-w/--whitelist", "whitelist"),
         ("--host-h5ad", "host_h5ad"),
-        ("--cell-types", "cell_types"),
+        ("--cell-type-labels", "cell_types"),
         ("--called-cells-file", "called_cells_file"),
         ("--positive-control-receipt", "positive_control_receipt"),
     ):
@@ -1706,6 +1725,91 @@ def _build_run_config(
     )
 
 
+_DIRECT_OPT_KEYS = (
+    "cores",
+    "gtf",
+    "fasta",
+    "visual",
+    "umap",
+    "technology",
+    "whitelist",
+    "multimapping",
+    "se_threshold",
+    "detection_threshold",
+    "min_counts",
+    "min_genes",
+    "hvg_min_mean",
+    "hvg_max_mean",
+    "hvg_min_disp",
+    "umap_n_neighbors",
+    "multimap_method",
+    "multimap_pseudocount",
+    "multimap_primary_call",
+    "multimap_em_max_iter",
+    "multimap_em_tol",
+    "cell_types",
+    "data_cache_dir",
+)
+# None = not given; RunConfig resolves it to the default (AUD-06/AUD-07/B-16).
+# getattr matches the convention for args that older callers may not set.
+_NONE_OPT_KEYS = (
+    "strand",
+    "infected_min_molecules",
+    "detection_min_cells",
+    "hostresponse_min_umi",
+    "positive_control_gene",
+    "positive_control_receipt",
+    "positive_control_scope",
+    "positive_control_virus_key",
+    "star_hostvirus_index",
+    "auto_evidence",
+    "host_fasta",
+    "viral_fasta",
+    "multimap_af_small_thresh",
+    "host_filter_star_params",
+    "read_filter",
+    "host_index",
+    "host_h5ad",
+    "hostresponse_cv",
+    "hostresponse_groups",
+    "hostresponse_cv_folds",
+    "hostresponse_cell_type_column",
+    "hostresponse_cell_types",
+    "hostresponse_panel_in_fold",
+    "hostresponse_permutations",
+    "hostresponse_permutation_unit",
+    "hostresponse_permutation_block",
+    "hostresponse_min_negative_cells",
+    "hostresponse_min_groups",
+    "hostresponse_n_seeds",
+    "hostresponse_n_stab_iter",
+    "hostresponse_stab_min_prob",
+    "hostresponse_top_n_genes",
+    "hostresponse_label",
+    "cell_calling",
+    "called_cells_file",
+    "emptydrops_seed",
+    "emptydrops_niters",
+    "emptydrops_fdr",
+    "emptydrops_lower",
+    "knee_min_umi",
+    "cell_caller_rscript",
+)
+_DEFAULTS_OPT_KEYS = (
+    "require_positive_control",
+    "gene_programs",
+    "anello_align",
+    "star_confirm",
+    "programme_min_breadth",
+    "programme_latent_min_breadth",
+    "programme_min_umi",
+    "programme_productive_min_molecules",
+    "anellovirus_gene_ids",
+    "multimap_molecule_assignments",
+    "hostresponse_depth_match",
+)
+
+
 def _run_config_options(
     args: argparse.Namespace,
     outs: str,
@@ -1721,51 +1825,12 @@ def _run_config_options(
         "transcripts": transcripts,
         "sample1": s1,
         "sample2": s2,
-        "cores": args.cores,
-        "gtf": args.gtf,
-        "fasta": args.fasta,
-        "visual": args.visual,
-        "umap": args.umap,
+        **{k: getattr(args, k) for k in _DIRECT_OPT_KEYS},
+        **{k: getattr(args, k, None) for k in _NONE_OPT_KEYS},
+        **{k: getattr(args, k, DEFAULTS[k]) for k in _DEFAULTS_OPT_KEYS},
         "scautoqc": getattr(args, "scautoqc", False),
-        "technology": args.technology,
         "require_chemistry_sanity": getattr(args, "require_chemistry_sanity", False),
-        "whitelist": args.whitelist,
-        "strand": getattr(args, "strand", None),
-        "multimapping": args.multimapping,
-        "se_threshold": args.se_threshold,
-        "detection_threshold": args.detection_threshold,
-        # None = not given; RunConfig resolves it to the default (AUD-06/AUD-07/B-16).
-        # `infected_min_molecules` always has a value from the CLI (default 2.0).
-        "infected_min_molecules": getattr(args, "infected_min_molecules", None),
-        "detection_min_cells": getattr(args, "detection_min_cells", None),
-        "hostresponse_min_umi": getattr(args, "hostresponse_min_umi", None),
-        "positive_control_gene": getattr(args, "positive_control_gene", None),
-        "positive_control_receipt": getattr(args, "positive_control_receipt", None),
         "positive_control_expected_molecules": getattr(args, "positive_control_molecules", None),
-        "positive_control_scope": getattr(args, "positive_control_scope", None),
-        "positive_control_virus_key": getattr(args, "positive_control_virus_key", None),
-        "require_positive_control": getattr(
-            args, "require_positive_control", DEFAULTS["require_positive_control"]
-        ),
-        "gene_programs": getattr(args, "gene_programs", DEFAULTS["gene_programs"]),
-        "anello_align": getattr(args, "anello_align", DEFAULTS["anello_align"]),
-        "star_confirm": getattr(args, "star_confirm", DEFAULTS["star_confirm"]),
-        "star_hostvirus_index": getattr(args, "star_hostvirus_index", None),
-        "auto_evidence": getattr(args, "auto_evidence", None),
-        "host_fasta": getattr(args, "host_fasta", None),
-        "viral_fasta": getattr(args, "viral_fasta", None),
-        "programme_min_breadth": getattr(
-            args, "programme_min_breadth", DEFAULTS["programme_min_breadth"]
-        ),
-        "programme_latent_min_breadth": getattr(
-            args, "programme_latent_min_breadth", DEFAULTS["programme_latent_min_breadth"]
-        ),
-        "programme_min_umi": getattr(args, "programme_min_umi", DEFAULTS["programme_min_umi"]),
-        "programme_productive_min_molecules": getattr(
-            args,
-            "programme_productive_min_molecules",
-            DEFAULTS["programme_productive_min_molecules"],
-        ),
         # PROG-MIXED-VETO-01: the CLI leaves these None when unset (fingerprint), the
         # config records the value used.
         "programme_mixed_veto": getattr(args, "programme_mixed_veto", None)
@@ -1773,68 +1838,15 @@ def _run_config_options(
         "programme_mixed_veto_alpha": DEFAULTS["programme_mixed_veto_alpha"]
         if getattr(args, "programme_mixed_veto_alpha", None) is None
         else args.programme_mixed_veto_alpha,
-        # getattr matches the existing convention for args that older
-        # callers may not set (see the host_filter handling below).
-        "anellovirus_gene_ids": getattr(
-            args, "anellovirus_gene_ids", DEFAULTS["anellovirus_gene_ids"]
-        ),
-        "min_counts": args.min_counts,
-        "min_genes": args.min_genes,
-        "hvg_min_mean": args.hvg_min_mean,
-        "hvg_max_mean": args.hvg_max_mean,
-        "hvg_min_disp": args.hvg_min_disp,
-        "umap_n_neighbors": args.umap_n_neighbors,
-        "multimap_method": args.multimap_method,
-        "multimap_pseudocount": args.multimap_pseudocount,
-        "multimap_primary_call": args.multimap_primary_call,
-        "multimap_em_max_iter": args.multimap_em_max_iter,
-        "multimap_em_tol": args.multimap_em_tol,
-        "multimap_af_small_thresh": getattr(args, "multimap_af_small_thresh", None),
         # EMAF-PARSIMONY-01: unset means cb-umi; RunConfig.to_dict leaves the default out of config.yaml.
         "multimap_af_resolution": getattr(args, "multimap_af_resolution", None)
         or DEFAULT_AF_RESOLUTION,
-        "multimap_molecule_assignments": getattr(
-            args, "multimap_molecule_assignments", DEFAULTS["multimap_molecule_assignments"]
-        ),
-        "cell_types": args.cell_types,
-        "data_cache_dir": args.data_cache_dir,
         "host_filter_aligner": getattr(args, "host_filter", None),
-        "host_filter_star_params": getattr(args, "host_filter_star_params", None),
-        "read_filter": getattr(args, "read_filter", None),
-        "host_index": getattr(args, "host_index", None),
-        "host_h5ad": getattr(args, "host_h5ad", None),
-        "hostresponse_cv": getattr(args, "hostresponse_cv", None),
-        "hostresponse_groups": getattr(args, "hostresponse_groups", None),
-        "hostresponse_cv_folds": getattr(args, "hostresponse_cv_folds", None),
-        "hostresponse_cell_type_column": getattr(args, "hostresponse_cell_type_column", None),
-        "hostresponse_cell_types": getattr(args, "hostresponse_cell_types", None),
-        "hostresponse_panel_in_fold": getattr(args, "hostresponse_panel_in_fold", None),
-        "hostresponse_permutations": getattr(args, "hostresponse_permutations", None),
-        "hostresponse_permutation_unit": getattr(args, "hostresponse_permutation_unit", None),
-        "hostresponse_permutation_block": getattr(args, "hostresponse_permutation_block", None),
-        "hostresponse_min_negative_cells": getattr(args, "hostresponse_min_negative_cells", None),
-        "hostresponse_min_groups": getattr(args, "hostresponse_min_groups", None),
-        "hostresponse_n_seeds": getattr(args, "hostresponse_n_seeds", None),
-        "hostresponse_n_stab_iter": getattr(args, "hostresponse_n_stab_iter", None),
         "hostresponse_use_hvg": getattr(args, "hostresponse_use_hvg", True),
-        "hostresponse_stab_min_prob": getattr(args, "hostresponse_stab_min_prob", None),
-        "hostresponse_top_n_genes": getattr(args, "hostresponse_top_n_genes", None),
         "hostresponse_enrichment": getattr(args, "enrichment", False),
         "hostresponse_enrichment_db": getattr(args, "enrichment_db", None),
-        "hostresponse_label": getattr(args, "hostresponse_label", None),
-        "hostresponse_depth_match": getattr(
-            args, "hostresponse_depth_match", DEFAULTS["hostresponse_depth_match"]
-        ),
         "hostresponse_control_mito": getattr(args, "hostresponse_control_mito", True),
         "hostresponse_differential": getattr(args, "hostresponse_differential", False),
-        "cell_calling": getattr(args, "cell_calling", None),
-        "called_cells_file": getattr(args, "called_cells_file", None),
-        "emptydrops_seed": getattr(args, "emptydrops_seed", None),
-        "emptydrops_niters": getattr(args, "emptydrops_niters", None),
-        "emptydrops_fdr": getattr(args, "emptydrops_fdr", None),
-        "emptydrops_lower": getattr(args, "emptydrops_lower", None),
-        "knee_min_umi": getattr(args, "knee_min_umi", None),
-        "cell_caller_rscript": getattr(args, "cell_caller_rscript", None),
     }
 
 
@@ -2099,202 +2111,198 @@ def _dispatch(args: argparse.Namespace) -> None:
         _die(str(exc))
 
 
+def _run_data_fetch_subcommand(args: argparse.Namespace) -> None:
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    from viralscan._internal.data_fetch import fetch_viral_data
+
+    data_dir = fetch_viral_data(
+        cache_dir=args.cache_dir, url=args.url, sha256=args.sha256, force=args.force
+    )
+    log.info("Viral annotation data is available at %s", data_dir)
+
+
+def _run_install_tchem_subcommand(args: argparse.Namespace) -> None:
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    from viralscan._internal.tchem import PINNED_VERSION, install_tchem
+
+    link = install_tchem(args.prefix, target=args.target)
+    log.info("tchem %s installed at %s", PINNED_VERSION, link)
+
+
+def _run_build_ref_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.scripts.build_reference import build_ref_main
+
+    build_ref_main(args)
+
+
+def _run_translated_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal import translated
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    try:
+        if args._subcommand == "translated-index":
+            translated.run_translated_index(args)
+        else:
+            translated.run_translated(args)
+    except subprocess.CalledProcessError as exc:
+        _die(str(exc))
+
+
+def _run_evidence_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.scripts.evidence_run import run_evidence
+
+    run_evidence(args)
+
+
+def _run_evidence_plot_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.competitive_plot import run_evidence_plot
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    try:
+        run_evidence_plot(args)
+    except (ValueError, FileNotFoundError) as exc:  # bad flags or a missing evidence dir
+        _die(str(exc), 2)
+
+
+def _run_discover_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.discovery import run_discover
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    run_discover(args)
+
+
+def _run_discover_states_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.discovery import run_discover_states
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    if args.minimap2 and not (args.host_fasta and args.candidate_fasta):
+        _die("--minimap2 requires --host-fasta and at least one --candidate-fasta TAXID=FASTA.")
+    run_discover_states(args)
+
+
+def _run_discover_collapse_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.discovery import collapse_rank, resolve_discovery_dir
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    disc_dir = resolve_discovery_dir(
+        getattr(args, "discovery_dir", None),
+        getattr(args, "run_dir", None),
+        getattr(args, "sample", None),
+    )
+    collapsed = collapse_rank(
+        disc_dir,
+        args.rank,
+        Path(args.output_file) if args.output_file else None,
+    )
+    args._posthoc_output = collapsed
+    print(collapsed)
+
+
+def _run_demo_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.demo import run_demo
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    if args.cores < 1:
+        _die("--cores must be at least 1.", 2)
+    sys.exit(run_demo(Path(args.output), cores=args.cores, keep=args.keep, force=args.force))
+
+
+def _run_status_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal import rundir
+    from viralscan._internal.posthoc_record import find_source_root, status_table
+
+    status_dir = Path(args.run_dir).resolve()
+    if not status_dir.exists():
+        _die(f"Run directory does not exist: {status_dir}", 2)
+    if not status_dir.is_dir():
+        _die(f"Not a directory: {status_dir}", 2)
+    if find_source_root(status_dir) is None and not rundir.is_sample_dir(status_dir):
+        _die(
+            f"No run_manifest.json in {status_dir} or above it. "
+            "Point --run-dir at a viralscan run directory.",
+            2,
+        )
+    if rundir.is_sample_dir(status_dir):
+        rundir.warn_sample_dir(status_dir)
+    print(status_table(status_dir), end="")
+
+
+def _run_diagnostics_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.validation import doctor_report, validate_run
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    if args._subcommand == "doctor":
+        report = doctor_report(args.profile)
+        if report["tchem"]["warning"]:
+            print(f"warning: {report['tchem']['warning']}", file=sys.stderr)
+        if report["viral_annotations"]["warning"]:
+            print(f"warning: {report['viral_annotations']['warning']}", file=sys.stderr)
+    else:
+        report = validate_run(Path(args.run_dir), verify_inputs=not args.no_verify_inputs)
+    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    if args.json:
+        _write_json_report(args.json, rendered)
+    print(rendered, end="")
+    if not report["ok"]:
+        sys.exit(1)
+
+
+def _run_bulk_subcommand(args: argparse.Namespace) -> None:
+    from viralscan._internal.bulk import BulkError, options_from_args, run_bulk
+
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
+    try:
+        opts = options_from_args(args)
+        run_bulk(opts)
+    except BulkError as exc:
+        _die(str(exc), 2)
+
+
+# Handler names resolved via globals() at call time so test monkeypatches take effect.
+_SUBCOMMAND_HANDLERS: dict[str, str] = {
+    "data-fetch": "_run_data_fetch_subcommand",
+    "install-tchem": "_run_install_tchem_subcommand",
+    "fetch-sra": "_run_fetch_sra_subcommand",
+    "build-ref": "_run_build_ref_subcommand",
+    "star-index": "_run_star_index",
+    "translated-index": "_run_translated_subcommand",
+    "translated": "_run_translated_subcommand",
+    "evidence": "_run_evidence_subcommand",
+    "evidence-plot": "_run_evidence_plot_subcommand",
+    "rerun-programs": "_run_rerun_programs",
+    "host-loss": "_run_host_loss",
+    "rerun-multimap": "_run_rerun_multimap",
+    "discover": "_run_discover_subcommand",
+    "discover-states": "_run_discover_states_subcommand",
+    "discover-collapse": "_run_discover_collapse_subcommand",
+    "demo": "_run_demo_subcommand",
+    "status": "_run_status_subcommand",
+    "doctor": "_run_diagnostics_subcommand",
+    "validate-run": "_run_diagnostics_subcommand",
+    "hostresponse": "_run_hostresponse_subcommand",
+    "check-whitelist": "_run_check_whitelist_subcommand",
+    "bulk": "_run_bulk_subcommand",
+    "check-chemistry": "_run_check_chemistry_subcommand",
+}
+
+
 def _run_subcommand(args: argparse.Namespace) -> None:
     from viralscan._internal import rundir
 
-    if getattr(args, "_subcommand", None) in rundir.SAMPLE_VERBS:
+    subcommand = getattr(args, "_subcommand", None)
+    if subcommand in rundir.SAMPLE_VERBS:
         rundir.use_sample_dir(args)  # --run-dir (+ --sample) -> the sample directory (RUNDIR-01)
-    # Dispatch to build-ref subcommand if requested.
-    if getattr(args, "_subcommand", None) == "data-fetch":
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        from viralscan._internal.data_fetch import fetch_viral_data
+    if subcommand is None:
+        group = getattr(args, "_missing_group", None)
+        if group:
+            from viralscan._internal.cli.parsers import COMMAND_GROUPS
 
-        data_dir = fetch_viral_data(
-            cache_dir=args.cache_dir,
-            url=args.url,
-            sha256=args.sha256,
-            force=args.force,
-        )
-        log.info("Viral annotation data is available at %s", data_dir)
+            _die(f"Missing {group} command. Use one of: {', '.join(COMMAND_GROUPS[group])}.", 2)
+    handler_name = _SUBCOMMAND_HANDLERS.get(subcommand) if subcommand is not None else None
+    if handler_name is not None:
+        globals()[handler_name](args)
         return
-
-    if getattr(args, "_subcommand", None) == "install-tchem":
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        from viralscan._internal.tchem import PINNED_VERSION, install_tchem
-
-        link = install_tchem(args.prefix, target=args.target)
-        log.info("tchem %s installed at %s", PINNED_VERSION, link)
-        return
-
-    if getattr(args, "_subcommand", None) == "fetch-sra":
-        _run_fetch_sra_subcommand(args)
-        return
-
-    from viralscan._internal.cli.parsers import COMMAND_GROUPS
-
-    group = getattr(args, "_missing_group", None)
-    if group and getattr(args, "_subcommand", None) is None:
-        _die(f"Missing {group} command. Use one of: {', '.join(COMMAND_GROUPS[group])}.", 2)
-
-    if getattr(args, "_subcommand", None) == "build-ref":
-        from viralscan._internal.scripts.build_reference import build_ref_main
-
-        build_ref_main(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "star-index":
-        _run_star_index(args)
-        return
-
-    if getattr(args, "_subcommand", None) in ("translated-index", "translated"):
-        from viralscan._internal import translated
-
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        try:
-            if args._subcommand == "translated-index":
-                translated.run_translated_index(args)
-            else:
-                translated.run_translated(args)
-        except subprocess.CalledProcessError as exc:
-            _die(str(exc))
-        return
-
-    if getattr(args, "_subcommand", None) == "evidence":
-        from viralscan._internal.scripts.evidence_run import run_evidence
-
-        run_evidence(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "evidence-plot":
-        from viralscan._internal.competitive_plot import run_evidence_plot
-
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        try:
-            run_evidence_plot(args)
-        except (ValueError, FileNotFoundError) as exc:  # bad flags or a missing evidence dir
-            _die(str(exc), 2)
-        return
-
-    if getattr(args, "_subcommand", None) == "rerun-programs":
-        _run_rerun_programs(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "host-loss":
-        _run_host_loss(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "rerun-multimap":
-        _run_rerun_multimap(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "discover":
-        from viralscan._internal.discovery import run_discover
-
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        run_discover(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "discover-states":
-        from viralscan._internal.discovery import run_discover_states
-
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        if args.minimap2 and not (args.host_fasta and args.candidate_fasta):
-            _die("--minimap2 requires --host-fasta and at least one --candidate-fasta TAXID=FASTA.")
-        run_discover_states(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "discover-collapse":
-        from viralscan._internal.discovery import collapse_rank, resolve_discovery_dir
-
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        disc_dir = resolve_discovery_dir(
-            getattr(args, "discovery_dir", None),
-            getattr(args, "run_dir", None),
-            getattr(args, "sample", None),
-        )
-        collapsed = collapse_rank(
-            disc_dir,
-            args.rank,
-            Path(args.output_file) if args.output_file else None,
-        )
-        args._posthoc_output = collapsed
-        print(collapsed)
-        return
-
-    if getattr(args, "_subcommand", None) == "demo":
-        from viralscan._internal.demo import run_demo
-
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-
-        if args.cores < 1:
-            _die("--cores must be at least 1.", 2)
-        sys.exit(run_demo(Path(args.output), cores=args.cores, keep=args.keep, force=args.force))
-
-    if getattr(args, "_subcommand", None) == "status":
-        from viralscan._internal.posthoc_record import find_source_root, status_table
-
-        status_dir = Path(args.run_dir).resolve()
-        if not status_dir.exists():
-            _die(f"Run directory does not exist: {status_dir}", 2)
-        if not status_dir.is_dir():
-            _die(f"Not a directory: {status_dir}", 2)
-        if find_source_root(status_dir) is None and not rundir.is_sample_dir(status_dir):
-            _die(
-                f"No run_manifest.json in {status_dir} or above it. "
-                "Point --run-dir at a viralscan run directory.",
-                2,
-            )
-        if rundir.is_sample_dir(status_dir):
-            rundir.warn_sample_dir(status_dir)
-        print(status_table(status_dir), end="")
-        return
-
-    if getattr(args, "_subcommand", None) in ("doctor", "validate-run"):
-        import json as _json
-
-        from viralscan._internal.validation import doctor_report, validate_run
-
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        if args._subcommand == "doctor":
-            report = doctor_report(args.profile)
-            if report["tchem"]["warning"]:
-                print(f"warning: {report['tchem']['warning']}", file=sys.stderr)
-            if report["viral_annotations"]["warning"]:
-                print(f"warning: {report['viral_annotations']['warning']}", file=sys.stderr)
-        else:
-            report = validate_run(Path(args.run_dir), verify_inputs=not args.no_verify_inputs)
-        rendered = _json.dumps(report, indent=2, sort_keys=True) + "\n"
-        if args.json:
-            _write_json_report(args.json, rendered)
-        print(rendered, end="")
-        if not report["ok"]:
-            sys.exit(1)
-        return
-
-    if getattr(args, "_subcommand", None) == "hostresponse":
-        _run_hostresponse_subcommand(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "check-whitelist":
-        _run_check_whitelist_subcommand(args)
-        return
-
-    if getattr(args, "_subcommand", None) == "bulk":
-        from viralscan._internal.bulk import BulkError, options_from_args, run_bulk
-
-        configure_logging(verbose=args.verbose, quiet=args.quiet)
-        try:
-            opts = options_from_args(args)
-            run_bulk(opts)
-        except BulkError as exc:
-            _die(str(exc), 2)
-        return
-
-    if getattr(args, "_subcommand", None) == "check-chemistry":
-        _run_check_chemistry_subcommand(args)
-        return
-
-    if getattr(args, "_subcommand", None) != "run":
+    if subcommand != "run":
         build_parser().print_help(sys.stderr)
         sys.exit(2)
 
@@ -2334,7 +2342,6 @@ def _run_subcommand(args: argparse.Namespace) -> None:
         build_run_manifest,
         prepare_output_directory,
         record_fetched_reference,
-        record_manifest_block,
     )
 
     if getattr(args, "kb_params", "off") == "auto" and not args.technology:
@@ -2368,37 +2375,55 @@ def _run_subcommand(args: argparse.Namespace) -> None:
             record_manifest_block(output_dir, "chemistry_detection", sample, block)
         record_manifest_block(output_dir, "tool_binaries", "run", tool_block["run"])
 
-    if args.ncbi_accession:
-        from viralscan._internal.scripts.ncbi_fetch import NCBIFetchError, fetch_reference
+    existing_idx = output_dir / "index" / "index.idx"
+    existing_t2g = output_dir / "index" / "t2g.txt"
+    reusing_resumed_index = (
+        status == "resume"
+        and (bool(args.ncbi_accession) or bool(args.reference))
+        and existing_idx.is_file()
+        and existing_idx.stat().st_size > 0
+        and existing_t2g.is_file()
+        and existing_t2g.stat().st_size > 0
+    )
 
-        accessions = split_comma_paths(args.ncbi_accession)
-        ref_dir = output_dir / "ncbi_reference"
-        try:
-            fasta_path, gtf_path = fetch_reference(
-                accessions=accessions,
-                out_dir=ref_dir,
-                email=args.ncbi_email,
-                api_key=args.ncbi_api_key,
-            )
-        except NCBIFetchError as exc:
-            _die(f"NCBI download failed: {exc}")
-        record_fetched_reference(output_dir, accessions, fasta_path, gtf_path)
-        args.fasta = str(fasta_path)
-        args.gtf = str(gtf_path)
-        args.reference = True
-        log.info("Fetched NCBI reference for: %s", ", ".join(accessions))
-
-    if args.reference:
-        transcripts, index, _cdna_fasta = _build_kb_ref(
-            output_dir,
-            args.fasta,
-            args.gtf,
-            args.cores,
-            getattr(args, "reference_host_species", None),
-        )
+    if reusing_resumed_index:
+        # CLI-2: on --resume, reuse the completed in-run index instead of re-fetching
+        # NCBI and rebuilding kb ref --overwrite on every resume attempt.
+        index = str(existing_idx)
+        transcripts = str(existing_t2g)
+        log.info("Reusing existing resumed reference index: %s", index)
     else:
-        transcripts = args.transcripts
-        index = args.index
+        if args.ncbi_accession:
+            from viralscan._internal.scripts.ncbi_fetch import NCBIFetchError, fetch_reference
+
+            accessions = split_comma_paths(args.ncbi_accession)
+            ref_dir = output_dir / "ncbi_reference"
+            try:
+                fasta_path, gtf_path = fetch_reference(
+                    accessions=accessions,
+                    out_dir=ref_dir,
+                    email=args.ncbi_email,
+                    api_key=args.ncbi_api_key,
+                )
+            except NCBIFetchError as exc:
+                _die(f"NCBI download failed: {exc}")
+            record_fetched_reference(output_dir, accessions, fasta_path, gtf_path)
+            args.fasta = str(fasta_path)
+            args.gtf = str(gtf_path)
+            args.reference = True
+            log.info("Fetched NCBI reference for: %s", ", ".join(accessions))
+
+        if args.reference:
+            transcripts, index, _cdna_fasta = _build_kb_ref(
+                output_dir,
+                args.fasta,
+                args.gtf,
+                args.cores,
+                getattr(args, "reference_host_species", None),
+            )
+        else:
+            transcripts = args.transcripts
+            index = args.index
 
     snakefile_path = str(Path(__file__).resolve().parents[1] / "Snakefile")
     samples2 = split_comma_paths(args.sample2)

@@ -305,13 +305,26 @@ class Run:
         if output is not None:
             candidates = (Path(output) / "interpretation_flags.tsv",)
         else:
-            slug = re.sub(r"[^\w.-]+", "_", virus) or "target"
-            stripped = slug.strip("_") or "target"
-            candidates = (
+            ev_root = posthoc_dir(self.sample_dir, "evidence").resolve()
+            virus_path = Path(virus)
+            if virus_path.is_absolute() or ".." in virus_path.parts:
+                raise ValueError(
+                    f"Virus label {virus!r} resolves outside {ev_root}; pass output= explicitly."
+                )
+            slug = re.sub(r"[^\w.-]+", "_", virus).replace("..", "_") or "target"
+            stripped = slug.strip("_.") or "target"
+            raw_candidates = (
                 posthoc_dir(self.sample_dir, "evidence", virus) / "interpretation_flags.tsv",
                 posthoc_dir(self.sample_dir, "evidence", slug) / "interpretation_flags.tsv",
                 posthoc_dir(self.sample_dir, "evidence", stripped) / "interpretation_flags.tsv",
             )
+            # API-1: confine implicit virus-name lookup inside posthoc/evidence/.
+            confined = tuple(p for p in raw_candidates if p.resolve().is_relative_to(ev_root))
+            if not confined:
+                raise ValueError(
+                    f"Virus label {virus!r} resolves outside {ev_root}; pass output= explicitly."
+                )
+            candidates = confined
         for path in candidates:
             if path.is_file():
                 return self._read_tsv(path)
@@ -377,14 +390,120 @@ class Run:
                 opts.get("infected_min_molecules", DEFAULTS["infected_min_molecules"])
             )
 
+        from viralscan._internal.scripts.cellcalling import read_called_barcodes
+
+        host_called_path = self.sample_dir / "results" / "host_called_cells.tsv"
+        host_called = read_called_barcodes(host_called_path) if host_called_path.is_file() else None
         cfg = RunConfig(cell_types=str(cell_types), infected_min_molecules=float(min_molecules))
-        df = cell_type_enrichment(adata, groups, cfg)
+        df = cell_type_enrichment(adata, groups, cfg, host_called_barcodes=host_called)
         if write:
             write_cell_type_enrichment(
                 df,
                 str(self.sample_dir),
                 results_dir=str(posthoc_dir(self.sample_dir, "enrichment")),
             )
+        return df
+
+    def coinfection(
+        self,
+        *,
+        kind: str = "pairs",
+        called_only: bool = True,
+        detected_only: bool = True,
+        exclude_contaminants: bool = True,
+        exclude_bleed: bool = True,
+        viruses: str | Iterable[str] | None = None,
+        min_viruses: int = 2,
+        write: bool = False,
+    ) -> pandas.DataFrame:
+        """Summarise single-cell viral coinfection from ``results/per_cell_viral.tsv``.
+
+        ``kind="pairs"`` (default) returns pairwise virus overlap counts, Jaccard
+        similarity, expected co-occurrence under independence, two-sided Fisher exact
+        OR/p-value, BH FDR (``padj``), ``sibling_bleed_warning``, ``same_genus``, and
+        ``same_family``.
+        ``kind="cells"`` returns one row per barcode carrying ``>= min_viruses``
+        distinct viruses.
+
+        By default restricts to called cells (``called_only=True``) and detected
+        non-contaminant, non-bleed-flagged viruses from ``results/viral_summary.tsv``.
+        Passing ``viruses=`` overrides the summary filters. ``write=True`` writes
+        ``posthoc/coinfection/coinfection_{pairs,cells}.tsv`` and never modifies
+        ``results/``.
+        """
+        self._require_scrna("coinfection")
+        if kind not in {"pairs", "cells"}:
+            raise ValueError(f"Unknown coinfection kind {kind!r}; expected 'pairs' or 'cells'.")
+
+        import pandas as pd
+
+        from viralscan._internal.coinfection import (
+            coinfection_cells,
+            coinfection_pairs,
+            select_coinfection_viruses,
+            sibling_groups_by_virus,
+            taxonomy_by_virus,
+            write_coinfection_table,
+        )
+        from viralscan._internal.outputs import posthoc_dir
+        from viralscan._internal.scripts.cellcalling import CALLED_CELLS_TSV, read_called_barcodes
+        from viralscan._internal.virus_identity import TABLE_FILENAME
+
+        summary_df = self.summary(core=False)
+        selected, bleed_flagged = select_coinfection_viruses(
+            summary_df,
+            detected_only=detected_only,
+            exclude_contaminants=exclude_contaminants,
+            exclude_bleed=exclude_bleed,
+            viruses=viruses,
+        )
+        cells_df = self.cells(called_only=called_only)
+
+        if kind == "pairs":
+            n_total: int | None = None
+            if called_only:
+                # Two-step runs write all host-called cells to host_called_cells.tsv
+                # while called_cells.tsv only holds the viral-matrix overlap.
+                host_called_path = self.sample_dir / "results" / "host_called_cells.tsv"
+                called_path = self.sample_dir / CALLED_CELLS_TSV
+                if host_called_path.is_file():
+                    n_total = len(read_called_barcodes(host_called_path))
+                elif called_path.is_file():
+                    n_total = len(read_called_barcodes(called_path))
+                elif "n_called_cells" in summary_df.columns:
+                    vals = pd.to_numeric(summary_df["n_called_cells"], errors="coerce").dropna()
+                    if not vals.empty:
+                        n_total = int(vals.iloc[0])
+            elif "n_barcodes" in summary_df.columns:
+                vals = pd.to_numeric(summary_df["n_barcodes"], errors="coerce").dropna()
+                if not vals.empty:
+                    n_total = int(vals.iloc[0])
+
+            id_path = self.sample_dir / "results" / TABLE_FILENAME
+            id_df = (
+                pd.read_csv(id_path, sep="\t", dtype=str, low_memory=False)
+                if id_path.is_file()
+                else None
+            )
+            df = coinfection_pairs(
+                cells_df,
+                n_total_cells=n_total,
+                selected_viruses=selected,
+                bleed_viruses=bleed_flagged,
+                taxonomy=taxonomy_by_virus(id_df),
+                sibling_groups=sibling_groups_by_virus(id_df),
+            )
+            out_name = "coinfection_pairs.tsv"
+        else:
+            df = coinfection_cells(
+                cells_df,
+                min_viruses=min_viruses,
+                selected_viruses=selected,
+            )
+            out_name = "coinfection_cells.tsv"
+
+        if write:
+            write_coinfection_table(df, posthoc_dir(self.sample_dir, "coinfection") / out_name)
         return df
 
     def extract_reads(
@@ -445,7 +564,7 @@ def list_samples(path: str | Path) -> list[str]:
     samples = sorted(p.parent.name for p in target.glob("*/config.yaml"))
     if not samples:
         try:
-            resolve_sample_dir(target, None)
+            resolve_sample_dir(target, None, allow_bulk=True)
         except DiscoveryError as err:
             raise RunOpenError(
                 str(err).replace("--sample", "sample=").replace("--run-dir", "path")
@@ -474,7 +593,7 @@ def open_run(path: str | Path, sample: str | None = None) -> Run:
     else:
         root = path
     try:
-        sample_dir = resolve_sample_dir(root, sample)
+        sample_dir = resolve_sample_dir(root, sample, allow_bulk=True)
     except DiscoveryError as err:
         raise RunOpenError(
             str(err).replace("--sample", "sample=").replace("--run-dir", "path")

@@ -172,17 +172,13 @@ def cache_valid(cache_dir: str | Path | None = None) -> bool:
         return False
 
     files = manifest.get("files")
-    if files is None:
-        # Backward compatibility for caches created before per-file hashes
-        # were added to the manifest.  New caches still get full checksum
-        # validation below.
-        return True
-    if not isinstance(files, dict):
-        return False
-    if set(files) != {gtf.name for gtf in gtfs}:
-        return False
-    if not all(files.get(gtf.name) == _checksum(gtf, "sha256") for gtf in gtfs):
-        return False
+    if files is not None:
+        if not isinstance(files, dict):
+            return False
+        if set(files) != {gtf.name for gtf in gtfs}:
+            return False
+        if not all(files.get(gtf.name) == _checksum(gtf, "sha256") for gtf in gtfs):
+            return False
 
     # Validate FASTA checksum when the manifest records one (extended archives).
     fasta_name = manifest.get("fasta")
@@ -309,7 +305,8 @@ def _fetch_viral_data(
     if release_checksum:
         _verify_checksum(archive_path, release_checksum)
     if sha256:
-        _verify_checksum(archive_path, f"sha256:{sha256}")
+        clean_sha = sha256[7:] if sha256.lower().startswith("sha256:") else sha256
+        _verify_checksum(archive_path, f"sha256:{clean_sha}")
 
     with tempfile.TemporaryDirectory(prefix="viralscan-data-", dir=str(root)) as tmp:
         extracted_dir = Path(tmp) / "data"
@@ -384,7 +381,12 @@ def bundled_anellovirus_fasta(cache_dir: str | Path | None = None) -> Path:
             "Use `viralscan build ref --anellovirus` to build it from NCBI accessions, "
             "or re-run `viralscan data fetch` once a release with the bundled FASTA is available."
         )
-    fasta_path = data_dir / str(fasta_name)
+    resolved_dir = data_dir.resolve()
+    fasta_path = (data_dir / str(fasta_name)).resolve()
+    if not fasta_path.is_relative_to(resolved_dir):
+        raise ViralScanDataError(
+            f"Anellovirus FASTA path {fasta_name!r} escapes the cache directory {resolved_dir}."
+        )
     if not fasta_path.exists():
         raise ViralScanDataError(
             f"Anellovirus FASTA listed in manifest ({fasta_name!r}) not found at "

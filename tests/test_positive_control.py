@@ -311,7 +311,7 @@ class TestRunConfigValidation:
             RunConfig.from_snakemake_config(self._snake(positive_control_expected_molecules=100))
 
     def test_non_positive_molecules_is_rejected(self) -> None:
-        with pytest.raises(ValueError, match="must be > 0"):
+        with pytest.raises(ValueError, match="finite and > 0"):
             RunConfig.from_snakemake_config(
                 self._snake(
                     positive_control_gene=SPIKEIN,

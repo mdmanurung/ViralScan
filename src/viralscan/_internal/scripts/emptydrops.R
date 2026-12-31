@@ -91,7 +91,7 @@ infl <- metadata(br)$inflection
 
 total <- Matrix::colSums(gxc)
 FDR   <- ed$FDR
-is_cell <- (!is.na(FDR) & FDR <= fdr_thr) | (total >= knee)
+is_cell <- (!is.na(FDR) & FDR <= fdr_thr) | (!is.na(knee) & total >= knee)
 
 out <- data.frame(
   barcode = barcodes,

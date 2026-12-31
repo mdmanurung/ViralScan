@@ -27,6 +27,10 @@ from viralscan._internal.manifest_io import (
     RUN_MANIFEST as RUN_MANIFEST,
 )
 from viralscan._internal.manifest_io import (
+    pid_alive,
+    write_json_atomic,
+)
+from viralscan._internal.manifest_io import (
     record_manifest_block as record_manifest_block,
 )
 from viralscan._internal.manifest_io import (
@@ -41,6 +45,7 @@ from viralscan._internal.utils import split_comma_paths
 from viralscan.errors import ViralScanError
 
 log = logging.getLogger(__name__)
+_pid_alive = pid_alive
 
 
 def run_in_group(
@@ -218,6 +223,7 @@ def build_run_manifest(args: Any) -> dict[str, Any]:
         "whitelist",
         "called_cells_file",
         "host_index",
+        "star_hostvirus_index",
         "positive_control_receipt",
         # C-13: previously only path strings (host_index, a STAR directory, was skipped).
         "host_h5ad",
@@ -234,7 +240,9 @@ def build_run_manifest(args: Any) -> dict[str, Any]:
         # Same split as validation (strip, drop empties), so every sample is hashed.
         for i, value in enumerate(split_comma_paths(str(raw))):
             path = Path(value).expanduser().resolve()
-            if path.is_file() or (field == "host_index" and path.is_dir()):
+            if path.is_file() or (
+                field in {"host_index", "star_hostvirus_index"} and path.is_dir()
+            ):
                 input_fingerprints[f"{field}:{i}"] = sha256_path(path)
                 input_paths[f"{field}:{i}"] = str(path)
 
@@ -276,7 +284,8 @@ def build_run_manifest(args: Any) -> dict[str, Any]:
     reference_hashes = {
         key: value
         for key, value in input_fingerprints.items()
-        if key.split(":", 1)[0] in {"index", "transcripts", "gtf", "fasta", "host_index"}
+        if key.split(":", 1)[0]
+        in {"index", "transcripts", "gtf", "fasta", "host_index", "star_hostvirus_index"}
     }
     reference_fingerprint = hashlib.sha256(
         json.dumps(reference_hashes, sort_keys=True, separators=(",", ":")).encode()
@@ -379,12 +388,7 @@ def write_run_complete(run_root: Path) -> None:
 
     run_root = Path(run_root)
     write_layout_docs(run_root)  # README.txt files + results/artifact_inventory.json per sample
-    staging = run_root / f".{RUN_COMPLETE}.tmp"
-    staging.write_text(
-        json.dumps(build_run_complete(run_root), indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    staging.replace(run_root / RUN_COMPLETE)
+    write_json_atomic(run_root / RUN_COMPLETE, build_run_complete(run_root))
     write_combined_summary(run_root)
 
 
@@ -396,8 +400,18 @@ def refuse_primary_tree(output: Path) -> None:
     for root in (out, *out.parents):
         # A bare config.yaml is common in any project dir; a sample also has kb-python/.
         sample = (root / "config.yaml").is_file() and intermediate_dir(root, "kb-python").is_dir()
-        if sample or (root / RUN_MANIFEST).is_file():
-            if POSTHOC_DIRNAME not in out.relative_to(root).parts:
+        is_run_root = (root / RUN_MANIFEST).is_file()
+        if sample or is_run_root:
+            rel_parts = out.relative_to(root).parts
+            # Anchor posthoc/ at the run root (<run>/posthoc/...) or sample root
+            # (<run>/<sample>/posthoc/...), never under results/posthoc or intermediate/.../posthoc.
+            allowed = rel_parts[:1] == (POSTHOC_DIRNAME,) or (
+                not sample
+                and len(rel_parts) >= 2
+                and rel_parts[1] == POSTHOC_DIRNAME
+                and (root / rel_parts[0] / "config.yaml").is_file()
+            )
+            if not allowed:
                 raise RunSafetyError(
                     f"Output {output} is inside the ViralScan run {root}. Post-hoc results go "
                     f"under {root / POSTHOC_DIRNAME}/ or in a directory outside the run."
@@ -412,9 +426,16 @@ def require_fresh_output(output: Path, *, force: bool = False, forceable: bool =
     itself decides what else it clears; ``hostresponse`` backs the old tree up and
     restores it on failure. ``forceable=False`` is for a verb that has no ``--force``.
     Any ``output`` inside a run's own tree (outside ``posthoc/``) is refused, forced or not.
+    Existing regular files and dangling symlinks are refused even when ``force=True``.
     """
     refuse_primary_tree(output)
-    if force or not output.exists() or (output.is_dir() and not any(output.iterdir())):
+    if output.is_symlink() and not output.exists():
+        raise RunSafetyError(
+            f"Output {output} is a dangling symlink. Remove it or use a new --output."
+        )
+    if output.exists() and not output.is_dir():
+        raise RunSafetyError(f"Output {output} exists and is not a directory. Use a new --output.")
+    if force or not output.exists() or not any(output.iterdir()):
         return
     way = ", or pass --force to write into it (same-named files are replaced)" if forceable else ""
     raise RunSafetyError(f"Output {output} already holds files. Use a new --output{way}.")
@@ -503,16 +524,6 @@ def _is_litter(path: Path) -> bool:
     return path.name == LOCK_NAME or (path.name.startswith(".") and path.name.endswith(".tmp"))
 
 
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
 def acquire_run_lock(output_dir: Path) -> None:
     """Take ``<output_dir>/.viralscan.lock`` (pid + host); removed again at interpreter exit.
 
@@ -520,24 +531,36 @@ def acquire_run_lock(output_dir: Path) -> None:
     lock is refused. A lock held by this very process is taken over (tests, re-entry).
     ponytail: a stale lock from another host needs a manual delete; no network liveness check.
     """
-    output_dir = Path(output_dir)
+    output_dir = Path(output_dir).resolve()
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise RunSafetyError(f"Cannot create output directory {output_dir}: {exc}") from exc
     lock = output_dir / LOCK_NAME
     host = socket.gethostname()
-    for _attempt in range(2):
+    for _attempt in range(3):
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
         except FileExistsError:
-            holder = lock.read_text(encoding="utf-8", errors="replace").split()
+            try:
+                rfd = os.open(lock, os.O_RDONLY)
+            except FileNotFoundError:
+                continue
+            try:
+                st = os.fstat(rfd)
+                with os.fdopen(rfd, "r", encoding="utf-8", errors="replace") as rh:
+                    holder = rh.read().split()
+            except OSError:
+                continue
             pid = int(holder[0]) if holder and holder[0].isdigit() else None
             same_host = len(holder) > 1 and holder[1] == host
             if pid is not None and same_host and (pid == os.getpid() or not _pid_alive(pid)):
                 if pid != os.getpid():
                     log.warning("Replacing stale lock %s (pid %d is not running).", lock, pid)
-                lock.unlink(missing_ok=True)
+                # Guard against unlinking a brand-new lock created between read and unlink.
+                with suppress(FileNotFoundError):
+                    if os.stat(lock).st_ino == st.st_ino:
+                        lock.unlink(missing_ok=True)
                 continue
             raise RunSafetyError(
                 f"Another viralscan run holds {lock} ({' on '.join(holder[:2]) or 'unreadable'}). "
@@ -550,6 +573,11 @@ def acquire_run_lock(output_dir: Path) -> None:
         atexit.register(_release_run_lock, lock, os.getpid())
         return
     raise RunSafetyError(f"Cannot take {lock}: it keeps reappearing.")
+
+
+def release_run_lock(output_dir: Path) -> None:
+    """Release ``<output_dir>/.viralscan.lock`` if owned by the current process."""
+    _release_run_lock(Path(output_dir).resolve() / LOCK_NAME, os.getpid())
 
 
 def _release_run_lock(lock: Path, pid: int) -> None:
@@ -682,8 +710,10 @@ def prepare_output_directory(
         if answer != "yes":
             raise RunSafetyError("Overwrite cancelled; output directory was not changed.")
 
+    # Keep RUN_MANIFEST intact until every old child is removed, then replace it atomically
+    # so a mid-wipe failure never bricks a subsequent --force retry (SAFE-1).
     for child in output_dir.iterdir():
-        if child.name == LOCK_NAME:
+        if child.name in {LOCK_NAME, RUN_MANIFEST}:
             continue
         if child.is_dir() and not child.is_symlink():
             shutil.rmtree(child)

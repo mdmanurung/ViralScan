@@ -44,15 +44,14 @@ import tempfile
 import time
 import urllib.request
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, NamedTuple, Optional, cast
+from typing import Any, NamedTuple, NoReturn, Optional, TypeVar, cast
 
 import numpy as np
 
 from viralscan._internal.constants import ENSEMBL_SPECIES
-from viralscan.errors import ViralScanError
 from viralscan._internal.fasta_reader import iter_fasta
 from viralscan._internal.gtf_reader import genome_as_transcript_gtf as _genome_as_transcript_gtf
 from viralscan._internal.kmer_sharing import near_duplicate_pairs
@@ -67,8 +66,9 @@ from viralscan._internal.resources import (
 from viralscan._internal.run_safety import run_in_group, sha256_file, software_identity
 from viralscan._internal.sensitivity import DEFAULT_K
 from viralscan._internal.source_licences import draft_source_licence
-from viralscan._internal.utils import open_maybe_gzip
+from viralscan._internal.utils import is_gzip_file, open_maybe_gzip, write_tsv
 from viralscan._internal.validation import require_schema_valid, tool_provenance
+from viralscan.errors import ViralScanError
 
 log = logging.getLogger("viralscan")
 
@@ -82,6 +82,10 @@ _ENSEMBL_FTP = "https://ftp.ensembl.org/pub/release-{release}/fasta/{species}/cd
 _ENSEMBL_GTF = "https://ftp.ensembl.org/pub/release-{release}/gtf/{species}/"
 
 
+class ReferenceBuildError(ViralScanError, RuntimeError):
+    """Raised when a reference download or index build step fails."""
+
+
 def _ensembl_release() -> int:
     """Return the current Ensembl release number.
 
@@ -93,7 +97,7 @@ def _ensembl_release() -> int:
         with urllib.request.urlopen(_ENSEMBL_VERSION_URL, timeout=15) as resp:  # noqa: S310
             return int(resp.read().strip())
     except Exception as exc:
-        raise RuntimeError(
+        raise ReferenceBuildError(
             f"Could not determine the current Ensembl release from {_ENSEMBL_VERSION_URL} "
             f"({exc}). Pin one explicitly with --ensembl-release N."
         ) from exc
@@ -118,36 +122,46 @@ def _ensembl_species_key(species: str) -> str:
     )
 
 
+_T = TypeVar("_T")
+
+
+def _retry(action: Callable[[], _T], *, retries: int, warn_label: str, fail_label: str) -> _T:
+    """Run *action* up to *retries* times with exponential backoff (1s, 2s, …)."""
+    for attempt in range(retries):
+        try:
+            return action()
+        except Exception as exc:
+            if attempt == retries - 1:
+                raise RuntimeError(f"{fail_label}: {exc}") from exc
+            wait = 2**attempt
+            log.warning("%s (%s); retrying in %ds …", warn_label, exc, wait)
+            time.sleep(wait)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 def _download(url: str, dest: Path, timeout: int = 120, retries: int = 3) -> Path:
     """Download *url* to *dest* with simple retry logic."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    for attempt in range(retries):
-        try:
-            log.info("Downloading %s", url)
-            part = dest.with_name(dest.name + ".part")
-            with urllib.request.urlopen(url, timeout=timeout) as resp, open(part, "wb") as fh:  # noqa: S310
-                shutil.copyfileobj(resp, fh)
-            part.replace(dest)  # a cut download never sits at the cache path
-            dest.with_suffix(dest.suffix + ".retrieval.json").write_text(
-                json.dumps(
-                    {
-                        "source_url": url,
-                        "retrieved_at": datetime.now(timezone.utc).isoformat(),
-                        "sha256": sha256_file(dest),
-                    },
-                    indent=2,
-                )
-                + "\n"
-            )
-            return dest
-        except Exception as exc:
-            if attempt < retries - 1:
-                wait = 2**attempt
-                log.warning("Download error (%s); retrying in %ds …", exc, wait)
-                time.sleep(wait)
-            else:
-                raise RuntimeError(f"Failed to download {url}: {exc}") from exc
-    return dest  # unreachable
+
+    def _once() -> Path:
+        log.info("Downloading %s", url)
+        part = dest.with_name(dest.name + ".part")
+        with urllib.request.urlopen(url, timeout=timeout) as resp, open(part, "wb") as fh:  # noqa: S310
+            shutil.copyfileobj(resp, fh)
+        part.replace(dest)  # a cut download never sits at the cache path
+        receipt = {
+            "source_url": url,
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "sha256": sha256_file(dest),
+        }
+        dest.with_suffix(dest.suffix + ".retrieval.json").write_text(
+            json.dumps(receipt, indent=2) + "\n"
+        )
+        return dest
+
+    return _retry(
+        _once, retries=retries, warn_label="Download error", fail_label=f"Failed to download {url}"
+    )
 
 
 def _verify_cached_download(path: Path) -> None:
@@ -306,6 +320,11 @@ def low_complexity_kmer_counts(
     return counts
 
 
+def _low_count(counts: Mapping[str, int]) -> int:
+    """Sum the four low-complexity k-mer classes from :func:`low_complexity_kmer_counts`."""
+    return counts["pure_homopolymer"] + counts["long_run"] + counts["few_bases"] + counts["tandem"]
+
+
 def low_complexity_kmer_fraction(
     sequence: str,
     k: int = DEFAULT_K,
@@ -327,10 +346,7 @@ def low_complexity_kmer_fraction(
     dominate 10x R2 reads.
     """
     counts = low_complexity_kmer_counts(sequence, k, max_run, min_bases, max_tandem)
-    return (
-        counts["pure_homopolymer"] + counts["long_run"] + counts["few_bases"] + counts["tandem"],
-        counts["total"],
-    )
+    return _low_count(counts), counts["total"]
 
 
 def low_complexity_report(
@@ -515,12 +531,7 @@ def _raise_on_low_complexity(
         ):
             homopolymer_offenders.append((identifier, counts["pure_homopolymer"]))
         if max_low_complexity_fraction is not None and counts["total"]:
-            low = (
-                counts["pure_homopolymer"]
-                + counts["long_run"]
-                + counts["few_bases"]
-                + counts["tandem"]
-            )
+            low = _low_count(counts)
             if low / counts["total"] > max_low_complexity_fraction:
                 fraction_offenders.append((identifier, low, counts["total"]))
     problems = []
@@ -580,10 +591,7 @@ def write_reference_manifest(
     source_fasta = input_fasta or fasta
     source_hash = sha256_file(source_fasta)
     if provenance is None:
-        sidecar = source_fasta.with_suffix(source_fasta.suffix + ".provenance.json")
-        provenance = (
-            json.loads(sidecar.read_text()).get("sequences", {}) if sidecar.is_file() else {}
-        )
+        provenance = _input_provenance(source_fasta)
     sequences = []
     n_host_records = 0
     total_host_bases = 0
@@ -601,7 +609,8 @@ def write_reference_manifest(
             host_hash.update(f"{identifier}\0{sequence}\n".encode())
             continue
         counts = [sequence.count(base) for base in "ACGT"]
-        fractions = [count / len(sequence) for count in counts if count]
+        acgt_total = sum(counts)
+        fractions = [count / acgt_total for count in counts if count] if acgt_total else []
         if not fractions:
             fractions = [1.0]
         entropy = -sum(fraction * math.log2(fraction) for fraction in fractions)
@@ -1052,10 +1061,12 @@ def _parse_host_homology_paf(
                 "mapq": mapq,
             }
         )
+        if identity > float(cast(float, current["host_homology_max_identity"])):
+            current["host_homology_max_identity"] = identity
+        if coverage > float(cast(float, current["host_homology_max_query_coverage"])):
+            current["host_homology_max_query_coverage"] = coverage
         if block_length > int(cast(int, current["host_homology_max_aligned_bases"])):
             current.update(
-                host_homology_max_identity=identity,
-                host_homology_max_query_coverage=coverage,
                 host_homology_max_aligned_bases=block_length,
                 host_homology_best_target=fields[0],
             )
@@ -1370,14 +1381,13 @@ def reconcile_catalogue_against_panel(
 
 def write_reconciliation_report(result: Reconciliation, output: Path) -> Path:
     """Write ``catalogued_not_indexed.tsv``; a clean reconciliation writes the header alone."""
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(
-            handle, fieldnames=list(RECONCILIATION_REPORT_COLUMNS), delimiter="\t"
-        )
-        writer.writeheader()
-        writer.writerows(result.rows)
-    return output
+    return write_tsv(
+        output,
+        result.rows,
+        RECONCILIATION_REPORT_COLUMNS,
+        lineterminator="\r\n",
+        mkdir=True,
+    )
 
 
 def reconcile_reference_panel(
@@ -1507,27 +1517,49 @@ def _list_ensembl_files(species_name: str, url_base: str, retries: int = 3) -> l
                     if k == "href" and v and not v.startswith("?") and not v.startswith("/"):
                         self.links.append(v)
 
-    for attempt in range(retries):
-        try:
-            with urllib.request.urlopen(url_base, timeout=30) as resp:  # noqa: S310
-                html_bytes = resp.read()
-            break
-        except Exception as exc:
-            if attempt < retries - 1:
-                wait = 2**attempt
-                log.warning(
-                    "Could not list Ensembl directory %s (%s); retrying in %ds …",
-                    url_base,
-                    exc,
-                    wait,
-                )
-                time.sleep(wait)
-            else:
-                raise RuntimeError(f"Could not list Ensembl directory {url_base}: {exc}") from exc
+    def _fetch_html() -> bytes:
+        with urllib.request.urlopen(url_base, timeout=30) as resp:  # noqa: S310
+            return cast(bytes, resp.read())
+
+    msg = f"Could not list Ensembl directory {url_base}"
+    html_bytes = _retry(_fetch_html, retries=retries, warn_label=msg, fail_label=msg)
 
     parser = _Parser()
     parser.feed(html_bytes.decode("utf-8", errors="replace"))
     return parser.links
+
+
+def _fetch_ensembl_artifact(
+    ens_name: str,
+    url_base: str,
+    predicate: Callable[[str], bool],
+    cache_dir: Path,
+    out_dir: Path,
+    label: str,
+    missing_message: str,
+    *,
+    copy_receipt: bool = False,
+) -> Path:
+    """List, download-or-verify in cache, and copy one Ensembl release file to *out_dir*."""
+    matches = [f for f in _list_ensembl_files(ens_name, url_base) if predicate(f)]
+    if not matches:
+        raise RuntimeError(missing_message)
+    filename = matches[0]
+    cached = cache_dir / filename
+    if not cached.exists():
+        _download(url_base + filename, cached)
+    else:
+        _verify_cached_download(cached)
+        log.info("Using cached %s: %s", label, cached)
+    out = out_dir / filename
+    # Always refresh: the filename is release-agnostic, so a stale copy from another
+    # release in a reused out_dir must not win.
+    shutil.copy2(cached, out)
+    if copy_receipt:
+        receipt = cached.with_suffix(cached.suffix + ".retrieval.json")
+        if receipt.is_file():
+            shutil.copy2(receipt, out.with_suffix(out.suffix + ".retrieval.json"))
+    return out
 
 
 def fetch_host_cdna(
@@ -1560,68 +1592,43 @@ def fetch_host_cdna(
     (fasta_path, gtf_path): paths to the local gzipped FASTA and GTF.
     """
     key = _ensembl_species_key(species)
-    ens_name, assembly = ENSEMBL_SPECIES[key]
-
-    if cache_dir is None:
-        cache_dir = Path.home() / ".cache" / "viralscan" / "ensembl" / key
-    else:
-        cache_dir = Path(cache_dir) / key
-
+    ens_name, _assembly = ENSEMBL_SPECIES[key]
+    cache_root = (
+        Path.home() / ".cache" / "viralscan" / "ensembl" / key
+        if cache_dir is None
+        else Path(cache_dir) / key
+    )
     release = int(ensembl_release) if ensembl_release is not None else _ensembl_release()
     log.info("Using Ensembl release %d", release)
-    cache_dir = cache_dir / f"release-{release}"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
+    release_cache = cache_root / f"release-{release}"
+    release_cache.mkdir(parents=True, exist_ok=True)
     out_dir = Path(output if output is not None else out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # ── cDNA FASTA ──────────────────────────────────────────────────────────
     cdna_base = _ENSEMBL_FTP.format(release=release, species=ens_name)
-    cdna_links = _list_ensembl_files(ens_name, cdna_base)
-    cdna_files = [f for f in cdna_links if re.search(r"\.cdna\.all\.fa\.gz$", f)]
-    if not cdna_files:
-        raise RuntimeError(
-            f"Could not find a cdna.all.fa.gz file at {cdna_base}. "
-            "Ensembl may have reorganised their FTP layout."
-        )
-    cdna_filename = cdna_files[0]
-    cdna_cache = cache_dir / cdna_filename
-    if not cdna_cache.exists():
-        _download(cdna_base + cdna_filename, cdna_cache)
-    else:
-        _verify_cached_download(cdna_cache)
-        log.info("Using cached cDNA FASTA: %s", cdna_cache)
-
-    cdna_out = out_dir / cdna_filename
-    # Always refresh: the filename is release-agnostic, so a stale copy from another
-    # release in a reused out_dir must not win.
-    shutil.copy2(cdna_cache, cdna_out)
-    source_receipt = cdna_cache.with_suffix(cdna_cache.suffix + ".retrieval.json")
-    if source_receipt.is_file():
-        shutil.copy2(source_receipt, cdna_out.with_suffix(cdna_out.suffix + ".retrieval.json"))
-
-    # ── GTF ─────────────────────────────────────────────────────────────────
+    cdna_out = _fetch_ensembl_artifact(
+        ens_name,
+        cdna_base,
+        lambda f: bool(re.search(r"\.cdna\.all\.fa\.gz$", f)),
+        release_cache,
+        out_dir,
+        "cDNA FASTA",
+        f"Could not find a cdna.all.fa.gz file at {cdna_base}. Ensembl may have reorganised their FTP layout.",
+        copy_receipt=True,
+    )
     gtf_base = _ENSEMBL_GTF.format(release=release, species=ens_name)
-    gtf_links = _list_ensembl_files(ens_name, gtf_base)
     # We want the toplevel (not abinitio, not chr patch_hapl_scaff, not README)
-    gtf_files = [
-        f
-        for f in gtf_links
-        if re.search(r"\.\d+\.gtf\.gz$", f) and "abinitio" not in f and "chr_patch" not in f
-    ]
-    if not gtf_files:
-        raise RuntimeError(f"Could not find a release-numbered .gtf.gz at {gtf_base}.")
-    gtf_filename = gtf_files[0]
-    gtf_cache = cache_dir / gtf_filename
-    if not gtf_cache.exists():
-        _download(gtf_base + gtf_filename, gtf_cache)
-    else:
-        _verify_cached_download(gtf_cache)
-        log.info("Using cached GTF: %s", gtf_cache)
-
-    gtf_out = out_dir / gtf_filename
-    shutil.copy2(gtf_cache, gtf_out)
-
+    gtf_out = _fetch_ensembl_artifact(
+        ens_name,
+        gtf_base,
+        lambda f: (
+            bool(re.search(r"\.\d+\.gtf\.gz$", f)) and "abinitio" not in f and "chr_patch" not in f
+        ),
+        release_cache,
+        out_dir,
+        "GTF",
+        f"Could not find a release-numbered .gtf.gz at {gtf_base}.",
+    )
     return cdna_out, gtf_out
 
 
@@ -1756,6 +1763,48 @@ def _run_kb_ref(cmd: list[str], out_dir: Path) -> dict[str, object]:
     }
 
 
+def _is_gzip_file(path: Path) -> bool:
+    return is_gzip_file(path)
+
+
+def _resolve_genome_dlist(genome_dlist: Optional[os.PathLike[str] | str]) -> Optional[Path]:
+    path = Path(genome_dlist) if genome_dlist else None
+    if path and not path.is_file():
+        raise ValueError(f"Genome D-list FASTA does not exist: {path}")
+    return path
+
+
+def _optional_host_homology(
+    viral_fasta: Path, genome_dlist_path: Optional[Path], out_dir: Path, cores: int | None
+) -> Optional[dict[str, dict[str, object]]]:
+    if not genome_dlist_path:
+        return None
+    return measure_host_homology(
+        viral_fasta, genome_dlist_path, out_dir / "host_homology_annotations.tsv", cores=cores
+    )
+
+
+def _prepare_genome_dlist(fasta: Path, genome_dlist: Path, out_dir: Path) -> Path:
+    """Combine *fasta* and *genome_dlist* into one FASTA for ``kb ref --d-list`` (Q77).
+
+    ``kb ref`` defaults to using the input FASTA itself as its D-list; supplying
+    ``--d-list <genome.fa>`` alone replaces that default and drops k-mers from
+    unannotated viral/host regions in *fasta*. Concatenating both into one FASTA
+    preserves the default D-list while adding genomic decoy k-mers.
+    """
+    out = out_dir / "dlist_combined_genome.fa"
+    with open(out, "wb") as dst:
+        for src_path in (fasta, genome_dlist):
+            if _is_gzip_file(src_path):
+                with gzip.open(src_path, "rb") as src:
+                    shutil.copyfileobj(src, dst)
+            else:
+                with open(src_path, "rb") as src:
+                    shutil.copyfileobj(src, dst)
+            dst.write(b"\n")
+    return out
+
+
 def _finish_reference_build(
     out_dir: Path,
     fasta: Path,
@@ -1793,8 +1842,14 @@ def _finish_reference_build(
             "-f1",
             str(out_dir / "cdna.fa"),
         ]
+        temp_dlist: Optional[Path] = None
         if genome_dlist:
-            command.extend(["--d-list", str(genome_dlist)])
+            if fasta.is_file() and genome_dlist.is_file():
+                temp_dlist = _prepare_genome_dlist(fasta, genome_dlist, out_dir)
+                dlist_arg = temp_dlist
+            else:
+                dlist_arg = genome_dlist
+            command.extend(["--d-list", str(dlist_arg)])
         command.extend([str(fasta), str(gtf)])
         try:
             resources = _run_kb_ref(command, out_dir)
@@ -1812,6 +1867,9 @@ def _finish_reference_build(
         except subprocess.CalledProcessError as exc:
             log.error("kb ref failed (exit %d); FASTA and GTF are still available.", exc.returncode)
             raise
+        finally:
+            if temp_dlist is not None:
+                temp_dlist.unlink(missing_ok=True)
     record_reference_build(
         manifest,
         fasta=fasta,
@@ -1822,6 +1880,80 @@ def _finish_reference_build(
         index=index,
     )
     return index, t2g
+
+
+def _fetch_anellovirus_additions(
+    virus_accessions: Sequence[str],
+    viral_fasta_path: Path,
+    viral_gtf_path: Path,
+    out_dir: Path,
+    ncbi_cache: Optional[Path],
+    email: Optional[str],
+    api_key: Optional[str],
+    allow_partial_panel: bool,
+) -> tuple[set[str], list[str], Path]:
+    """Fetch packaged anellovirus accessions not already in *virus_accessions*."""
+    from viralscan._internal.anellovirus import load_accession_table
+    from viralscan._internal.scripts.ncbi_fetch import DEFAULT_CACHE_DIR, NCBIFetchError, _fetch_one
+
+    all_anello_accs = {row["accession"].strip() for row in load_accession_table()}
+    # REF-3: deduplicate by base accession (ignoring .N version mismatch).
+    seen_base = {normalise_accession(a) for a in virus_accessions}
+    new_anello = sorted(a for a in all_anello_accs if normalise_accession(a) not in seen_base)
+    anello_cache = ncbi_cache if ncbi_cache is not None else DEFAULT_CACHE_DIR
+    log.info(
+        "Step 2b/5  Including %d anellovirus accessions (use --no-anellovirus to skip).",
+        len(new_anello),
+    )
+    anello_failures: list[str] = []
+    with (
+        open(viral_fasta_path, "a", encoding="utf-8") as anello_fh,
+        open(viral_gtf_path, "a", encoding="utf-8") as anello_gtf_fh,
+    ):
+        for i, acc in enumerate(new_anello, 1):
+            if i % 250 == 0:
+                log.info("  Anellovirus fetch progress: %d / %d", i, len(new_anello))
+            try:
+                fasta_p, gtf_p = _fetch_one(acc, anello_cache, email, api_key)
+                text = fasta_p.read_text()
+                anello_fh.write(text + ("\n" if text and not text.endswith("\n") else ""))
+                # REF-3: preserve fetched NCBI GTFs so uncatalogued anelloviruses
+                # retain real CDS structure instead of falling back to placeholders.
+                if gtf_p is not None and gtf_p.is_file():
+                    gtf_text = gtf_p.read_text()
+                    if gtf_text.strip():
+                        anello_gtf_fh.write(
+                            gtf_text + ("\n" if not gtf_text.endswith("\n") else "")
+                        )
+            except NCBIFetchError as exc:
+                anello_failures.append(f"{acc}: {exc}")
+
+    if anello_failures:
+        missing_report = out_dir / "missing_accessions.tsv"
+        missing_report.write_text(
+            "accession\terror\n"
+            + "\n".join("\t".join(f.split(": ", 1)) for f in anello_failures)
+            + "\n",
+            encoding="utf-8",
+        )
+        fail_frac = len(anello_failures) / len(new_anello) if new_anello else 0.0
+        log.warning(
+            "Anellovirus fetch: %d / %d accessions failed (%.0f%%).",
+            len(anello_failures),
+            len(new_anello),
+            fail_frac * 100,
+        )
+        if not allow_partial_panel:
+            raise RuntimeError(
+                f"Anellovirus fetch failed for {len(anello_failures)}/{len(new_anello)} "
+                f"accessions. See {missing_report}. Re-run after fixing retrieval, or "
+                "explicitly use --allow-partial-panel."
+            )
+        log.warning(
+            "Continuing with %d successfully-fetched anellovirus accessions.",
+            len(new_anello) - len(anello_failures),
+        )
+    return all_anello_accs, anello_failures, anello_cache
 
 
 def build_combined_reference(
@@ -1888,12 +2020,15 @@ def build_combined_reference(
     # Late import to avoid circular dependency at module load time.
     from viralscan._internal.scripts.ncbi_fetch import fetch_reference as _ncbi_fetch
 
-    virus_accessions = list(virus_accessions)
+    # API-2: accept a bare accession string without splitting it into single characters.
+    virus_accessions = (
+        [virus_accessions] if isinstance(virus_accessions, str) else list(virus_accessions)
+    )
+    if not virus_accessions and not include_anellovirus:
+        raise ValueError("virus_accessions must be non-empty unless include_anellovirus=True")
     out_dir = Path(output if output is not None else out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    genome_dlist_path = Path(genome_dlist) if genome_dlist else None
-    if genome_dlist_path and not genome_dlist_path.is_file():
-        raise ValueError(f"Genome D-list FASTA does not exist: {genome_dlist_path}")
+    genome_dlist_path = _resolve_genome_dlist(genome_dlist)
 
     ncbi_cache = Path(cache_dir) / "ncbi" if cache_dir else None
 
@@ -1905,79 +2040,37 @@ def build_combined_reference(
         host_species, out_dir / "host", cache_dir=cache_dir, ensembl_release=ensembl_release
     )
 
-    log.info("Step 2/5  Fetching %d viral accessions from NCBI …", len(virus_accessions))
-    viral_fasta_path, viral_gtf_path = _ncbi_fetch(
-        virus_accessions,
-        out_dir=out_dir / "viral",
-        email=email,
-        api_key=api_key,
-        cache_dir=ncbi_cache,
-    )
+    if virus_accessions:
+        log.info("Step 2/5  Fetching %d viral accessions from NCBI …", len(virus_accessions))
+        viral_fasta_path, viral_gtf_path = _ncbi_fetch(
+            virus_accessions,
+            out_dir=out_dir / "viral",
+            email=email,
+            api_key=api_key,
+            cache_dir=ncbi_cache,
+        )
+    else:
+        log.info("Step 2/5  No extra --virus-accessions; building host + anellovirus panel …")
+        (out_dir / "viral").mkdir(parents=True, exist_ok=True)
+        viral_fasta_path = out_dir / "viral" / "viral.fa"
+        viral_gtf_path = out_dir / "viral" / "viral.gtf"
+        viral_fasta_path.write_text("", encoding="utf-8")
+        viral_gtf_path.write_text("", encoding="utf-8")
 
+    anello_accessions: set[str] = set()
+    anello_failures: list[str] = []
+    anello_cache: Optional[Path] = None
     if include_anellovirus:
-        from viralscan._internal.anellovirus import load_accession_table as _load_anello_table
-        from viralscan._internal.scripts.ncbi_fetch import (
-            DEFAULT_CACHE_DIR as _NCBI_DEFAULT_CACHE,
+        anello_accessions, anello_failures, anello_cache = _fetch_anellovirus_additions(
+            virus_accessions,
+            viral_fasta_path,
+            viral_gtf_path,
+            out_dir,
+            ncbi_cache,
+            email,
+            api_key,
+            allow_partial_panel,
         )
-        from viralscan._internal.scripts.ncbi_fetch import (
-            NCBIFetchError as _NCBIFetchError,
-        )
-        from viralscan._internal.scripts.ncbi_fetch import (
-            _fetch_one,
-        )
-
-        anello_rows = _load_anello_table()
-        all_anello_accs = {row["accession"].strip() for row in anello_rows}
-        new_anello = sorted(all_anello_accs - set(virus_accessions))
-        anello_cache = ncbi_cache if ncbi_cache is not None else _NCBI_DEFAULT_CACHE
-
-        log.info(
-            "Step 2b/5  Including %d anellovirus accessions (use --no-anellovirus to skip).",
-            len(new_anello),
-        )
-
-        anello_failures: list[str] = []
-        with open(viral_fasta_path, "a") as _anello_fh:
-            for i, acc in enumerate(new_anello, 1):
-                if i % 250 == 0:
-                    log.info("  Anellovirus fetch progress: %d / %d", i, len(new_anello))
-                try:
-                    fasta_p, _ = _fetch_one(acc, anello_cache, email, api_key)
-                    text = fasta_p.read_text()
-                    if text and not text.endswith("\n"):
-                        text += "\n"
-                    _anello_fh.write(text)
-                except _NCBIFetchError as exc:
-                    anello_failures.append(f"{acc}: {exc}")
-
-        if anello_failures:
-            missing_report = out_dir / "missing_accessions.tsv"
-            missing_report.write_text(
-                "accession\terror\n"
-                + "\n".join(
-                    failure.split(": ", 1)[0] + "\t" + failure.split(": ", 1)[-1]
-                    for failure in anello_failures
-                )
-                + "\n",
-                encoding="utf-8",
-            )
-            fail_frac = len(anello_failures) / len(new_anello) if new_anello else 0.0
-            log.warning(
-                "Anellovirus fetch: %d / %d accessions failed (%.0f%%).",
-                len(anello_failures),
-                len(new_anello),
-                fail_frac * 100,
-            )
-            if not allow_partial_panel:
-                raise RuntimeError(
-                    f"Anellovirus fetch failed for {len(anello_failures)}/{len(new_anello)} "
-                    f"accessions. See {missing_report}. Re-run after fixing retrieval, or "
-                    "explicitly use --allow-partial-panel."
-                )
-            log.warning(
-                "Continuing with %d successfully-fetched anellovirus accessions.",
-                len(new_anello) - len(anello_failures),
-            )
 
     # PLAN REF-03: the viral panel gets the same masking and k-mer gate as the dedicated
     # anellovirus builder. Only the viral FASTA: host cDNA is full of poly-A. N keeps lengths,
@@ -1987,7 +2080,7 @@ def build_combined_reference(
         original_viral_fasta, near_duplicates="off"
     )  # screened with the manifest
     viral_provenance = _input_provenance(original_viral_fasta)
-    if include_anellovirus:
+    if include_anellovirus and anello_cache is not None:
         from viralscan._internal.scripts.ncbi_fetch import cached_accession_provenance
 
         for acc, _seq in _fasta_records(original_viral_fasta):
@@ -2003,14 +2096,6 @@ def build_combined_reference(
     )
 
     log.info("Step 3/5  Building viral GTF …")
-    # Build per-accession GTF blocks using accession-specific FASTA
-    # (ncbi_fetch returns a concatenated FASTA; we split on accession headers)
-    anello_accessions: set[str] = set()
-    if include_anellovirus:
-        from viralscan._internal.anellovirus import load_accession_table
-
-        anello_accessions = {row["accession"].strip() for row in load_accession_table()}
-
     # CAT-01: reuse the real CDS structure NCBI already returned. Before this,
     # the fetched GTF was discarded and every non-anellovirus accession became a
     # single whole-genome gene, which silently disabled gene programmes.
@@ -2083,15 +2168,8 @@ def build_combined_reference(
 
     viral_identifiers = {identifier for identifier, _ in _fasta_records(viral_fasta_path)}
     manifest_profile = "anellovirus-expanded" if include_anellovirus else profile
-    homology_annotations = (
-        measure_host_homology(
-            viral_fasta_path,
-            genome_dlist_path,
-            out_dir / "host_homology_annotations.tsv",
-            cores=cores,
-        )
-        if genome_dlist_path
-        else None
+    homology_annotations = _optional_host_homology(
+        viral_fasta_path, genome_dlist_path, out_dir, cores
     )
     manifest_path = write_reference_manifest(
         combined_fasta,
@@ -2278,13 +2356,7 @@ def _enforce_low_complexity_gate(fasta: Path, *, mask: bool, label: str) -> None
     records = _fasta_records(fasta)
     all_counts = [low_complexity_kmer_counts(sequence) for _, sequence in records]
     report = {
-        identifier: (
-            counts["pure_homopolymer"]
-            + counts["long_run"]
-            + counts["few_bases"]
-            + counts["tandem"],
-            counts["total"],
-        )
+        identifier: (_low_count(counts), counts["total"])
         for (identifier, _), counts in zip(records, all_counts, strict=True)
     }
     overall_low = sum(low for low, _ in report.values())
@@ -2331,8 +2403,7 @@ def _enforce_low_complexity_gate(fasta: Path, *, mask: bool, label: str) -> None
 
 
 def _low_complexity_total(sequence: str) -> int:
-    counts = low_complexity_kmer_counts(sequence)
-    return counts["pure_homopolymer"] + counts["long_run"] + counts["few_bases"] + counts["tandem"]
+    return _low_count(low_complexity_kmer_counts(sequence))
 
 
 def _run_cdhit_est(
@@ -2422,9 +2493,12 @@ def viral_gtf_block(
     programmes had nothing to resolve against.
     """
     if anello_accessions and accession in anello_accessions:
-        block = _catalogued_anello_gtf(fasta_text, accession)
-        if block.strip():
-            return block, "catalogue"
+        from viralscan._internal.anellovirus import annotated_accessions
+
+        if accession in annotated_accessions():
+            block = _catalogued_anello_gtf(fasta_text, accession)
+            if block.strip():
+                return block, "catalogue"
     if real_gtf_blocks:
         lines = real_gtf_blocks.get(accession)
         if lines is None:
@@ -2579,9 +2653,7 @@ def build_anellovirus_reference(
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    genome_dlist_path = Path(genome_dlist) if genome_dlist else None
-    if genome_dlist_path and not genome_dlist_path.is_file():
-        raise ValueError(f"Genome D-list FASTA does not exist: {genome_dlist_path}")
+    genome_dlist_path = _resolve_genome_dlist(genome_dlist)
 
     if fasta_path is not None:
         log.info("Step 1/4  Using provided FASTA, skipping NCBI download: %s", fasta_path)
@@ -2665,16 +2737,7 @@ def build_anellovirus_reference(
     log.info("Anellovirus FASTA: %s", final_fasta)
     log.info("Anellovirus GTF:   %s", final_gtf)
 
-    homology_annotations = (
-        measure_host_homology(
-            final_fasta,
-            genome_dlist_path,
-            out_dir / "host_homology_annotations.tsv",
-            cores=cores,
-        )
-        if genome_dlist_path
-        else None
-    )
+    homology_annotations = _optional_host_homology(final_fasta, genome_dlist_path, out_dir, cores)
     if cluster_annotations:
         homology_annotations = homology_annotations or {}
         for identifier, annotation in cluster_annotations.items():
@@ -2733,6 +2796,24 @@ def build_anellovirus_reference(
 # ---------------------------------------------------------------------------
 
 
+def _fail_usage(msg: str, *args: object) -> NoReturn:
+    log.error(msg, *args)
+    sys.exit(2)
+
+
+def _print_build_summary(
+    result: dict[str, Optional[Path]], heading: str, fasta_label: str, gtf_label: str
+) -> None:
+    print(f"\n{heading}")
+    print(f"  {fasta_label:<15}: {result['fasta']}")
+    print(f"  {gtf_label:<15}: {result['gtf']}")
+    if result["index"]:
+        print(f"  kallisto index : {result['index']}")
+        print(f"  t2g mapping    : {result['t2g']}")
+    else:
+        print("  kallisto index : not built (run 'kb ref' manually if needed)")
+
+
 def build_ref_main(args: argparse.Namespace) -> None:
     """Orchestrator called by ``viralscan build ref``."""
     from viralscan._internal.utils import configure_logging
@@ -2751,56 +2832,53 @@ def build_ref_main(args: argparse.Namespace) -> None:
     # Usage errors (exit 2) come before the tool preflight, which is an environment error.
     if getattr(args, "reference_panel", None) != "anellovirus":
         if not args.host:
-            log.error(
+            _fail_usage(
                 "--host is required (e.g. --host human). "
                 "Use --reference-panel anellovirus for an anellovirus-only reference."
             )
-            sys.exit(2)
         if not args.virus_accessions:
-            log.error("--virus-accessions is required")
-            sys.exit(2)
+            _fail_usage("--virus-accessions is required")
 
     # Fail before any download if the requested index cannot be constructed.
     if not getattr(args, "no_kb_ref", False) and shutil.which("kb") is None:
-        log.error(
+        _fail_usage(
             "'kb' is not on PATH but index construction was requested. Install the full "
             "ViralScan environment or pass --no-kb-ref explicitly."
         )
-        sys.exit(2)
     genome_dlist = getattr(args, "genome_dlist", None)
     if genome_dlist and not Path(genome_dlist).is_file():
-        log.error("--genome-dlist does not exist or is not a file: %s", genome_dlist)
-        sys.exit(2)
+        _fail_usage("--genome-dlist does not exist or is not a file: %s", genome_dlist)
     if genome_dlist and shutil.which("minimap2") is None:
-        log.error("--genome-dlist requires minimap2 for host-homology annotation.")
-        sys.exit(2)
+        _fail_usage("--genome-dlist requires minimap2 for host-homology annotation.")
 
     if not getattr(args, "no_mask", False) and shutil.which("dustmasker") is None:
-        log.error(
+        _fail_usage(
             "dustmasker (NCBI BLAST+) is not on PATH but low-complexity masking was requested. "
             "Install the full ViralScan environment or pass --no-mask explicitly."
         )
-        sys.exit(2)
 
     reference_panel = getattr(args, "reference_panel", None)
     if reference_panel == "anellovirus":
+        explicit_accessions = getattr(args, "virus_accessions", None)
         bundled_fasta: Optional[Path] = None
-        from viralscan._internal.data_fetch import (
-            ViralScanDataError as _DataError,
-        )
-        from viralscan._internal.data_fetch import (
-            bundled_anellovirus_fasta,
-        )
+        if not explicit_accessions:
+            from viralscan._internal.data_fetch import ViralScanDataError, bundled_anellovirus_fasta
 
-        try:
-            bundled_fasta = bundled_anellovirus_fasta(getattr(args, "cache_dir", None))
-            log.info("Using bundled anellovirus FASTA from the panel cache: %s", bundled_fasta)
-        except _DataError as exc:
-            log.info("Bundled FASTA not available (%s); falling back to NCBI download.", exc)
+            try:
+                bundled_fasta = bundled_anellovirus_fasta(getattr(args, "cache_dir", None))
+                log.info("Using bundled anellovirus FASTA from the panel cache: %s", bundled_fasta)
+            except ViralScanDataError as exc:
+                log.info("Bundled FASTA not available (%s); falling back to NCBI download.", exc)
+        else:
+            log.info(
+                "Explicit --virus-accessions supplied (%d); fetching requested accessions instead "
+                "of the full bundled anellovirus FASTA.",
+                len(explicit_accessions),
+            )
         try:
             result = build_anellovirus_reference(
                 out_dir=args.output,
-                accessions=getattr(args, "virus_accessions", None),
+                accessions=explicit_accessions,
                 mask=not getattr(args, "no_mask", False),
                 cluster=getattr(args, "cluster", False),
                 email=getattr(args, "ncbi_email", None),
@@ -2816,14 +2894,7 @@ def build_ref_main(args: argparse.Namespace) -> None:
             # Error already logged by the builder.
             log.error("Anellovirus reference build failed: %s", exc)
             sys.exit(1)
-        print("\nAnellovirus reference build complete.")
-        print(f"  FASTA          : {result['fasta']}")
-        print(f"  GTF            : {result['gtf']}")
-        if result["index"]:
-            print(f"  kallisto index : {result['index']}")
-            print(f"  t2g mapping    : {result['t2g']}")
-        else:
-            print("  kallisto index : not built (run 'kb ref' manually if needed)")
+        _print_build_summary(result, "Anellovirus reference build complete.", "FASTA", "GTF")
         return
 
     include_anello = getattr(args, "anellovirus", False)
@@ -2855,11 +2926,4 @@ def build_ref_main(args: argparse.Namespace) -> None:
         log.error("Reference build failed: %s", exc)
         sys.exit(1)
 
-    print("\nReference build complete.")
-    print(f"  Combined FASTA : {result['fasta']}")
-    print(f"  Combined GTF   : {result['gtf']}")
-    if result["index"]:
-        print(f"  kallisto index : {result['index']}")
-        print(f"  t2g mapping    : {result['t2g']}")
-    else:
-        print("  kallisto index : not built (run 'kb ref' manually if needed)")
+    _print_build_summary(result, "Reference build complete.", "Combined FASTA", "Combined GTF")
