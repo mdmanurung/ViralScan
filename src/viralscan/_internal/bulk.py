@@ -28,10 +28,14 @@ from typing import Any
 import yaml
 from scipy.stats import chi2
 
+from viralscan._internal import sam
 from viralscan._internal.fasta_reader import iter_fasta
 from viralscan._internal.gtf_reader import gtf_gene_ids
+from viralscan._internal.manifest_io import write_json_atomic
 from viralscan._internal.run_safety import DEFAULTS_STATUS, RUN_COMPLETE, RUN_MANIFEST
+from viralscan._internal.runconfig import default_viral_fasta_for_index
 from viralscan._internal.sensitivity import LOD95_MOLECULES
+from viralscan._internal.utils import write_tsv
 from viralscan._internal.virus_grouping import (
     group_genes_by_identity,
     host_homology_loci,
@@ -99,6 +103,32 @@ CORE_SUMMARY_COLUMNS = (
     "n_genes_indexed",
     "lod95_rpm",
     "evidence_status",
+)
+
+GENE_COLUMNS = (
+    "sample",
+    "virus_name",
+    "virus_key",
+    "taxid",
+    "gene_id",
+    "accession",
+    "est_counts",
+    "tpm",
+    "rpm",
+)
+
+SENSITIVITY_COLUMNS = (
+    "sample",
+    "virus_name",
+    "virus_key",
+    "unit",
+    "depth_fragments",
+    "observed_fragments",
+    "lod95_fragments",
+    "lod95_rpm",
+    "lod95_is_floor",
+    "informative_negative",
+    "detected",
 )
 
 
@@ -225,26 +255,25 @@ def resolve_kallisto_bin() -> str:
     )
 
 
+_BULK_VIRAL_FASTA_CANDIDATES: tuple[tuple[str, ...], ...] = (
+    ("viral.fa",),
+    ("viral.masked.fa",),
+    ("viral", "viral.masked.fa"),
+    ("viral", "viral.fa"),
+    ("viral", "reference.fasta"),
+)
+
+
 def resolve_viral_fasta_for_index(index: Path) -> Path | None:
     """Look for a viral FASTA alongside ``index`` (matching ``build ref`` layout)."""
-    parent = index.resolve().parent
-    for rel in (
-        "viral.fa",
-        "viral.masked.fa",
-        "viral/viral.masked.fa",
-        "viral/viral.fa",
-        "viral/reference.fasta",
-    ):
-        cand = parent / rel
-        if cand.is_file():
-            return cand
-    return None
+    return default_viral_fasta_for_index(index, candidates=_BULK_VIRAL_FASTA_CANDIDATES)
 
 
-def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
-    staging = path.parent / f".{path.name}.tmp"
-    staging.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    staging.replace(path)
+def _validate_output_path(output: Path) -> None:
+    if output.is_symlink() and not output.exists():
+        raise BulkError(f"Output path is a dangling symlink: {output}")
+    if output.exists() and not output.is_dir():
+        raise BulkError(f"Output path exists and is not a directory: {output}")
 
 
 def _check_output_dir(
@@ -256,10 +285,7 @@ def _check_output_dir(
     from viralscan._internal.run_safety import _is_litter
 
     resolved_out = output.resolve()
-    if resolved_out.is_symlink() and not resolved_out.exists():
-        raise BulkError(f"Output path is a dangling symlink: {resolved_out}")
-    if resolved_out.exists() and not resolved_out.is_dir():
-        raise BulkError(f"Output path exists and is not a directory: {resolved_out}")
+    _validate_output_path(resolved_out)
     for raw_in in input_paths:
         resolved_in = raw_in.resolve()
         if resolved_in == resolved_out or resolved_out in resolved_in.parents:
@@ -572,14 +598,87 @@ def _slug(name: str) -> str:
     return re.sub(r"[^\w.-]+", "_", name).strip("_") or "target"
 
 
-def _parse_as_tag(fields: Sequence[str]) -> int | None:
-    for token in fields[11:]:
-        if token.startswith("AS:i:"):
-            try:
-                return int(token[5:])
-            except ValueError:
-                return None
-    return None
+def _stderr_tail(err_path: Path, n_lines: int = 10) -> str:
+    return "\n".join(err_path.read_text(errors="replace").splitlines()[-n_lines:])
+
+
+def _mate_index(flag: int, *, paired: bool) -> int:
+    if not paired:
+        return 0
+    if flag & 0x40:
+        return 1
+    if flag & 0x80:
+        return 2
+    return 0
+
+
+def _stream_best_as(
+    cmd: list[str],
+    err_path: Path,
+    *,
+    paired: bool,
+    all_qnames: set[str],
+    error_context: str,
+) -> dict[str, int]:
+    """Stream SAM records from *cmd* and return summed best primary AS per fragment."""
+    best_mate: dict[tuple[str, int], int] = {}
+    with err_path.open("wb") as err_fh:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err_fh, text=True)
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if not line or line[0] == "@":
+                continue
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < 11:
+                continue
+            qname = _normalize_qname(parts[0], paired=paired)
+            flag = int(parts[1])
+            rname = parts[2]
+            all_qnames.add(qname)
+            if flag & 2308 or rname == "*":
+                continue
+            score = sam.int_tag(parts, "AS")
+            if score is None:
+                continue
+            key = (qname, _mate_index(flag, paired=paired))
+            prev = best_mate.get(key)
+            if prev is None or score > prev:
+                best_mate[key] = score
+        proc.stdout.close()
+        rc = proc.wait()
+    if rc != 0:
+        raise BulkError(f"{error_context}={rc}).\n{_stderr_tail(err_path)}")
+    totals: dict[str, int] = {}
+    for (qname, _mate), sc in best_mate.items():
+        totals[qname] = totals.get(qname, 0) + sc
+    return totals
+
+
+def _empty_evidence_result(
+    out_dir: Path,
+    *,
+    flag: str,
+    value: Any,
+    detail: str,
+    status: str,
+    virus_best_frac: float | str,
+) -> dict[str, Any]:
+    write_tsv(
+        out_dir / "interpretation_flags.tsv",
+        [{"flag": flag, "triggered": True, "value": value, "detail": detail}],
+        ["flag", "triggered", "value", "detail"],
+        extrasaction="ignore",
+        mkdir=True,
+    )
+    return {
+        "evidence_virus_best": 0,
+        "evidence_host_best": 0,
+        "evidence_tie": 0,
+        "evidence_virus_best_frac": virus_best_frac,
+        "evidence_coverage_breadth": 0.0,
+        "evidence_mean_depth": 0.0,
+        "evidence_status": status,
+    }
 
 
 def _extract_target_contigs(
@@ -638,27 +737,14 @@ def run_bulk_competitive_evidence(
         target_fa = tmp / "target.fa"
         contig_lengths = _extract_target_contigs(viral_fasta, accessions, target_fa)
         if not contig_lengths:
-            _write_tsv(
-                out_dir / "interpretation_flags.tsv",
-                ["flag", "triggered", "value", "detail"],
-                [
-                    {
-                        "flag": "target_contig_missing",
-                        "triggered": True,
-                        "value": ",".join(sorted(accessions)),
-                        "detail": f"No matching contig in {viral_fasta}",
-                    }
-                ],
+            return _empty_evidence_result(
+                out_dir,
+                flag="target_contig_missing",
+                value=",".join(sorted(accessions)),
+                detail=f"No matching contig in {viral_fasta}",
+                status="contig_missing",
+                virus_best_frac="",
             )
-            return {
-                "evidence_virus_best": 0,
-                "evidence_host_best": 0,
-                "evidence_tie": 0,
-                "evidence_virus_best_frac": "",
-                "evidence_coverage_breadth": 0.0,
-                "evidence_mean_depth": 0.0,
-                "evidence_status": "contig_missing",
-            }
 
         # Stage 1: pre-screen FASTQs against target virus contigs to keep only candidate
         # fragments. For paired-end reads, `-G 12 -F 2304` retains both mates whenever
@@ -731,10 +817,10 @@ def run_bulk_competitive_evidence(
             view1_rc = view1.wait()
             mm1_rc = mm1.wait()
         if mm1_rc != 0 or view1_rc != 0 or col_rc != 0 or fq_rc != 0:
-            err_tail = "\n".join(mm1_err.read_text(errors="replace").splitlines()[-10:])
             raise BulkError(
                 f"Stage-1 viral read extraction failed for {virus_name} "
-                f"(minimap2={mm1_rc}, view={view1_rc}, collate={col_rc}, fastq={fq_rc}).\n{err_tail}"
+                f"(minimap2={mm1_rc}, view={view1_rc}, collate={col_rc}, fastq={fq_rc}).\n"
+                f"{_stderr_tail(mm1_err)}"
             )
 
         has_candidates = (
@@ -743,27 +829,14 @@ def run_bulk_competitive_evidence(
             else (cand_fq.is_file() and cand_fq.stat().st_size > 0)
         )
         if not has_candidates:
-            _write_tsv(
-                out_dir / "interpretation_flags.tsv",
-                ["flag", "triggered", "value", "detail"],
-                [
-                    {
-                        "flag": "no_minimap2_reads",
-                        "triggered": True,
-                        "value": 0,
-                        "detail": "0 sample reads aligned to target viral contigs with minimap2",
-                    }
-                ],
+            return _empty_evidence_result(
+                out_dir,
+                flag="no_minimap2_reads",
+                value=0,
+                detail="0 sample reads aligned to target viral contigs with minimap2",
+                status="no_reads",
+                virus_best_frac=0.0,
             )
-            return {
-                "evidence_virus_best": 0,
-                "evidence_host_best": 0,
-                "evidence_tie": 0,
-                "evidence_virus_best_frac": 0.0,
-                "evidence_coverage_breadth": 0.0,
-                "evidence_mean_depth": 0.0,
-                "evidence_status": "no_reads",
-            }
 
         stage2_inputs = [str(cand_r1), str(cand_r2)] if is_pe else [str(cand_fq)]
 
@@ -795,108 +868,32 @@ def run_bulk_competitive_evidence(
             view2_rc = view2_v.wait()
             mm2_v_rc = mm2_v.wait()
         if mm2_v_rc != 0 or view2_rc != 0 or sort_rc != 0:
-            err_tail = "\n".join(mm2_v_err.read_text(errors="replace").splitlines()[-10:])
             raise BulkError(
                 f"Stage-2 viral alignment failed for {virus_name} "
-                f"(minimap2={mm2_v_rc}, view={view2_rc}, sort={sort_rc}).\n{err_tail}"
+                f"(minimap2={mm2_v_rc}, view={view2_rc}, sort={sort_rc}).\n{_stderr_tail(mm2_v_err)}"
             )
         subprocess.run(["samtools", "index", str(bam_path)], check=True, stderr=subprocess.DEVNULL)
 
         # Track best primary alignment score per (fragment, mate) so paired-end mates are
         # summed symmetrically across viral vs host instead of conflating mate-1 with mate-2.
-        best_virus_mate: dict[tuple[str, int], int] = {}
-        best_host_mate: dict[tuple[str, int], int] = {}
         all_qnames: set[str] = set()
-
-        def _mate_index(flag: int) -> int:
-            if not is_pe:
-                return 0
-            if flag & 0x40:
-                return 1
-            if flag & 0x80:
-                return 2
-            return 0
-
-        view_err = tmp / "samtools_view_viral.err"
-        with view_err.open("wb") as err_fh:
-            view_proc = subprocess.Popen(
-                ["samtools", "view", str(bam_path)],
-                stdout=subprocess.PIPE,
-                stderr=err_fh,
-                text=True,
-            )
-            assert view_proc.stdout is not None
-            for line in view_proc.stdout:
-                parts = line.rstrip("\r\n").split("\t")
-                if len(parts) < 11:
-                    continue
-                qname = _normalize_qname(parts[0], paired=is_pe)
-                flag = int(parts[1])
-                rname = parts[2]
-                all_qnames.add(qname)
-                if flag & 2308 or rname == "*":
-                    continue
-                score = _parse_as_tag(parts)
-                if score is None:
-                    continue
-                key = (qname, _mate_index(flag))
-                prev = best_virus_mate.get(key)
-                if prev is None or score > prev:
-                    best_virus_mate[key] = score
-            view_proc.stdout.close()
-            view_rc = view_proc.wait()
-        if view_rc != 0:
-            err_tail = "\n".join(view_err.read_text(errors="replace").splitlines()[-10:])
-            raise BulkError(
-                f"Stage-2 viral BAM read failed for {virus_name} (samtools view={view_rc}).\n{err_tail}"
-            )
-
+        best_virus = _stream_best_as(
+            ["samtools", "view", str(bam_path)],
+            tmp / "samtools_view_viral.err",
+            paired=is_pe,
+            all_qnames=all_qnames,
+            error_context=f"Stage-2 viral BAM read failed for {virus_name} (samtools view",
+        )
         # Stage 2b: stream alignments directly against read-only host_fasta (supports .fa,
         # .fa.gz, and prebuilt .mmi without copying the host reference). Applies the exact
         # same primary-only flag filter (`flag & 2308`) as Stage 2a.
-        mm2_h_err = tmp / "mm2_host.err"
-        with mm2_h_err.open("wb") as err_fh:
-            mm2_h = subprocess.Popen(
-                ["minimap2", "-ax", "sr", "-t", threads, str(host_fasta), *stage2_inputs],
-                stdout=subprocess.PIPE,
-                stderr=err_fh,
-                text=True,
-            )
-            assert mm2_h.stdout is not None
-            for line in mm2_h.stdout:
-                if not line or line[0] == "@":
-                    continue
-                parts = line.rstrip("\r\n").split("\t")
-                if len(parts) < 11:
-                    continue
-                qname = _normalize_qname(parts[0], paired=is_pe)
-                flag = int(parts[1])
-                rname = parts[2]
-                all_qnames.add(qname)
-                if flag & 2308 or rname == "*":
-                    continue
-                score = _parse_as_tag(parts)
-                if score is None:
-                    continue
-                key = (qname, _mate_index(flag))
-                prev = best_host_mate.get(key)
-                if prev is None or score > prev:
-                    best_host_mate[key] = score
-            mm2_h.stdout.close()
-            mm2_h_rc = mm2_h.wait()
-        if mm2_h_rc != 0:
-            err_tail = "\n".join(mm2_h_err.read_text(errors="replace").splitlines()[-10:])
-            raise BulkError(
-                f"Stage-2 host competitive alignment failed for {virus_name} "
-                f"(minimap2={mm2_h_rc}).\n{err_tail}"
-            )
-
-        best_virus: dict[str, int] = {}
-        best_host: dict[str, int] = {}
-        for (qname, _mate), sc in best_virus_mate.items():
-            best_virus[qname] = best_virus.get(qname, 0) + sc
-        for (qname, _mate), sc in best_host_mate.items():
-            best_host[qname] = best_host.get(qname, 0) + sc
+        best_host = _stream_best_as(
+            ["minimap2", "-ax", "sr", "-t", threads, str(host_fasta), *stage2_inputs],
+            tmp / "mm2_host.err",
+            paired=is_pe,
+            all_qnames=all_qnames,
+            error_context=f"Stage-2 host competitive alignment failed for {virus_name} (minimap2",
+        )
 
         verdict_rows: list[dict[str, Any]] = []
         counts = {"virus_best": 0, "host_best": 0, "tie": 0, "unaligned": 0}
@@ -952,9 +949,9 @@ def run_bulk_competitive_evidence(
             depth_proc.stdout.close()
             depth_rc = depth_proc.wait()
         if depth_rc != 0:
-            err_tail = "\n".join(depth_err.read_text(errors="replace").splitlines()[-10:])
             raise BulkError(
-                f"Stage-2 depth calculation failed for {virus_name} (samtools depth={depth_rc}).\n{err_tail}"
+                f"Stage-2 depth calculation failed for {virus_name} "
+                f"(samtools depth={depth_rc}).\n{_stderr_tail(depth_err)}"
             )
 
         cov_rows: list[dict[str, Any]] = []
@@ -982,29 +979,22 @@ def run_bulk_competitive_evidence(
         virus_frac = round(counts["virus_best"] / assessed, 4) if assessed else 0.0
         host_frac = round(counts["host_best"] / assessed, 4) if assessed else 0.0
 
-        _write_tsv(
+        write_tsv(
             out_dir / "fragment_verdicts.tsv",
-            ["fragment_id", "virus_as", "host_as", "verdict"],
             verdict_rows,
+            ["fragment_id", "virus_as", "host_as", "verdict"],
+            extrasaction="ignore",
+            mkdir=True,
         )
-        _write_tsv(
+        write_tsv(
             out_dir / "coverage.tsv",
-            ["contig", "length_bp", "covered_bp", "breadth", "mean_depth"],
             cov_rows,
+            ["contig", "length_bp", "covered_bp", "breadth", "mean_depth"],
+            extrasaction="ignore",
+            mkdir=True,
         )
-        _write_tsv(
+        write_tsv(
             out_dir / "alignment_qc.tsv",
-            [
-                "virus_name",
-                "virus_best",
-                "host_best",
-                "tie",
-                "unaligned",
-                "virus_best_frac",
-                "host_best_frac",
-                "coverage_breadth",
-                "mean_depth",
-            ],
             [
                 {
                     "virus_name": virus_name,
@@ -1018,14 +1008,26 @@ def run_bulk_competitive_evidence(
                     "mean_depth": mean_depth,
                 }
             ],
+            [
+                "virus_name",
+                "virus_best",
+                "host_best",
+                "tie",
+                "unaligned",
+                "virus_best_frac",
+                "host_best_frac",
+                "coverage_breadth",
+                "mean_depth",
+            ],
+            extrasaction="ignore",
+            mkdir=True,
         )
 
         host_flag = assessed > 0 and host_frac >= 0.5
         low_breadth = total_len > 0 and breadth < 0.05
         low_fragments = counts["virus_best"] < DEFAULT_MIN_SUPPORTED_FRAGMENTS
-        _write_tsv(
+        write_tsv(
             out_dir / "interpretation_flags.tsv",
-            ["flag", "triggered", "value", "detail"],
             [
                 {
                     "flag": "host_homology",
@@ -1051,6 +1053,9 @@ def run_bulk_competitive_evidence(
                     ),
                 },
             ],
+            ["flag", "triggered", "value", "detail"],
+            extrasaction="ignore",
+            mkdir=True,
         )
 
         if host_flag:
@@ -1070,21 +1075,6 @@ def run_bulk_competitive_evidence(
             "evidence_mean_depth": mean_depth,
             "evidence_status": status,
         }
-
-
-def _write_tsv(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(
-            fh,
-            fieldnames=list(columns),
-            delimiter="\t",
-            extrasaction="ignore",
-            lineterminator="\n",
-        )
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
 
 
 def _write_report_html(
@@ -1306,10 +1296,7 @@ def run_bulk(options: BulkOptions) -> Path:
         input_paths.append(s.r1)
         if s.r2 is not None:
             input_paths.append(s.r2)
-    if output.is_symlink() and not output.exists():
-        raise BulkError(f"Output path is a dangling symlink: {output}")
-    if output.exists() and not output.is_dir():
-        raise BulkError(f"Output path exists and is not a directory: {output}")
+    _validate_output_path(output)
     try:
         acquire_run_lock(output)
     except RunSafetyError as exc:
@@ -1355,19 +1342,17 @@ def run_bulk(options: BulkOptions) -> Path:
         # ARM-6: write bulk run_manifest.json atomically BEFORE creating sample directories
         # so an early crash leaves a recognizable bulk run that --force can recover.
         start_utc = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        _write_json_atomic(
-            output / RUN_MANIFEST,
-            {
-                "schema_version": "1.0.0",
-                "viralscan_version": __version__,
-                "modality": "bulk",
-                "arm_status": "experimental",
-                "defaults_status": DEFAULTS_STATUS,
-                "created_utc": start_utc,
-                "options": manifest_options,
-                "samples": {},
-            },
-        )
+        manifest: dict[str, Any] = {
+            "schema_version": "1.0.0",
+            "viralscan_version": __version__,
+            "modality": "bulk",
+            "arm_status": "experimental",
+            "defaults_status": DEFAULTS_STATUS,
+            "created_utc": start_utc,
+            "options": manifest_options,
+            "samples": {},
+        }
+        write_json_atomic(output / RUN_MANIFEST, manifest, mkdir=True)
 
         accessions_by_virus: dict[str, set[str]] = defaultdict(set)
         for rec in identity_table.genes:
@@ -1428,39 +1413,33 @@ def run_bulk(options: BulkOptions) -> Path:
                     row.update(ev_metrics)
 
             identity_table.write_tsv(results_dir / TABLE_FILENAME)
-            _write_tsv(results_dir / "viral_summary.tsv", SUMMARY_COLUMNS, summary_rows)
-            _write_tsv(results_dir / "viral_summary_core.tsv", CORE_SUMMARY_COLUMNS, summary_rows)
-            _write_tsv(
-                results_dir / "viral_genes.tsv",
-                [
-                    "sample",
-                    "virus_name",
-                    "virus_key",
-                    "taxid",
-                    "gene_id",
-                    "accession",
-                    "est_counts",
-                    "tpm",
-                    "rpm",
-                ],
-                gene_rows,
+            write_tsv(
+                results_dir / "viral_summary.tsv",
+                summary_rows,
+                SUMMARY_COLUMNS,
+                extrasaction="ignore",
+                mkdir=True,
             )
-            _write_tsv(
+            write_tsv(
+                results_dir / "viral_summary_core.tsv",
+                summary_rows,
+                CORE_SUMMARY_COLUMNS,
+                extrasaction="ignore",
+                mkdir=True,
+            )
+            write_tsv(
+                results_dir / "viral_genes.tsv",
+                gene_rows,
+                GENE_COLUMNS,
+                extrasaction="ignore",
+                mkdir=True,
+            )
+            write_tsv(
                 results_dir / "sensitivity.tsv",
-                [
-                    "sample",
-                    "virus_name",
-                    "virus_key",
-                    "unit",
-                    "depth_fragments",
-                    "observed_fragments",
-                    "lod95_fragments",
-                    "lod95_rpm",
-                    "lod95_is_floor",
-                    "informative_negative",
-                    "detected",
-                ],
                 sensitivity_rows,
+                SENSITIVITY_COLUMNS,
+                extrasaction="ignore",
+                mkdir=True,
             )
             _write_summary_txt(
                 sample_dir / "summary.txt",
@@ -1509,23 +1488,22 @@ def run_bulk(options: BulkOptions) -> Path:
                 "n_detected_viruses": sum(1 for r in summary_rows if r["detected"]),
             }
 
-        _write_tsv(output / "combined_summary.tsv", SUMMARY_COLUMNS, all_combined_rows)
+        write_tsv(
+            output / "combined_summary.tsv",
+            all_combined_rows,
+            SUMMARY_COLUMNS,
+            extrasaction="ignore",
+            mkdir=True,
+        )
 
         now_utc = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        manifest = {
-            "schema_version": "1.0.0",
-            "viralscan_version": __version__,
-            "modality": "bulk",
-            "arm_status": "experimental",
-            "defaults_status": DEFAULTS_STATUS,
-            "created_utc": now_utc,
-            "options": manifest_options,
-            "samples": sample_manifests,
-        }
-        _write_json_atomic(output / RUN_MANIFEST, manifest)
-        _write_json_atomic(
+        manifest["created_utc"] = now_utc
+        manifest["samples"] = sample_manifests
+        write_json_atomic(output / RUN_MANIFEST, manifest, mkdir=True)
+        write_json_atomic(
             output / RUN_COMPLETE,
             {"completed_utc": now_utc, "modality": "bulk", "viralscan_version": __version__},
+            mkdir=True,
         )
         total_detected = sum(s["n_detected_viruses"] for s in sample_manifests.values())
         log.info(

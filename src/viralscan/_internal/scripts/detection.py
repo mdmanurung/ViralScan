@@ -39,8 +39,7 @@ from viralscan._internal.multimapping import (
 )
 from viralscan._internal.outputs import V3Outputs, result_files
 from viralscan._internal.run_context import RunContext
-from viralscan._internal.runconfig import RunConfig
-from viralscan._internal.scripts.cellcalling import COMPARABLE_CELL_MIN_UMI
+from viralscan._internal.scripts.cellcalling import COMPARABLE_CELL_MIN_UMI, CellCallingError
 from viralscan._internal.sensitivity import (
     SENSITIVITY_COLUMNS,
     CaptureScope,
@@ -1065,6 +1064,11 @@ def _ambient_context(
     return _AmbientContext(None, ambient, total_ambient, extra_called, totals)
 
 
+def _pct(num: int, den: int, *, zero_default: Optional[float] = None) -> Optional[float]:
+    """Rounded percentage ``num / den * 100``, or *zero_default* when ``den == 0``."""
+    return round(num / den * 100, 4) if den else zero_default
+
+
 def compute_stats(
     adata,
     found_genes,
@@ -1171,7 +1175,7 @@ def compute_stats(
             viral_umi_per_cell, infected_min_molecules
         )
         infected_cells = int(infected_mask.sum())
-        pct_infected = round(infected_cells / total_cells * 100, 4) if total_cells else 0.0
+        pct_infected = _pct(infected_cells, total_cells, zero_default=0.0)
         umi_per_10k = round(total_umi_raw / total_umi_all * 10_000, 4) if total_umi_all else 0.0
         denominator_note = ""
         if host_cells:
@@ -1189,7 +1193,7 @@ def compute_stats(
         # primary denominator. Empty droplets otherwise dilute pct_infected_barcodes.
         infected_called = int((infected_mask & called_mask).sum())
         # no called cell: the percentage is undefined, not 0 (a 0 reads as "none infected")
-        pct_infected_called = round(infected_called / n_called * 100, 4) if n_called else None
+        pct_infected_called = _pct(infected_called, n_called)
         # Called-cell gate (AUD-07): empty-droplet molecules are background, not evidence.
         called_umi = float(viral_umi_per_cell[called_mask].sum())
         background_umi = max(total_umi_raw - called_umi, 0.0)
@@ -1214,13 +1218,12 @@ def compute_stats(
         infected_comparable = (
             int((infected_mask & comparable).sum()) if comparable is not None else None
         )
-        if n_comparable is None or infected_comparable is None:
-            pct_infected_comparable = None
-        else:
-            # no comparable cell: the percentage is undefined, not 0 (a 0 reads as "none infected")
-            pct_infected_comparable = (
-                round(infected_comparable / n_comparable * 100, 4) if n_comparable else None
-            )
+        # no comparable cell: the percentage is undefined, not 0 (a 0 reads as "none infected")
+        pct_infected_comparable = (
+            None
+            if n_comparable is None or infected_comparable is None
+            else _pct(infected_comparable, n_comparable)
+        )
 
         # Accession breadth: fraction of the virus's *index* genes with >= 1
         # molecule in any cell. EVE artefacts concentrate on 1-2 loci; a genuine
@@ -1232,7 +1235,9 @@ def compute_stats(
         if in_matrix:
             index_counts = matrix_for_genes(adata, count_matrix, in_matrix)
             # Keep sparse (avoids multi-GB .toarray() densification on large matrices x anelloviruses).
-            n_acc_detected = int(np.asarray((index_counts > 0).sum(axis=0)).ravel().astype(bool).sum())
+            n_acc_detected = int(
+                np.asarray((index_counts > 0).sum(axis=0)).ravel().astype(bool).sum()
+            )
         n_acc_total = len(set(index_genes))
         accession_breadth = round(n_acc_detected / n_acc_total, 4) if n_acc_total else 0.0
         # Tier measure F (calibration.freeze_scope, Q135): index genes with >= 1 molecule over the
@@ -1592,9 +1597,7 @@ _CAPTURE_STATUS_BY_CONTROL = {
 }
 
 
-def _sensitivity_host_depth(
-    adata, called_mask=None, host_cells=None, viral_gene_ids=None
-) -> float:
+def _sensitivity_host_depth(adata, called_mask=None, host_cells=None, viral_gene_ids=None) -> float:
     """Quantified host molecules inside called cells for LOD95 (excludes empty droplets & viral UMIs).
 
     On two-step STARsolo runs (*host_cells* carrying ``host_totals``), sums STARsolo
@@ -1603,37 +1606,33 @@ def _sensitivity_host_depth(
     rather than the ~5% unmapped residue). On single-step runs without role columns
     (e.g. ``--no-multimapping``), uses *viral_gene_ids* to separate host columns.
     """
+    host = _host_gene_mask(adata, viral_gene_ids=viral_gene_ids)
     if host_cells and host_cells.get("host_totals") is not None:
         host_totals = host_cells["host_totals"]
         called_set = {strip_gem_group(str(b)) for b in host_cells["called"]}
         star_host = sum(float(host_totals.get(b, 0.0)) for b in called_set)
-        residual_host = 0.0
-        host = _host_gene_mask(adata, viral_gene_ids=viral_gene_ids)
-        if host is not None and adata.n_obs > 0:
-            if called_mask is not None:
-                mask = np.asarray(called_mask, dtype=bool)
-            else:
-                mask = np.array(
-                    [strip_gem_group(str(b)) in called_set for b in adata.obs_names],
-                    dtype=bool,
-                )
-            if mask.any():
-                residual_host = float(_sum_axis(adata.X[mask][:, host], 1).sum())
+        if host is None or adata.n_obs == 0:
+            return star_host
+        mask = (
+            np.asarray(called_mask, dtype=bool)
+            if called_mask is not None
+            else np.array(
+                [strip_gem_group(str(b)) in called_set for b in adata.obs_names],
+                dtype=bool,
+            )
+        )
+        residual_host = float(_sum_axis(adata.X[mask][:, host], 1).sum()) if mask.any() else 0.0
         return star_host + residual_host
-    host = _host_gene_mask(adata, viral_gene_ids=viral_gene_ids)
-    if host is None:
-        if called_mask is not None:
-            mask = np.asarray(called_mask, dtype=bool)
-            if not mask.any():
-                return 0.0
-            return float(_sum_axis(adata.X[mask], 1).sum())
-        return float(_sum_axis(adata.X, 1).sum())
-    if called_mask is None:
-        return float(_sum_axis(adata.X[:, host], 1).sum())
-    mask = np.asarray(called_mask, dtype=bool)
-    if not mask.any():
-        return 0.0
-    return float(_sum_axis(adata.X[mask][:, host], 1).sum())
+
+    matrix = adata.X
+    if called_mask is not None:
+        mask = np.asarray(called_mask, dtype=bool)
+        if not mask.any():
+            return 0.0
+        matrix = matrix[mask]
+    if host is not None:
+        matrix = matrix[:, host]
+    return float(_sum_axis(matrix, 1).sum())
 
 
 def _depth_na_reason(adata, host_cells=None) -> Optional[str]:
@@ -2188,6 +2187,26 @@ def star_evidence(config, outputpath):
         return {r.pop("virus_name"): r for r in csv.DictReader(fh, delimiter="\t")}
 
 
+def _virus_fact_fields(
+    virus: str, facts: Mapping[str, Any], homology: Mapping[str, Mapping[str, Any]]
+) -> dict[str, Any]:
+    """Shared identity-fact and host-homology fields for a ``viral_summary.tsv`` row."""
+    fact = facts.get(virus)
+    return {
+        "role": fact.role if fact is not None else "",
+        "reference_risk_flags": "|".join(fact.reference_risk_flags) if fact is not None else "",
+        # From the identity table's risk_class; a virus the table does not
+        # describe falls back to the retired genus test (fails closed).
+        "eve_risk": fact.eve_risk if fact is not None else legacy_eve_risk(virus),
+        # Known low-complexity read-artefact risk (F-019/F-021); a label, not a filter.
+        "artifact_risk": fact.artifact_risk if fact is not None else legacy_artifact_risk(virus),
+        # REF-10: what the call may claim; screening_only for Anelloviridae.
+        "claim_scope": fact.claim_scope if fact is not None else legacy_claim_scope(virus),
+        # ANDET-02: genome-level host homology, measured at build time; no threshold.
+        **homology.get(virus, HOST_HOMOLOGY_NOT_MEASURED),
+    }
+
+
 def write_tsv_outputs(
     virus_stats,
     per_cell_df,
@@ -2222,10 +2241,6 @@ def write_tsv_outputs(
         summary_rows.append(
             {
                 "virus_name": virus,
-                "role": facts[virus].role if virus in facts else "",
-                "reference_risk_flags": (
-                    "|".join(facts[virus].reference_risk_flags) if virus in facts else ""
-                ),
                 "viral_molecules_total_est": s["viral_molecules_total_est"],
                 # Primary (called-cell) denominator — real, non-empty droplets.
                 "infected_called_cells": s.get("infected_called_cells", s["infected_barcodes"]),
@@ -2258,19 +2273,7 @@ def write_tsv_outputs(
                 "n_features_supported": s.get("n_features_supported", 0),
                 "n_index_genes": s.get("n_index_genes", 0),
                 "host_viral_ambig_fraction": s.get("host_viral_ambig_fraction"),
-                # From the identity table's risk_class; a virus the table does not
-                # describe falls back to the retired genus test (fails closed).
-                "eve_risk": facts[virus].eve_risk if virus in facts else legacy_eve_risk(virus),
-                # Known low-complexity read-artefact risk (F-019/F-021); a label, not a filter.
-                "artifact_risk": (
-                    facts[virus].artifact_risk if virus in facts else legacy_artifact_risk(virus)
-                ),
-                # REF-10: what the call may claim; screening_only for Anelloviridae.
-                "claim_scope": (
-                    facts[virus].claim_scope if virus in facts else legacy_claim_scope(virus)
-                ),
-                # ANDET-02: genome-level host homology, measured at build time; no threshold.
-                **homology.get(virus, HOST_HOMOLOGY_NOT_MEASURED),
+                **_virus_fact_fields(virus, facts, homology),
                 **{c: s.get(c) for c in AMBIENT_COLUMNS},
             }
         )
@@ -2303,20 +2306,9 @@ def write_tsv_outputs(
         "eve_risk",
         "artifact_risk",
         "claim_scope",
-        "host_homology_status",
-        "host_homology_max_identity",
-        "host_homology_max_query_coverage",
-        "host_homology_max_aligned_bases",
+        *HOST_HOMOLOGY_NOT_MEASURED,
         # M-03: descriptive ambient screen; never read by `detected` (AMBIENT_COLUMNS).
-        "ambient_viral_fraction",
-        "ambient_viral_fraction_ub95",
-        "n_ambient_barcodes_with_virus",
-        "soup_expected_cells_max",
-        "soup_expected_cells_ge2_max",
-        "soup_tail_p_cells",
-        "viral_depth_spearman",
-        "ambient_assessment",
-        "ambient_basis",
+        *AMBIENT_COLUMNS,
     ]
     if anello is not None:
         evidence, anello_names, status = anello
@@ -2325,17 +2317,7 @@ def write_tsv_outputs(
         )
         for row in summary_rows:
             if row["detection_source"] == "alignment_only":
-                v = str(row["virus_name"])
-                row["role"] = facts[v].role if v in facts else ""
-                row["reference_risk_flags"] = (
-                    "|".join(facts[v].reference_risk_flags) if v in facts else ""
-                )
-                row["eve_risk"] = facts[v].eve_risk if v in facts else legacy_eve_risk(v)
-                row["artifact_risk"] = (
-                    facts[v].artifact_risk if v in facts else legacy_artifact_risk(v)
-                )
-                row["claim_scope"] = facts[v].claim_scope if v in facts else legacy_claim_scope(v)
-                row.update(homology.get(v, HOST_HOMOLOGY_NOT_MEASURED))
+                row.update(_virus_fact_fields(str(row["virus_name"]), facts, homology))
         columns += list(anello_align.SUMMARY_COLUMNS)
     if star is not None:
         # Labels only (PLAN STAR-04): viruses STAR saw nothing for get 0; alignment-only rows stay blank.
@@ -2518,6 +2500,165 @@ def generate_html_report(
     log.info("HTML report written to %s", report_path)
 
 
+def _run_cell_calling(adata, config, outputpath):
+    """Label real cells (non-empty droplets) and write ``results/called_cells.tsv``.
+
+    Fail closed: cell calling sets the denominator for every reported viral rate, so a
+    failure must not silently fall back to all barcodes. Reporting over all barcodes is
+    available only by passing ``--cell-calling none``.
+    """
+    from viralscan._internal.outputs import intermediate_dir
+    from viralscan._internal.scripts.cellcalling import (
+        HostCellSets,
+        call_cells,
+        external_host_cells,
+        host_called_cells,
+        resolve_method,
+        solo_raw_dir,
+        write_called_cells,
+    )
+
+    counts_dir = str(intermediate_dir(config.output, "kb-python") / "counts_unfiltered")
+    # Two-step runs: the kb matrix has no host UMIs, so cells are called on the
+    # STARsolo host matrix and the denominators come from that set.
+    host_cells: Optional[HostCellSets] = None
+    try:
+        solo_dir = solo_raw_dir(config)
+        method = resolve_method(config)
+        if solo_dir is not None and method == "emptydrops":
+            host_cells = host_called_cells(config, solo_dir, COMPARABLE_CELL_MIN_UMI)
+            called_mask = _in_barcode_set(adata.obs_names, host_cells["called"])
+            if host_cells["called"] and not called_mask.any():
+                log.warning(
+                    "No barcode of the viral matrix is among the host called cells; every "
+                    "candidate will be reported as not detected. Check the barcode suffixes "
+                    "of the two matrices."
+                )
+        else:
+            called_mask = call_cells(adata, config, matrix_dir=counts_dir)
+            if config.host_index and method == "external":
+                host_cells = external_host_cells(config, COMPARABLE_CELL_MIN_UMI)
+        if host_cells:
+            os.makedirs(os.path.join(outputpath, "results"), exist_ok=True)
+            with open(os.path.join(outputpath, "results", "host_called_cells.tsv"), "w") as fh:
+                fh.write("barcode\n")
+                fh.writelines(f"{b}\n" for b in sorted(host_cells["called"]))
+    except CellCallingError:
+        raise
+    except Exception as exc:
+        raise CellCallingError(
+            f"cell calling failed: {exc}. Rerun with --cell-calling none to report "
+            "over all barcodes deliberately, or fix the caller inputs."
+        ) from exc
+    # Layer 2 scores this same set, so it is written out rather than re-derived
+    # (PLAN PROG-17).
+    write_called_cells(adata.obs_names, called_mask, outputpath)
+    return called_mask, host_cells, method
+
+
+def _write_summary_txt(
+    adata,
+    config,
+    found_genes,
+    group_by_virus,
+    virus_stats,
+    detected_names,
+    candidate_only,
+    detection_matrix,
+    called_mask,
+    host_cells,
+    cell_calling_method,
+    sens,
+) -> None:
+    """Write legacy-compatible + v3 ``summary.txt`` and ``results/found_genes.txt``.
+
+    detection is the sole writer of summary.txt. Headline totals are recomputed here
+    rather than passed forward from multimap, keeping them consistent after
+    ``rerun-multimap`` swaps the selected layer without re-running multimap (SW-04).
+    """
+    headline = _headline_totals(
+        adata,
+        {v: group_by_virus[v] for v in detected_names if v in group_by_virus},
+        detection_matrix,
+        infected_min_molecules=config.infected_min_molecules,
+        called_mask=called_mask,
+    )
+    n_called_cells = len(host_cells["called"]) if host_cells else int(called_mask.sum())
+    found_genes_sorted = dict(sorted(found_genes.items()))
+    gene_to_virus: dict[str, str] = {}
+    for virus_key, genes in group_by_virus.items():
+        for gene_id in genes:
+            gene_to_virus.setdefault(gene_id, virus_key)
+    total_viral_genes = 0
+    counts_per_virus: dict[Optional[str], Any] = {}
+    found_genes_out = Path(config.output) / "results" / "found_genes.txt"
+    found_genes_out.parent.mkdir(parents=True, exist_ok=True)
+    with (
+        open(Path(config.output) / "summary.txt", "w") as summary,
+        open(found_genes_out, "w") as found_genes_file,
+    ):
+        # First block: evonk's ViralScan 2.2.0 summary.txt, same wording and order, so
+        # parsers written for the original keep working. The v3 block follows it.
+        if len(found_genes_sorted) > 0:
+            summary.write("Found viral Gene IDs including the count:\n")
+            summary.write("Gene ID; Gene Count\n")
+            for g in found_genes_sorted:
+                key = gene_to_virus.get(g)
+                counts_per_virus[key] = counts_per_virus.get(key, 0) + found_genes_sorted[g]
+                write_to_file = f"{g};{found_genes_sorted[g]}\n"
+                total_viral_genes += found_genes_sorted[g]
+                summary.write(write_to_file)
+                found_genes_file.write(write_to_file)
+            # Detected viruses only: a candidate-only virus has not met the called-cell
+            # gate, so "has a viral load" would overstate it (listed in the v3 block).
+            for virus_name in detected_names:
+                summary.write(
+                    f"\n{virus_name} has a viral load of: {counts_per_virus.get(virus_name, 0)} UMIs."
+                )
+            summary.write(f"\n\nTotal amount of viral load found: {total_viral_genes}")
+            summary.write(f"\n\nOfficial name of viral load detected: {','.join(detected_names)}")
+        else:
+            summary.write("No viral gene IDs found in this sample for the viruses in the index.\n")
+        summary.write(
+            "\nIf you want to see the cell gene matrix, go to the kb-python/counts_unfiltered/ folder and look for the cells_x_genes.mtx file.\n"
+        )
+        detect_cells(adata, found_genes, summary, viral_count_matrix=detection_matrix)
+        # v3 block: what the original format cannot say without overstating.
+        summary.write(
+            "\n--- ViralScan v3 ---\n"
+            "Headline totals cover detected viruses only (called-cell gate met); candidate-only "
+            "viruses are listed below.\n"
+            f"Viral molecules in unique-count matrix: {headline['unique']}\n"
+            f"Total viral molecules (selected method): {headline['selected']}\n"
+            f"Cells with viral reads: {headline['cells_with_virus_called']}/{n_called_cells} "
+            f"called cells ({headline['cells_with_virus']}/{headline['n_cells']} "
+            + ("host-filtered barcodes" if host_cells else "all barcodes, empty droplets included")
+            + "), cells holding at least "
+            f"{config.infected_min_molecules:g} molecules of a detected virus\n"
+        )
+        em_note = em_nonconvergence_note(adata.uns.get("multimap_diagnostics"))
+        if em_note:
+            summary.write(f"Warning: {em_note}\n")
+        if len(found_genes_sorted) > 0:
+            summary.write(
+                "Gene counts above cover all barcodes, empty droplets included, and list "
+                "candidate viral genes as well as detected ones.\n"
+            )
+            for virus_name, stats in virus_stats.items():
+                summary.write("\n" + _virus_summary_line(virus_name, stats))
+            summary.write("\n\n" + _gate_note(config, cell_calling_method, candidate_only))
+            if not detected_names:
+                # Candidates only: the negative is a sampling statement, as when nothing is found.
+                summary.write("\n" + sens.interpretation + "\n" + sens.control_line)
+        else:
+            # A zero is only interpretable next to the limit that produced it.
+            # Without this line "no virus found" reads as an absence, which is
+            # exactly the inference the depth and capture terms do not support.
+            # Same text as report.html: both come from the records.
+            summary.write(sens.interpretation + "\n")
+            summary.write(sens.control_line + "\n")
+
+
 def main(config, kb, viral_accessions_file):
     (
         adata,
@@ -2538,59 +2679,7 @@ def main(config, kb, viral_accessions_file):
     group_by_virus, detected_viral_genes = histogram(
         adata, found_genes, identity, outputpath, config, viral_count_matrix=detection_matrix
     )
-    # Cell-calling: label real (non-empty-droplet) barcodes so viral rates are
-    # reported over called cells, not over all barcodes (which are mostly empty).
-    # Prefers an external list (CellRanger/STARsolo cells); else emptyDrops/knee.
-    # Fail closed. Cell calling sets the denominator for every reported viral
-    # rate, so a failure that fell back to all barcodes would not lose a number,
-    # it would silently change what the number means. Reporting over all
-    # barcodes is available, but only by asking for it: --cell-calling none.
-    from viralscan._internal.outputs import intermediate_dir
-    from viralscan._internal.scripts.cellcalling import (
-        CellCallingError,
-        HostCellSets,
-        call_cells,
-        external_host_cells,
-        host_called_cells,
-        resolve_method,
-        solo_raw_dir,
-        write_called_cells,
-    )
-
-    counts_dir = str(intermediate_dir(config.output, "kb-python") / "counts_unfiltered")
-    # Two-step runs: the kb matrix has no host UMIs, so cells are called on the
-    # STARsolo host matrix and the denominators come from that set.
-    host_cells: Optional[HostCellSets] = None
-    try:
-        solo_dir = solo_raw_dir(config)
-        if solo_dir is not None and resolve_method(config) == "emptydrops":
-            host_cells = host_called_cells(config, solo_dir, COMPARABLE_CELL_MIN_UMI)
-            called_mask = _in_barcode_set(adata.obs_names, host_cells["called"])
-            if host_cells["called"] and not called_mask.any():
-                log.warning(
-                    "No barcode of the viral matrix is among the host called cells; every "
-                    "candidate will be reported as not detected. Check the barcode suffixes "
-                    "of the two matrices."
-                )
-        else:
-            called_mask = call_cells(adata, config, matrix_dir=counts_dir)
-            if config.host_index and resolve_method(config) == "external":
-                host_cells = external_host_cells(config, COMPARABLE_CELL_MIN_UMI)
-        if host_cells:
-            os.makedirs(os.path.join(outputpath, "results"), exist_ok=True)
-            with open(os.path.join(outputpath, "results", "host_called_cells.tsv"), "w") as fh:
-                fh.write("barcode\n")
-                fh.writelines(f"{b}\n" for b in sorted(host_cells["called"]))
-    except CellCallingError:
-        raise
-    except Exception as exc:
-        raise CellCallingError(
-            f"cell calling failed: {exc}. Rerun with --cell-calling none to report "
-            "over all barcodes deliberately, or fix the caller inputs."
-        ) from exc
-    # Layer 2 scores this same set, so it is written out rather than re-derived
-    # (PLAN PROG-17).
-    write_called_cells(adata.obs_names, called_mask, outputpath)
+    called_mask, host_cells, cell_calling_method = _run_cell_calling(adata, config, outputpath)
 
     # Compute normalized statistics (PR 11 A1/A3) over both denominators before
     # super-expressor calling so empty-droplet ambient bounds flow into super_expressor().
@@ -2606,7 +2695,7 @@ def main(config, kb, viral_accessions_file):
         infected_min_molecules=config.infected_min_molecules,
         detection_threshold=config.detection_threshold,
         detection_min_cells=config.detection_min_cells,
-        cell_calling_method=resolve_method(config),
+        cell_calling_method=cell_calling_method,
         ambient_max_molecules=float(config.emptydrops_lower),
     )
 
@@ -2780,91 +2869,20 @@ def main(config, kb, viral_accessions_file):
     if should_write_multimap_evidence(config):
         write_multimap_evidence(multimap_evidence_df, outputpath)
 
-    # Writing results to the legacy summary file (kept for backward-compat).
-    #
-    # detection is the sole writer of summary.txt. multimap.py used to open the
-    # same path with mode "w" and write the three totals below, but it runs
-    # earlier in the DAG, so this truncation destroyed them on every run and they
-    # were never published. They are recomputed here instead of being passed
-    # forward, which also keeps them correct after `rerun-multimap` swaps the
-    # selected layer without re-running multimap (SW-04).
-    headline = _headline_totals(
+    _write_summary_txt(
         adata,
-        {v: group_by_virus[v] for v in detected_names if v in group_by_virus},
+        config,
+        found_genes,
+        group_by_virus,
+        virus_stats,
+        detected_names,
+        candidate_only,
         detection_matrix,
-        infected_min_molecules=config.infected_min_molecules,
-        called_mask=called_mask,
+        called_mask,
+        host_cells,
+        cell_calling_method,
+        sens,
     )
-    n_called_cells = len(host_cells["called"]) if host_cells else int(called_mask.sum())
-    found_genes_sorted = dict(sorted(found_genes.items()))
-    total_viral_genes = 0
-    counts_per_virus: dict = {}
-    found_genes_out = Path(config.output) / "results" / "found_genes.txt"
-    found_genes_out.parent.mkdir(parents=True, exist_ok=True)
-    with (
-        open(Path(config.output) / "summary.txt", "w") as summary,
-        open(found_genes_out, "w") as found_genes_file,
-    ):
-        # First block: evonk's ViralScan 2.2.0 summary.txt, same wording and order, so
-        # parsers written for the original keep working. The v3 block follows it.
-        if len(found_genes_sorted) > 0:
-            summary.write("Found viral Gene IDs including the count:\n")
-            summary.write("Gene ID; Gene Count\n")
-            for g in found_genes_sorted:
-                key = next((k for k, v in group_by_virus.items() if g in v), None)
-                counts_per_virus[key] = counts_per_virus.get(key, 0) + found_genes_sorted[g]
-                write_to_file = f"{g};{found_genes_sorted[g]}\n"
-                total_viral_genes += found_genes_sorted[g]
-                summary.write(write_to_file)
-                found_genes_file.write(write_to_file)
-            # Detected viruses only: a candidate-only virus has not met the called-cell
-            # gate, so "has a viral load" would overstate it (listed in the v3 block).
-            for virus_name in detected_names:
-                summary.write(
-                    f"\n{virus_name} has a viral load of: {counts_per_virus.get(virus_name, 0)} UMIs."
-                )
-            summary.write(f"\n\nTotal amount of viral load found: {total_viral_genes}")
-            summary.write(f"\n\nOfficial name of viral load detected: {','.join(detected_names)}")
-        else:
-            summary.write("No viral gene IDs found in this sample for the viruses in the index.\n")
-        summary.write(
-            f"\nIf you want to see the cell gene matrix, go to the kb-python/counts_unfiltered/ folder and look for the cells_x_genes.mtx file.\n"
-        )
-        detect_cells(adata, found_genes, summary, viral_count_matrix=detection_matrix)
-        # v3 block: what the original format cannot say without overstating.
-        summary.write(
-            "\n--- ViralScan v3 ---\n"
-            "Headline totals cover detected viruses only (called-cell gate met); candidate-only "
-            "viruses are listed below.\n"
-            f"Viral molecules in unique-count matrix: {headline['unique']}\n"
-            f"Total viral molecules (selected method): {headline['selected']}\n"
-            f"Cells with viral reads: {headline['cells_with_virus_called']}/{n_called_cells} "
-            f"called cells ({headline['cells_with_virus']}/{headline['n_cells']} "
-            + ("host-filtered barcodes" if host_cells else "all barcodes, empty droplets included")
-            + "), cells holding at least "
-            f"{config.infected_min_molecules:g} molecules of a detected virus\n"
-        )
-        em_note = em_nonconvergence_note(adata.uns.get("multimap_diagnostics"))
-        if em_note:
-            summary.write(f"Warning: {em_note}\n")
-        if len(found_genes_sorted) > 0:
-            summary.write(
-                "Gene counts above cover all barcodes, empty droplets included, and list "
-                "candidate viral genes as well as detected ones.\n"
-            )
-            for virus_name, stats in virus_stats.items():
-                summary.write("\n" + _virus_summary_line(virus_name, stats))
-            summary.write("\n\n" + _gate_note(config, resolve_method(config), candidate_only))
-            if not detected_names:
-                # Candidates only: the negative is a sampling statement, as when nothing is found.
-                summary.write("\n" + sens.interpretation + "\n" + sens.control_line)
-        else:
-            # A zero is only interpretable next to the limit that produced it.
-            # Without this line "no virus found" reads as an absence, which is
-            # exactly the inference the depth and capture terms do not support.
-            # Same text as report.html: both come from the records.
-            summary.write(sens.interpretation + "\n")
-            summary.write(sens.control_line + "\n")
 
     # Generate HTML report (PR 11 A2)
     generate_html_report(

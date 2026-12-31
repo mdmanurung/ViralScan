@@ -115,10 +115,33 @@ _RERUN_HR_WHY = (
     "host-response tuning flags live on `viralscan rerun hostresponse` (`viralscan run --host-h5ad` "
     "runs with calibrated defaults)."
 )
+_REMOVED_PROGRAM_FLAGS = (
+    "--program-latent-min-breadth",
+    "--programme-latent-min-breadth",
+    "--program-min-molecules",
+    "--programme-min-molecules",
+    "--programme-min-umi",
+    "--program-productive-min-molecules",
+    "--programme-productive-min-molecules",
+    "--program-mixed-veto-alpha",
+    "--programme-mixed-veto-alpha",
+)
+_REMOVED_MULTIMAP_EM_FLAGS = (
+    "--multimap-em-max-iter",
+    "--multimap-em-tol",
+    "--multimap-af-small-thresh",
+    "--multimap-af-resolution",
+)
+
+
+def _removed_group(reason: str, *flags: str) -> dict[str, str]:
+    """Map every removed flag in *flags* to the same removal *reason*."""
+    return dict.fromkeys(flags, reason)
+
+
 REMOVED_NO_EFFECT = {
     "run": {
-        "--f1": _F1_WHY,
-        "-f1": _F1_WHY,
+        **_removed_group(_F1_WHY, "--f1", "-f1"),
         "--se-threshold": (
             "it never changed a call or a count. It only drew the cut-off line of the "
             "exploratory high-burden plot, which is now fixed at 10 molecules. Drop the flag."
@@ -127,137 +150,105 @@ REMOVED_NO_EFFECT = {
             "its only accepted value was 'selected-method', which is the v3 count contract. "
             "Drop the flag."
         ),
-        "--reference-host-species": _FIXED_DEFAULT_WHY,
-        "--require-chemistry-sanity": _FIXED_DEFAULT_WHY,
-        "--anellovirus-gene-ids": _FIXED_DEFAULT_WHY,
-        "--no-anellovirus-gene-ids": _FIXED_DEFAULT_WHY,
-        "--program-latent-min-breadth": _FIXED_DEFAULT_WHY,
-        "--programme-latent-min-breadth": _FIXED_DEFAULT_WHY,
-        "--program-min-molecules": _FIXED_DEFAULT_WHY,
-        "--programme-min-molecules": _FIXED_DEFAULT_WHY,
-        "--programme-min-umi": _FIXED_DEFAULT_WHY,
-        "--program-productive-min-molecules": _FIXED_DEFAULT_WHY,
-        "--programme-productive-min-molecules": _FIXED_DEFAULT_WHY,
-        "--program-mixed-veto-alpha": _FIXED_DEFAULT_WHY,
-        "--programme-mixed-veto-alpha": _FIXED_DEFAULT_WHY,
-        "--hvg-min-mean": _FIXED_DEFAULT_WHY,
-        "--hvg-max-mean": _FIXED_DEFAULT_WHY,
-        "--hvg-min-disp": _FIXED_DEFAULT_WHY,
-        "--umap-n-neighbors": _FIXED_DEFAULT_WHY,
-        "--emptydrops-niters": _FIXED_DEFAULT_WHY,
-        "--emptydrops-lower": _FIXED_DEFAULT_WHY,
-        "--knee-min-umi": _FIXED_DEFAULT_WHY,
-        "--cell-caller-rscript": _FIXED_DEFAULT_WHY,
-        "--multimap-pseudocount": _FIXED_DEFAULT_WHY,
-        "--multimap-em-max-iter": _FIXED_DEFAULT_WHY,
-        "--multimap-em-tol": _FIXED_DEFAULT_WHY,
-        "--multimap-af-small-thresh": _FIXED_DEFAULT_WHY,
-        "--multimap-af-resolution": _FIXED_DEFAULT_WHY,
-        "--host-filter-star-params": _FIXED_DEFAULT_WHY,
-        "--hostresponse-cv": _RERUN_HR_WHY,
-        "--hostresponse-groups": _RERUN_HR_WHY,
-        "--hostresponse-cv-folds": _RERUN_HR_WHY,
-        "--hostresponse-cell-type-column": _RERUN_HR_WHY,
-        "--hostresponse-cell-types": _RERUN_HR_WHY,
-        "--hostresponse-panel-in-fold": _RERUN_HR_WHY,
-        "--no-hostresponse-panel-in-fold": _RERUN_HR_WHY,
-        "--hostresponse-permutations": _RERUN_HR_WHY,
-        "--hostresponse-permutation-unit": _RERUN_HR_WHY,
-        "--hostresponse-permutation-block": _RERUN_HR_WHY,
-        "--hostresponse-min-negative-cells": _RERUN_HR_WHY,
-        "--hostresponse-min-groups": _RERUN_HR_WHY,
-        "--hostresponse-n-seeds": _RERUN_HR_WHY,
-        "--hostresponse-n-stab-iter": _RERUN_HR_WHY,
-        "--hostresponse-min-molecules": _RERUN_HR_WHY,
-        "--hostresponse-min-umi": _RERUN_HR_WHY,
-        "--hostresponse-use-hvg": _RERUN_HR_WHY,
-        "--no-hostresponse-use-hvg": _RERUN_HR_WHY,
-        "--hostresponse-stab-min-prob": _RERUN_HR_WHY,
-        "--hostresponse-top-n-genes": _RERUN_HR_WHY,
-        "--hostresponse-label": _RERUN_HR_WHY,
-        "--hostresponse-depth-match": _RERUN_HR_WHY,
-        "--no-hostresponse-depth-match": _RERUN_HR_WHY,
-        "--hostresponse-mito-control": _RERUN_HR_WHY,
-        "--no-hostresponse-mito-control": _RERUN_HR_WHY,
-        "--hostresponse-control-mito": _RERUN_HR_WHY,
-        "--no-hostresponse-control-mito": _RERUN_HR_WHY,
-        "--hostresponse-differential": _RERUN_HR_WHY,
-        "--enrichment": _RERUN_HR_WHY,
-        "--enrichment-db": _RERUN_HR_WHY,
+        **_removed_group(
+            _FIXED_DEFAULT_WHY,
+            "--reference-host-species",
+            "--require-chemistry-sanity",
+            "--anellovirus-gene-ids",
+            "--no-anellovirus-gene-ids",
+            *_REMOVED_PROGRAM_FLAGS,
+            "--hvg-min-mean",
+            "--hvg-max-mean",
+            "--hvg-min-disp",
+            "--umap-n-neighbors",
+            "--emptydrops-niters",
+            "--emptydrops-lower",
+            "--knee-min-umi",
+            "--cell-caller-rscript",
+            "--multimap-pseudocount",
+            *_REMOVED_MULTIMAP_EM_FLAGS,
+            "--host-filter-star-params",
+        ),
+        **_removed_group(
+            _RERUN_HR_WHY,
+            "--hostresponse-cv",
+            "--hostresponse-groups",
+            "--hostresponse-cv-folds",
+            "--hostresponse-cell-type-column",
+            "--hostresponse-cell-types",
+            "--hostresponse-panel-in-fold",
+            "--no-hostresponse-panel-in-fold",
+            "--hostresponse-permutations",
+            "--hostresponse-permutation-unit",
+            "--hostresponse-permutation-block",
+            "--hostresponse-min-negative-cells",
+            "--hostresponse-min-groups",
+            "--hostresponse-n-seeds",
+            "--hostresponse-n-stab-iter",
+            "--hostresponse-min-molecules",
+            "--hostresponse-min-umi",
+            "--hostresponse-use-hvg",
+            "--no-hostresponse-use-hvg",
+            "--hostresponse-stab-min-prob",
+            "--hostresponse-top-n-genes",
+            "--hostresponse-label",
+            "--hostresponse-depth-match",
+            "--no-hostresponse-depth-match",
+            "--hostresponse-mito-control",
+            "--no-hostresponse-mito-control",
+            "--hostresponse-control-mito",
+            "--no-hostresponse-control-mito",
+            "--hostresponse-differential",
+            "--enrichment",
+            "--enrichment-db",
+        ),
     },
-    "hostresponse": {
-        "--n-seeds": _FIXED_DEFAULT_WHY,
-        "--n-stab-iter": _FIXED_DEFAULT_WHY,
-        "--use-hvg": _FIXED_DEFAULT_WHY,
-        "--no-use-hvg": _FIXED_DEFAULT_WHY,
-        "--stab-min-prob": _FIXED_DEFAULT_WHY,
-        "--top-n-genes": _FIXED_DEFAULT_WHY,
-        "--mito-control": _FIXED_DEFAULT_WHY,
-        "--no-mito-control": _FIXED_DEFAULT_WHY,
-        "--gene-symbols": _FIXED_DEFAULT_WHY,
-        "--enrichment-db": _FIXED_DEFAULT_WHY,
-        "--min-negative-cells": _FIXED_DEFAULT_WHY,
-        "--min-groups": _FIXED_DEFAULT_WHY,
-    },
-    "bulk": {
-        "--fragment-length": _FIXED_DEFAULT_WHY,
-        "--fragment-sd": _FIXED_DEFAULT_WHY,
-        "--evidence-max-viruses": _FIXED_DEFAULT_WHY,
-    },
-    "rerun-multimap": {
-        "--multimap-em-max-iter": _FIXED_DEFAULT_WHY,
-        "--multimap-em-tol": _FIXED_DEFAULT_WHY,
-        "--multimap-af-small-thresh": _FIXED_DEFAULT_WHY,
-        "--multimap-af-resolution": _FIXED_DEFAULT_WHY,
-    },
-    "rerun-programs": {
-        "--program-latent-min-breadth": _FIXED_DEFAULT_WHY,
-        "--programme-latent-min-breadth": _FIXED_DEFAULT_WHY,
-        "--program-min-molecules": _FIXED_DEFAULT_WHY,
-        "--programme-min-molecules": _FIXED_DEFAULT_WHY,
-        "--programme-min-umi": _FIXED_DEFAULT_WHY,
-        "--program-productive-min-molecules": _FIXED_DEFAULT_WHY,
-        "--programme-productive-min-molecules": _FIXED_DEFAULT_WHY,
-        "--program-mixed-veto-alpha": _FIXED_DEFAULT_WHY,
-        "--programme-mixed-veto-alpha": _FIXED_DEFAULT_WHY,
-    },
-    "evidence": {
-        "--blast-tie-delta": _FIXED_DEFAULT_WHY,
-        "--dedup": _FIXED_DEFAULT_WHY,
-        "--bin-size": _FIXED_DEFAULT_WHY,
-        "--sampling-seed": _FIXED_DEFAULT_WHY,
-    },
-    "evidence-plot": {
-        "--layer": _FIXED_DEFAULT_WHY,
-        "--max-lanes": _FIXED_DEFAULT_WHY,
-    },
-    "build-ref": {
-        "--profile": _FIXED_DEFAULT_WHY,
-        "--cluster": _FIXED_DEFAULT_WHY,
-    },
-    "star-index": {
-        "--ram-bytes": _FIXED_DEFAULT_WHY,
-        "--prepare-only": _FIXED_DEFAULT_WHY,
-    },
-    "translated-index": {
-        "--palmdb-adapter-filter": _FIXED_DEFAULT_WHY,
-        "--no-palmdb-adapter-filter": _FIXED_DEFAULT_WHY,
-    },
-    "discover": {
-        "--host-filter-star-params": _FIXED_DEFAULT_WHY,
-        "--confidence": _FIXED_DEFAULT_WHY,
-        "--minimum-hit-groups": _FIXED_DEFAULT_WHY,
-        "--polya-trim": _FIXED_DEFAULT_WHY,
-        "--no-polya-trim": _FIXED_DEFAULT_WHY,
-    },
-    "check-whitelist": {
-        "--min-match-rate": _FIXED_DEFAULT_WHY,
-        "--n-sample": _FIXED_DEFAULT_WHY,
-    },
-    "fetch-sra": {
-        "--max-sra-gb": _FIXED_DEFAULT_WHY,
-        "--tmp-dir": _FIXED_DEFAULT_WHY,
-    },
+    "hostresponse": _removed_group(
+        _FIXED_DEFAULT_WHY,
+        "--n-seeds",
+        "--n-stab-iter",
+        "--use-hvg",
+        "--no-use-hvg",
+        "--stab-min-prob",
+        "--top-n-genes",
+        "--mito-control",
+        "--no-mito-control",
+        "--gene-symbols",
+        "--enrichment-db",
+        "--min-negative-cells",
+        "--min-groups",
+    ),
+    "bulk": _removed_group(
+        _FIXED_DEFAULT_WHY,
+        "--fragment-length",
+        "--fragment-sd",
+        "--evidence-max-viruses",
+    ),
+    "rerun-multimap": _removed_group(_FIXED_DEFAULT_WHY, *_REMOVED_MULTIMAP_EM_FLAGS),
+    "rerun-programs": _removed_group(_FIXED_DEFAULT_WHY, *_REMOVED_PROGRAM_FLAGS),
+    "evidence": _removed_group(
+        _FIXED_DEFAULT_WHY,
+        "--blast-tie-delta",
+        "--dedup",
+        "--bin-size",
+        "--sampling-seed",
+    ),
+    "evidence-plot": _removed_group(_FIXED_DEFAULT_WHY, "--layer", "--max-lanes"),
+    "build-ref": _removed_group(_FIXED_DEFAULT_WHY, "--profile", "--cluster"),
+    "star-index": _removed_group(_FIXED_DEFAULT_WHY, "--ram-bytes", "--prepare-only"),
+    "translated-index": _removed_group(
+        _FIXED_DEFAULT_WHY, "--palmdb-adapter-filter", "--no-palmdb-adapter-filter"
+    ),
+    "discover": _removed_group(
+        _FIXED_DEFAULT_WHY,
+        "--host-filter-star-params",
+        "--confidence",
+        "--minimum-hit-groups",
+        "--polya-trim",
+        "--no-polya-trim",
+    ),
+    "check-whitelist": _removed_group(_FIXED_DEFAULT_WHY, "--min-match-rate", "--n-sample"),
+    "fetch-sra": _removed_group(_FIXED_DEFAULT_WHY, "--max-sra-gb", "--tmp-dir"),
 }
 # Option values removed the same way: subcommand -> {(option, value): why}.
 REMOVED_VALUES = {
@@ -307,6 +298,33 @@ def _multimap_method(value: str) -> str:
 
 
 _MULTIMAP_METHOD_METAVAR = "{" + ",".join(MULTIMAP_METHOD_ALIASES) + "}"
+
+
+_MIXED_VETO_HELP = (
+    "How a latent molecule turns a productive cell into mixed: catalogue (each "
+    "virus's shipped rule in gene_program_vetoes.tsv: betabinomial for HHV-8/KSHV, "
+    "any otherwise), any (one latent-veto "
+    "molecule), or betabinomial (only when the latent load is improbably high for a "
+    "lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). "
+)
+
+
+def _add_posthoc_run_sample_args(parser: Any, *, run_dir_metavar: str | None = None) -> None:
+    """Register the shared ``--run-dir`` and ``--sample`` flags for post-hoc subcommands."""
+    parser.add_argument(
+        "--run-dir",
+        required=True,
+        metavar=run_dir_metavar,
+        help=(
+            "Completed run root (holds run_manifest.json). A sample directory still works "
+            "but is deprecated: use --run-dir RUN --sample NAME."
+        ),
+    )
+    parser.add_argument(
+        "--sample",
+        default=None,
+        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
+    )
 
 
 def _add_force_arg(parser: Any) -> None:
@@ -794,16 +812,7 @@ def _build_evidence_parser(subparsers: Any) -> None:
         action="store_true",
         help="Review all Anelloviridae candidates, including below-gate and STAR-only rows; write evidence_review.tsv under the output directory.",
     )
-    p.add_argument(
-        "--run-dir",
-        required=True,
-        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME.",
-    )
-    p.add_argument(
-        "--sample",
-        default=None,
-        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
-    )
+    _add_posthoc_run_sample_args(p)
     p.add_argument(
         "--output",
         "-o",
@@ -1171,17 +1180,7 @@ def _build_host_loss_parser(subparsers: Any) -> None:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument(
-        "--run-dir",
-        required=True,
-        metavar="DIR",
-        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME.",
-    )
-    p.add_argument(
-        "--sample",
-        default=None,
-        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
-    )
+    _add_posthoc_run_sample_args(p, run_dir_metavar="DIR")
     p.add_argument(
         "--truth", required=True, metavar="TSV", help="read_id, label[, molecule_id] table."
     )
@@ -1268,17 +1267,7 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
             "command can repair."
         ),
     )
-    p.add_argument(
-        "--run-dir",
-        required=True,
-        metavar="DIR",
-        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME.",
-    )
-    p.add_argument(
-        "--sample",
-        default=None,
-        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
-    )
+    _add_posthoc_run_sample_args(p, run_dir_metavar="DIR")
     p.add_argument(
         "--output",
         "-o",
@@ -1304,12 +1293,7 @@ def _build_rerun_programs_parser(subparsers: Any) -> None:
         choices=["catalogue", "any", "betabinomial"],
         default=None,
         help=(
-            "How a latent molecule turns a productive cell into mixed: catalogue (each "
-            "virus's shipped rule in gene_program_vetoes.tsv: betabinomial for HHV-8/KSHV, "
-            "any otherwise), any (one latent-veto "
-            "molecule), or betabinomial (only when the latent load is improbably high for a "
-            "lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). "
-            "Default: the run's own config "
+            f"{_MIXED_VETO_HELP}Default: the run's own config "
             f"({DEFAULTS['programme_mixed_veto']} if it set none)."
         ),
     )
@@ -1492,16 +1476,7 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument(
-        "--run-dir",
-        required=True,
-        help="Completed run root (holds run_manifest.json). A sample directory still works but is deprecated: use --run-dir RUN --sample NAME.",
-    )
-    p.add_argument(
-        "--sample",
-        default=None,
-        help="Sample subdirectory of --run-dir; needed only when the run has several samples.",
-    )
+    _add_posthoc_run_sample_args(p)
     p.add_argument(
         "--output",
         "-o",
@@ -1564,16 +1539,21 @@ def _build_hostresponse_parser(subparsers: Any) -> None:
     _add_hostresponse_evaluation_args(p)
     p.set_defaults(
         _subcommand="hostresponse",
-        n_seeds=None,
-        n_stab_iter=None,
+        **dict.fromkeys(
+            (
+                "n_seeds",
+                "n_stab_iter",
+                "stab_min_prob",
+                "top_n_genes",
+                "enrichment_db",
+                "min_negative_cells",
+                "min_groups",
+            ),
+            None,
+        ),
         use_hvg=True,
-        stab_min_prob=None,
-        top_n_genes=None,
         mito_control=True,
         gene_symbols=False,
-        enrichment_db=None,
-        min_negative_cells=None,
-        min_groups=None,
     )
 
 
@@ -1967,6 +1947,53 @@ class _HelpAllAction(argparse._HelpAction):
         parser.exit()
 
 
+_RUN_DEFAULTS_KEYS = (
+    "se_threshold",
+    "multimap_primary_call",
+    "anellovirus_gene_ids",
+    "programme_latent_min_breadth",
+    "programme_min_umi",
+    "programme_productive_min_molecules",
+    "hvg_min_mean",
+    "hvg_max_mean",
+    "hvg_min_disp",
+    "umap_n_neighbors",
+    "emptydrops_niters",
+    "emptydrops_lower",
+    "knee_min_umi",
+    "cell_caller_rscript",
+    "multimap_pseudocount",
+    "multimap_em_max_iter",
+    "multimap_em_tol",
+    "hostresponse_depth_match",
+)
+_RUN_NONE_DEFAULTS_KEYS = (
+    "reference_host_species",
+    "programme_mixed_veto_alpha",
+    "multimap_af_small_thresh",
+    "multimap_af_resolution",
+    "host_filter_star_params",
+    "hostresponse_cv",
+    "hostresponse_groups",
+    "hostresponse_cv_folds",
+    "hostresponse_cell_type_column",
+    "hostresponse_cell_types",
+    "hostresponse_panel_in_fold",
+    "hostresponse_permutations",
+    "hostresponse_permutation_unit",
+    "hostresponse_permutation_block",
+    "hostresponse_min_negative_cells",
+    "hostresponse_min_groups",
+    "hostresponse_n_seeds",
+    "hostresponse_n_stab_iter",
+    "hostresponse_min_umi",
+    "hostresponse_stab_min_prob",
+    "hostresponse_top_n_genes",
+    "hostresponse_label",
+    "enrichment_db",
+)
+
+
 def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
     """Register the 'run' (quantification) subcommand."""
     parser = subparsers.add_parser(
@@ -2352,14 +2379,7 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
         choices=["catalogue", "any", "betabinomial"],
         # None (not the default string) when unset, so default runs keep their --resume fingerprint.
         default=None,
-        help=(
-            "How a latent molecule turns a productive cell into mixed: catalogue (each "
-            "virus's shipped rule in gene_program_vetoes.tsv: betabinomial for HHV-8/KSHV, "
-            "any otherwise), any (one latent-veto "
-            "molecule), or betabinomial (only when the latent load is improbably high for a "
-            "lytic cell at its depth; needs a fitted veto in gene_program_vetoes.tsv). "
-            f"Default: {DEFAULTS['programme_mixed_veto']}."
-        ),
+        help=f"{_MIXED_VETO_HELP}Default: {DEFAULTS['programme_mixed_veto']}.",
     )
     parser.add_argument(
         "--min-counts",
@@ -2542,52 +2562,13 @@ def _build_run_parser(subparsers: Any, *, essential_help: bool = False) -> None:
     # namespace so downstream RunConfig, Snakefile and run_manifest.json stay unchanged.
     parser.set_defaults(
         _subcommand="run",
-        se_threshold=DEFAULTS["se_threshold"],
-        multimap_primary_call=DEFAULTS["multimap_primary_call"],
-        reference_host_species=None,
+        **{k: DEFAULTS[k] for k in _RUN_DEFAULTS_KEYS},
+        **dict.fromkeys(_RUN_NONE_DEFAULTS_KEYS, None),
         require_chemistry_sanity=False,
-        anellovirus_gene_ids=DEFAULTS["anellovirus_gene_ids"],
-        programme_latent_min_breadth=DEFAULTS["programme_latent_min_breadth"],
-        programme_min_umi=DEFAULTS["programme_min_umi"],
-        programme_productive_min_molecules=DEFAULTS["programme_productive_min_molecules"],
-        programme_mixed_veto_alpha=None,
-        hvg_min_mean=DEFAULTS["hvg_min_mean"],
-        hvg_max_mean=DEFAULTS["hvg_max_mean"],
-        hvg_min_disp=DEFAULTS["hvg_min_disp"],
-        umap_n_neighbors=DEFAULTS["umap_n_neighbors"],
-        emptydrops_niters=DEFAULTS["emptydrops_niters"],
-        emptydrops_lower=DEFAULTS["emptydrops_lower"],
-        knee_min_umi=DEFAULTS["knee_min_umi"],
-        cell_caller_rscript=DEFAULTS["cell_caller_rscript"],
-        multimap_pseudocount=DEFAULTS["multimap_pseudocount"],
-        multimap_em_max_iter=DEFAULTS["multimap_em_max_iter"],
-        multimap_em_tol=DEFAULTS["multimap_em_tol"],
-        multimap_af_small_thresh=None,
-        multimap_af_resolution=None,
-        host_filter_star_params=None,
-        hostresponse_cv=None,
-        hostresponse_groups=None,
-        hostresponse_cv_folds=None,
-        hostresponse_cell_type_column=None,
-        hostresponse_cell_types=None,
-        hostresponse_panel_in_fold=None,
-        hostresponse_permutations=None,
-        hostresponse_permutation_unit=None,
-        hostresponse_permutation_block=None,
-        hostresponse_min_negative_cells=None,
-        hostresponse_min_groups=None,
-        hostresponse_n_seeds=None,
-        hostresponse_n_stab_iter=None,
-        hostresponse_min_umi=None,
         hostresponse_use_hvg=True,
-        hostresponse_stab_min_prob=None,
-        hostresponse_top_n_genes=None,
-        hostresponse_label=None,
-        hostresponse_depth_match=DEFAULTS["hostresponse_depth_match"],
         hostresponse_control_mito=True,
         hostresponse_differential=False,
         enrichment=False,
-        enrichment_db=None,
     )
     if essential_help:
         hidden = [
