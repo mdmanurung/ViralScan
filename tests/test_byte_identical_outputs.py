@@ -63,6 +63,15 @@ def _sha256_csr(mat: sparse.spmatrix) -> str:
     return h.hexdigest()
 
 
+def _df_to_stable_tsv(df: pd.DataFrame, decimals: int) -> str:
+    """Serialize float columns at fixed precision so cross-BLAS/L-BFGS ULP noise stays deterministic."""
+    out = df.copy()
+    for col in out.select_dtypes(include=[np.floating]).columns:
+        vals = np.round(out[col].to_numpy(dtype=np.float64), decimals)
+        out[col] = np.where(vals == 0.0, 0.0, vals)
+    return out.to_csv(sep="\t", index=False, float_format=f"%.{decimals}f")
+
+
 # ── Deterministic builders (one per refactored slice) ────────────────────────
 
 
@@ -179,8 +188,16 @@ def _build_detection_digests(tmp_path: Path) -> dict[str, str]:
     }
     per_cell_df = pd.DataFrame(
         [
-            {"barcode": "AAAC-1", "virus_name": "Human betaherpesvirus 6B", "viral_molecules": 25.0},
-            {"barcode": "AAAG-1", "virus_name": "Human betaherpesvirus 6B", "viral_molecules": 10.0},
+            {
+                "barcode": "AAAC-1",
+                "virus_name": "Human betaherpesvirus 6B",
+                "viral_molecules": 25.0,
+            },
+            {
+                "barcode": "AAAG-1",
+                "virus_name": "Human betaherpesvirus 6B",
+                "viral_molecules": 10.0,
+            },
             {"barcode": "AAAT-1", "virus_name": "Human alphaherpesvirus 1", "viral_molecules": 5.0},
         ]
     )
@@ -417,7 +434,9 @@ def _build_gene_programs_digests() -> dict[str, str]:
             induced_in_lytic=False,
         ),
     ]
-    unique_m = sparse.csr_matrix([[5.0, 0.0, 0.0], [1.0, 4.0, 3.0], [0.0, 2.0, 0.0], [0.0, 0.0, 0.0]])
+    unique_m = sparse.csr_matrix(
+        [[5.0, 0.0, 0.0], [1.0, 4.0, 3.0], [0.0, 2.0, 0.0], [0.0, 0.0, 0.0]]
+    )
     sel_m = sparse.csr_matrix([[5.0, 1.0, 0.0], [1.0, 4.0, 3.0], [0.0, 2.0, 1.0], [0.0, 0.0, 0.0]])
     veto = gene_programs.VetoSetting(rule="betabinomial", mean=0.05, rho=0.02)
     calls = gene_programs.call_cell_programme(
@@ -485,21 +504,24 @@ def _build_hostresponse_digests() -> dict[str, str]:
     ev = hostresponse._per_gene_evalues(X_ev, ["G0", "G1", "G_CONST", "G3"], y, depth)
     fdr = hostresponse._bh_fdr([0.001, 0.04, np.nan, 0.25]).tolist()
 
+    # LogisticRegression(solver="lbfgs") weights/pinv differ by ~1e-7..1e-14 (and up to ~4.3e-5
+    # on single-fold float32 weight_sd) across OpenBLAS/Accelerate/sklearn versions; round float
+    # columns to well inside cross-BLAS tolerances while keeping schema, row order, and flags exact.
     return {
         "hr_depth_auc": _sha256_json({"depth": d_auc, "panel": p_auc}),
         "hr_l2_hvg": _sha256_json(
             {
                 "metrics": res_hvg,
-                "weights": w_hvg.to_csv(sep="\t", index=False) if w_hvg is not None else "",
+                "weights": _df_to_stable_tsv(w_hvg, 2) if w_hvg is not None else "",
             }
         ),
         "hr_l2_nohvg": _sha256_json(
             {
                 "metrics": res_nohvg,
-                "weights": w_nohvg.to_csv(sep="\t", index=False) if w_nohvg is not None else "",
+                "weights": _df_to_stable_tsv(w_nohvg, 2) if w_nohvg is not None else "",
             }
         ),
-        "hr_evalues": _sha256_json({"ev": ev.to_csv(sep="\t", index=False), "fdr": fdr}),
+        "hr_evalues": _sha256_json({"ev": _df_to_stable_tsv(ev, 4), "fdr": fdr}),
     }
 
 
@@ -508,9 +530,9 @@ def _build_evidence_digests() -> dict[str, str]:
     seq1 = "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT"
     seq2 = "TGCAATGCAATGCAATGCAATGCAATGCAATGCAATGCAATGCAATGCAATGCAATGCAA"
     sam_lines = [
-        f"AAAC_UUUU_1\t0\tVIRUS|V1\t100\t60\t60M\t*\t0\t0\t{seq1}\t{'I'*60}\tAS:i:120\tNM:i:0",
-        f"AAAC_UUUU_1\t256\tHOST|chr1\t500\t0\t60M\t*\t0\t0\t{seq1}\t{'I'*60}\tAS:i:80\tNM:i:5",
-        f"AAAG_VVVV_2\t16\tVIRUS|V1\t200\t60\t60M\t*\t0\t0\t{seq2}\t{'I'*60}\tAS:i:110\tNM:i:1",
+        f"AAAC_UUUU_1\t0\tVIRUS|V1\t100\t60\t60M\t*\t0\t0\t{seq1}\t{'I' * 60}\tAS:i:120\tNM:i:0",
+        f"AAAC_UUUU_1\t256\tHOST|chr1\t500\t0\t60M\t*\t0\t0\t{seq1}\t{'I' * 60}\tAS:i:80\tNM:i:5",
+        f"AAAG_VVVV_2\t16\tVIRUS|V1\t200\t60\t60M\t*\t0\t0\t{seq2}\t{'I' * 60}\tAS:i:110\tNM:i:1",
     ]
     sam_text = "\n".join(sam_lines) + "\n"
     depth_text = "\n".join(f"VIRUS|V1\t{p}\t1" for p in range(100, 160)) + "\n"
@@ -569,9 +591,7 @@ def _build_discovery_digests(tmp_path: Path) -> dict[str, str]:
         "301\t300\tS1\tHHV6B_Z29\n",
         encoding="utf-8",
     )
-    (disc_dir / discovery.CANDIDATES_TSV).write_text(
-        "taxid\n300\n", encoding="utf-8"
-    )
+    (disc_dir / discovery.CANDIDATES_TSV).write_text("taxid\n300\n", encoding="utf-8")
     from viralscan._internal.scripts.cellcalling import CALLED_CELLS_TSV
 
     called_path = sample_dir / CALLED_CELLS_TSV
@@ -606,7 +626,9 @@ def _build_discovery_digests(tmp_path: Path) -> dict[str, str]:
     mol_path = sample_dir / discovery.MOLECULE_ASSIGNMENTS
     mol_path.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(mol_path, "wt", encoding="utf-8", newline="") as fh:
-        fh.write("barcode\tumi\tgenes\nAAAC\tU1\tHHV6B_U1\nAAAC\tU2\tHHV6B_U1\nAAAG\tU3\tHHV6B_U1\n")
+        fh.write(
+            "barcode\tumi\tgenes\nAAAC\tU1\tHHV6B_U1\nAAAC\tU2\tHHV6B_U1\nAAAG\tU3\tHHV6B_U1\n"
+        )
 
     kb_ev = discovery.build_kb_evidence(disc_dir, sample_dir)
 
@@ -694,7 +716,10 @@ def _build_reference_and_prep_digests(tmp_path: Path) -> dict[str, str]:
         sp_dir,
         summary={k: 0 if k.startswith("n_") else "ok" for k in splice.SUMMARY_FIELDS},
         junction_rows=[
-            {k: (100 if k in ("start", "end", "intron_len", "n_molecules", "n_reads") else "V1") for k in splice.JUNCTION_FIELDS}
+            {
+                k: (100 if k in ("start", "end", "intron_len", "n_molecules", "n_reads") else "V1")
+                for k in splice.JUNCTION_FIELDS
+            }
         ],
         manifest={"schema": "test"},
     )
@@ -702,7 +727,7 @@ def _build_reference_and_prep_digests(tmp_path: Path) -> dict[str, str]:
     # 4. read_support.molecule_support_rows + summarise_support
     seq = "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT"
     rs_sam = [
-        f"AAAC_UUUU_1\t0\tVIRUS|V1\t10\t60\t68M\t*\t0\t0\t{seq}\t{'I'*68}\tAS:i:136\tNM:i:0",
+        f"AAAC_UUUU_1\t0\tVIRUS|V1\t10\t60\t68M\t*\t0\t0\t{seq}\t{'I' * 68}\tAS:i:136\tNM:i:0",
     ]
     rs_rows = read_support.molecule_support_rows(rs_sam, counted_reads={1})
     rs_sum = read_support.summarise_support(rs_rows, "V1")
@@ -788,9 +813,9 @@ EXPECTED_DIGESTS: dict[str, str] = {
     "gp_calls": "716bfe9b13c3555225c1b552de3be190a65728a60187dcf2248394c37b004a93",
     "gp_summary_tsv": "7c3558b41b4b3b7108041606b54363dcdb5107bd914e6858d263156e828f900a",
     "hr_depth_auc": "f247ce5a76c2c4950f4befd54958ab28d3475260629926d066f0a292ef7bec9d",
-    "hr_evalues": "c95a11ca7cb2b49a2d614943dfafaf0686c059013f840f3a9afed6c586b05477",
-    "hr_l2_hvg": "d1b5a8d07266894580aa7855981ff920395ab53acb9baa6c7525ddd16657f5dc",
-    "hr_l2_nohvg": "8f1b53333272a7b20d53239db2868804a1d92f3940df0db40c0bea69d8382f38",
+    "hr_evalues": "97d2a1241c0dc37eaddf1bdd2ebe13f09373a31585b909ca8fc71aca0445c182",
+    "hr_l2_hvg": "6016e2e9a0e3a946e09843d9b140fee48434a6ecfb6e54d1cc2ba9a55bb80c6e",
+    "hr_l2_nohvg": "8fb34749aa598067d280bf2428d38b7f00c63a7d533588cd75deecaae50b6a1d",
     "menu_run_config_options": "e4836ca3661275c14a534a312921661a62cf7f14cfbd149ee201de3a979accb7",
     "mm_em-cell": "00352d13d0f5eb0f95203f1eb33d4bfb4ae670a1f7ca9f3dffd9e02596ae7983",
     "mm_equal": "2287bf62e055436f2111987664872c133a16deffd728026abe0a632119ab7288",
@@ -835,6 +860,10 @@ if __name__ == "__main__":
         got1 = _collect_all(Path(td1))
         got2 = _collect_all(Path(td2))
     if got1 != got2:
-        diffs = {k: (got1.get(k), got2.get(k)) for k in sorted(got1.keys() | got2.keys()) if got1.get(k) != got2.get(k)}
+        diffs = {
+            k: (got1.get(k), got2.get(k))
+            for k in sorted(got1.keys() | got2.keys())
+            if got1.get(k) != got2.get(k)
+        }
         raise SystemExit(f"NON-DETERMINISTIC DIGESTS: {diffs}")
     print(json.dumps(got1, indent=4, sort_keys=True))

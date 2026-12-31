@@ -84,7 +84,9 @@ class SuperExpressorResult:
     """Per-cell arrays and sample-level summary for principled super-expressor calling."""
 
     se_method: str  # "statistical" or "threshold_fallback"
-    null_basis: str  # "empty_droplet_ambient_ub95", "host_depth_proportional", or "threshold_fallback"
+    null_basis: (
+        str  # "empty_droplet_ambient_ub95", "host_depth_proportional", or "threshold_fallback"
+    )
     regime: str  # "bimodal", "unimodal", "insufficient_positive", or "not_applicable"
     delta_bic: float | None
     viral_fraction: np.ndarray
@@ -138,7 +140,7 @@ def top_fraction_viral_share(values: np.ndarray, top_fraction: float = 0.01) -> 
 
 def _normal_logpdf(x: np.ndarray, mean: float, sd: float) -> np.ndarray:
     var = sd * sd
-    return -0.5 * (math.log(2.0 * math.pi * var) + ((x - mean) ** 2) / var)
+    return np.asarray(-0.5 * (math.log(2.0 * math.pi * var) + ((x - mean) ** 2) / var), dtype=float)
 
 
 def fit_bimodal_log_fraction(

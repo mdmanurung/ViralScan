@@ -30,7 +30,9 @@ def test_core3_neighbor_enrichment_unbiased_null_and_excludes_self_on_ties() -> 
     coords = np.zeros((n, 2), dtype=float)
     labels = np.zeros(n, dtype=int)
     labels[:m] = 1
-    obs, exp, _p = umap.viral_neighbor_enrichment(coords, labels, k=10, n_permutations=400, random_state=0)
+    obs, exp, _p = umap.viral_neighbor_enrichment(
+        coords, labels, k=10, n_permutations=400, random_state=0
+    )
     # Exact expectation when self is excluded: (m - 1) / (N - 1) = 3 / 39 ~= 0.07692
     # Buggy fixed-neighbor or self-including versions gave m / N = 0.10 or higher.
     expected_unbiased = (m - 1) / (n - 1)
@@ -53,10 +55,14 @@ def test_core4_em_cell_abundances_converges_despite_large_host_depth() -> None:
     assert np.allclose(default[1:], tight[1:], atol=1e-2)
 
 
-def test_core8_cellcalling_strips_gem_suffix_and_allows_twostep_zero_overlap(tmp_path: Path) -> None:
+def test_core8_cellcalling_strips_gem_suffix_and_allows_twostep_zero_overlap(
+    tmp_path: Path,
+) -> None:
     """CORE-8: host_cells_from_tsv/read_emptydrops_mask strip -1; empty called_cells ok on 2-step."""
     tsv = tmp_path / "ed.tsv"
-    tsv.write_text("barcode\ttotal\tFDR\tis_cell\nAAAC-1\t500\t0.001\tTRUE\nAAAG-1\t50\t0.9\tFALSE\n")
+    tsv.write_text(
+        "barcode\ttotal\tFDR\tis_cell\nAAAC-1\t500\t0.001\tTRUE\nAAAG-1\t50\t0.9\tFALSE\n"
+    )
     sets = cellcalling.host_cells_from_tsv(tsv, min_comparable_umi=200)
     assert sets["called"] == {"AAAC"} and sets["comparable"] == {"AAAC"}
     mask = cellcalling.read_emptydrops_mask(pd.Index(["AAAC", "AAAG"]), tsv)
@@ -101,7 +107,9 @@ def test_core12_runconfig_overrides_recompute_kb_paths_and_reject_nan() -> None:
     assert back.kb_r1 == "r1.fq"
 
     with pytest.raises(ValueError, match="finite"):
-        base.with_overrides(positive_control_gene="G1", positive_control_expected_molecules=float("nan"))
+        base.with_overrides(
+            positive_control_gene="G1", positive_control_expected_molecules=float("nan")
+        )
     with pytest.raises(ValueError, match="finite"):
         base.with_overrides(programme_min_umi=float("nan"))
     with pytest.raises(ValueError, match="finite"):
@@ -167,7 +175,9 @@ def test_sci7b_sci8_coinfection_zero_margin_nan_and_sibling_group() -> None:
     assert np.isfinite(ebv_pair["pvalue"]) and np.isfinite(ebv_pair["padj"])
     # Because zero-margin Alphatorquevirus pairs have NaN pvalue, EBV pair padj == pvalue (m=1)!
     assert ebv_pair["padj"] == pytest.approx(ebv_pair["pvalue"])
-    zero_rows = pairs[(pairs["virus_a"] == "Alphatorquevirus") | (pairs["virus_b"] == "Alphatorquevirus")]
+    zero_rows = pairs[
+        (pairs["virus_a"] == "Alphatorquevirus") | (pairs["virus_b"] == "Alphatorquevirus")
+    ]
     assert zero_rows["pvalue"].isna().all() and zero_rows["padj"].isna().all()
 
 

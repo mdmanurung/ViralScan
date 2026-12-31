@@ -111,9 +111,10 @@ def plain_whitelist(
     plain = work_dir / name
     seen: set[str] = set()
     opener = gzip.open if gzipped else open
-    with opener(src, "rt", encoding="utf-8", errors="replace") as source, open(
-        plain, "w", encoding="utf-8", newline="\n"
-    ) as target:
+    with (
+        opener(src, "rt", encoding="utf-8", errors="replace") as source,
+        open(plain, "w", encoding="utf-8", newline="\n") as target,
+    ):
         for line in source:
             bc = strip_gem_group(line.strip())
             if not bc or bc in seen:

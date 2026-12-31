@@ -93,8 +93,6 @@ ALIGN_ARGS: tuple[str, ...] = (
 )
 
 
-
-
 def _prefixed_gtf(source: str | Path, prefix: str, target: TextIO) -> None:
     from viralscan._internal.utils import open_maybe_gzip
 

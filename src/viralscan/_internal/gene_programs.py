@@ -872,9 +872,7 @@ def call_cell_programme(
         )
         return lat_veto if real else 0
 
-    def _score_layer(
-        matrix: sparse.csr_matrix, cell: int, totals: Any
-    ) -> tuple[int, int, str]:
+    def _score_layer(matrix: sparse.csr_matrix, cell: int, totals: Any) -> tuple[int, int, str]:
         prod, lat, lat_veto, ie_only = _breadths(matrix, cell)
         lat_veto = _tested_veto_breadth(lat_veto, matrix, cell, totals)
         state = _decide(

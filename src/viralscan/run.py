@@ -319,9 +319,7 @@ class Run:
                 posthoc_dir(self.sample_dir, "evidence", stripped) / "interpretation_flags.tsv",
             )
             # API-1: confine implicit virus-name lookup inside posthoc/evidence/.
-            confined = tuple(
-                p for p in raw_candidates if p.resolve().is_relative_to(ev_root)
-            )
+            confined = tuple(p for p in raw_candidates if p.resolve().is_relative_to(ev_root))
             if not confined:
                 raise ValueError(
                     f"Virus label {virus!r} resolves outside {ev_root}; pass output= explicitly."

@@ -263,9 +263,7 @@ def test_safe4_validation_detects_tampered_fingerprint_and_missing_sample_h5ad(
     (run2 / "sample2" / "config.yaml").write_text("output: x\n")
     report2 = validation.validate_run(run2)
     assert report2["ok"] is False
-    assert any(
-        i["code"] == "missing_h5ad" and "sample2" in i["message"] for i in report2["issues"]
-    )
+    assert any(i["code"] == "missing_h5ad" and "sample2" in i["message"] for i in report2["issues"])
 
 
 def test_scr1_swap_check_supports_v4_intermediate_layout(tmp_path: Path) -> None:
@@ -312,17 +310,16 @@ def test_arm8_arm9_arm13_arm15_evidence_fixes(
     assert set(by_read) == {"q_polyA", "q_virus"}
     assert by_read["q_polyA"]["low_complexity"] == "true"
     assert by_read["q_polyA"]["viral_minus_host_bitscore"] == ""
-    flags = {
-        r["flag"]: r
-        for r in evidence.interpretation_flags([], rows, [], n_queried=2)
-    }
+    flags = {r["flag"]: r for r in evidence.interpretation_flags([], rows, [], n_queried=2)}
     assert flags["low_complexity"]["metric"] == pytest.approx(0.5)
     assert flags["low_complexity"]["status"] == "flagged"
 
     # ARM-8: minimap2 secondary alignment on HOST| classifies target read as host_competing.
     def fake_view_lines(bam: str, *args: str, region: str | None = None):
         if region == "VIRUS|v1":
-            return ["r_sec\t256\tVIRUS|v1\t1\t0\t20M\t*\t0\t0\t" + "A" * 20 + "\t" + "I" * 20 + "\n"]
+            return [
+                "r_sec\t256\tVIRUS|v1\t1\t0\t20M\t*\t0\t0\t" + "A" * 20 + "\t" + "I" * 20 + "\n"
+            ]
         return [
             "r_sec\t0\tHOST|chr1\t10\t60\t20M\t*\t0\t0\t" + "A" * 20 + "\t" + "I" * 20 + "\n",
             "r_sec\t256\tVIRUS|v1\t1\t0\t20M\t*\t0\t0\t" + "A" * 20 + "\t" + "I" * 20 + "\n",
@@ -334,7 +331,11 @@ def test_arm8_arm9_arm13_arm15_evidence_fixes(
         "_run",
         lambda cmd, **kw: b"@HD\tVN:1.6\n" if "-H" in cmd else b"",
     )
-    split = evidence._split_by_category("dummy.bam", "VIRUS|v1", tmp_path / "split" if (tmp_path / "split").mkdir() or True else tmp_path)
+    split = evidence._split_by_category(
+        "dummy.bam",
+        "VIRUS|v1",
+        tmp_path / "split" if (tmp_path / "split").mkdir() or True else tmp_path,
+    )
     assert set(split) == {"host_competing"}
 
     # ARM-13: .gtf.gz works across all GTF-reading helpers.
@@ -432,7 +433,10 @@ def test_ref2_ref3_ref4_api1_api2_api3_sec1_pkg_fixes(
     monkeypatch.setattr(
         br,
         "build_anellovirus_reference",
-        lambda **kw: (seen_fasta_path.append(kw["fasta_path"]) or {"fasta": "f", "gtf": "g", "index": None, "t2g": None}),
+        lambda **kw: (
+            seen_fasta_path.append(kw["fasta_path"])
+            or {"fasta": "f", "gtf": "g", "index": None, "t2g": None}
+        ),
     )
     br.build_ref_main(
         argparse.Namespace(
@@ -450,7 +454,9 @@ def test_ref2_ref3_ref4_api1_api2_api3_sec1_pkg_fixes(
 
     # API-2: bare string virus_accessions rejected cleanly (not iterated char-by-char).
     with pytest.raises(ValueError, match="virus_accessions must be non-empty"):
-        br.build_combined_reference("human", [], out_dir=tmp_path / "empty", include_anellovirus=False)
+        br.build_combined_reference(
+            "human", [], out_dir=tmp_path / "empty", include_anellovirus=False
+        )
 
     # API-3: ReferenceBuildError is both ViralScanError and RuntimeError; tchem wraps TarError.
     assert issubclass(br.ReferenceBuildError, ViralScanError)
@@ -495,4 +501,4 @@ def test_ref2_ref3_ref4_api1_api2_api3_sec1_pkg_fixes(
 
     # PKG-1 / PKG-2: wheel in conda host deps; x86_64 guard in Dockerfile.
     assert "- wheel" in (ROOT / "conda-recipe" / "meta.yaml").read_text()
-    assert 'uname -m' in (ROOT / "Dockerfile").read_text()
+    assert "uname -m" in (ROOT / "Dockerfile").read_text()

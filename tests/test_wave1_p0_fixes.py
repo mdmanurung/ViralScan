@@ -146,6 +146,7 @@ def test_core7_core6a_arm12_plain_whitelist_strips_gem_and_gunzips(
 
     # ARM-12: translated.count_translated normalizes .gz/-1 whitelist before calling kb count
     tr_cmds: list[list[str]] = []
+    monkeypatch.setattr(translated, "_kb", lambda: "kb")
     monkeypatch.setattr(translated, "_run_kb", lambda cmd: tr_cmds.append(cmd))
     translated.count_translated(
         "r1.fq",
@@ -256,16 +257,48 @@ def test_sci7a_coinfection_prefers_host_called_cells_on_twostep_run(tmp_path: Pa
     )
     pd.DataFrame(
         [
-            {"virus_name": "Epstein-Barr virus", "role": "virus", "detected": True, "n_called_cells": 100, "sibling_crossmap_note": ""},
-            {"virus_name": "Human herpesvirus 8", "role": "virus", "detected": True, "n_called_cells": 100, "sibling_crossmap_note": ""},
+            {
+                "virus_name": "Epstein-Barr virus",
+                "role": "virus",
+                "detected": True,
+                "n_called_cells": 100,
+                "sibling_crossmap_note": "",
+            },
+            {
+                "virus_name": "Human herpesvirus 8",
+                "role": "virus",
+                "detected": True,
+                "n_called_cells": 100,
+                "sibling_crossmap_note": "",
+            },
         ]
     ).to_csv(res / "viral_summary.tsv", sep="\t", index=False)
     pd.DataFrame(
         [
-            {"barcode": "C01", "virus_name": "Epstein-Barr virus", "viral_molecules_total_est": 5.0, "is_called_cell": True},
-            {"barcode": "C02", "virus_name": "Human herpesvirus 8", "viral_molecules_total_est": 5.0, "is_called_cell": True},
-            {"barcode": "C03", "virus_name": "Epstein-Barr virus", "viral_molecules_total_est": 5.0, "is_called_cell": True},
-            {"barcode": "C03", "virus_name": "Human herpesvirus 8", "viral_molecules_total_est": 5.0, "is_called_cell": True},
+            {
+                "barcode": "C01",
+                "virus_name": "Epstein-Barr virus",
+                "viral_molecules_total_est": 5.0,
+                "is_called_cell": True,
+            },
+            {
+                "barcode": "C02",
+                "virus_name": "Human herpesvirus 8",
+                "viral_molecules_total_est": 5.0,
+                "is_called_cell": True,
+            },
+            {
+                "barcode": "C03",
+                "virus_name": "Epstein-Barr virus",
+                "viral_molecules_total_est": 5.0,
+                "is_called_cell": True,
+            },
+            {
+                "barcode": "C03",
+                "virus_name": "Human herpesvirus 8",
+                "viral_molecules_total_est": 5.0,
+                "is_called_cell": True,
+            },
         ]
     ).to_csv(res / "per_cell_viral.tsv", sep="\t", index=False)
 

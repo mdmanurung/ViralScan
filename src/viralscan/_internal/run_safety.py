@@ -434,9 +434,7 @@ def require_fresh_output(output: Path, *, force: bool = False, forceable: bool =
             f"Output {output} is a dangling symlink. Remove it or use a new --output."
         )
     if output.exists() and not output.is_dir():
-        raise RunSafetyError(
-            f"Output {output} exists and is not a directory. Use a new --output."
-        )
+        raise RunSafetyError(f"Output {output} exists and is not a directory. Use a new --output.")
     if force or not output.exists() or not any(output.iterdir()):
         return
     way = ", or pass --force to write into it (same-named files are replaced)" if forceable else ""

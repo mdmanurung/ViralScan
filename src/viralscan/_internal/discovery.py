@@ -1481,7 +1481,11 @@ def build_star_evidence(
     groups = _resolved_called_groups(discovery_dir, called_set)
     reads: dict[str, list[Any]] = {}  # qname -> [molecule key | None, NH, contigs]
     for qname, contig, nh, cb, ub in (record_reader or _star_records)(bam):
-        key = None if cb in (None, "-") or ub in (None, "-") else (strip_gem_group(cb), ub)
+        key = (
+            None
+            if cb is None or cb == "-" or ub is None or ub == "-"
+            else (strip_gem_group(cb), ub)
+        )
         reads.setdefault(qname, [key, nh, []])[2].append(contig)
     mol_reads: dict[tuple[str, str], int] = {}
     adj_reads: dict[tuple[tuple[str, str], int], int] = {}

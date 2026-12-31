@@ -504,9 +504,7 @@ class RunConfig:
             )
         programme_min_umi = float(cfg_in.get("programme_min_umi", DEFAULTS["programme_min_umi"]))
         if not math.isfinite(programme_min_umi) or programme_min_umi < 0:
-            raise ValueError(
-                f"programme_min_umi must be finite and >= 0, got {programme_min_umi}."
-            )
+            raise ValueError(f"programme_min_umi must be finite and >= 0, got {programme_min_umi}.")
         programme_productive_min_molecules = int(
             cfg_in.get(
                 "programme_productive_min_molecules",

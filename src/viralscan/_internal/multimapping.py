@@ -930,9 +930,7 @@ def build_multimap_layers(
     host_conservative = conservative_acc.to_csr(n_cells, n_genes)
     unique_weighted = weighted_acc.to_csr(n_cells, n_genes)
     # Store only changed within-group shares; reuse equal when no group applies.
-    sibling_weighted = (
-        equal + sibling_acc.to_csr(n_cells, n_genes) if sibling_acc.data else equal
-    )
+    sibling_weighted = equal + sibling_acc.to_csr(n_cells, n_genes) if sibling_acc.data else equal
     host_viral_selected = selected_host_viral_acc.to_csr(n_cells, n_genes)
     host_viral_selected_equal = hv_equal_acc.to_csr(n_cells, n_genes)
     host_viral_selected_host_conservative = _empty_matrix(n_cells, n_genes)
