@@ -1,93 +1,103 @@
-# ViralScan
+# Documentation
 
-**ViralScan quantifies viral RNA from single-cell (`viralscan run`) and
-experimental bulk (`viralscan bulk`) RNA-seq.** It pseudoaligns FASTQ files
-against a combined host + virus kallisto index, counts corrected (cell barcode,
-UMI) molecules per virus and cell (or fragment-level `est_counts`, TPM, and RPM
-in bulk), and writes a self-contained HTML report, per-virus and per-cell/gene
-tables, and provenance receipts.
+`ViralScan` is a Python package and workflow for quantifying viral RNA from
+single-cell and bulk RNA-seq data, developed at Leiden University Medical
+Centre (LUMC) and distinct from `huangyh09/ViralScan` (Ban et al., *Brain*
+2024). ViralScan has two main components:
 
-ViralScan is developed at Leiden University Medical Centre (LUMC) and is
-distinct from `huangyh09/ViralScan` (Ban et al., *Brain* 2024). ViralScan
-reports *candidate* evidence with explicit denominators. A `detected` row is
-not a diagnosis, and passing a threshold does not establish infection.
+- **Single-cell viral quantification and forensics (`viralscan run`)**:
+  pseudoaligns paired-end FASTQ reads against a combined host + virus kallisto
+  index, resolves multimapping with host-conservative per-cell EM, calls
+  cells on the host transcriptome, and pairs per-cell molecule tables with
+  depth-aware super-expressor calling, gene-programme scoring, host-response
+  modelling, and competitive read-level verification.
+- **Experimental bulk RNA-seq screening (`viralscan bulk`)**: reuses the same
+  combined host + virus kallisto index and virus identity table to produce
+  fragment-level `est_counts`, TPM, RPM, Poisson LOD95 depth floors, and
+  optional competitive `minimap2` viral-vs-host read evidence.
 
-[![CI](https://github.com/mdmanurung/ViralScan/actions/workflows/ci.yml/badge.svg)](https://github.com/mdmanurung/ViralScan/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/mdmanurung/ViralScan/branch/main/graph/badge.svg)](https://app.codecov.io/gh/mdmanurung/ViralScan)
-[![PyPI](https://img.shields.io/pypi/v/ViralScan)](https://pypi.org/project/ViralScan/)
+:::{note}
+ViralScan reports *candidate* viral evidence with explicit denominators and
+provenance receipts. A `detected` row is not a clinical diagnosis, and default
+1.0 runs do not certify viral absence. See {doc}`scope` for full evidentiary
+boundaries.
+:::
 
-## Quick start
+<div class="vs-badges">
+<a href="https://github.com/mdmanurung/ViralScan/actions/workflows/ci.yml"><img src="https://github.com/mdmanurung/ViralScan/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://app.codecov.io/gh/mdmanurung/ViralScan"><img src="https://codecov.io/gh/mdmanurung/ViralScan/branch/main/graph/badge.svg" alt="codecov"></a>
+<a href="https://pypi.org/project/ViralScan/"><img src="https://img.shields.io/pypi/v/ViralScan" alt="PyPI"></a>
+</div>
 
-1. [Install](installation.md) the full toolchain (`conda` + `viralscan data install-tchem` + `viralscan data fetch`) and verify with `viralscan demo` (~2.5 min, offline).
-2. [Run](quickstart.md) a sample: build a combined host + virus reference, check
-   chemistry, quantify, validate, and open `report.html`.
-3. [Read the results](results.md): molecule units, denominators, sensitivity
-   limits, and candidate checks.
+::::{grid} 1 2 3 3
+:gutter: 2
 
-Worked notebooks are under [Examples](vignettes/README.md). Every flag, output
-file, and Python symbol is documented in the [CLI reference](cli_reference.md),
-[Output reference](output_reference.md), and [API reference](api.md).
+:::{grid-item-card} Installation {octicon}`plug;1em;`
+:link: installation
+:link-type: doc
 
-## Inputs at a glance
+New to *ViralScan*? Install the full conda toolchain or the lightweight pip
+tier, configure `tchem`, and run the offline `viralscan demo` self-check.
+:::
 
-- **Reads:** for single-cell (`viralscan run`), paired-end FASTQ (optionally
-  gzipped) where R1 carries the cell barcode and UMI (10x 3′, 10x 5′, and
-  Drop-seq). For bulk RNA-seq (`viralscan bulk`), paired-end, single-end
-  (`--single`), or multi-sample (`--samplesheet`) FASTQ files.
-- **Reference:** a kallisto `index.idx` and `t2g.txt`. Build a combined
-  host + virus index with `viralscan build ref`, or fetch the 393-annotation
-  viral panel with `viralscan data fetch` ([Reference panel](reference_panel.md)).
-- **Toolchain:** Linux x86-64, Python 3.11–3.12 (`>=3.11,<3.13`), `kb-python`, `snakemake`,
-  `kallisto`, `bustools`, and `STAR`. EmptyDrops cell calling uses R with
-  `DropletUtils`.
+:::{grid-item-card} Tutorials {octicon}`play;1em;`
+:link: tutorials/index
+:link-type: doc
 
-## Project
+Step-by-step pre-rendered notebooks covering quickstart quantification,
+multimapping, denominators, herpesvirus case studies, and bulk RNA-seq.
+:::
+
+:::{grid-item-card} User guide {octicon}`info;1em;`
+:link: user_guide/index
+:link-type: doc
+
+Task-oriented guides connecting ViralScan's statistical methods, reference
+panels, read-level verification, and public benchmarks to everyday analysis.
+:::
+
+:::{grid-item-card} API & CLI reference {octicon}`book;1em;`
+:link: reference/index
+:link-type: doc
+
+Complete technical reference for the `viralscan` Python API, every CLI
+subcommand and flag, and all output tables, layers, and provenance receipts.
+:::
+
+:::{grid-item-card} FAQ & Release policy {octicon}`question;1em;`
+:link: faq
+:link-type: doc
+
+Answers to common workflow questions, troubleshooting, and version
+compatibility rules (including {ref}`upgrading from 2.x <upgrading-2x>`).
+:::
+
+:::{grid-item-card} GitHub {octicon}`mark-github;1em;`
+:link: https://github.com/mdmanurung/ViralScan
+
+Found a bug or want to request a feature? Browse source code, issues, and
+releases on GitHub.
+:::
+::::
+
+## Project and support
 
 Upgrading from ViralScan 2.x? See {ref}`Release policy <upgrading-2x>`
-(ViralScan 1.0 does not migrate legacy 2.x outputs in place). Support routes and
-security reporting are in
+(ViralScan 1.0 does not migrate legacy 2.x outputs in place). For help and
+security reporting, see
 [SUPPORT.md](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md) and
 [SECURITY.md](https://github.com/mdmanurung/ViralScan/blob/main/SECURITY.md).
 
 ```{toctree}
-:hidden:
-:maxdepth: 1
-:caption: Getting Started
+:hidden: true
+:maxdepth: 2
+:titlesonly: true
 
 installation
-quickstart
-results
-scope
-```
-
-```{toctree}
-:hidden:
-:maxdepth: 1
-:caption: Guides & Examples
-
-reference_panel
-read_level_evidence
-optional_analyses
-benchmarks_and_showcase
-vignettes/README
-```
-
-```{toctree}
-:hidden:
-:maxdepth: 1
-:caption: Reference
-
-cli_reference
-output_reference
-api
+tutorials/index
+user_guide/index
+reference/index
 faq
-```
-
-```{toctree}
-:hidden:
-:maxdepth: 1
-:caption: Project
-
 release_policy
 changelog
 ```

@@ -9,7 +9,13 @@ than to the host, and what do those reads look like along the genome?
 
 This page covers what to run, what each output is, and how to read the coverage
 map, the browser page and `strand_qc.tsv`. The full column lists are in the
-[output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-output).
+[output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-run-output).
+
+```{topic} Related tutorials:
+
+- {doc}`/vignettes/qc_and_read_evidence` — competitive host-vs-virus alignments, coverage maps, and sibling bleed flags
+- {doc}`/vignettes/herpes_hsv1_denominators_and_lat` — verifying canonical `LAT` splicing with `evidence run --splice`
+```
 
 ## When to use it
 
@@ -64,7 +70,7 @@ plus UMI pair. Its member reads are the reads that carry that pair. A molecule
 supports a feature when any member read does. Strand QC (`strand_qc.tsv`), the
 splice analysis (`splice/`) and the HTML browser use only the molecules that are
 counted in the run and align better to the virus than to the host
-(`counted_virus_best`), and report how many molecules fell outside that set (see [Output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-output)).
+(`counted_virus_best`), and report how many molecules fell outside that set (see [Output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-run-output)).
 
 Coverage (`coverage.raw.tsv`, `coverage.deduplicated.tsv`, the coverage map) and
 alignment QC use a broader population: every read in the competitive BAM, and its

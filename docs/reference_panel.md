@@ -17,6 +17,12 @@ carry named ORFs (the HPV entries below). `curation/panel/gtf_corpus_manifest.ts
 393 files with their SHA-256. `virus_catalog.tsv` (4,437 rows) lists reference accessions with
 their role and risk class; it is not the same list as the 393 panel annotations.
 
+```{topic} Related tutorials:
+
+- {doc}`/vignettes/building_a_reference` — fetching the 393-virus panel or building a custom combined host + virus index
+- {doc}`/vignettes/herpes_ebv_latency_and_siblings` — catalogue roles, sibling groups, and EBV-1/EBV-2 disambiguation
+```
+
 ---
 
 ## When you need this panel

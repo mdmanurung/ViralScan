@@ -11,6 +11,13 @@ to "what this candidate supports". Exact column definitions are in the
 [Output reference](output_reference.md). All `results/` paths are under
 `output/<sample>/`.
 
+```{topic} Related tutorials:
+
+- {doc}`/vignettes/cell_calling_denominators` — called-cell vs all-barcode denominators and `--cell-calling external`
+- {doc}`/vignettes/multimapping_correction` — how `conservative-em` allocates ambiguous molecules
+- {doc}`/vignettes/specificity_true_negative` — evaluating true-negative specificity and whitelist preflight
+```
+
 ## Which file answers which question
 
 | Question | File | First fields to read |

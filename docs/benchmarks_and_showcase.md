@@ -9,11 +9,19 @@ negative-sense RNA *Orthomyxoviridae*; and positive-sense ssRNA *Coronaviridae*)
 sequencing chemistries (10x 3′ v2/v3, 10x 5′ v1/v2, Drop-seq/Seq-Well, paired-end bulk, and
 single-end bulk).
 
-> **Validation status:** These runs illustrate real-world runtime, memory, and output behavior on
-> public libraries. They are **descriptive**, not a validated benchmark of sensitivity or
-> specificity, and make no superiority claim over comparator tools. The planted-truth validation
-> (gate G5) remains open and `defaults_status` in `run_manifest.json` stays `provisional`; see
-> [Scope and limits](scope.md).
+:::{note}
+**Validation status:** These runs illustrate real-world runtime, memory, and output behavior on
+public libraries. They are **descriptive**, not a validated benchmark of sensitivity or
+specificity, and make no superiority claim over comparator tools. The planted-truth validation
+(gate G5) remains open and `defaults_status` in `run_manifest.json` stays `provisional`; see
+[Scope and limits](scope.md).
+:::
+
+```{topic} Related tutorials:
+
+- {doc}`/vignettes/bulk_rnaseq_and_nonherpes_showcase` — bulk Influenza A (`viralscan bulk --evidence`) and Drop-seq Ebolavirus walkthrough
+- {doc}`/tutorials/herpesviruses` — full EBV, HHV-6B, KSHV, and HSV-1 public-cohort notebooks
+```
 
 ---
 

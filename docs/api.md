@@ -1,14 +1,23 @@
-# API
+# Python API
 
-This page documents the importable ViralScan Python API. The `viralscan` CLI covers
-most use. Import these symbols to write notebooks, tests, or automation around
-ViralScan runs and references.
+Import ViralScan as:
 
+```python
+import viralscan
+```
+
+This page documents the stable 1.x Python API for inspecting finished runs,
+running downstream enrichment and coinfection analyses, and building combined
+references in notebooks or scripts. The `viralscan` CLI ([CLI reference](cli_reference.md))
+covers end-to-end FASTQ workflows.
+
+:::{note}
 Internal modules — including `viralscan._internal.*` (such as
 `viralscan._internal.scripts.*`, `viralscan._internal.compute`,
 `viralscan._internal.enrichment`, `viralscan._internal.reads`) and any name
 starting with `_` — are workflow implementation details, not part of the stable
 1.x Python API.
+:::
 
 ---
 

@@ -1,5 +1,42 @@
 # Installation
 
+## Quick install
+
+Install ViralScan into a fresh `conda` environment (recommended for the full
+single-cell and bulk quantification workflow) or via `pip` for lightweight
+reference inspection, validation, and post-hoc Python analysis.
+
+::::{tab-set}
+
+:::{tab-item} Conda (full workflow)
+```bash
+git clone https://github.com/mdmanurung/ViralScan && cd ViralScan
+conda env create -f environment.yml
+conda activate viralscan
+python -m pip install .
+viralscan data install-tchem
+viralscan check env --profile full
+```
+:::
+
+:::{tab-item} pip (lightweight tier)
+```bash
+python -m venv .viralscan-env
+source .viralscan-env/bin/activate
+pip install ViralScan
+viralscan check env --profile pip
+```
+:::
+
+:::{tab-item} Verify offline (~2.5 min)
+```bash
+viralscan demo
+```
+:::
+::::
+
+## Installation tiers and prerequisites
+
 ViralScan installs in two tiers.
 
 - **pip tier** (`pip install ViralScan`, Python 3.11–3.12, `requires-python = ">=3.11,<3.13"`): `build ref`, `evidence run`,

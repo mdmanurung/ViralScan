@@ -6,6 +6,12 @@ Every command below assumes the full installation
 ([Installation](installation.md)) and paired-end FASTQ files in the current
 directory.
 
+```{topic} Related tutorials:
+
+- {doc}`/vignettes/quickstart_fastq_to_viral_load` — end-to-end single-cell quantification from FASTQ to per-cell viral load
+- {doc}`/vignettes/building_a_reference` — fetching the 393-virus panel or building a custom host + virus index
+```
+
 ## Before you run
 
 Verify the toolchain and run the bundled offline self-check (~2.5 min, no downloads)

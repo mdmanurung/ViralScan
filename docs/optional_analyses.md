@@ -6,6 +6,14 @@ Post-hoc commands never modify `results/`, `plots/`, or `run_complete.json`;
 instead they write isolated outputs under `<sample>/posthoc/<verb>/` (or an
 external `-o` path outside the run tree).
 
+```{topic} Related tutorials:
+
+- {doc}`/vignettes/multimapping_correction` — comparing allocation methods with `rerun multimap`
+- {doc}`/vignettes/host_response_depth_control` — depth-matched host-response modelling with `rerun hostresponse`
+- {doc}`/vignettes/herpes_kshv_gene_programs_veto` — viral gene programmes and load-aware `betabinomial` vetoes
+- {doc}`/vignettes/herpes_hhv6b_rare_cells_and_star` — orthogonal `--star-confirm` corroboration on rare 5′ calls
+```
+
 ## Post-hoc re-runs (`viralscan rerun`)
 
 ### Compare multimapping methods (`rerun multimap`)

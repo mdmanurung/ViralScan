@@ -54,22 +54,4 @@ seven `[skip-ci]` notebooks never download data in CI.
 These notebooks are committed pre-executed (`python scripts/prerender_vignettes.py`)
 with saved outputs and figures so Sphinx (`nbsphinx_execute = "never"`) renders
 all tables and plots directly without re-running notebooks on every Docs CI build.
-
-```{toctree}
-:hidden:
-:maxdepth: 1
-
-Quickstart: FASTQ to per-cell viral load <quickstart_fastq_to_viral_load>
-Building a reference <building_a_reference>
-Multimapping correction <multimapping_correction>
-Cell calling and denominators <cell_calling_denominators>
-Cell-type enrichment <cell_type_enrichment>
-Specificity: true negative <specificity_true_negative>
-QC and read evidence <qc_and_read_evidence>
-Host response with depth control <host_response_depth_control>
-EBV latency and sibling cross-mapping <herpes_ebv_latency_and_siblings>
-HHV-6B rare cells and STAR confirmation <herpes_hhv6b_rare_cells_and_star>
-KSHV gene programmes and mixed veto <herpes_kshv_gene_programs_veto>
-HSV-1 denominators and LAT splicing <herpes_hsv1_denominators_and_lat>
-Bulk RNA-seq and non-herpesvirus showcase <bulk_rnaseq_and_nonherpes_showcase>
-```
+Browse them grouped by workflow track under {doc}`/tutorials/index`.
