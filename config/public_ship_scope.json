@@ -400,10 +400,12 @@
   "claim_bearing": [
     "README.md",
     "docs/benchmarks_and_showcase.md",
+    "docs/faq.md",
     "docs/output_reference.md",
     "docs/reference/outputs/core_tables.md",
     "docs/reference/outputs/evidence_and_qc.md",
     "docs/reference/outputs/optional_arms.md",
-    "docs/results.md"
+    "docs/results.md",
+    "docs/user_guide/background/multimapping_and_em.md"
   ]
 }

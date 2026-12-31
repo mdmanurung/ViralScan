@@ -57,6 +57,7 @@ $$
 Because every resolved molecule sums to exactly $1$ across its compatible genes,
 total resolved molecule mass is conserved across all allocation methods and
 recorded in `results/count_audit.tsv`.
+<!-- viralscan-claim:v3-molecule-conservation-synthetic status=validated_v3 -->
 
 ## The host-conservative gate
 

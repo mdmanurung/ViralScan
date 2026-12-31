@@ -25,7 +25,8 @@ Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurun
   (`viral-panel-v3.0`, downloaded and SHA-256-verified by `viralscan data fetch`).
 - **Combined host + virus indexing (`viralscan build ref`)** — fetches Ensembl
   host cDNA/GTF and NCBI viral records so host and viral transcripts compete in
-  one index.
+  one index, with optional `--genome-dlist` host-genome masking and raw
+  host-homology reporting. <!-- viralscan-claim:v3-reference-homology status=implemented_not_calibrated -->
 - **Host-aware molecule multimapping** — defaults to `host-conservative-em-cell-af`
   (`--multimap-method conservative-em`), keeping host–virus ambiguous mass out of
   primary viral counts while resolving within-kingdom ambiguity via per-cell EM.
@@ -50,7 +51,9 @@ Full documentation lives at **[mdmanurung.github.io/ViralScan](https://mdmanurun
   downstream analysis in notebooks and pipelines.
 
 **Validation status:** the detection defaults are provisional (`defaults_status` in
-`run_manifest.json`) until the planted-truth validation (gate G5) closes. See
+`run_manifest.json`) until the planted-truth validation (gate G5) closes; pre-v3
+corrected/combined counts are incompatible with the v3 molecule-counting contract.
+<!-- viralscan-claim:legacy-corrected-counts status=ineligible_legacy --> See
 [Scope and limits](https://github.com/mdmanurung/ViralScan/blob/main/docs/scope.md).
 
 ---
