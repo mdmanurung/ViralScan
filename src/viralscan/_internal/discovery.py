@@ -30,7 +30,7 @@ import tempfile
 import zlib
 from array import array
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -583,12 +583,19 @@ def _short_k2_tmpdir() -> Iterator[dict[str, str] | None]:
         yield {**os.environ, "TMPDIR": short_tmp, "TEMP": short_tmp, "TMP": short_tmp}
 
 
-def kraken2_version() -> str:
+def _run_k2(cmd: list[str], *, capture: bool = False) -> bytes:
+    """Run a ``kraken2`` / ``k2`` command under a short TMPDIR (AF_UNIX socket limit)."""
     with _short_k2_tmpdir() as k2_env:
-        kw: dict[str, Any] = {"capture": True}
+        kw: dict[str, Any] = {}
+        if capture:
+            kw["capture"] = True
         if k2_env is not None:
             kw["env"] = k2_env
-        return _run(["kraken2", "--version"], **kw).decode().splitlines()[0].strip()
+        return _run(cmd, **kw)
+
+
+def kraken2_version() -> str:
+    return _run_k2(["kraken2", "--version"], capture=True).decode().splitlines()[0].strip()
 
 
 def run_kraken2(
@@ -625,11 +632,7 @@ def run_kraken2(
         cmd.append("--memory-mapping")
     cmd.append(str(out_dir / KRAKEN_INPUT))
     try:
-        with _short_k2_tmpdir() as k2_env:
-            kw: dict[str, Any] = {}
-            if k2_env is not None:
-                kw["env"] = k2_env
-            _run(cmd, **kw)
+        _run_k2(cmd)
     except RuntimeError as exc:
         raise DiscoveryError(str(exc)) from exc
     return plain
@@ -716,11 +719,7 @@ def load_taxonomy(db: Path, memory_mapping: bool = False) -> dict[int, tuple[int
     if memory_mapping:
         cmd.append("--memory-mapping")
     try:
-        with _short_k2_tmpdir() as k2_env:
-            kw: dict[str, Any] = {"capture": True}
-            if k2_env is not None:
-                kw["env"] = k2_env
-            return parse_inspect(_run(cmd, **kw).decode())
+        return parse_inspect(_run_k2(cmd, capture=True).decode())
     except RuntimeError as exc:
         raise DiscoveryError(str(exc)) from exc
 
@@ -1288,6 +1287,66 @@ def _load_tree_tsv(path: Path) -> dict[int, tuple[int, str, str]]:
     }
 
 
+def _map_identity_to_candidates(
+    discovery_dir: Path, key_taxids: Iterable[tuple[str, str]]
+) -> tuple[dict[str, set[int]], set[tuple[str, int]], set[int]]:
+    """Map panel identity keys (gene IDs or ``VIRUS|<acc>`` contigs) to candidate taxids.
+
+    Returns ``(key_taxa, best_ok, panel)`` using the lineage rule shared by kb and STAR:
+    a key matches candidate *T* when its taxid equals *T* or shares a root-to-leaf lineage
+    with *T*; ancestors above species rank compete in ``key_taxa`` but never enter ``best_ok``.
+    """
+    tree = _load_tree_tsv(discovery_dir / TAXONOMY_TSV)
+    candidates = sorted({int(r["taxid"]) for r in _tsv_rows(discovery_dir / CANDIDATES_TSV)})
+    key_taxa: dict[str, set[int]] = {}
+    best_ok: set[tuple[str, int]] = set()
+    for key, gtax in key_taxids:
+        if not gtax.isdigit():
+            continue
+        gt = int(gtax)
+        for taxid in candidates:
+            same_lineage = (
+                gt in tree
+                and taxid in tree
+                and (taxid in _path(tree, gt) or gt in _path(tree, taxid))
+            )
+            if gt == taxid or same_lineage:
+                key_taxa.setdefault(key, set()).add(taxid)
+                # Ancestors above species rank (genus, family, root bins) compete but never win.
+                if gt == taxid or taxid in _path(tree, gt) or tree[gt][1].startswith("S"):
+                    best_ok.add((key, taxid))
+    panel = {t for taxa in key_taxa.values() for t in taxa}
+    return key_taxa, best_ok, panel
+
+
+def _resolved_called_groups(
+    discovery_dir: Path, called_set: set[str]
+) -> dict[int, set[tuple[str, str]]]:
+    """Map ``resolved_taxid -> {(corrected_cb, umi)}`` for resolved called-cell UMI groups."""
+    groups: dict[int, set[tuple[str, str]]] = {}
+    for row in _tsv_rows(discovery_dir / UMI_GROUPS_TSV):
+        if row["group_class"] == "resolved" and row["corrected_cb"] in called_set:
+            groups.setdefault(int(row["resolved_taxid"]), set()).add(
+                (row["corrected_cb"], row["umi"])
+            )
+    return groups
+
+
+def _evidence_row(
+    taxid: int, route: str, source: str, n_adj: int, n_best: int, shared: set[tuple[str, str]]
+) -> tuple[Any, ...]:
+    return (taxid, route, source, n_adj, n_best, len({cb for cb, _ in shared}), len(shared))
+
+
+def _write_evidence_tsv(path: Path, rows: Iterable[Sequence[Any]]) -> Path:
+    """Write an ``EVIDENCE_COLUMNS`` TSV with standard Python csv formatting."""
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t")
+        writer.writerow(EVIDENCE_COLUMNS)
+        writer.writerows(rows)
+    return path
+
+
 def build_kb_evidence(discovery_dir: Path, sample_dir: Path, output: Path | None = None) -> Path:
     """Write the route (i) ``source=kb`` evidence table (DISC-13); returns its path.
 
@@ -1321,36 +1380,10 @@ def build_kb_evidence(discovery_dir: Path, sample_dir: Path, output: Path | None
     for path in (mol, ident, discovery_dir / TAXONOMY_TSV, discovery_dir / CANDIDATES_TSV):
         if not path.is_file():
             raise DiscoveryError(f"{path} is missing.")
-    tree = _load_tree_tsv(discovery_dir / TAXONOMY_TSV)
-    candidates = sorted({int(r["taxid"]) for r in _tsv_rows(discovery_dir / CANDIDATES_TSV)})
     viral = {g.gene_id: g.taxid for g in VirusIdentityTable.read_tsv(ident).genes if g.viral}
-    gene_taxa: dict[str, set[int]] = {}
-    best_ok: set[tuple[str, int]] = (
-        set()
-    )  # (gene, candidate) pairs that may make a molecule taxon-best
-    for taxid in candidates:
-        for gene, gtax in viral.items():
-            if not gtax.isdigit():
-                continue
-            gt = int(gtax)
-            same_lineage = (
-                gt in tree
-                and taxid in tree
-                and (taxid in _path(tree, gt) or gt in _path(tree, taxid))
-            )
-            if gt == taxid or same_lineage:
-                gene_taxa.setdefault(gene, set()).add(taxid)
-                # Ancestors above species rank (genus, family, root bins) compete but never win.
-                if gt == taxid or taxid in _path(tree, gt) or tree[gt][1].startswith("S"):
-                    best_ok.add((gene, taxid))
-    panel = {t for taxa in gene_taxa.values() for t in taxa}
+    gene_taxa, best_ok, panel = _map_identity_to_candidates(discovery_dir, viral.items())
     called_set = set(called)
-    groups: dict[int, set[tuple[str, str]]] = {}
-    for row in _tsv_rows(discovery_dir / UMI_GROUPS_TSV):
-        if row["group_class"] == "resolved" and row["corrected_cb"] in called_set:
-            groups.setdefault(int(row["resolved_taxid"]), set()).add(
-                (row["corrected_cb"], row["umi"])
-            )
+    groups = _resolved_called_groups(discovery_dir, called_set)
     adjudicated: dict[int, set[tuple[str, str]]] = {t: set() for t in panel}
     best: dict[int, set[tuple[str, str]]] = {t: set() for t in panel}
     seen_cb = n_rows = 0
@@ -1368,24 +1401,18 @@ def build_kb_evidence(discovery_dir: Path, sample_dir: Path, output: Path | None
         raise DiscoveryError(f"{mol} has no molecules; missing data is not absence.")
     if called and not seen_cb:
         raise DiscoveryError("no kb molecule barcode is a called cell: barcode spaces differ.")
-    out = output or discovery_dir / KB_EVIDENCE_TSV
-    with out.open("w", newline="") as handle:
-        writer = csv.writer(handle, delimiter="\t")
-        writer.writerow(EVIDENCE_COLUMNS)
-        for taxid in sorted(panel):
-            shared = best[taxid] & groups.get(taxid, set())
-            writer.writerow(
-                [
-                    taxid,
-                    "corroboration",
-                    "kb",
-                    len(adjudicated[taxid]),
-                    len(best[taxid]),
-                    len({cb for cb, _ in shared}),
-                    len(shared),
-                ]
-            )
-    return out
+    rows = [
+        _evidence_row(
+            t,
+            "corroboration",
+            "kb",
+            len(adjudicated[t]),
+            len(best[t]),
+            best[t] & groups.get(t, set()),
+        )
+        for t in sorted(panel)
+    ]
+    return _write_evidence_tsv(output or discovery_dir / KB_EVIDENCE_TSV, rows)
 
 
 STAR_EVIDENCE_TSV = "evidence_star.tsv"
@@ -1444,32 +1471,14 @@ def build_star_evidence(
     for path in (bam, ident, discovery_dir / TAXONOMY_TSV, discovery_dir / CANDIDATES_TSV):
         if not path.is_file():
             raise DiscoveryError(f"{path} is missing.")
-    tree = _load_tree_tsv(discovery_dir / TAXONOMY_TSV)
-    candidates = sorted({int(r["taxid"]) for r in _tsv_rows(discovery_dir / CANDIDATES_TSV)})
-    contig_taxa: dict[str, set[int]] = {}
-    best_ok: set[tuple[str, int]] = set()
-    for g in VirusIdentityTable.read_tsv(ident).genes:
-        if not (g.viral and g.taxid.isdigit() and g.genome_accession):
-            continue
-        gt, contig = int(g.taxid), f"VIRUS|{g.genome_accession}"
-        for taxid in candidates:
-            lin = (
-                gt in tree
-                and taxid in tree
-                and (taxid in _path(tree, gt) or gt in _path(tree, taxid))
-            )
-            if gt == taxid or lin:
-                contig_taxa.setdefault(contig, set()).add(taxid)
-                if gt == taxid or taxid in _path(tree, gt) or tree[gt][1].startswith("S"):
-                    best_ok.add((contig, taxid))
-    panel = {t for taxa in contig_taxa.values() for t in taxa}
+    contig_pairs = [
+        (f"VIRUS|{g.genome_accession}", g.taxid)
+        for g in VirusIdentityTable.read_tsv(ident).genes
+        if g.viral and g.genome_accession
+    ]
+    contig_taxa, best_ok, panel = _map_identity_to_candidates(discovery_dir, contig_pairs)
     called_set = set(called)
-    groups: dict[int, set[tuple[str, str]]] = {}
-    for row in _tsv_rows(discovery_dir / UMI_GROUPS_TSV):
-        if row["group_class"] == "resolved" and row["corrected_cb"] in called_set:
-            groups.setdefault(int(row["resolved_taxid"]), set()).add(
-                (row["corrected_cb"], row["umi"])
-            )
+    groups = _resolved_called_groups(discovery_dir, called_set)
     reads: dict[str, list[Any]] = {}  # qname -> [molecule key | None, NH, contigs]
     for qname, contig, nh, cb, ub in (record_reader or _star_records)(bam):
         key = None if cb in (None, "-") or ub in (None, "-") else (strip_gem_group(cb), ub)
@@ -1489,19 +1498,16 @@ def build_star_evidence(
         raise DiscoveryError(f"{bam} has no CB/UB molecule; missing data is not absence.")
     if called and not any(cb in called_set for cb, _ in mol_reads):
         raise DiscoveryError("no STAR molecule barcode is a called cell: barcode spaces differ.")
-    out = output or discovery_dir / STAR_EVIDENCE_TSV
-    with out.open("w", newline="") as handle:
-        writer = csv.writer(handle, delimiter="\t")
-        writer.writerow(EVIDENCE_COLUMNS)
-        for taxid in sorted(panel):
-            adj = {k for k, t in adj_reads if t == taxid}
-            best = {k for k in adj if best_reads.get((k, taxid), 0) == mol_reads[k]}
-            shared = best & groups.get(taxid, set())
-            writer.writerow(
-                [taxid, "corroboration", "star", len(adj), len(best)]
-                + [len({cb for cb, _ in shared}), len(shared)]
+    rows = []
+    for t in sorted(panel):
+        adj = {k for k, tx in adj_reads if tx == t}
+        best = {k for k in adj if best_reads.get((k, t), 0) == mol_reads[k]}
+        rows.append(
+            _evidence_row(
+                t, "corroboration", "star", len(adj), len(best), best & groups.get(t, set())
             )
-    return out
+        )
+    return _write_evidence_tsv(output or discovery_dir / STAR_EVIDENCE_TSV, rows)
 
 
 READ_SUPPORT_EVIDENCE_TSV = "evidence_read_support.tsv"
@@ -1568,8 +1574,6 @@ def build_read_support_evidence(
     read gets no row (``not_assessed``); one whose reads all fail gets a ``negative`` row. Refuses
     unless the called cells are in kb barcode space. No automatic genome download.
     """
-    import tempfile
-
     from viralscan._internal.evidence import (
         align_reads_to_viral,
         extract_exact_reads_by_number,
@@ -1606,14 +1610,10 @@ def build_read_support_evidence(
             f"candidate taxids not in {CANDIDATES_TSV}: {sorted(set(candidate_fastas) - known)}"
         )
     called_set = set(called)
-    resolved: dict[tuple[str, str], int] = {}
-    for row in _tsv_rows(discovery_dir / UMI_GROUPS_TSV):
-        if (
-            row["group_class"] == "resolved"
-            and row["corrected_cb"] in called_set
-            and int(row["resolved_taxid"]) in candidate_fastas
-        ):
-            resolved[row["corrected_cb"], row["umi"]] = int(row["resolved_taxid"])
+    groups = _resolved_called_groups(discovery_dir, called_set)
+    resolved: dict[tuple[str, str], int] = {
+        key: taxid for taxid in candidate_fastas for key in groups.get(taxid, ())
+    }
     by_taxon: dict[int, dict[int, dict[str, object]]] = {t: {} for t in candidate_fastas}
     for row in _tsv_rows(discovery_dir / BARCODES_TSV):
         taxid = resolved.get((row["corrected_cb"], row["umi"]))
@@ -1629,7 +1629,7 @@ def build_read_support_evidence(
         if int(r["ordinal"]) in wanted
     }
     out = output or discovery_dir / READ_SUPPORT_EVIDENCE_TSV
-    rows: list[list[Any]] = []
+    rows: list[tuple[Any, ...]] = []
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for taxid, lineage in sorted(by_taxon.items()):
@@ -1670,21 +1670,11 @@ def build_read_support_evidence(
                     best.add(number)
             keys = {(str(lineage[n]["cb"]), str(lineage[n]["ub"])) for n in best}
             rows.append(
-                [
-                    taxid,
-                    "read_support",
-                    READ_SUPPORT_SOURCE,
-                    len(lineage),
-                    len(best),
-                    len({c for c, _ in keys}),
-                    len(keys),
-                ]
+                _evidence_row(
+                    taxid, "read_support", READ_SUPPORT_SOURCE, len(lineage), len(best), keys
+                )
             )
-    with out.open("w", newline="") as handle:
-        writer = csv.writer(handle, delimiter="\t")
-        writer.writerow(EVIDENCE_COLUMNS)
-        writer.writerows(rows)
-    return out
+    return _write_evidence_tsv(out, rows)
 
 
 def judge_evidence(row: dict[str, Any] | None, route: str) -> tuple[str, str]:
@@ -1916,11 +1906,7 @@ def collapse_rank(discovery_dir: Path, rank: str, output: Path | None = None) ->
     for path in (tax_path, h5ad):
         if not path.is_file():
             raise DiscoveryError(f"{path} not found; is {discovery_dir} a published discovery?")
-    with tax_path.open(newline="") as handle:
-        tree = {
-            int(row["taxid"]): (int(row["parent_taxid"]), row["rank"], row["name"])
-            for row in csv.DictReader(handle, delimiter="\t")
-        }
+    tree = _load_tree_tsv(tax_path)
     adata = ad.read_h5ad(h5ad)
     target: list[int] = []
     above: list[bool] = []

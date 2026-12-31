@@ -48,7 +48,7 @@ from viralscan._internal.anello_align import (
 from viralscan._internal.anellovirus import anello_name_map
 from viralscan._internal.chemistry import cb_umi_geometry  # noqa: F401  (re-exported)
 from viralscan._internal.fasta_reader import iter_fasta
-from viralscan._internal.sam import int_tag, view_lines
+from viralscan._internal.sam import cigar_ref_span, int_tag, view_lines
 from viralscan._internal.utils import (
     open_maybe_gzip as _open_maybe_gzip,  # noqa: F401  (re-exported)
 )
@@ -1065,6 +1065,33 @@ def competitor_summary(
     return out
 
 
+def _competition_row(
+    key: tuple[str, str],
+    emitted: list[list[str]],
+    selected: list[str] | None = None,
+) -> dict[str, object]:
+    """Build one selected or unresolved row for :func:`molecule_competition_rows`."""
+    classes = sorted({reference_class(f[2]) for f in emitted})
+    return {
+        "cell_barcode": key[0],
+        "umi": key[1],
+        "selected_reference_id": selected[2] if selected is not None else None,
+        "selected_class": reference_class(selected[2]) if selected is not None else None,
+        "n_candidate_alignments": len(emitted),
+        "candidate_classes": ";".join(classes),
+        "mapping_quality": int(selected[4]) if selected is not None else None,
+        "identity": _identity_percent(selected) if selected is not None else None,
+        "alignment_span": _cigar_ref_span(selected[5]) if selected is not None else None,
+        "ambiguity_class": (
+            ("emitted_multiclass" if len(classes) > 1 else "candidate_search_not_exhaustive")
+            if selected is not None
+            else "unresolved"
+        ),
+        "status": "selected" if selected is not None else "unresolved",
+        "candidate_search": "emitted_alignments_only",
+    }
+
+
 def molecule_competition_rows(
     sam_text: str, lineage_rows: Iterable[dict[str, object]]
 ) -> list[dict[str, object]]:
@@ -1094,43 +1121,9 @@ def molecule_competition_rows(
         if key is None:
             continue
         represented.add(key)
-        emitted = candidates.get(key, [])
-        rows.append(
-            dict(
-                cell_barcode=key[0],
-                umi=key[1],
-                selected_reference_id=fields[2],
-                selected_class=reference_class(fields[2]),
-                n_candidate_alignments=len(emitted),
-                candidate_classes=";".join(sorted({reference_class(f[2]) for f in emitted})),
-                mapping_quality=int(fields[4]),
-                identity=_identity_percent(fields),
-                alignment_span=_cigar_ref_span(fields[5]),
-                ambiguity_class="emitted_multiclass"
-                if len({reference_class(f[2]) for f in emitted}) > 1
-                else "candidate_search_not_exhaustive",
-                status="selected",
-                candidate_search="emitted_alignments_only",
-            )
-        )
+        rows.append(_competition_row(key, candidates.get(key, []), fields))
     for key in sorted({(str(r["cb"]), str(r["ub"])) for r in lineage_rows} - represented):
-        emitted = candidates.get(key, [])
-        rows.append(
-            dict(
-                cell_barcode=key[0],
-                umi=key[1],
-                selected_reference_id=None,
-                selected_class=None,
-                n_candidate_alignments=len(emitted),
-                candidate_classes=";".join(sorted({reference_class(f[2]) for f in emitted})),
-                mapping_quality=None,
-                identity=None,
-                alignment_span=None,
-                ambiguity_class="unresolved",
-                status="unresolved",
-                candidate_search="emitted_alignments_only",
-            )
-        )
+        rows.append(_competition_row(key, candidates.get(key, [])))
     return sorted(
         rows, key=lambda r: (str(r["cell_barcode"]), str(r["umi"]), str(r["selected_reference_id"]))
     )
@@ -1219,6 +1212,61 @@ class _Tally:
     cells: set[str] = field(default_factory=set)
     molecules: set[tuple[str, str]] = field(default_factory=set)
 
+    def add(
+        self,
+        fields: list[str],
+        cbumi: Optional[tuple[str, str]],
+        *,
+        line: Optional[str] = None,
+    ) -> None:
+        """Accumulate one primary SAM record; pass *line* to also tally starts and sequence flags."""
+        flag = int(fields[1])
+        self.reads += 1
+        self.reverse += int(bool(flag & 0x10))
+        self.mapq.append(int(fields[4]))
+        if cbumi:
+            self.cells.add(cbumi[0])
+            self.molecules.add(cbumi)
+        identity = _identity_percent(fields)
+        if identity is not None:
+            self.identities.append(identity)
+        if line is not None:
+            # 5' start, as in read_start_profile.tsv: rightmost consumed reference base on the reverse strand.
+            self.starts.append(
+                int(fields[3]) + max(_cigar_ref_span(fields[5]) - 1, 0)
+                if flag & 0x10
+                else int(fields[3])
+            )
+            # Labels, never filters. read_seq() restores sequencing orientation.
+            aln = parse_sam_line(line)
+            if aln is not None and aln.seq != "*":
+                seq = aln.read_seq()
+                self.complex += int(is_complex_body(seq, aligned=aln.query_span()))
+                self.reagent += int(has_reagent(seq))
+
+
+def _parse_sq_lengths(
+    lines: Iterable[str], *, strict: bool = False, require_length: bool = True
+) -> dict[str, int]:
+    """Parse SAM ``@SQ`` header lines into ``{SN: LN}`` preserving header order.
+
+    With *strict=True*, every ``@SQ`` line must carry a unique ``SN`` and positive integer ``LN``.
+    With *require_length=False*, ``@SQ`` lines lacking ``LN`` map to ``0`` (for ``@SQ`` ordering).
+    """
+    lengths: dict[str, int] = {}
+    for line in lines:
+        if not line.startswith("@SQ\t"):
+            continue
+        tags = dict(item.split(":", 1) for item in line.split("\t")[1:] if ":" in item)
+        if strict:
+            length = int(tags["LN"])
+            if length <= 0 or tags["SN"] in lengths:
+                raise ValueError(f"Invalid or duplicate BAM reference: {line}")
+            lengths[tags["SN"]] = length
+        elif "SN" in tags and ("LN" in tags or not require_length):
+            lengths[tags["SN"]] = int(tags["LN"]) if "LN" in tags else 0
+    return lengths
+
 
 def _identity_percent(fields: list[str]) -> Optional[float]:
     """``100 * (aligned - NM) / aligned`` from a SAM record, or None without NM/CIGAR."""
@@ -1233,13 +1281,7 @@ def _alignment_qc_from_text(
     header_text: str, sam_text: str, depth_text: str
 ) -> list[dict[str, object]]:
     """Compute per-reference specificity, depth, and hotspot diagnostics."""
-    lengths: dict[str, int] = {}
-    for line in header_text.splitlines():
-        if not line.startswith("@SQ"):
-            continue
-        sq = dict(item.split(":", 1) for item in line.split("\t")[1:] if ":" in item)
-        if "SN" in sq and "LN" in sq:
-            lengths[sq["SN"]] = int(sq["LN"])
+    lengths = _parse_sq_lengths(header_text.splitlines())
 
     depths: dict[str, list[tuple[int, int]]] = {}
     for line in depth_text.splitlines():
@@ -1253,33 +1295,10 @@ def _alignment_qc_from_text(
         fields = _primary_fields(line)
         if fields is None:
             continue
-        flag = int(fields[1])
         reference = fields[2]
         total_mapped += 1
         host_mapped += int(reference.startswith("HOST|"))
-        record = stats.setdefault(reference, _Tally())
-        record.reads += 1
-        record.reverse += int(bool(flag & 0x10))
-        record.mapq.append(int(fields[4]))
-        # 5' start, as in read_start_profile.tsv: rightmost consumed reference base on the reverse strand.
-        record.starts.append(
-            int(fields[3]) + max(_cigar_ref_span(fields[5]) - 1, 0)
-            if flag & 0x10
-            else int(fields[3])
-        )
-        cbumi = _cb_umi(fields[0])
-        if cbumi:
-            record.cells.add(cbumi[0])
-            record.molecules.add(cbumi)
-        # Labels, never filters. read_seq() restores sequencing orientation.
-        aln = parse_sam_line(line)
-        if aln is not None and aln.seq != "*":
-            seq = aln.read_seq()
-            record.complex += int(is_complex_body(seq, aligned=aln.query_span()))
-            record.reagent += int(has_reagent(seq))
-        identity = _identity_percent(fields)
-        if identity is not None:
-            record.identities.append(identity)
+        stats.setdefault(reference, _Tally()).add(fields, _cb_umi(fields[0]), line=line)
 
     rows: list[dict[str, object]] = []
     for reference, record in sorted(stats.items()):
@@ -1362,19 +1381,10 @@ def _per_cell_qc_from_text(sam_text: str) -> list[dict[str, object]]:
         fields = _primary_fields(line)
         if fields is None:
             continue
-        flag = int(fields[1])
         cbumi = _cb_umi(fields[0])
         if not cbumi:
             continue
-        category = reference_class(fields[2])
-        record = stats.setdefault((cbumi[0], category), _Tally())
-        record.reads += 1
-        record.reverse += int(bool(flag & 0x10))
-        record.mapq.append(int(fields[4]))
-        record.molecules.add(cbumi)
-        identity = _identity_percent(fields)
-        if identity is not None:
-            record.identities.append(identity)
+        stats.setdefault((cbumi[0], reference_class(fields[2])), _Tally()).add(fields, cbumi)
 
     rows: list[dict[str, object]] = []
     for (cell, category), record in sorted(stats.items()):
@@ -1423,15 +1433,7 @@ def coverage_depth_points(bam: str, region: str | None = None) -> list[dict[str,
 def reference_lengths(bam: str) -> dict[str, int]:
     """Read exact reference names and lengths without scanning alignments."""
     header = _run(["samtools", "view", "-H", str(bam)], capture=True).decode()
-    lengths = {}
-    for line in header.splitlines():
-        if line.startswith("@SQ\t"):
-            fields = dict(field.split(":", 1) for field in line.split("\t")[1:] if ":" in field)
-            length = int(fields["LN"])
-            if length <= 0 or fields["SN"] in lengths:
-                raise ValueError(f"Invalid or duplicate BAM reference: {line}")
-            lengths[fields["SN"]] = length
-    return lengths
+    return _parse_sq_lengths(header.splitlines(), strict=True)
 
 
 def is_viral_reference(reference: str) -> bool:
@@ -1927,9 +1929,6 @@ def coverage_map_figure(
     out_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Render an opt-in map from retained competitive BAMs; never replay reads."""
-    import csv
-    import gzip
-
     import matplotlib.pyplot as plt
     import numpy as np
 
@@ -2154,6 +2153,30 @@ def coverage_map_figure(
     return metadata
 
 
+def _flag_row(
+    flag: str,
+    *,
+    status: str,
+    basis: str,
+    metric: object = "",
+    threshold: object = "",
+    interpretation: str = "diagnostic_only",
+    n_queried: object = "",
+    n_hit: object = "",
+) -> dict[str, object]:
+    """Build one diagnostic row for :func:`interpretation_flags`."""
+    return {
+        "flag": flag,
+        "status": status,
+        "metric": metric,
+        "threshold": threshold,
+        "basis": basis,
+        "interpretation": interpretation,
+        "n_queried": n_queried,
+        "n_hit": n_hit,
+    }
+
+
 def interpretation_flags(
     qc_rows: Iterable[dict[str, object]],
     blast_rows: Iterable[dict[str, str]],
@@ -2240,29 +2263,24 @@ def interpretation_flags(
         ),
     ]
     rows: list[dict[str, object]] = [
-        {
-            "flag": name,
-            "status": "flagged" if value >= threshold else "not_flagged",
-            "metric": value,
-            "threshold": threshold,
-            "basis": basis,
-            "interpretation": "diagnostic_only",
-            "n_queried": queried if name in blast_based else "",
-            "n_hit": n_hit if name in blast_based else "",
-        }
+        _flag_row(
+            name,
+            status="flagged" if value >= threshold else "not_flagged",
+            metric=value,
+            threshold=threshold,
+            basis=basis,
+            n_queried=queried if name in blast_based else "",
+            n_hit=n_hit if name in blast_based else "",
+        )
         for name, value, threshold, basis in metrics
     ]
     rows.extend(
-        {
-            "flag": name,
-            "status": "not_assessed",
-            "metric": "",
-            "threshold": "",
-            "basis": basis,
-            "interpretation": "requires target-specific model",
-            "n_queried": "",
-            "n_hit": "",
-        }
+        _flag_row(
+            name,
+            status="not_assessed",
+            basis=basis,
+            interpretation="requires target-specific model",
+        )
         for name, basis in (
             (
                 "expected_3prime_chemistry_bias",
@@ -2272,9 +2290,9 @@ def interpretation_flags(
             ("contamination", "requires negative controls and ambient model"),
         )
     )
+    by_flag = {str(row["flag"]): row for row in rows}
     if ambient and ambient.get("ambient_assessment") in ("soup_sufficient", "soup_rejected_rho1"):
-        contamination = next(r for r in rows if r["flag"] == "contamination")
-        contamination.update(
+        by_flag["contamination"].update(
             metric=ambient.get("soup_tail_p_cells", ""),
             basis=f"{ambient['ambient_assessment']}: {ambient.get('ambient_basis', '')}",
             interpretation="diagnostic_only",
@@ -2286,16 +2304,16 @@ def interpretation_flags(
         "coverage_hotspot": bool(hotspot_rows),
         "eve_or_integration_like_hotspot": bool(hotspot_rows),
     }
-    for row in rows:
-        if row["flag"] in assessment and not assessment[str(row["flag"])]:
+    for flag_name, is_assessed in assessment.items():
+        if not is_assessed:
+            row = by_flag[flag_name]
             row.update(status="not_assessed", metric="")
-            if qc and row["flag"] in {"coverage_hotspot", "eve_or_integration_like_hotspot"}:
+            if qc and flag_name in {"coverage_hotspot", "eve_or_integration_like_hotspot"}:
                 row["basis"] = (
                     "requires more than two reads on a target reference; low-depth reliability uncalibrated"
                 )
     if not qc and host_qc:  # every aligned molecule is host-best (EVID-DECISIONS-01)
-        host = next(r for r in rows if r["flag"] == "host_homology")
-        host.update(
+        by_flag["host_homology"].update(
             status="host_best_all",
             metric=max(to_float(r.get("host_competitive_fraction")) for r in host_qc),
             basis="every aligned molecule is host-best; no target-reference alignment",
@@ -2308,23 +2326,22 @@ def interpretation_flags(
             ("within_group_ambiguity", {"within_group_ambiguous"}),
         ):
             value = sum(r.get("diagnostic_class") in classes for r in blast) / queried
-            rows.append(
-                dict(
-                    flag=name,
-                    status="flagged" if value >= 0.25 else "not_flagged",
-                    metric=value,
-                    threshold=0.25,
-                    basis="sampled-read competitive BLAST",
-                    interpretation="diagnostic_only",
-                    n_queried=queried,
-                    n_hit=n_hit,
-                )
+            extra_row = _flag_row(
+                name,
+                status="flagged" if value >= 0.25 else "not_flagged",
+                metric=value,
+                threshold=0.25,
+                basis="sampled-read competitive BLAST",
+                n_queried=queried,
+                n_hit=n_hit,
             )
+            rows.append(extra_row)
+            by_flag[name] = extra_row
         host_value = (
             sum(r.get("diagnostic_class") in {"host_preferred", "host_competitive"} for r in blast)
             / queried
         )
-        host = next(r for r in rows if r["flag"] == "host_homology")
+        host = by_flag["host_homology"]
         if host["status"] != "host_best_all":
             host.update(
                 metric=max(host_fraction, host_value),
@@ -2332,15 +2349,14 @@ def interpretation_flags(
                 n_queried=queried,
                 n_hit=n_hit,
             )
-        if any(
-            r.get("diagnostic_class") in {"no_hits", "incomplete_search", "failed"} for r in blast
-        ):
-            for row in rows:
-                if (
-                    row["flag"]
-                    in {"host_homology", "related_virus_competition", "within_group_ambiguity"}
-                    and row["status"] == "not_flagged"  # host_best_all stays
-                ):
+        if any(r.get("diagnostic_class") in failed_classes for r in blast):
+            for flag_name in (
+                "host_homology",
+                "related_virus_competition",
+                "within_group_ambiguity",
+            ):
+                row = by_flag[flag_name]
+                if row["status"] == "not_flagged":  # host_best_all stays
                     row.update(
                         status="not_assessed",
                         basis="no-hit/incomplete/failed sampled-query evidence",
@@ -2348,20 +2364,7 @@ def interpretation_flags(
     return rows
 
 
-def _cigar_ref_span(cigar: str) -> int:
-    """Reference bases consumed by a CIGAR string (M/D/N/=/X operations)."""
-    if not cigar or cigar == "*":
-        return 0
-    span = 0
-    num = ""
-    for ch in cigar:
-        if ch.isdigit():
-            num += ch
-        else:
-            if num and ch in "MDN=X":
-                span += int(num)
-            num = ""
-    return span
+_cigar_ref_span = cigar_ref_span
 
 
 def _cb_umi(qname: str) -> Optional[tuple[str, str]]:
@@ -2593,12 +2596,7 @@ def deduplicate_umi_sam(sam_text: str) -> str:
     """
     lines = sam_text.splitlines()
     header = [ln for ln in lines if ln.startswith("@")]
-    ref_order: dict[str, int] = {}
-    for ln in header:
-        if ln.startswith("@SQ"):
-            tags = dict(t.split(":", 1) for t in ln.split("\t")[1:] if ":" in t)
-            if "SN" in tags:
-                ref_order.setdefault(tags["SN"], len(ref_order))
+    ref_order = {sn: i for i, sn in enumerate(_parse_sq_lengths(header, require_length=False))}
     kept, _unresolved = select_molecule_representatives(lines, ref_order)
     return "".join(f"{ln}\n" for ln in [*header, *kept])
 
@@ -2621,6 +2619,44 @@ def deduplicate_bam(bam: str, out_bam: str, mode: str, threads: int = 4) -> str:
     return out_bam
 
 
+_COMPETITIVE_BLAST_BLANK_ROW: dict[str, str] = {
+    "top_viral_hit": "",
+    "viral_identity": "",
+    "viral_query_coverage": "",
+    "viral_evalue": "",
+    "viral_bitscore": "",
+    "top_host_hit": "",
+    "host_identity": "",
+    "host_query_coverage": "",
+    "host_evalue": "",
+    "host_bitscore": "",
+    "viral_minus_host_bitscore": "",
+}
+
+
+def _prepare_blast_sample(
+    reads_fasta: str, workdir: str, max_reads: int, seed: int
+) -> tuple[Path, Path, dict[str, Any]]:
+    """Create *workdir*, deterministically sample *reads_fasta*, and build the base manifest."""
+    work = Path(workdir)
+    work.mkdir(parents=True, exist_ok=True)
+    sample = work / "reads_sample.fasta"
+    sampled, total = sample_fasta_deterministic(reads_fasta, sample, max_reads, seed)
+    manifest_record: dict[str, Any] = {
+        "strategy": "lowest_sha256",
+        "seed": seed,
+        "sampled_reads": sampled,
+        "total_reads": total,
+        "sampling_fraction": sampled / total if total else 0.0,
+    }
+    return work, sample, manifest_record
+
+
+def _write_sampling_manifest(path: str | None, record: Mapping[str, Any]) -> None:
+    if path:
+        Path(path).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+
+
 def blast_identity(
     reads_fasta: str,
     viral_fasta: str,
@@ -2637,33 +2673,15 @@ def blast_identity(
     viral-assigned reads actually match the target genome vs. an off-target —
     the cross-homology / false-positive check. Returns one dict per read hit.
     """
-    work = Path(workdir)
-    work.mkdir(parents=True, exist_ok=True)
-    sample = work / "reads_sample.fasta"
-    n_sampled, n_total = sample_fasta_deterministic(reads_fasta, sample, max_reads, seed)
-    fraction = n_sampled / n_total if n_total else 0.0
+    work, sample, manifest_record = _prepare_blast_sample(reads_fasta, workdir, max_reads, seed)
     log.info(
         "BLAST: deterministically sampled %d/%d reads (seed %d) from %s",
-        n_sampled,
-        n_total,
+        manifest_record["sampled_reads"],
+        manifest_record["total_reads"],
         seed,
         reads_fasta,
     )
-    if sampling_manifest:
-        Path(sampling_manifest).write_text(
-            json.dumps(
-                {
-                    "strategy": "lowest_sha256",
-                    "seed": seed,
-                    "sampled_reads": n_sampled,
-                    "total_reads": n_total,
-                    "sampling_fraction": fraction,
-                },
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n"
-        )
+    _write_sampling_manifest(sampling_manifest, manifest_record)
     db = work / "viral_db"
     _run(["makeblastdb", "-in", viral_fasta, "-dbtype", "nucl", "-out", str(db)], capture=True)
     stdout = _run(
@@ -2737,25 +2755,8 @@ def competitive_blast_identity(
     """BLAST a deterministic read sample against combined host and target virus."""
     if not math.isfinite(tie_delta) or tie_delta < 0:
         raise ValueError("blast_tie_delta must be finite and >= 0")
-    work = Path(workdir)
-    work.mkdir(parents=True, exist_ok=True)
-    sample = work / "reads_sample.fasta"
-    sampled, total = sample_fasta_deterministic(reads_fasta, sample, max_reads, seed)
-    if sampling_manifest:
-        Path(sampling_manifest).write_text(
-            json.dumps(
-                {
-                    "strategy": "lowest_sha256",
-                    "seed": seed,
-                    "sampled_reads": sampled,
-                    "total_reads": total,
-                    "sampling_fraction": sampled / total if total else 0.0,
-                },
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n"
-        )
+    work, sample, manifest_record = _prepare_blast_sample(reads_fasta, workdir, max_reads, seed)
+    sampled = int(manifest_record["sampled_reads"])
     query_sequences = dict(iter_fasta(sample))
     if multi_class and len(query_sequences) != sampled:
         raise ValueError("sampled query IDs must be unique")
@@ -2764,10 +2765,8 @@ def competitive_blast_identity(
     with _open_maybe_gzip(competitive_fasta) as handle:
         n_subjects = sum(line.startswith(">") for line in handle)
     if sampled == 0 and multi_class:
-        if sampling_manifest:
-            record = json.loads(Path(sampling_manifest).read_text())
-            record.update(query_ids=[], search_status="not_assessed", subject_count=n_subjects)
-            Path(sampling_manifest).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        manifest_record.update(query_ids=[], search_status="not_assessed", subject_count=n_subjects)
+        _write_sampling_manifest(sampling_manifest, manifest_record)
         (work / "blast_raw_hits.tsv").write_text("")
         return []
     db = work / "competitive_db"
@@ -2795,6 +2794,7 @@ def competitive_blast_identity(
         ).decode("utf-8", errors="replace")
     except RuntimeError as exc:
         if not multi_class:
+            _write_sampling_manifest(sampling_manifest, manifest_record)
             raise
         failure = str(exc)
         (work / "blast_failure.txt").write_text(failure + "\n")
@@ -2805,18 +2805,15 @@ def competitive_blast_identity(
         if failure is not None:
             for row in rows:
                 row.update(diagnostic_class="failed", search_status="failed", reason=failure)
-        if sampling_manifest:
-            record = json.loads(Path(sampling_manifest).read_text())
-            record.update(
-                query_ids=list(query_sequences),
-                subject_count=n_subjects,
-                max_target_seqs=max(1, n_subjects),
-                search_status="complete_subject_search" if failure is None else "failed",
-                failure=failure,
-                hsp_reduction="best_bitscore_then_identity_coverage_length_lexical",
-                tie_delta=tie_delta,
-            )
-            Path(sampling_manifest).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        manifest_record.update(
+            query_ids=list(query_sequences),
+            subject_count=n_subjects,
+            max_target_seqs=max(1, n_subjects),
+            search_status="complete_subject_search" if failure is None else "failed",
+            failure=failure,
+            hsp_reduction="best_bitscore_then_identity_coverage_length_lexical",
+            tie_delta=tie_delta,
+        )
     else:
         rows = [dict(row) for row in _parse_competitive_blast_output(stdout)]
         # ARM-9: retain 0-hit sampled queries (including DUST-masked low-complexity reads)
@@ -2824,36 +2821,9 @@ def competitive_blast_identity(
         seen_reads = {str(r["read"]) for r in rows}
         for qid in query_sequences:
             if qid not in seen_reads:
-                rows.append(
-                    {
-                        "read": qid,
-                        "top_viral_hit": "",
-                        "viral_identity": "",
-                        "viral_query_coverage": "",
-                        "viral_evalue": "",
-                        "viral_bitscore": "",
-                        "top_host_hit": "",
-                        "host_identity": "",
-                        "host_query_coverage": "",
-                        "host_evalue": "",
-                        "host_bitscore": "",
-                        "viral_minus_host_bitscore": "",
-                    }
-                )
-    complexity: dict[str, str] = {}
-    identifier = ""
-    sequence: list[str] = []
-    with sample.open() as handle:
-        for line in handle:
-            if line.startswith(">"):
-                if identifier:
-                    complexity[identifier] = str(_is_low_complexity("".join(sequence))).lower()
-                identifier = line[1:].split()[0]
-                sequence = []
-            else:
-                sequence.append(line.strip())
-    if identifier:
-        complexity[identifier] = str(_is_low_complexity("".join(sequence))).lower()
+                rows.append({"read": qid, **_COMPETITIVE_BLAST_BLANK_ROW})
+    _write_sampling_manifest(sampling_manifest, manifest_record)
+    complexity = {qid: str(_is_low_complexity(seq)).lower() for qid, seq in query_sequences.items()}
     for row in rows:
         row["low_complexity"] = complexity.get(str(row["read"]), "not_assessed")
     return rows
