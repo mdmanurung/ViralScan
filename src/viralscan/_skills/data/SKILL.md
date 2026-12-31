@@ -59,6 +59,7 @@ RUN/SAMPLE/
 | Unique (unambiguous) molecules | the `counts_unique` layer |
 | Which genes are viral, and whose | partition the columns — see point 2 below |
 | Cell-type enrichment | `run.enrichment("cell_types.csv")` (scRNA only) |
+| Single-cell coinfection | `run.coinfection()` / `run.coinfection(kind="cells")` (scRNA only) |
 | Detection-limit floor (negatives) | `run.sensitivity()` / `results/sensitivity.tsv` (`lod95_per_10k`, `lod95_is_floor`, `negative_blockers`; default 1.0 runs do not certify negatives) |
 | What options did the run use? | `run.manifest()["options"]` |
 | Change multimap method, re-score, validate | CLI verbs — see `references/cli.md` |

@@ -67,12 +67,14 @@ about:
   license: MIT
   license_family: MIT
   license_file: LICENSE
-  summary: "A computational framework to detect viral load from single-cell RNA-seq."
+  summary: "Viral RNA quantification from single-cell and experimental bulk RNA-seq."
   description: |
-    ViralScan is a Snakemake-driven CLI that quantifies viral load at single-cell
-    resolution from paired-end FASTQ data using kb-python (kallisto + bustools),
-    with host-aware reference building, multimapping correction, per-cell/per-virus
-    summaries, and an optional host-response module.
+    ViralScan (Leiden University Medical Centre; distinct from huangyh09/ViralScan)
+    is a Snakemake-driven CLI and Python API that quantifies viral RNA at single-cell
+    resolution (`viralscan run`) and in experimental bulk RNA-seq (`viralscan bulk`)
+    using kb-python (kallisto + bustools), with combined host + virus indexing,
+    host-conservative per-cell EM multimapping, competitive read-level evidence,
+    viral gene programmes, and depth-controlled host-response modelling.
   dev_url: https://github.com/mdmanurung/ViralScan
   doc_url: https://mdmanurung.github.io/ViralScan/
 

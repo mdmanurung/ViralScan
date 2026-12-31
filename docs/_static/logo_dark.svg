@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" role="img" aria-label="ViralScan">
+  <defs>
+    <linearGradient id="vsHexDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <polygon points="24,4 41,14 41,34 24,44 7,34 7,14" fill="url(#vsHexDark)"/>
+  <polygon points="24,9 36,16 36,32 24,39 12,32 12,16" fill="none" stroke="#0f172a" stroke-width="1.4" stroke-opacity="0.35"/>
+  <polyline points="11,24 17,24 20,16 24,32 28,19 31,24 37,24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="52" y="31" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="-0.4" fill="#f8fafc">Viral<tspan fill="#2dd4bf">Scan</tspan></text>
+</svg>

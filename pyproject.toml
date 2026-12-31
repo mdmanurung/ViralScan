@@ -72,7 +72,6 @@ coverage = [
 ]
 docs = [
     "sphinx>=8.0",
-    "scanpydoc",
     "sphinx-book-theme",
     "sphinx-design",
     "sphinx-copybutton",

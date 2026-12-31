@@ -1,9 +1,47 @@
 # User guide
 
 ViralScan separates primary viral quantification from reference construction,
-post-hoc modelling, and read-level forensic verification. Use the tables below
-to jump straight from an analysis task to the matching guide, CLI command, and
-interpretation rules.
+post-hoc modelling, and read-level forensic verification. Start with the
+**Background & methodology** primers to understand the statistical equations
+behind each table, or jump straight to a workflow guide below.
+
+## Background & methodology
+
+::::{grid} 1 2 2 2
+:gutter: 2
+
+:::{grid-item-card} Multimapping & per-cell EM {octicon}`git-merge;1em;`
+:link: background/multimapping_and_em
+:link-type: doc
+
+Equivalence-class conservation, host-conservative gating, and per-cell EM
+updates (`host-conservative-em-cell-af`).
+:::
+
+:::{grid-item-card} Denominators, ambient RNA & LOD95 {octicon}`shield-check;1em;`
+:link: background/denominators_and_ambient
+:link-type: doc
+
+Host-only EmptyDrops, comparable denominators, $\rho = 1$ `soup_screen`, and
+Poisson LOD95 floors.
+:::
+
+:::{grid-item-card} Principled super-expressors {octicon}`flame;1em;`
+:link: background/super_expressors
+:link-type: doc
+
+3-gate ambient Poisson BH-FDR, adaptive 1D GMM BIC split, multi-gene unique
+breadth, and viral Gini concentration.
+:::
+
+:::{grid-item-card} Host response & read evidence {octicon}`telescope;1em;`
+:link: background/host_response_and_evidence
+:link-type: doc
+
+Depth matching, VanderWeele & Ding common-outcome E-values with Wald 95% CIs,
+competitive `minimap2`, and canonical splice checks.
+:::
+::::
 
 ## Single-cell RNA-seq quantification
 
@@ -47,6 +85,7 @@ interpretation rules.
 :hidden: true
 :maxdepth: 2
 
+background/index
 /quickstart
 /results
 /reference_panel

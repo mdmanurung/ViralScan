@@ -4,6 +4,15 @@ Troubleshooting answers, symptom first. For the guided path use
 [Run ViralScan](quickstart.md) and [Results](results.md); exact file and field
 definitions are in the [Output reference](output_reference.md).
 
+<div class="vs-jump-row">
+<a href="#installation">Installation</a>
+<a href="#running-viralscan">Running ViralScan</a>
+<a href="#results">Results &amp; denominators</a>
+<a href="#reference-panel">Reference panel</a>
+<a href="#reducing-false-positives">False positives &amp; host control</a>
+<a href="#development">Development</a>
+</div>
+
 ## Installation
 
 ### Why do I get an error about `connection_pool` when installing with pip?

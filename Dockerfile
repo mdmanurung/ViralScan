@@ -33,7 +33,7 @@ RUN python -c "import urllib.request; urllib.request.urlretrieve('https://github
     && tchem --version
 
 COPY environment.explicit.txt /tmp/environment.explicit.txt
-RUN conda install --yes --name base 'python>=3.14.10,<3.15' 'py-rattler>=0.28.1' \
+RUN conda install --yes --name base 'python>=3.14.11,<3.15' 'py-rattler>=0.28.1' \
     && mamba create --yes --name viralscan --file /tmp/environment.explicit.txt \
     && mamba clean --all --force-pkgs-dirs --yes
 

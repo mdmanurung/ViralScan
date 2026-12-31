@@ -52,8 +52,8 @@ multimapping, denominators, herpesvirus case studies, and bulk RNA-seq.
 :link: user_guide/index
 :link-type: doc
 
-Task-oriented guides connecting ViralScan's statistical methods, reference
-panels, read-level verification, and public benchmarks to everyday analysis.
+Mathematical methodology primers and task-oriented guides covering references,
+multimapping, super-expressors, read-level verification, and public benchmarks.
 :::
 
 :::{grid-item-card} API & CLI reference {octicon}`book;1em;`
@@ -72,11 +72,12 @@ Answers to common workflow questions, troubleshooting, and version
 compatibility rules (including {ref}`upgrading from 2.x <upgrading-2x>`).
 :::
 
-:::{grid-item-card} GitHub {octicon}`mark-github;1em;`
-:link: https://github.com/mdmanurung/ViralScan
+:::{grid-item-card} Developer & GitHub {octicon}`mark-github;1em;`
+:link: developer/index
+:link-type: doc
 
-Found a bug or want to request a feature? Browse source code, issues, and
-releases on GitHub.
+Codebase architecture, contract generators, release checks, and links to
+[GitHub source & issues](https://github.com/mdmanurung/ViralScan).
 :::
 ::::
 
@@ -97,7 +98,9 @@ installation
 tutorials/index
 user_guide/index
 reference/index
+developer/index
 faq
 release_policy
 changelog
+references
 ```

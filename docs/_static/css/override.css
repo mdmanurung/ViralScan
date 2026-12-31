@@ -77,3 +77,50 @@ table.table th {
 .vs-badges a {
     margin-right: 0.35rem;
 }
+
+/* Sidebar wordmark logo sizing */
+.navbar-brand img {
+    max-height: 40px;
+    width: auto;
+}
+
+/* scvi-tools-style Strengths / Limitations accent cards */
+.vs-card-pro {
+    border-top: 3px solid #0f766e !important;
+}
+
+.vs-card-con {
+    border-top: 3px solid #d97706 !important;
+}
+
+/* Prevent horizontal overflow on display equations */
+div.math {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25rem 0;
+}
+
+/* Compact pill jump-navigation on FAQ */
+.vs-jump-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0.75rem 0 1.25rem;
+}
+
+.vs-jump-row a {
+    display: inline-block;
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    border: 1px solid var(--pst-color-border);
+    background-color: var(--pst-color-surface);
+    color: var(--pst-color-text-base);
+    text-decoration: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.vs-jump-row a:hover {
+    border-color: var(--pst-color-secondary);
+}

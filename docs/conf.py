@@ -26,6 +26,7 @@ version = ".".join(release.split(".")[:2])
 
 extensions = [
     "sphinx.ext.autodoc",
+    "sphinx.ext.autosummary",
     "sphinx.ext.napoleon",  # NumPy / Google docstrings
     "sphinx.ext.viewcode",
     "sphinx.ext.intersphinx",
@@ -36,6 +37,7 @@ extensions = [
     "sphinx_design",  # cards, grids, and tabs (scvi-tools style)
     "sphinx_copybutton",  # copy button on code blocks
 ]
+autosummary_generate = False
 
 # MyST extensions (aligned with scvi-tools)
 myst_enable_extensions = [
@@ -92,6 +94,8 @@ intersphinx_mapping = {
 linkcheck_ignore = [
     r"https://github\.com/mdmanurung/ViralScan/(compare|releases/tag)/.*",
     r"https://doi\.org/10\.7326/.*",
+    # Oxford Academic (Bioinformatics, Brain) answers bots with 403 although DOIs resolve in a browser.
+    r"https://doi\.org/10\.1093/.*",
     r"https://www\.ensembl\.org/info/.*",
     r"https://www\.10xgenomics\.com/.*",
     r"https://(www\.)?kallistobus\.tools/.*",
@@ -109,10 +113,17 @@ html_show_sphinx = False
 pygments_style = "default"
 
 html_theme_options = {
+    "logo": {
+        "image_light": "_static/logo.svg",
+        "image_dark": "_static/logo_dark.svg",
+        "alt_text": "ViralScan documentation",
+    },
     "repository_url": repository_url,
     "use_repository_button": True,
     "use_issues_button": True,
     "use_edit_page_button": False,
+    "use_download_button": True,
+    "show_prev_next": True,
     "show_toc_level": 1,
     "path_to_docs": "docs/",
     "repository_branch": "main",

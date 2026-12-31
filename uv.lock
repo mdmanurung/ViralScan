@@ -2446,39 +2446,6 @@ leiden = [
 ]
 
 [[package]]
-name = "scanpydoc"
-version = "0.15.4"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.11.5' and python_full_version < '3.12'",
-    "python_full_version < '3.11.5'",
-]
-dependencies = [
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/30/b1/5f29f217e7078c793ac4ef1262f1a48123155a438c6ebb01050ed97b6005/scanpydoc-0.15.4.tar.gz", hash = "sha256:6c5b4296d699c132de0e73e78bda03a4901b8b8a70ca013bee4e02fcaee2aef3", size = 41345, upload-time = "2025-06-02T10:57:00.472Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/af/68/64b7c94fcdad1f2229aee7b4fe18d0604fb7c91b915936ec2619ac4e87b7/scanpydoc-0.15.4-py3-none-any.whl", hash = "sha256:b21749fd46fbc7bbcc8b357a3f9e757e72d2abde885bcef622e1bb8914426efe", size = 36533, upload-time = "2025-06-02T10:56:58.76Z" },
-]
-
-[[package]]
-name = "scanpydoc"
-version = "0.17.5"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-]
-dependencies = [
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/48/10/bc206cdec45fe0a001440d74e64939ef70c08188e7b39e95ef08bcf5ad20/scanpydoc-0.17.5.tar.gz", hash = "sha256:861fb65fa1771d139b51b29868b1a2b7e93ece2014fd45b0cabdfb67f274bea3", size = 43319, upload-time = "2026-10-19T09:55:57.556Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/51/e4/d16f94fe42c1f76d4162b32fea8180c60ccf27918c9a2a46a91302b6397a/scanpydoc-0.17.5-py3-none-any.whl", hash = "sha256:e18f9aec48088a1941baff6e61c31d6bb29b3f3e708d623f5cea49e739ff0d1d", size = 36825, upload-time = "2026-10-19T09:55:56.187Z" },
-]
-
-[[package]]
 name = "scikit-learn"
 version = "1.9.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3364,8 +3331,6 @@ dev = [
 docs = [
     { name = "myst-parser" },
     { name = "nbsphinx" },
-    { name = "scanpydoc", version = "0.15.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scanpydoc", version = "0.17.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "sphinx-autodoc-typehints", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -3418,7 +3383,6 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'" },
     { name = "scanpy", marker = "extra == 'full'", specifier = ">=1.10" },
     { name = "scanpy", extras = ["leiden"], marker = "extra == 'scautoqc'", specifier = ">=1.10" },
-    { name = "scanpydoc", marker = "extra == 'docs'" },
     { name = "scikit-learn", marker = "extra == 'full'", specifier = ">=1.0" },
     { name = "scipy" },
     { name = "sctk", marker = "python_full_version < '3.12' and extra == 'scautoqc'", specifier = "==0.2.0" },

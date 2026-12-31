@@ -19,6 +19,7 @@ Paths are relative to one sample directory unless stated. The run root holds
 | What did the run do? | `run_manifest.json` (root), `results/reference_provenance.json` |
 | Checksums of every file | `results/artifact_inventory.json` |
 | Human-readable digest | `summary.txt`, `report.html` |
+| Super-expressor calling (per detected virus) | `plots/SuperExpressor_<virus>.{tsv,json,png}` (3-gate ambient/GMM/gene-breadth classifier + viral Gini) |
 
 Legacy layouts: v1 and v2 runs keep `analysis_genes.txt` at `log/analysis.txt` and
 `found_genes.txt` at `log/found_genes.txt`; v1 to v3 put `kb-python`, `read_filtered`,
