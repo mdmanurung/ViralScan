@@ -26,9 +26,8 @@ name = "adjusttext"
 version = "0.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "matplotlib" },
+    { name = "matplotlib", marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/96/fc/1ed0d0302c80f7238cb4169d4a505aa3594ca2acffbeb1680aaed136a923/adjustText-0.8.tar.gz", hash = "sha256:bb0682bb53abb626d6afc9c1db108ccb67f2c35ddc8d20ac6a802c756c07ee17", size = 10085, upload-time = "2023-02-17T10:54:27.764Z" }
 wheels = [
@@ -747,12 +746,9 @@ version = "0.0.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "pandas", version = "3.0.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "scikit-learn" },
+    { name = "scikit-learn", marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/16/42/14fbc85018c24b2a8a8ba776f8cbf6efe8a7df54b56d45c5d9c5b9ab2987/harmonypy-0.0.9.tar.gz", hash = "sha256:85bfdd4e6ec6e0fa8816a276639358d3598a40d60ba9f7a5d9dada8706be8c4d", size = 21382, upload-time = "2022-11-23T14:56:41.657Z" }
 wheels = [
@@ -1617,7 +1613,6 @@ version = "0.9.22"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/17/e0/1b8ed88ed696cf5710fc6d28f33a651fad9bdf183c3012eedd757e461be4/numpy_groupies-0.9.22.tar.gz", hash = "sha256:fd50026552280ca717722f17d4231390667505bb572de564de1362b40487d34a", size = 53336, upload-time = "2023-05-09T14:53:24.468Z" }
 
@@ -2578,12 +2573,11 @@ name = "sctk"
 version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "adjusttext" },
-    { name = "harmonypy" },
-    { name = "leidenalg" },
-    { name = "numpy-groupies" },
+    { name = "adjusttext", marker = "python_full_version < '3.12'" },
+    { name = "harmonypy", marker = "python_full_version < '3.12'" },
+    { name = "leidenalg", marker = "python_full_version < '3.12'" },
+    { name = "numpy-groupies", marker = "python_full_version < '3.12'" },
     { name = "scanpy", version = "1.11.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scanpy", version = "1.12.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f2/e5/e1f7e9e756dccfe2b2bc6b8b8392dd5512f43dedae555a949bd2ea01b140/sctk-0.2.0.tar.gz", hash = "sha256:8582db947ebbb0de9df2aa3bc4d7c710ac3c89009af5780f01bde49edc81d035", size = 75648, upload-time = "2023-08-01T09:40:19.63Z" }
 wheels = [
@@ -3390,7 +3384,6 @@ full = [
     { name = "scanpy", version = "1.11.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scanpy", version = "1.12.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "scikit-learn" },
-    { name = "seaborn" },
     { name = "snakemake" },
 ]
 scautoqc = [
@@ -3429,7 +3422,6 @@ requires-dist = [
     { name = "scikit-learn", marker = "extra == 'full'", specifier = ">=1.0" },
     { name = "scipy" },
     { name = "sctk", marker = "python_full_version < '3.12' and extra == 'scautoqc'", specifier = "==0.2.0" },
-    { name = "seaborn", marker = "extra == 'full'" },
     { name = "snakemake", marker = "extra == 'full'", specifier = ">=9,<10" },
     { name = "sphinx", marker = "extra == 'docs'", specifier = ">=8.0" },
     { name = "sphinx-autodoc-typehints", marker = "extra == 'docs'", specifier = ">=1.23" },

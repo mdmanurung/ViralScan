@@ -40,7 +40,7 @@ service accounts or required reviewers. No `v[0-9]*` tags before the RC gates pa
 - [x] Private security contact, triage/fix targets and existing response policy reviewed: `m.d.manurung@lumc.nl`, 7d triage / 90d fix (`OPS-01`, finalized 2026-12-19)
 - [x] Reference review cadence and responsible maintainer approved: 6 months (`OPS-02`, 2026-12-12); source licences reviewed (`REF-05`, 2026-12-19)
 - [x] Weekly lock-audit reviewer and evidence-review route assigned: Mikhael D. Manurung (`m.d.manurung@lumc.nl`, 2026-12-19)
-- [x] Vulnerability exceptions or supported-Python decision documented per affected pin: `security/reviewed_exceptions.yaml` and `.grype.yaml` signed off 2026-12-19 (`REL-11`); `.grype.yaml` `CVE-2026-119170` review date refreshed to `2027-03-01` (2026-12-30); unused `seaborn` removal (`packaging-4`) deferred to next full `environment.explicit.txt` + `uv.lock` refresh
+- [x] Vulnerability exceptions or supported-Python decision documented per affected pin: `security/reviewed_exceptions.yaml` and `.grype.yaml` signed off 2026-12-19 (`REL-11`); `.grype.yaml` `CVE-2026-119170` review date refreshed to `2027-03-01` (2026-12-30); unused direct `seaborn` requirement (`packaging-4`) dropped from `pyproject.toml`, `environment*.yml`, `conda-recipe/meta.yaml`, `docs/installation.md`, and `uv.lock` (2026-12-31; `scanpy` still brings `seaborn` transitively in `environment.explicit.txt`)
 
 Review [release policy](docs/release_policy.md),
 [SECURITY.md](SECURITY.md)

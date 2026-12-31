@@ -221,7 +221,7 @@ pending.
 
 ```bash
 pip install ViralScan                 # pip tier
-pip install "viralscan[full]"         # adds snakemake, scanpy, scikit-learn, plotly, seaborn, pyfiglet
+pip install "viralscan[full]"         # adds snakemake, scanpy, scikit-learn, plotly, pyfiglet
 conda install -c bioconda -c conda-forge kb-python kallisto bustools star   # native tools
 viralscan check env --profile full
 ```

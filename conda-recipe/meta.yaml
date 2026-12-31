@@ -47,7 +47,6 @@ requirements:
     - scipy >=1.11
     - scikit-learn >=1.0
     - matplotlib-base
-    - seaborn
     - plotly
     - pyfiglet
     - pybigwig
