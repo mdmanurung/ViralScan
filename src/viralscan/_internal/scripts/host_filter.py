@@ -75,9 +75,24 @@ def check_host_filter_tools(aligner: str) -> None:
         )
 
 
+#: Fast gzip level for large host-filter intermediates (uncompressed bytes identical).
+FAST_GZIP_LEVEL = 1
+
+
 # ── Helper: gzip-copy a plain-text file to a .gz destination ─────────────────
-def _gzip_file(src: Path, dst: str) -> None:
-    with open(src, "rb") as f_in, gzip.open(dst, "wb") as f_out:
+def _gzip_file(src: Path, dst: str, threads: int = 1) -> None:
+    """Compress *src* to *dst* using pigz when available, else fast Python gzip."""
+    pigz = shutil.which("pigz")
+    if pigz is not None:
+        n_threads = max(1, int(threads))
+        cmd = [pigz, "-p", str(n_threads), f"-{FAST_GZIP_LEVEL}", "-c", str(src)]
+        with open(dst, "wb") as f_out:
+            proc = subprocess.Popen(cmd, stdout=f_out)
+            rc = proc.wait()
+        if rc != 0:
+            raise subprocess.CalledProcessError(rc, cmd)
+        return
+    with open(src, "rb") as f_in, gzip.open(dst, "wb", compresslevel=FAST_GZIP_LEVEL) as f_out:
         shutil.copyfileobj(f_in, f_out)
 
 
@@ -171,7 +186,9 @@ def _write_filter_audit(
                 ]
             )
 
-    with gzip.open(out_dir / "fragment_lineage.tsv.gz", "wt", newline="") as handle:
+    with gzip.open(
+        out_dir / "fragment_lineage.tsv.gz", "wt", newline="", compresslevel=FAST_GZIP_LEVEL
+    ) as handle:
         writer = csv.writer(handle, delimiter="\t")
         writer.writerow(["read_id", "filter_decision", "reason"])
         # STAR runs with --outSAMtype None, so removed = input IDs - retained IDs.
@@ -412,8 +429,8 @@ def _starsolo_filter(
     unmapped_bc = star_tmp / "Unmapped.out.mate2"
 
     log.info("Compressing unmapped reads → %s", out_dir)
-    _gzip_file(unmapped_bc, filtered_r1)  # barcode+UMI → R1
-    _gzip_file(unmapped_cdna, filtered_r2)  # cDNA       → R2
+    _gzip_file(unmapped_bc, filtered_r1, threads=n_threads)  # barcode+UMI → R1
+    _gzip_file(unmapped_cdna, filtered_r2, threads=n_threads)  # cDNA       → R2
 
     retained_pairs = validate_paired_fastq_ids(filtered_r1, filtered_r2)
     if retained_pairs > original_pairs:
