@@ -1,56 +1,58 @@
 # Release, support and security policy
 
-> **Accepted (PLAN `OPS-01` & `REL-15`, finalized 2026-12-19).** Security triage (7 days),
-> fix (90 days), and maintainer contact routes are finalized below.
-> Untagged statements restate `SECURITY.md`, `SUPPORT.md`, the release workflow or the
-> pins listed under "What the repository pins today". The
-> root-level [`SUPPORT.md`](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md)
-> and [`SECURITY.md`](https://github.com/mdmanurung/ViralScan/blob/main/SECURITY.md)
-> remain the short statements; this page is the full policy behind them.
+> **Policy status (finalized 2026-12-19; PLAN `OPS-01` and `REL-15`).** Security
+> triage (7 days), remediation (90 days), and maintainer contact routes are
+> established below. This page provides the full policy backing the summary
+> statements in root-level
+> [`SUPPORT.md`](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md)
+> and [`SECURITY.md`](https://github.com/mdmanurung/ViralScan/blob/main/SECURITY.md),
+> alongside the release workflow and current repository pins.
 
 ## Project links
 
-- [GitHub Issues](https://github.com/mdmanurung/ViralScan/issues) for bugs and
-  support; [CONTRIBUTING.md](https://github.com/mdmanurung/ViralScan/blob/main/CONTRIBUTING.md)
-  for contributions.
+- [GitHub Issues](https://github.com/mdmanurung/ViralScan/issues) for bug
+  reports and support;
+  [CONTRIBUTING.md](https://github.com/mdmanurung/ViralScan/blob/main/CONTRIBUTING.md)
+  for contributor guidelines.
 - [Changelog](changelog.md), {ref}`Upgrading from ViralScan 2.x <upgrading-2x>`,
   [Python API](api.md), and [Reference panel](reference_panel.md).
 
 ## Contact routes
 
-GitHub Issues, GitHub Security Advisories, and maintainer email (`m.d.manurung@lumc.nl`)
-are active contact routes.
+Support and security reports are handled through GitHub Issues, GitHub Security
+Advisories, and maintainer email (`m.d.manurung@lumc.nl`).
 
 | Purpose | Route |
 |---|---|
-| Reproducible bugs, feature requests | GitHub Issues |
-| Suspected vulnerabilities | GitHub Security Advisories (private); fallback `m.d.manurung@lumc.nl` |
-| Scientific incidents (false positive/negative, data loss, reference drift) | GitHub Issues with a reproducible packet; restricted data by `m.d.manurung@lumc.nl` only |
-| Citation, licence, authorship questions | `m.d.manurung@lumc.nl` |
+| Reproducible bug reports and feature requests | GitHub Issues |
+| Suspected security vulnerabilities | GitHub Security Advisories (private); fallback `m.d.manurung@lumc.nl` |
+| Scientific incidents (false positives or negatives, data loss, reference drift) | GitHub Issues with a reproducible packet; restricted data via `m.d.manurung@lumc.nl` only |
+| Citation, licence, and authorship inquiries | `m.d.manurung@lumc.nl` |
 
-Never attach human-subject FASTQs, H5AD files, clinical metadata, credentials or
-institutional paths to any public route.
+Never attach human-subject FASTQ files, H5AD matrices, clinical metadata,
+credentials, or institutional file paths to any public channel.
 
 ## Supported versions
 
-Stated in `SECURITY.md`: 1.0 development receives security fixes during the release-candidate
-period, the latest stable 1.x line receives security and correctness fixes once 1.0 is stable,
-and scientific output from 2.x and earlier is unsupported. The finer split below is accepted.
+As stated in `SECURITY.md`, the 1.0 release-candidate line receives security
+and bug fixes during pre-release development, the latest stable 1.x line
+receives security and correctness patches once 1.0 is released, and scientific
+outputs from 2.x and earlier versions are unsupported.
 
 | Release line | Status | Receives |
 |---|---|---|
-| 1.0 release candidates (`1.0.0rc*`) | Active release candidate | All fixes; API/layout frozen except critical bugfixes |
+| 1.0 release candidates (`1.0.0rc*`) | Active release candidate | All fixes; API and output layout frozen except for critical bugfixes |
 | Latest stable 1.x | Supported | Security and correctness patches |
-| Earlier stable 1.x minors | Not supported once a newer 1.x minor is stable | Upgrade to the latest 1.x |
-| 2.x and earlier | Scientific output unsupported | Nothing; counts must be rebuilt ({ref}`upgrading <upgrading-2x>`) |
+| Earlier stable 1.x minors | Not supported once a newer 1.x minor is stable | Upgrade to the latest 1.x release |
+| 2.x and earlier | Scientific output unsupported | None; counts must be rebuilt ({ref}`upgrading <upgrading-2x>`) |
 
-Only the latest stable minor line is supported. There is no support window for the previous minor
-line.
+Only the latest stable minor release line is supported; earlier minor lines
+receive no backported patches.
 
 ## What the repository pins today
 
-These are read from the files named, not chosen here. The support promise for each is the
-supported-versions table above.
+The pinned versions and contract identifiers below reflect the current
+repository configuration; support eligibility follows the table above.
 
 | Item | Pinned value | Source |
 |---|---|---|
@@ -63,65 +65,74 @@ supported-versions table above.
 
 ## Versioning
 
-The mapping of change types to version parts below is accepted. Releases use
-`MAJOR.MINOR.PATCH` (the release workflow treats only a tag of exactly that shape as stable).
+ViralScan follows semantic versioning (`MAJOR.MINOR.PATCH`), and the release
+workflow treats only tags matching `vMAJOR.MINOR.PATCH` as stable releases.
 
-- **PATCH**: bug, security and correctness fixes; documentation. It must not
-  change a documented output column, its meaning, or a default that alters
-  scientific results.
-- **MINOR**: new flags, subcommands or output columns that are additive and
-  default-off or default-neutral. A change to a scientific default (for example
-  which reference or multimapping method is used by default) is MINOR at the
-  least, is recorded in `CHANGELOG.md`, and for pre-registered analyses needs a
-  deviation record.
-- **MAJOR**: removal of a deprecated interface, or a change to the molecule
-  counting contract or an output schema major version.
+- **PATCH**: bug, security, correctness, and documentation fixes. Patch
+  releases must not alter documented output columns, their definitions, or
+  defaults that affect scientific results.
+- **MINOR**: additive flags, subcommands, or output columns that are
+  default-off or default-neutral. Any change to a scientific default (such as
+  the default reference or multimapping method) requires at least a MINOR
+  increment, must be recorded in `CHANGELOG.md`, and requires a deviation
+  record for pre-registered analyses.
+- **MAJOR**: removal of a deprecated interface, or any breaking change to the
+  molecule-counting contract or output schema major version.
 
 ## Resuming a run across versions
 
-`viralscan run --resume` continues a run only when the run was made by the same ViralScan version and
-the same options and inputs. The version is part of the run fingerprint, so a patch release also
-refuses a resume, with a message that names both versions. Start the run again in a new output
-directory, or finish it with the version that began it. `check run` reads output written by any
-1.x version, because the layout and schema versions above do not change within a MAJOR line.
+`viralscan run --resume` continues an interrupted run only when the ViralScan
+version, command-line options, and inputs match the original execution. Because
+the package version is embedded in the run fingerprint, even a patch increment
+refuses `--resume` and reports both versions; either restart the analysis in a
+new output directory or finish it with the original version. By contrast,
+`check run` validates outputs generated by any 1.x release because the output
+layout and schema versions remain compatible within a MAJOR line.
 
-An unset option takes its documented default, so `--detection-min-cells 1` and leaving the flag out
-are the same run. Changing a default is a MINOR change and therefore also a different run.
+Omitting an optional flag uses its documented default, so passing
+`--detection-min-cells 1` and omitting the flag produce identical run
+fingerprints. Changing a documented default constitutes a MINOR release and
+therefore produces a distinct fingerprint.
 
 ## Patch releases
 
-The release workflow requires the latest completed, successful `ci.yml` push
-run on `main` for the exact tagged commit. It builds distributions once,
-checks their checksums, and gives the same artifacts to downstream jobs.
-The OCI image is scanned before publication; its digest supplies the generated
-Apptainer definition. This workflow preparation does not establish runtime parity.
+The release workflow requires a completed, passing `ci.yml` push run on `main`
+for the exact tagged commit. Distributions are built once, checksummed, and
+propagated identically to downstream publication jobs. The OCI container image
+is scanned prior to publication, and its digest is used to generate the
+Apptainer definition; this build-time provenance does not by itself establish
+runtime parity.
 
-Maintainers must resolve immutable Action pins and configure Trusted Publishers
-and protected `testpypi`/`pypi` environments in repository settings. A workflow
-environment declaration does not enable required reviewers. Stable publication
-uses PyPI and may advance the container's `latest`; candidates use TestPyPI and
-keep `latest` unchanged. Licence and vulnerability reports require review.
+Maintainers must maintain immutable GitHub Action pins and configure Trusted
+Publishers alongside protected `testpypi` and `pypi` environments in repository
+settings, as declaring an environment in workflow YAML does not automatically
+enforce required reviewers. Stable tags publish to PyPI and may advance the
+container `latest` tag, whereas release candidates publish to TestPyPI without
+modifying `latest`. Licence and vulnerability reports must be reviewed before
+publication.
 
-The triggers for a patch release are: a security fix; a correctness bug that changes
-reported viral counts, calls or denominators; data loss or a silent wrong-sample
-result; an installation break on a supported platform.
+Patch releases are triggered by security fixes, correctness defects affecting
+reported viral counts, calls, or denominators, data loss or silent
+sample-attribution errors, or installation failures on supported platforms.
 
 Every patch release must:
 
-1. Pass the same gates as a minor release (lint, tests, `viralscan check env`,
-   docs-consistency tests); no gate is skipped for urgency.
-2. Add a `CHANGELOG.md` entry stating the affected versions and, for a
-   correctness fix, whether previously produced results should be re-run.
-3. Be built from a tagged commit with checksums recorded for the release
+1. Pass all standard release gates (linting, unit and integration tests,
+   `viralscan check env`, and documentation consistency suites) without waiving
+   checks for urgency.
+2. Add a `CHANGELOG.md` entry naming the affected versions and, for correctness
+   fixes, stating whether prior results should be regenerated.
+3. Be built from a tagged commit with recorded checksums for all release
    artefacts.
 
-If a correctness bug invalidates earlier results, the advisory states which
-versions and which output tables are affected.
+When a correctness defect invalidates earlier outputs, the release advisory
+specifies which package versions and output tables are affected.
 
 (upgrading-2x)=
 ## Upgrading from ViralScan 2.x
 
-These flat command names are removed. Each exits 2 and names its replacement
+The flat ViralScan 2.x command names below have been removed. Invoking any
+removed command exits with status 2 and prints its current replacement
 (`REMOVED_COMMANDS` in `viralscan/_internal/cli/parsers.py`).
 
 | Removed | Use |
@@ -145,46 +156,50 @@ These flat command names are removed. Each exits 2 and names its replacement
 | `host-loss` | `dev host-loss` |
 
 ViralScan 1.0 does **not** migrate legacy 2.x outputs in place. Pre-1.0 H5AD
-matrices and summary tables used incompatible read/UMI counting rules; rebuild
-references with `viralscan build ref` and re-run quantification from FASTQ.
-For runs created earlier in the v3/1.0 development cycle (layout versions 1–3),
-readers automatically fall back to the legacy paths, and `--resume` /
-`rerun multimap` migrate intermediate directories cleanly under
-`intermediate/`.
+matrices and summary tables used incompatible read and UMI counting rules;
+rebuild references with `viralscan build ref` and re-run quantification from
+FASTQ reads. For runs produced earlier in the v3/1.0 development cycle (layout
+versions 1–3), readers automatically fall back to legacy paths, and `--resume`
+or `rerun multimap` migrates intermediate directories under `intermediate/`.
 
 ## Deprecation
 
-The whole section is accepted, including the minimum of one MINOR release
-before removal. The mechanism is `viralscan._internal.utils.deprecation_message` (the CLI prints it as a `viralscan: warning:`
-line) and `viralscan._internal.utils.warn_deprecated` (a `FutureWarning` for a Python name). Both name the
-replacement and the first release that may remove the interface, `DEPRECATION_REMOVAL` (1.1.0 for
-anything deprecated in 1.0). `tests/test_deprecation.py` pins the wording.
+Deprecated interfaces remain functional for at least one MINOR release before
+removal. Warnings are emitted via `viralscan._internal.utils.deprecation_message`
+(printed by the CLI as a `viralscan: warning:` line) and
+`viralscan._internal.utils.warn_deprecated` (raising a Python `FutureWarning`).
+Both specify the replacement interface and `DEPRECATION_REMOVAL`, the earliest
+release eligible for removal (`1.1.0` for anything deprecated in `1.0`), with
+wording verified by `tests/test_deprecation.py`.
 
-- A CLI flag, output column, config key or Python API name is deprecated
-  by (a) emitting a warning that names the replacement and the first release in
-  which it may be removed, and (b) listing it in `CHANGELOG.md` and in the
-  affected reference page.
-- A deprecated interface keeps working for at least one MINOR release after
-  the release that deprecates it, and is removed only in a release that
-  `CHANGELOG.md` flags as removing it.
-- Scientific-output changes are not "deprecated quietly": a changed meaning of
-  an existing column is a schema-version change (`schema_version`), not a
-  deprecation.
-- Security or correctness fixes may remove an unsafe behaviour immediately;
-  the changelog says so.
+- Deprecating a CLI flag, output column, configuration key, or Python API symbol
+  requires (a) emitting a warning that names the replacement and earliest
+  removal version, and (b) documenting the deprecation in `CHANGELOG.md` and
+  the corresponding reference page.
+- A deprecated interface continues working for at least one full MINOR release
+  after deprecation and is removed only in a release whose `CHANGELOG.md` entry
+  explicitly announces its removal.
+- Scientific output definitions are never deprecated silently: altering the
+  meaning of an existing column requires a `schema_version` update rather than
+  a deprecation notice.
+- Security or correctness fixes may remove unsafe behavior immediately when
+  documented in `CHANGELOG.md`.
 
 ## Security response
 
-Scope: code in this repository, the packaged data files, and the release
-artefacts. Third-party tools (`kb`, `snakemake`, STAR, kallisto) are reported
-upstream, with a note in the advisory if ViralScan needs a version pin.
+This security policy covers code in the ViralScan repository, packaged data
+files, and distributed release artefacts. Vulnerabilities in upstream
+third-party tools (`kb`, `snakemake`, `STAR`, `kallisto`) are reported to their
+respective maintainers, with a ViralScan advisory note whenever a version pin
+is required.
 
 | Step | Target |
 |---|---|
-| Acknowledge a private report | within 7 days (as stated in `SECURITY.md`) |
-| Triage and confirm or reject, with severity | within 7 days |
-| Fix, patch release, advisory published | within 90 days; coordinated with the reporter |
-| Credit | reporter named in the advisory unless they decline |
+| Acknowledge a private report | Within 7 days (as stated in `SECURITY.md`) |
+| Triage, confirm or reject, and assign severity | Within 7 days |
+| Develop fix, publish patch release, and issue advisory | Within 90 days, coordinated with the reporter |
+| Attribution | Reporter credited in the advisory unless anonymity is requested |
 
-Reports are handled privately until a fixed release exists. Fixes ship as a
-patch release of the latest stable line; older lines are not backported.
+Reports remain private until a fixed release is available. Security fixes ship
+as patch releases on the latest stable line and are not backported to earlier
+lines.

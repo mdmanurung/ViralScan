@@ -1,8 +1,8 @@
 # Quick start
 
-Start here to see how ViralScan goes from raw paired-end FASTQ reads and a
-combined host + virus reference to validated per-cell viral counts and
-self-contained HTML reports.
+These introductory tutorials walk through the core ViralScan workflow, from raw
+paired-end FASTQ reads and a combined host–virus reference to validated
+per-cell viral counts and self-contained HTML reports.
 
 ::::{grid} 1 2 2 2
 :gutter: 2
@@ -11,8 +11,10 @@ self-contained HTML reports.
 :link: /vignettes/quickstart_fastq_to_viral_load
 :link-type: doc
 
-Run `viralscan check whitelist` and `viralscan run` end to end, validate with
-`viralscan check run`, and inspect `viral_summary_core.tsv` and per-cell loads.
+Verify barcode whitelists with `viralscan check whitelist`, quantify viral
+transcripts with `viralscan run`, validate run integrity with
+`viralscan check run`, and inspect `viral_summary_core.tsv` alongside per-cell
+viral loads.
 
 <span class="vs-badge">viralscan run</span>
 <span class="vs-badge">Public data</span>
@@ -22,8 +24,8 @@ Run `viralscan check whitelist` and `viralscan run` end to end, validate with
 :link: /vignettes/building_a_reference
 :link-type: doc
 
-Fetch the bundled 393-virus panel with `viralscan data fetch` or assemble a
-custom host + virus combined index with `viralscan build ref`.
+Download the bundled 393-virus reference panel with `viralscan data fetch` or
+build a custom combined host–virus index with `viralscan build ref`.
 
 <span class="vs-badge">build ref</span>
 <span class="vs-badge">data fetch</span>

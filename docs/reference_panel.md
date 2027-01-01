@@ -1,41 +1,46 @@
 # Reference Panel
 
 ViralScan distributes **393 curated viral GTF annotation files** as a cached
-panel (`~/.cache/viralscan/data/`). It is required only for an index that has no
-`<index>.build_manifest.json`; an index built by `viralscan build ref` carries its
-own viral gene list.
+reference panel (`~/.cache/viralscan/data/`). This cache is needed only for an
+index lacking `<index>.build_manifest.json`; any index created with
+`viralscan build ref` embeds its own viral gene list.
 
-`viralscan data fetch` downloads the panel archive from GitHub Releases
-(`mdmanurung/ViralScan`, tag `viral-panel-v3.0`) and verifies its SHA-256
-checksum before unpacking into `~/.cache/viralscan/data/`. Build a
-self-contained combined host + virus index directly with `viralscan build ref`
-or supply `--gtf` when working with custom annotations.
+Running `viralscan data fetch` downloads the panel archive from GitHub Releases
+(`mdmanurung/ViralScan`, tag `viral-panel-v3.0`), verifies its SHA-256
+checksum, and unpacks it into `~/.cache/viralscan/data/`. To work with custom
+annotations, build a self-contained combined host + virus index directly with
+`viralscan build ref` or supply `--gtf`.
 
-The annotations were generated from RefSeq GenBank entries using the `Viral_GTF_maker.py`
-script. Gene models differ by entry: some carry one whole-genome feature per replicon, others
-carry named ORFs (the HPV entries below). `curation/panel/gtf_corpus_manifest.tsv` lists the
-393 files with their SHA-256. `virus_catalog.tsv` (4,437 rows) lists reference accessions with
-their role and risk class; it is not the same list as the 393 panel annotations.
+Annotations were generated from RefSeq GenBank records using
+`Viral_GTF_maker.py`. Gene models vary across entries: some contain a single
+whole-genome feature per replicon, whereas others define named open reading
+frames (such as the HPV entries below). `curation/panel/gtf_corpus_manifest.tsv`
+records all 393 GTF files alongside their SHA-256 digests. By contrast,
+`virus_catalog.tsv` (4,437 rows) catalogs reference accessions with their
+assigned role and risk class and is distinct from the 393 panel annotations.
 
 ```{topic} Related tutorials:
 
 - {doc}`/vignettes/building_a_reference` — fetching the 393-virus panel or building a custom combined host + virus index
-- {doc}`/vignettes/herpes_ebv_latency_and_siblings` — catalogue roles, sibling groups, and EBV-1/EBV-2 disambiguation
+- {doc}`/vignettes/herpes_ebv_latency_and_siblings` — catalog roles, sibling groups, and EBV-1/EBV-2 disambiguation
 ```
 
 ---
 
 ## When you need this panel
 
-Use the bundled cache for ViralScan's viral annotations or helper code that expects the
-cached panel (`viralscan data fetch` populates it). Use it also for an index that has no
-`<index>.build_manifest.json`, because the analysis step then reads the viral gene
-list from the panel. The cache is not needed in three cases: the index has a build
-manifest (every index from `viralscan build ref`), every run supplies custom GTF
-files with `--reference --gtf ...`, or a run uses `--ncbi-accession` to fetch a
-reference on demand.
+Populate the cached panel (`viralscan data fetch`) when using ViralScan's
+curated viral annotations, helper utilities that expect the cache, or a
+prebuilt index without `<index>.build_manifest.json` (in which case
+quantification reads the viral gene list from the cache). The cache is
+unnecessary in three workflows:
 
-Check the cache location:
+- the index contains a build manifest (true for every index built with
+  `viralscan build ref`),
+- every run supplies custom annotations via `--reference --gtf ...`, or
+- runs retrieve reference sequences on demand with `--ncbi-accession`.
+
+Download and inspect the default cache directory:
 
 ```bash
 viralscan data fetch
@@ -92,14 +97,15 @@ The panel covers the following virus families and genera (non-exhaustive):
 (host-control)=
 ## Host control and reference strategies
 
-Host signal can reach viral features through shared k-mers. There are three
-supported ways to handle it, and they trade different things. For routine
-host-aware work, use the combined host + virus index with the default
-`--multimap-method conservative-em`.
+Host transcripts can generate spurious viral counts through shared k-mers.
+ViralScan supports three host-control strategies with distinct trade-offs. For
+routine host-aware quantification, use a combined host + virus index with the
+default `--multimap-method conservative-em`.
 
 ### Combined host + virus index (recommended)
 
-Build one index from the host transcriptome and the viral accessions:
+Build a single kallisto index combining the host transcriptome and target viral
+accessions:
 
 ```bash
 viralscan build ref \
@@ -109,92 +115,101 @@ viralscan build ref \
   --ncbi-email you@example.org
 ```
 
-Host and virus compete in one k-mer space, so a fragment compatible with both
-stays visible as a host–virus ambiguous molecule. Nothing is deleted: the
-ambiguity appears in `multimap_evidence.tsv` and in the count layers
-(`counts_host_viral_ambiguous`, `counts_host_viral_selected`), and the default
-`host-conservative-em-cell-af` method keeps mixed host–virus mass out of primary viral
-estimates. The cost is that some viral molecules remain ambiguous and are
-reported as such rather than as unique.
+Because host and viral transcripts compete within one k-mer index, fragments
+compatible with both remain visible as host–virus ambiguous molecules rather
+than being silently discarded. Ambiguous support is recorded in
+`multimap_evidence.tsv` and in the count layers (`counts_host_viral_ambiguous`
+and `counts_host_viral_selected`), while the default
+`host-conservative-em-cell-af` method assigns mixed host–virus weight solely to
+host genes and keeps it out of primary viral counts. The trade-off is that true
+viral molecules sharing k-mers with host transcripts are reported as ambiguous
+rather than unique.
 
 ### STARsolo pre-subtraction (two-step)
 
-`--host-filter starsolo --host-index PATH` maps reads to the full host genome
-before viral quantification and passes only unmapped fragments to `kb count`.
-This catches genome-level host reads, including intronic and intergenic reads,
-but it irreversibly removes host-homologous and ambiguous fragments before the
-viral pass. The viral-only reference never sees them and cannot report that
-ambiguity, and the called-cell set changes, which is why
-`pct_infected_comparable` exists. Use it when the extra conservative filter is
-worth that information loss; it needs a pre-built STAR genome index and
-substantial RAM and disk. Kallisto host subtraction is not exposed in v3 because
-its BUS output lacks exact source read IDs; removing every fragment sharing a
-mapped CB–UMI can delete unrelated viral evidence.
+Passing `--host-filter starsolo --host-index PATH` aligns reads to the full
+host genome before viral quantification and forwards only unmapped fragments to
+`kb count`. This step removes genome-wide host reads—including intronic and
+intergenic sequences—but irreversibly discards host-homologous and ambiguous
+fragments prior to viral quantification. Consequently, the viral-only pass
+cannot observe or report host–virus ambiguity, and the called-cell denominator
+shifts (motivating `pct_infected_comparable`). Choose this option only when
+strict pre-filtering justifies losing ambiguity diagnostics and supplying a
+prebuilt STAR genome index with substantial RAM and disk overhead.
+Kallisto-based host subtraction is not provided because BUS records lack
+original read identifiers; filtering every fragment that shares a host-mapped
+CB–UMI could inadvertently remove unrelated viral reads.
 
 ### Genome D-list masking
 
-Passing a full host genome FASTA to `kb ref` as a D-list masks shared k-mers by
-**exact match**, so it cannot see host sequence that has diverged even
-slightly — and divergent host sequence is exactly what produces host-homologous
-viral signal in the first place.
+Supplying a full host genome FASTA to `kb ref` as a D-list masks shared k-mers
+strictly by **exact match**. It therefore misses even slightly diverged host
+sequences—the primary source of host-homologous viral signal.
 
-In internal three-arm comparisons (no filter vs. genome D-list vs.
-`--host-filter starsolo`) on deep human PBMC data, genome D-list masking left
-most poly-G and divergent host-homologous artefacts in place while reducing
-`p_unique` to the lowest of the three arms — discarding uniquely placed
-molecules without matching STARsolo's divergent-host removal.
+In three-arm comparisons (no filter versus genome D-list versus
+`--host-filter starsolo`) on deep human PBMC libraries, genome D-list masking
+retained most poly-G and divergent host-homologous artifacts while yielding the
+lowest `p_unique` of the three arms, discarding uniquely placed molecules
+without matching STARsolo's removal of divergent host reads.
 
-Prefer `--host-filter starsolo` over genome D-list masking when the goal is
-host subtraction. When `--genome-dlist` is supplied to `viralscan build ref`,
-`host_homology_annotations.tsv` retains maximum identity, query coverage,
-aligned bases and best host target for every viral sequence, and the genome
-path and SHA-256 are frozen in the manifest.
+Prefer `--host-filter starsolo` over genome D-list masking when host
+subtraction is required. When `--genome-dlist` is supplied to
+`viralscan build ref`, `host_homology_annotations.tsv` records maximum sequence
+identity, query coverage, aligned bases, and best host target for each viral
+sequence, and the host genome path and SHA-256 digest are recorded in the
+manifest.
 
 ### Choosing
 
-| Goal | Option |
+| Goal | Recommended option |
 |---|---|
-| Routine host-aware quantification | Combined host + virus index, default `host-conservative-em-cell-af` allocation |
-| Extra conservative removal of genome-level host reads, accepting irreversible loss | `--host-filter starsolo` with a pre-built STAR index |
-| Raw host-homology measurements for the reference | `viralscan build ref --genome-dlist`, read as observations, not as a host-control performance claim |
+| Routine host-aware quantification | Combined host + virus index with default `host-conservative-em-cell-af` allocation |
+| Conservative removal of genome-wide host reads, accepting irreversible information loss | `--host-filter starsolo` with a prebuilt STAR genome index |
+| Unfiltered host-homology measurements for reference auditing | `viralscan build ref --genome-dlist` (interpret as sequence observations, not as host-control performance) |
 
 ---
 
 ## Papillomaviridae: what the HPV panel supports
 
-The HPV entries carry named ORFs, so ViralScan can report HPV transcript
-presence and an oncogene-versus-capsid contrast: E6/E7 (early-region
-oncoproteins) against L1/L2 (late-region, productive infection). It does **not**
-support per-genotype attribution from L1 or other late-region reads: L1 is the
-most conserved coding region in the genus (pan-HPV PCR primers target it), so its
-reads cross-map between genotypes and a genotype label on an L1 count is not
-independent evidence of which type is present. Low-level calls for an off-type
-HPV are likewise not evidence of that type; they reflect cross-mapping or the
-library noise floor. E6/E7 are more type-divergent, but a cross-mapped count is
-still not a transcript count. The panel is transcriptomic, so a silent
-integrated genome is invisible rather than negative.
+Because the HPV entries annotate named open reading frames (ORFs), ViralScan
+supports detecting HPV transcript presence and comparing early-region
+oncogenes (E6/E7) against late-region capsid genes (L1/L2, associated with
+productive infection). However, the panel does **not** support genotype
+attribution from L1 or other late-region reads: L1 is the most conserved coding
+region across the genus (and the target of pan-HPV PCR primers), so L1 reads
+cross-map across genotypes and a genotype label on an L1 count does not provide
+independent evidence of that type. Low-level counts on an off-type HPV
+similarly reflect cross-mapping or the library noise floor rather than
+coinfection. Although E6 and E7 are more type-divergent, cross-mapped counts
+remain model allocations rather than unambiguous transcript measurements.
+Finally, because this assay measures RNA transcripts, a transcriptionally
+silent integrated HPV genome is undetectable rather than demonstrably absent.
 
 ---
 
 ## Known limitations
 
-- **HSV-1 latency (LAT).** HSV-1 LAT is modelled as the two-exon 6,391 nt transcript
-  (660 nt + 5,731 nt). The stable major LAT intron is not polyadenylated, so sensitivity to latent
-  HSV-1 in poly(A)-selected, 3' or 5' 10x libraries is not established either way.
-  `panel_completeness` for HSV-1 stays `partial`.
-- **`kmer_twin_of` exclusions.** A candidate excluded as `kmer_twin_of:<panel id>` (fewer than 5% of its
-  31-mers lie outside the panel) is excluded on a genomic redundancy heuristic. That is not proof that
-  the captured transcripts are equivalent: a small divergent region could dominate captured RNA.
-  Catalogue-only additions do not change the sensitivity of the shipped index.
-- **Blank `risk_class`.** A blank `risk_class` in the identity table means unknown, not "no risk"
-  (see `docs/output_reference.md`).
+- **HSV-1 latency-associated transcript (LAT).** HSV-1 LAT is modeled as the
+  two-exon 6,391 nt transcript (660 nt + 5,731 nt). Because the stable major
+  LAT intron is not polyadenylated, sensitivity to latent HSV-1 in
+  poly(A)-selected 3′ or 5′ 10x libraries has not been established in either
+  direction; `panel_completeness` for HSV-1 remains `partial`.
+- **`kmer_twin_of` exclusions.** Candidates excluded as
+  `kmer_twin_of:<panel id>` (fewer than 5% of their 31-mers fall outside the
+  panel) are filtered using a genomic redundancy heuristic. This does not prove
+  transcriptomic equivalence, because a small divergent region could dominate
+  captured RNA. Additions made only to `virus_catalog.tsv` do not alter the
+  sensitivity of the shipped index.
+- **Blank `risk_class`.** An empty `risk_class` in the virus identity table
+  indicates an unassessed risk class, not "no risk" (see
+  `docs/output_reference.md`).
 
 ---
 
 ## Adding custom references
 
-Supplement the cached panel with your own annotation files. Pass the `--gtf` flag
-(comma-separated list) together with `--reference`:
+Supplement the cached panel with custom annotation files by passing `--gtf`
+(comma-separated) alongside `--reference`:
 
 ```bash
 viralscan run --reference \
@@ -204,23 +219,22 @@ viralscan run --reference \
   --r1 R1.fastq.gz --r2 R2.fastq.gz
 ```
 
-Alternatively, use `--ncbi-accession` to fetch and build a reference for
-any RefSeq nucleotide accession on the fly; multiple accessions are
-comma-separated:
+Alternatively, pass `--ncbi-accession` (comma-separated for multiple entries)
+to fetch and index any RefSeq nucleotide accession on demand:
 
 ```bash
 viralscan run --ncbi-accession NC_002021.3 -o output/ --strand auto \
   --r1 R1.fastq.gz --r2 R2.fastq.gz --ncbi-email you@example.org
 ```
 
-NCBI requires a contact email when a sequence has to be downloaded; pass
-`--ncbi-email` or set `NCBI_EMAIL`. Accessions already in
-`~/.cache/viralscan/ncbi/` are reused without a download.
+NCBI requires a contact email whenever sequences are downloaded; supply
+`--ncbi-email` or set `NCBI_EMAIL`. Accessions already cached under
+`~/.cache/viralscan/ncbi/` are reused locally without contacting NCBI.
 
-For host-aware competitive mapping, use `viralscan build ref` and include
-both the host transcriptome and viral accessions in one index. The default
-`--multimap-method conservative-em` then keeps host-virus ambiguous signal
-out of primary viral counts:
+For competitive host-aware mapping, build a combined index with
+`viralscan build ref` containing both the host transcriptome and target viral
+accessions. Under the default `--multimap-method conservative-em`, mixed
+host–virus signal is excluded from primary viral counts:
 
 ```bash
 viralscan build ref \
@@ -234,43 +248,47 @@ viralscan build ref \
 
 ## GTF format
 
-Each panel GTF file follows the RefSeq GTF convention:
+Panel GTF files follow the RefSeq GTF structure:
 
 ```
 NC_001477.1  RefSeq  gene  1  10735  .  +  .  gene_id "DENV_DV1_gp1"; ...
 ```
 
-The `gene_id` prefix (e.g. `DENV`) is used by `detection.py` to look up the
-human-readable virus name in `VIRUS_NAME_MAP` (`constants.py`).
+During quantification, `detection.py` maps the `gene_id` prefix (for example,
+`DENV`) to a human-readable virus name using `VIRUS_NAME_MAP` in
+`constants.py`.
 
-Anellovirus GTFs produced by `viralscan build ref --anellovirus` use accession-
-based gene_ids (e.g. `NC_002076.2_gene1`). These are resolved to genus labels
-via the bundled `anellovirus_accessions.tsv` + `merged_name_map()`.
+Anellovirus GTFs generated by `viralscan build ref --anellovirus` assign
+accession-based `gene_id` values (such as `NC_002076.2_gene1`), which resolve
+to genus labels through the bundled `anellovirus_accessions.tsv` and
+`merged_name_map()`.
 
-Custom GTFs need stable and descriptive `gene_id` values. If the prefix is
-not present in `VIRUS_NAME_MAP`, ViralScan may display the prefix rather than a
-curated full virus name.
+Custom GTFs should use stable, descriptive `gene_id` prefixes. If a prefix is
+absent from `VIRUS_NAME_MAP`, ViralScan reports the raw prefix rather than a
+curated virus name.
 
 ---
 
 (anellovirus-reference)=
 ## Optional: extended Anelloviridae reference
 
-The general panel above is enough to start. The rest of this page is an optional
-reference for anellovirus screening; you do not need it for a routine run.
+The general 393-virus panel is sufficient for routine runs; use the extended
+reference below only when dedicated anellovirus screening is required.
 
-The GitHub Release panel's Anelloviridae coverage is intentionally minimal (20 RefSeq
-genomes). ViralScan ships a **~2,000-accession Anelloviridae reference** derived
-from the complete set of human anellovirus genomes available in NCBI GenBank,
-reconciled with the accession list of the Clareau lab's
+Anelloviridae coverage in the GitHub Release panel is intentionally minimal
+(20 RefSeq genomes). ViralScan also supports building a **~2,000-accession
+Anelloviridae reference** derived from complete human anellovirus genomes in
+NCBI GenBank and reconciled with the accession list from the Clareau lab's
 [clareaulab/human\_anellovirus\_pangenome](https://github.com/clareaulab/human_anellovirus_pangenome)
-repository (formerly `anellovirus_reference`; commit `3ed77e1`, 2026-09-18). That
-repository clusters NCBI complete human Anelloviridae genomes (taxon 687329, 3,545
-genomes) into 2,023 representatives across the modern genera (*Alpha-*, *Beta-*,
-*Gamma-*, *Mem-*, *Samektorquevirus*, …); 2,020 of them are in the table, and the
-GenBank sequences and their CDS annotation are re-fetched from NCBI, because the
-repository's FASTA is pre-masked, its GTF has one whole-genome feature per genome, and
-it publishes no licence.
+repository (formerly `anellovirus_reference`; commit `3ed77e1`, 2026-09-18).
+That repository clusters complete human Anelloviridae genomes from NCBI
+(taxon 687329, 3,545 genomes) into 2,023 representatives spanning the current
+genera (*Alpha-*, *Beta-*, *Gamma-*, *Mem-*, *Samektorquevirus*, …); 2,020 of
+these accessions appear in ViralScan's table. ViralScan fetches the raw GenBank
+sequences and CDS annotations directly from NCBI rather than redistributing the
+upstream FASTA or GTF, because the upstream FASTA is pre-masked, its GTF
+defines only one whole-genome feature per genome, and the repository publishes
+no license.
 
 ### Building the anellovirus reference
 
@@ -280,26 +298,27 @@ viralscan build ref --reference-panel anellovirus \
     --ncbi-email you@example.org
 ```
 
-This uses the bundled anellovirus FASTA when cached, or downloads the packaged
-accession list from NCBI (cached under `~/.cache/viralscan/ncbi/`). It hard-masks
-low-complexity regions with
-`dustmasker` (windows 64 and 30, level 30), then masks remaining low-complexity
-k-mer windows. The GTF uses the packaged CDS/exon catalogue where available.
-Unannotated genomes get a whole-genome placeholder (`{accession}_geneN`).
-The command runs `kb ref` unless `--no-kb-ref` is supplied.
+This command reuses the cached anellovirus FASTA when available or downloads
+the packaged accession list from NCBI (cached under `~/.cache/viralscan/ncbi/`).
+It hard-masks low-complexity regions with `dustmasker` (windows 64 and 30,
+level 30), masks any residual low-complexity k-mer windows, emits GTF features
+from the packaged CDS/exon catalog where available (assigning a whole-genome
+placeholder `{accession}_geneN` to unannotated genomes), and runs `kb ref`
+unless `--no-kb-ref` is passed.
 
-Both native builders share the masking gate, GTF emission, and index receipt
-boundary. `reference_manifest.json` records `source_adapters` (`ensembl_cdna`,
-`ncbi_genbank`, or `local_fasta`) and whether a successful index command applied
-the genome D-list (`build_receipt.genome_dlist_applied`). These software receipts
-do not establish scientific performance or licence clearance.
+Both native reference builders share the same masking gate, GTF emission logic,
+and index receipt format. `reference_manifest.json` logs `source_adapters`
+(`ensembl_cdna`, `ncbi_genbank`, or `local_fasta`) and records whether genome
+D-list masking was applied (`build_receipt.genome_dlist_applied`). These
+provenance receipts document build inputs only and do not establish analytical
+performance or third-party license clearance.
 
 | Flag | Effect |
 |------|--------|
-| `--no-mask` | Skip `dustmasker` hard-masking of the viral sequence (every build path); the k-mer gate then allows a few low-complexity k-mers instead of none |
-| `--no-kb-ref` | Skip `kb ref`; produce only FASTA + GTF |
-| `--ncbi-api-key KEY` | NCBI API key for higher download throughput |
-| `--cache-dir PATH` | Root for NCBI download cache (default `~/.cache/viralscan/`) |
+| `--no-mask` | Skip `dustmasker` hard-masking of viral sequences across all build paths; the k-mer gate then permits a small number of low-complexity k-mers rather than none |
+| `--no-kb-ref` | Skip `kb ref` and emit only the FASTA and GTF files |
+| `--ncbi-api-key KEY` | Supply an NCBI API key to increase download throughput |
+| `--cache-dir PATH` | Override the NCBI download cache root (default `~/.cache/viralscan/`) |
 
 ### Prerequisites
 
@@ -308,9 +327,9 @@ do not establish scientific performance or licence clearance.
 | `dustmasker` | any (NCBI BLAST+) | Hard-masking of low-complexity regions |
 | `kb` (kb-python) | ≥ 0.27 | kallisto index construction |
 
-Requested masking or indexing stops if its tool is missing.
-Use `--no-mask` or `--no-kb-ref` to skip that operation.
-Install masking tools via conda:
+Missing dependencies halt the requested masking or indexing step; pass
+`--no-mask` or `--no-kb-ref` to omit those stages. Install `dustmasker` via
+conda:
 
 ```bash
 conda install -c bioconda blast
@@ -318,54 +337,62 @@ conda install -c bioconda blast
 
 ### Virus naming
 
-Detected genes (e.g. `NC_002076.2_gene1`) are resolved to genus-level labels
-(*Alphatorquevirus*, *Betatorquevirus*, *Gammatorquevirus*, …) via the packaged
-`anellovirus_accessions.tsv` + `merged_name_map()`. The legacy `TTV`-prefix
-gene_ids from the GitHub Release panel still resolve correctly.
+Detected genes (for example, `NC_002076.2_gene1`) resolve to genus-level labels
+(*Alphatorquevirus*, *Betatorquevirus*, *Gammatorquevirus*, …) through
+`anellovirus_accessions.tsv` and `merged_name_map()`. Legacy `TTV`-prefix
+`gene_id` entries from the GitHub Release panel continue to resolve cleanly.
 
 ### Citation / provenance
 
-The accession list is derived from
+The accession list derives from
 [clareaulab/human\_anellovirus\_pangenome](https://github.com/clareaulab/human_anellovirus_pangenome)
-at commit `3ed77e1`. The repository publishes no licence, paper or DOI, so cite the URL and commit,
-and note that ViralScan redistributes none of its sequences or annotations (accessions only).
+at commit `3ed77e1`. Because that repository publishes no license, preprint, or
+DOI, cite the repository URL and commit hash and note that ViralScan stores
+only accession identifiers and redistributes none of its sequences or
+annotations.
 
 ---
 
 ## Translated protein index (exploratory)
 
-`viralscan build translated-index` builds a kallisto translated-search index from the panel's
-annotated proteins (`scripts/prepare_viral_proteins.py`, GenBank CDS translations) plus the
-PalmDB RdRP set (Edgar et al. 2022; CC0; downloaded from the kallisto tutorial, sha256
-pinned), following Luebbert et al. 2025. Host masking is a plain nucleotide D-list; the
-builder refuses kallisto below 0.51.1, which does not translate the D-list. `viralscan
-discover translated` then searches a completed run's reads in six frames and summarises UMIs per
-virus and protein, over all barcodes and over the run's called cells. The arm is
-exploratory: it never changes `detected` or tiers, its cut-offs are not calibrated, and a
-protein-level hit needs read-level confirmation before it is reported.
+`viralscan build translated-index` builds a kallisto translated-search index
+from the panel's annotated viral proteins (`scripts/prepare_viral_proteins.py`,
+GenBank CDS translations) together with the PalmDB RdRP collection (Edgar et
+al. 2022; CC0; downloaded from the kallisto tutorial with a pinned SHA-256
+checksum), following Luebbert et al. 2025. Host transcripts are masked with a
+nucleotide D-list; the builder rejects `kallisto` versions below 0.51.1 because
+earlier releases do not translate D-list sequences.
+`viralscan discover translated` searches reads from a completed run across all
+six reading frames and summarizes UMI counts per virus and protein across both
+all barcodes and called cells. This arm is exploratory: it never modifies
+`detected` flags or evidence tiers, its thresholds are uncalibrated, and any
+protein-level candidate requires read-level verification before reporting.
 
 ---
 
 ## Maintenance, integrity, and third-party licences
 
-- **Immutable frozen references:** Never modify a frozen reference directory in
-  place; reference identity is tracked by SHA-256 checksums in
+- **Immutable frozen references:** Never edit a built reference directory in
+  place; reference integrity is verified against SHA-256 checksums stored in
   `reference_manifest.json` and `<index>.build_manifest.json`.
 - **Integrity checks:** `viralscan build ref` checks for missing accessions,
   duplicate identifiers or sequences, and near-duplicate records on either
-  strand (logging a warning on near-duplicates).
-- **Third-party licences (`Status: reviewed`):** External sequence/annotation resources
-  are downloaded at build/fetch time under their upstream licences and are not redistributed
-  inside the Python wheel:
-  - `NCBI nuccore`: NCBI places no restrictions on GenBank/RefSeq data; redistribution is not cleared per record.
-  - `Ensembl cDNA`: Ensembl data are freely available under the EMBL-EBI terms of use; cite the Ensembl release.
-  - `local_input`: User-supplied FASTA/GTF; terms remain the user's responsibility to check.
+  strand (logging a warning when near-duplicates are detected).
+- **Third-party licenses:** External sequence and annotation resources are
+  downloaded at build or fetch time under their upstream terms and are not
+  redistributed inside the Python wheel:
+  - `NCBI nuccore`: NCBI places no restrictions on GenBank/RefSeq data;
+    per-record redistribution is not independently cleared.
+  - `Ensembl cDNA`: Ensembl data are freely available under the EMBL-EBI terms
+    of use; cite the Ensembl release used.
+  - `local_input`: User-supplied FASTA and GTF files; license compliance
+    remains the user's responsibility.
 
 ---
 
 ## Cache location
 
-By default, `viralscan data fetch` writes to `~/.cache/viralscan/data/`.
-Set `VIRALSCAN_CACHE` or use `viralscan data fetch --cache-dir PATH` to
-populate another cache root. Quantification reads that cache when you pass
-`--cache-dir PATH` or set the same `VIRALSCAN_CACHE` environment variable.
+By default, `viralscan data fetch` unpacks the panel into
+`~/.cache/viralscan/data/`. To use an alternative root, set `VIRALSCAN_CACHE`
+or pass `viralscan data fetch --cache-dir PATH`, and supply the same
+`--cache-dir PATH` or `VIRALSCAN_CACHE` value during quantification.
