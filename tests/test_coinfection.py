@@ -345,3 +345,61 @@ def test_coinfection_edge_cases_and_validation(tmp_path: Path) -> None:
         run.coinfection(kind="bogus")
     with pytest.raises(ValueError, match="min_viruses"):
         coinfection_cells(pd.DataFrame({"barcode": ["C1"], "virus_name": ["A"]}), min_viruses=0)
+
+
+def test_coinfection_pairs_flags_hbv_and_hcv_genotype_splits_as_sibling_bleed() -> None:
+    """Audit Findings #2 & #7: split HBV/HCV genotype calls set sibling_bleed_warning=True."""
+    rows = (
+        [{"barcode": f"B{i}", "virus_name": "Hepatitis B virus"} for i in range(10)]
+        + [{"barcode": f"B{i}", "virus_name": "Hepatitis B virus genotype B"} for i in range(10)]
+        + [{"barcode": f"B{i}", "virus_name": "HBV genotype A1"} for i in range(5)]
+        + [{"barcode": f"B{i}", "virus_name": "Hepatitis C virus"} for i in range(10, 20)]
+        + [
+            {"barcode": f"B{i}", "virus_name": "Hepatitis C virus genotype 2"}
+            for i in range(10, 20)
+        ]
+        + [
+            {"barcode": f"B{i}", "virus_name": "Hepatitis C virus genotype 3"}
+            for i in range(10, 16)
+        ]
+    )
+    df = coinfection_pairs(pd.DataFrame(rows), n_total_cells=40)
+    by_pair = {frozenset((r["virus_a"], r["virus_b"])): r for _, r in df.iterrows()}
+
+    assert (
+        bool(
+            by_pair[frozenset(("Hepatitis B virus", "Hepatitis B virus genotype B"))][
+                "sibling_bleed_warning"
+            ]
+        )
+        is True
+    )
+    assert (
+        bool(by_pair[frozenset(("Hepatitis B virus", "HBV genotype A1"))]["sibling_bleed_warning"])
+        is True
+    )
+    assert (
+        bool(
+            by_pair[frozenset(("Hepatitis C virus", "Hepatitis C virus genotype 2"))][
+                "sibling_bleed_warning"
+            ]
+        )
+        is True
+    )
+    assert (
+        bool(
+            by_pair[frozenset(("Hepatitis C virus genotype 2", "Hepatitis C virus genotype 3"))][
+                "sibling_bleed_warning"
+            ]
+        )
+        is True
+    )
+    # Distinct species pair (HBV vs HCV) must NOT be flagged as sibling bleed.
+    assert (
+        bool(
+            by_pair[frozenset(("Hepatitis B virus", "Hepatitis C virus genotype 2"))][
+                "sibling_bleed_warning"
+            ]
+        )
+        is False
+    )

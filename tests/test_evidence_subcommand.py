@@ -512,6 +512,15 @@ class TestReplayFastqs:
         assert exc.value.code == 2
         assert self.mock_replay.call_count == 0
 
+    def test_mmi_host_fasta_is_rejected_before_the_replay(self, tmp_path, caplog) -> None:
+        mmi = tmp_path / "GRCh38.mmi"
+        mmi.write_bytes(b"MMI\x02\x00\xff")
+        with pytest.raises(SystemExit) as exc:
+            self._run_stubbed_evidence(tmp_path, viral_fasta="v.fa", host_fasta=str(mmi))
+        assert exc.value.code == 2
+        assert self.mock_replay.call_count == 0
+        assert "plain or gzipped FASTA" in caplog.text
+
     def test_manifest_hashes_references_without_loading_them(self, tmp_path) -> None:
         """AUD-20 / D-05: hashing used read_bytes(), so peak memory was the file size."""
         import hashlib

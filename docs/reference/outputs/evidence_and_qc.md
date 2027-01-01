@@ -420,7 +420,7 @@ diagnostic.
 Candidate evaluation covers only alignments emitted by minimap2
 (`-ax sr --secondary=yes -p 0.8 -N 5`; unlike the default `sr` preset, which
 sets `--secondary=no`, this retains up to 5 secondary hits per read scoring ≥0.8
-of the primary alignment). Consequently, `candidate_classes` demonstrates
+of the primary alignment). Consequently, `candidate_classes` reflects
 observed competition rather than an exhaustive reference search, and
 `unresolved` molecules are counted neither for nor against any reference.
 

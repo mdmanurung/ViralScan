@@ -623,29 +623,118 @@ def align_reads_to_viral(reads_fasta: str, viral_fasta: str, out_bam: str, threa
     return out_bam
 
 
+_FASTA_PEEK_BYTES = 4096
+
+
+def _is_minimap2_index_magic(head: bytes) -> bool:
+    """True when *head* starts with a binary minimap2 ``.mmi`` magic header (``MMI\x02`` etc.)."""
+    return head.startswith(b"MMI") and len(head) >= 4 and head[3] < 0x20
+
+
+def _assert_text_bytes(sample: bytes, *, source: str, label: str, full_read: bool) -> None:
+    """Raise a clear ``ValueError`` if *sample* looks like binary data rather than FASTA text."""
+    if _is_minimap2_index_magic(sample):
+        raise ValueError(
+            f"{label} {source!r} is a binary minimap2 index (.mmi); single-cell `evidence run` "
+            "requires a plain or gzipped FASTA file (not .mmi)."
+        )
+    if b"\x00" in sample:
+        raise ValueError(
+            f"{label} {source!r} appears to be a binary file (contains NUL bytes); single-cell "
+            "`evidence run` requires a plain or gzipped FASTA file (not .mmi)."
+        )
+    try:
+        sample.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if not full_read or exc.start < len(sample) - 4:
+            raise ValueError(
+                f"{label} {source!r} is not valid UTF-8 FASTA text; single-cell `evidence run` "
+                "requires a plain or gzipped FASTA file (not a binary .mmi index)."
+            ) from exc
+
+
+def validate_fasta_input(path: str | Path, *, label: str = "FASTA") -> None:
+    """Reject binary files (such as minimap2 ``.mmi`` indices) before reading as FASTA text."""
+    source = str(path)
+    p = Path(path)
+    if p.suffix.lower() == ".mmi":
+        raise ValueError(
+            f"{label} {source!r} is a binary minimap2 index (.mmi); single-cell `evidence run` "
+            "requires a plain or gzipped FASTA file (not .mmi)."
+        )
+    with p.open("rb") as fh:
+        head = fh.read(_FASTA_PEEK_BYTES)
+    if not head:
+        return
+    if _is_minimap2_index_magic(head):
+        raise ValueError(
+            f"{label} {source!r} is a binary minimap2 index (.mmi); single-cell `evidence run` "
+            "requires a plain or gzipped FASTA file (not .mmi)."
+        )
+    if source.endswith(".gz"):
+        if head.startswith(b"\x1f\x8b"):
+            try:
+                with gzip.open(p, "rb") as gz:
+                    sample = gz.read(_FASTA_PEEK_BYTES)
+            except (gzip.BadGzipFile, EOFError, OSError) as exc:
+                raise ValueError(
+                    f"{label} {source!r} is not a valid gzipped FASTA file: {exc}"
+                ) from exc
+            _assert_text_bytes(
+                sample, source=source, label=label, full_read=len(sample) == _FASTA_PEEK_BYTES
+            )
+            return
+        raise ValueError(
+            f"{label} {source!r} ends with .gz but is not gzip-compressed; single-cell "
+            "`evidence run` requires a plain or gzipped FASTA file (not .mmi)."
+        )
+    if head.startswith(b"\x1f\x8b"):
+        raise ValueError(
+            f"{label} {source!r} is gzip/BGZF-compressed without a .gz suffix (or a binary BAM); "
+            "single-cell `evidence run` requires a plain or .gz-suffixed gzipped FASTA file (not .mmi)."
+        )
+    _assert_text_bytes(head, source=source, label=label, full_read=len(head) == _FASTA_PEEK_BYTES)
+
+
 def write_competitive_fasta(host_fasta: str, viral_fasta: str, output: str) -> str:
     """Combine full-host and exact-target FASTAs with unambiguous subject prefixes."""
+    validate_fasta_input(host_fasta, label="--host-fasta")
+    validate_fasta_input(viral_fasta, label="--viral-fasta")
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w") as target:
-        for prefix, source in (("HOST", host_fasta), ("VIRUS", viral_fasta)):
-            seen: set[str] = set()
-            with _open_maybe_gzip(source) as handle:
-                for line in handle:
-                    if line.startswith(">"):
-                        name, *description = line[1:].rstrip().split(maxsplit=1) or [""]
-                        if not name:
-                            raise ValueError(f"empty FASTA header ('>') in {source}")
-                        if name in seen:
-                            raise ValueError(
-                                f"duplicate FASTA ID {name!r} in {source}; samtools faidx "
-                                "would fail. Deduplicate the reference first."
-                            )
-                        seen.add(name)
-                        suffix = f" {description[0]}" if description else ""
-                        target.write(f">{prefix}|{name}{suffix}\n")
-                    else:
-                        target.write(line)
+    try:
+        with out.open("w") as target:
+            for prefix, label, source in (
+                ("HOST", "--host-fasta", host_fasta),
+                ("VIRUS", "--viral-fasta", viral_fasta),
+            ):
+                seen: set[str] = set()
+                with _open_maybe_gzip(source) as handle:
+                    try:
+                        for line in handle:
+                            if line.startswith(">"):
+                                name, *description = line[1:].rstrip().split(maxsplit=1) or [""]
+                                if not name:
+                                    raise ValueError(f"empty FASTA header ('>') in {source}")
+                                if name in seen:
+                                    raise ValueError(
+                                        f"duplicate FASTA ID {name!r} in {source}; samtools faidx "
+                                        "would fail. Deduplicate the reference first."
+                                    )
+                                seen.add(name)
+                                suffix = f" {description[0]}" if description else ""
+                                target.write(f">{prefix}|{name}{suffix}\n")
+                            else:
+                                target.write(line)
+                    except UnicodeDecodeError as exc:
+                        raise ValueError(
+                            f"{label} {source!r} contains non-UTF-8 binary bytes; single-cell "
+                            "`evidence run` requires a plain or gzipped FASTA file (not a binary .mmi index)."
+                        ) from exc
+    except Exception:
+        with contextlib.suppress(OSError):
+            out.unlink()
+        raise
     return str(out)
 
 

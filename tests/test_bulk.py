@@ -692,3 +692,145 @@ def test_bulk_host_homology_loci_counts_actual_loci(tmp_path: Path) -> None:
     by_virus2 = {r["virus_name"]: r["host_homology_loci"] for r in summary_with}
     assert by_virus2["Epstein-Barr virus"] == 2
     assert by_virus2["Influenza A virus"] == 0
+
+
+def test_select_evidence_rows_deduplicates_sibling_groups_before_capping() -> None:
+    """Audit Finding #7: split HBV/HCV genotypes must not starve distinct viruses out of evidence."""
+    summary_rows = (
+        [
+            {
+                "virus_name": f"Hepatitis C virus genotype {i}",
+                "detected": True,
+                "est_counts": 5000.0 - i * 100,
+            }
+            for i in range(1, 8)
+        ]
+        + [
+            {
+                "virus_name": f"Hepatitis B virus genotype {g}",
+                "detected": True,
+                "est_counts": 3000.0 - idx * 100,
+            }
+            for idx, g in enumerate(("A", "B", "C", "D", "E", "F", "G", "H"))
+        ]
+        + [
+            {"virus_name": "Alphatorquevirus", "detected": True, "est_counts": 80.0},
+            {"virus_name": "Betatorquevirus", "detected": True, "est_counts": 40.0},
+            {"virus_name": "Undetected virus", "detected": False, "est_counts": 9999.0},
+        ]
+    )
+    sibling_groups = {
+        **{f"Hepatitis C virus genotype {i}": "HCV" for i in range(1, 8)},
+        **{
+            f"Hepatitis B virus genotype {g}": "HBV"
+            for g in ("A", "B", "C", "D", "E", "F", "G", "H")
+        },
+    }
+
+    selected = bulk.select_evidence_rows(
+        summary_rows, max_viruses=10, sibling_groups=sibling_groups
+    )
+    names = [r["virus_name"] for r in selected]
+    assert len(names) == 10
+    assert len(set(names)) == 10
+    # Pass 1 picks the top representative of HCV and HBV plus BOTH distinct anelloviruses first.
+    assert names[:4] == [
+        "Hepatitis C virus genotype 1",
+        "Hepatitis B virus genotype A",
+        "Alphatorquevirus",
+        "Betatorquevirus",
+    ]
+    assert "Undetected virus" not in names
+
+    # With cap=3 and 4 distinct groups, Pass 1 stops at cap without taking any secondary sibling.
+    capped = bulk.select_evidence_rows(summary_rows, max_viruses=3, sibling_groups=sibling_groups)
+    assert [r["virus_name"] for r in capped] == [
+        "Hepatitis C virus genotype 1",
+        "Hepatitis B virus genotype A",
+        "Alphatorquevirus",
+    ]
+
+
+def test_run_bulk_evidence_uses_sibling_groups_from_identity_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End-to-end run_bulk(--evidence) routes identity_table sibling_groups into selection."""
+    idx = tmp_path / "index.idx"
+    idx.write_text("", encoding="utf-8")
+    t2g = tmp_path / "t2g.txt"
+    t2g.write_text(
+        "tx_hcv1\tHCV1_G\tHCV1_G\t\tNC_004102.1\n"
+        "tx_hcv2\tHCV2_G\tHCV2_G\t\tNC_009823.1\n"
+        "tx_hcv3\tHCV3_G\tHCV3_G\t\tNC_009824.1\n"
+        "tx_ttv\tTTV_G\tTTV_G\t\tNC_002076.2\n"
+        "tx_host\tENSG1\tENSG1\t\t\n",
+        encoding="utf-8",
+    )
+    gtf = tmp_path / "viral.gtf"
+    gtf.write_text(
+        'NC_004102.1\tRefSeq\texon\t1\t500\t.\t+\t.\tgene_id "HCV1_G"; transcript_id "tx_hcv1";\n'
+        'NC_009823.1\tRefSeq\texon\t1\t500\t.\t+\t.\tgene_id "HCV2_G"; transcript_id "tx_hcv2";\n'
+        'NC_009824.1\tRefSeq\texon\t1\t500\t.\t+\t.\tgene_id "HCV3_G"; transcript_id "tx_hcv3";\n'
+        'NC_002076.2\tRefSeq\texon\t1\t500\t.\t+\t.\tgene_id "TTV_G"; transcript_id "tx_ttv";\n',
+        encoding="utf-8",
+    )
+    r1 = tmp_path / "s_R1.fq.gz"
+    r1.write_bytes(b"")
+    viral_fa = tmp_path / "viral.fa"
+    viral_fa.write_text(">NC_004102.1\nACGT\n", encoding="utf-8")
+    host_fa = tmp_path / "host.fa"
+    host_fa.write_text(">chr1\nACGT\n", encoding="utf-8")
+
+    def fake_kallisto(sample, *, index, out_dir, **_kw):
+        out_dir.mkdir(parents=True, exist_ok=True)
+        ab = out_dir / "abundance.tsv"
+        ab.write_text(
+            "target_id\tlength\teff_length\test_counts\ttpm\n"
+            "tx_hcv1\t1000\t900\t500\t50\n"
+            "tx_hcv2\t1000\t900\t300\t30\n"
+            "tx_hcv3\t1000\t900\t200\t20\n"
+            "tx_ttv\t1000\t900\t50\t5\n"
+            "tx_host\t1000\t900\t99000\t99895\n",
+            encoding="utf-8",
+        )
+        ri = out_dir / "run_info.json"
+        ri.write_text(
+            json.dumps({"n_processed": 100000, "n_pseudoaligned": 100000, "n_unique": 95000}),
+            encoding="utf-8",
+        )
+        return ab, ri
+
+    ev_called: list[str] = []
+
+    def fake_evidence(*, virus_name, **_kw):
+        ev_called.append(virus_name)
+        return {
+            "evidence_virus_best": 10,
+            "evidence_host_best": 0,
+            "evidence_tie": 0,
+            "evidence_virus_best_frac": 1.0,
+            "evidence_coverage_breadth": 0.5,
+            "evidence_mean_depth": 2.0,
+            "evidence_status": "supported",
+        }
+
+    monkeypatch.setattr(bulk, "run_kallisto_quant", fake_kallisto)
+    monkeypatch.setattr(bulk, "run_bulk_competitive_evidence", fake_evidence)
+    monkeypatch.setattr(bulk.shutil, "which", lambda _tool: "/usr/bin/fake")
+
+    out_dir = tmp_path / "bulk_out"
+    opts = bulk.BulkOptions(
+        output=out_dir,
+        index=idx,
+        transcripts=t2g,
+        gtf=gtf,
+        samples=(bulk.BulkSample(name="s1", r1=r1, r2=None),),
+        single=True,
+        evidence=True,
+        viral_fasta=viral_fa,
+        host_fasta=host_fa,
+        evidence_max_viruses=2,
+    )
+    bulk.run_bulk(opts)
+    # Cap=2 must pick top HCV genotype + Alphatorquevirus (NOT HCV genotype 1 + HCV genotype 2).
+    assert ev_called == ["Hepatitis C virus", "Alphatorquevirus"]

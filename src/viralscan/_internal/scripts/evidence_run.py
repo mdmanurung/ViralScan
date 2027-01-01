@@ -50,6 +50,7 @@ from viralscan._internal.evidence import (
     replay_exact_target_bus,
     resolve_viral_target,
     validate_competitor_manifest,
+    validate_fasta_input,
     write_competitive_fasta,
     write_competitor_fasta,
     write_igv_session,
@@ -469,6 +470,15 @@ def _validate_evidence_args(args: argparse.Namespace) -> tuple[str | None, str |
                 "--viral-fasta requires --host-fasta in v3 so evidence is aligned and "
                 "BLASTed competitively against the full host genome."
             )
+        for flag, fasta_arg in (
+            ("--viral-fasta", args.viral_fasta),
+            ("--host-fasta", args.host_fasta),
+        ):
+            if str(fasta_arg).lower().endswith(".mmi") or Path(fasta_arg).is_file():
+                try:
+                    validate_fasta_input(fasta_arg, label=flag)
+                except ValueError as exc:
+                    _usage_die(str(exc))
         missing_tools = have_tools(["minimap2", "samtools"])
         if missing_tools:
             _die(f"--viral-fasta given but missing tools: {', '.join(missing_tools)}")

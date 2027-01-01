@@ -2106,12 +2106,44 @@ _KALLISTO_COUNT_FIELDS = (
 )
 
 
+def _run_denominators(adata, called_mask, host_cells) -> dict[str, Any]:
+    """Run-level host denominators for alignment-only rows when kallisto saw 0 viruses."""
+    n_barcodes = int(adata.n_obs)
+    if called_mask is None:
+        mask = np.ones(n_barcodes, dtype=bool)
+    else:
+        mask = np.asarray(called_mask, dtype=bool)
+    n_called = len(host_cells["called"]) if host_cells else int(mask.sum())
+    if host_cells and host_cells["comparable"] is not None:
+        n_comparable: int | str = len(host_cells["comparable"])
+    elif host_cells:
+        n_comparable = ""
+    else:
+        comp = _comparable_called_cells(adata, mask)
+        n_comparable = int(comp.sum()) if comp is not None else ""
+    if host_cells:
+        denominator_note = TWO_STEP_DENOMINATOR_NOTE
+    elif _host_gene_mask(adata) is None:
+        denominator_note = NO_HOST_DENOMINATOR_NOTE
+    else:
+        denominator_note = ""
+    return {
+        "n_called_cells": n_called,
+        "n_comparable_cells": n_comparable,
+        "n_barcodes": n_barcodes,
+        "denominator_note": denominator_note,
+    }
+
+
 def _alignment_only_template(summary_rows, fallback_denominators=None):
     """Run-level fields for an alignment-only row: denominators kept, counts 0."""
     if not summary_rows:
         if not fallback_denominators:
             return {}
         template = dict(fallback_denominators)
+        if template.get("n_comparable_cells") is None:
+            template["n_comparable_cells"] = ""
+        template.setdefault("denominator_note", "")
     else:
         template = {k: "" for k in summary_rows[0]}
         for k in ("n_called_cells", "n_comparable_cells", "n_barcodes"):
@@ -2218,6 +2250,7 @@ def write_tsv_outputs(
     homology_loci=None,
     assignment=None,
     star=None,
+    fallback_denominators=None,
 ):
     """Write viral_summary.tsv, viral_summary_core.tsv and per_cell_viral.tsv to results/.
 
@@ -2313,7 +2346,11 @@ def write_tsv_outputs(
     if anello is not None:
         evidence, anello_names, status = anello
         summary_rows = anello_align.merge_summary_rows(
-            summary_rows, evidence, anello_names, status, _alignment_only_template(summary_rows)
+            summary_rows,
+            evidence,
+            anello_names,
+            status,
+            _alignment_only_template(summary_rows, fallback_denominators=fallback_denominators),
         )
         for row in summary_rows:
             if row["detection_source"] == "alignment_only":
@@ -2861,6 +2898,7 @@ def main(config, kb, viral_accessions_file):
         homology_loci=host_homology_loci(identity, config.index) if identity is not None else [],
         assignment=assignment,
         star=star_evidence(config, outputpath),
+        fallback_denominators=_run_denominators(adata, called_mask, host_cells),
     )
     write_group_summaries(rollup, outputpath)
     write_sensitivity_table(sensitivity_df, outputpath)

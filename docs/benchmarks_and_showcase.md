@@ -149,7 +149,7 @@ verified against ENA and NCBI Entrez:
 
 All major algorithmic defaults were evaluated across the 16 full-depth public
 cohorts together with synthetic rare-cell power simulations. Five defaults were
-updated where the public cohorts demonstrated measurable improvements in
+updated where the public cohorts showed measurable improvements in
 quantification fidelity, cell retention, or specificity, and the remaining
 defaults were retained as consistent with the parameter sweeps (all defaults
 remain marked `defaults_status: "provisional"` pending planted-truth

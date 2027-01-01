@@ -741,3 +741,54 @@ class TestGenomeAccessionSelector:
         table = self._table()
         with pytest.raises(ValueError, match="No exact viral target"):
             resolve_viral_target("NC_000000.1", table.viral_gene_ids(), identity=table)
+
+
+class TestCompetitiveFastaBinaryGuard:
+    """Audit Finding #2: reject .mmi and binary files before reading as FASTA text."""
+
+    def test_rejects_mmi_suffix_and_leaves_no_output(self, tmp_path) -> None:
+        host = tmp_path / "GRCh38.mmi"
+        host.write_bytes(b"MMI\x02\x00\xff\xfe" + b"\x00" * 32)
+        virus = tmp_path / "virus.fa"
+        virus.write_text(">V1\nACGTACGT\n")
+        out = tmp_path / "competitive.fa"
+        with pytest.raises(
+            ValueError, match=r"\.mmi.*plain or gzipped FASTA|plain or gzipped FASTA.*\.mmi"
+        ):
+            write_competitive_fasta(str(host), str(virus), str(out))
+        assert not out.exists()
+
+    def test_rejects_mmi_magic_even_with_fa_suffix(self, tmp_path) -> None:
+        host = tmp_path / "host_disguised.fa"
+        host.write_bytes(b"MMI\x02\x01\x00\x80\xff")
+        virus = tmp_path / "virus.fa"
+        virus.write_text(">V1\nACGT\n")
+        with pytest.raises(ValueError, match=r"minimap2 index|\.mmi"):
+            write_competitive_fasta(str(host), str(virus), str(tmp_path / "out.fa"))
+
+    def test_rejects_binary_nul_and_non_utf8_bytes(self, tmp_path) -> None:
+        virus = tmp_path / "virus.fa"
+        virus.write_text(">V1\nACGT\n")
+
+        nul_host = tmp_path / "binary.fa"
+        nul_host.write_bytes(b">chr1\nACGT\x00ACGT\n")
+        with pytest.raises(ValueError, match="binary"):
+            write_competitive_fasta(str(nul_host), str(virus), str(tmp_path / "out1.fa"))
+
+        bad_utf8 = tmp_path / "bad_utf8.fa"
+        bad_utf8.write_bytes(b"\xff\xfe\x80\x81not-utf8")
+        with pytest.raises(ValueError, match="UTF-8"):
+            write_competitive_fasta(str(bad_utf8), str(virus), str(tmp_path / "out2.fa"))
+
+    def test_accepts_gzipped_host_and_viral_fasta(self, tmp_path) -> None:
+        import gzip
+
+        host = tmp_path / "host.fa.gz"
+        host.write_bytes(gzip.compress(b">chr1 host\nACGTACGT\n"))
+        virus = tmp_path / "virus.fa.gz"
+        virus.write_bytes(gzip.compress(b">NC_1 virus\nTTTTGGGG\n"))
+        out = tmp_path / "combined.fa"
+        write_competitive_fasta(str(host), str(virus), str(out))
+        text = out.read_text()
+        assert ">HOST|chr1 host\nACGTACGT\n" in text
+        assert ">VIRUS|NC_1 virus\nTTTTGGGG\n" in text

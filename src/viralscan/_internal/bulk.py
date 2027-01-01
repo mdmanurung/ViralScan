@@ -594,6 +594,48 @@ def compute_bulk_virus_tables(
     return summary_rows, gene_rows, sensitivity_rows
 
 
+def select_evidence_rows(
+    summary_rows: Sequence[dict[str, Any]],
+    *,
+    max_viruses: int,
+    sibling_groups: Mapping[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Select up to *max_viruses* detected rows for competitive minimap2 evidence.
+
+    Two-pass selection prevents multiple genotypes/siblings of one virus (for example,
+    seven HCV or eight HBV genotype rows in the same ``sibling_group``) from starving
+    distinct-family viruses (such as anelloviruses) out of the evidence budget:
+
+    1. **Pass 1 (diversity-first):** walk detected rows in abundance order, taking the
+       highest-ranked representative of each non-empty ``sibling_group`` plus every virus
+       without a ``sibling_group``.
+    2. **Pass 2 (fill remaining budget):** if slots remain below *max_viruses*, append
+       deferred secondary sibling rows in abundance order.
+    """
+    if max_viruses < 1:
+        return []
+    groups = sibling_groups or {}
+    selected: list[dict[str, Any]] = []
+    deferred: list[dict[str, Any]] = []
+    seen_groups: set[str] = set()
+    for row in summary_rows:
+        if not row.get("detected"):
+            continue
+        sg = str(groups.get(str(row.get("virus_name", "")), "")).strip()
+        if sg and sg in seen_groups:
+            deferred.append(row)
+            continue
+        if sg:
+            seen_groups.add(sg)
+        selected.append(row)
+        if len(selected) >= max_viruses:
+            return selected
+    remaining = max_viruses - len(selected)
+    if remaining > 0 and deferred:
+        selected.extend(deferred[:remaining])
+    return selected
+
+
 def _slug(name: str) -> str:
     return re.sub(r"[^\w.-]+", "_", name).strip("_") or "target"
 
@@ -1358,6 +1400,11 @@ def run_bulk(options: BulkOptions) -> Path:
         for rec in identity_table.genes:
             if rec.viral and rec.genome_accession:
                 accessions_by_virus[rec.virus_name].add(rec.genome_accession)
+        sibling_groups_by_virus = {
+            name: fact.sibling_group
+            for name, fact in virus_facts(identity_table).items()
+            if fact.sibling_group
+        }
 
         all_combined_rows: list[dict[str, Any]] = []
         sample_manifests: dict[str, Any] = {}
@@ -1394,9 +1441,11 @@ def run_bulk(options: BulkOptions) -> Path:
 
             if options.evidence:
                 assert viral_fasta is not None and options.host_fasta is not None
-                detected_rows = [r for r in summary_rows if r["detected"]][
-                    : options.evidence_max_viruses
-                ]
+                detected_rows = select_evidence_rows(
+                    summary_rows,
+                    max_viruses=options.evidence_max_viruses,
+                    sibling_groups=sibling_groups_by_virus,
+                )
                 for row in detected_rows:
                     vname = str(row["virus_name"])
                     accs = accessions_by_virus.get(vname, set())
