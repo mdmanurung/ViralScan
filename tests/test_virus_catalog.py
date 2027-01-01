@@ -189,3 +189,37 @@ def test_cat41_display_names_match_their_genome() -> None:
         assert rows[acc]["common_name"] == "Influenza D virus", acc
     assert rows["NC_001664"]["common_name"] == "Human herpesvirus 6A"
     assert rows["KC138720"]["common_name"] == "Human papillomavirus type XS2"
+
+
+def test_hbv_hcv_sibling_groups_and_gb_virus_c_family() -> None:
+    """Audit Findings #2 & #7: HBV/HCV genotype rows share sibling_group; GBV-C is Flaviviridae."""
+    rows = {r["accession_version"]: r for r in virus_catalog.load_catalogue()}
+    hbv_accs = (
+        "HE974370.1",
+        "HE974366.1",
+        "NC_003977.2",
+        "AB540582.1",
+        "AB540583.1",
+        "HE974380.1",
+        "AF160501.1",
+        "AB516393.1",
+    )
+    for acc in hbv_accs:
+        assert rows[acc]["sibling_group"] == "HBV", acc
+
+    hcv_accs = (
+        "NC_004102.1",
+        "NC_009823.1",
+        "NC_009824.1",
+        "NC_009825.1",
+        "NC_009826.1",
+        "NC_009827.1",
+        "NC_030791.1",
+    )
+    for acc in hcv_accs:
+        assert rows[acc]["sibling_group"] == "HCV", acc
+
+    gbvc = rows["NC_001710.1"]
+    assert gbvc["species"] == "GB virus C"
+    assert gbvc["family"] == "Flaviviridae"
+    assert "; Flaviviridae; Pegivirus;" in gbvc["lineage"]
