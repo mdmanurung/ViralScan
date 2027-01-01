@@ -1,15 +1,17 @@
 # Tutorials
 
-The fastest way to learn ViralScan is to walk through the worked notebooks
-below. Every notebook is committed pre-executed with saved tables and 300 dpi
-figures so you can inspect all outputs directly in the documentation.
+The fastest way to learn ViralScan is through the worked notebooks below. Each
+notebook is pre-executed and committed with saved tables and 300 dpi figures,
+allowing direct inspection of all outputs in the documentation.
 
 :::{note}
-The six **Core scRNA-seq methods** notebooks run on small synthetic matrices in
-CI and illustrate pipeline mechanics next to negative or ambiguous controls.
-The seven **Quick start**, **Herpesvirus**, and **Bulk** case-study notebooks
-use real public datasets (`[skip-ci]`). For questions or bug reports, open an
-issue on [GitHub](https://github.com/mdmanurung/ViralScan/issues).
+The six **Core scRNA-seq methods** notebooks run on compact synthetic count
+matrices in continuous integration (CI) to illustrate pipeline mechanics
+alongside explicit negative or ambiguous controls. The seven **Quick start**,
+**Herpesvirus**, and **Bulk** notebooks analyze public sequencing datasets and
+are excluded from automated CI runs (`[skip-ci]`). For questions or bug
+reports, open an issue on
+[GitHub](https://github.com/mdmanurung/ViralScan/issues).
 :::
 
 ::::{grid} 1 2 2 2
@@ -19,8 +21,8 @@ issue on [GitHub](https://github.com/mdmanurung/ViralScan/issues).
 :link: quick_start
 :link-type: doc
 
-End-to-end quantification from FASTQ to per-cell viral load, plus fetching or
-building combined host + virus references.
+Quantify per-cell viral loads from raw paired-end FASTQ reads, and download or
+assemble combined host–virus references.
 
 <span class="vs-badge">2 notebooks</span>
 <span class="vs-badge">Public data</span>
@@ -30,9 +32,9 @@ building combined host + virus references.
 :link: scrna_methods
 :link-type: doc
 
-Multimapping allocation, cell-calling denominators, cell-type enrichment,
-true-negative specificity, read-level QC evidence, and depth-controlled host
-response.
+Examine multimapping allocation, cell-calling denominators, cell-type
+enrichment, true-negative specificity, read-level evidence, and
+sequencing-depth-controlled host responses.
 
 <span class="vs-badge">6 notebooks</span>
 <span class="vs-badge">CI-executed</span>
@@ -42,9 +44,10 @@ response.
 :link: herpesviruses
 :link-type: doc
 
-Real-cohort deep dives on EBV latency and sibling cross-mapping, HHV-6B rare
-cells and STAR confirmation, KSHV beta-binomial mixed veto, and HSV-1 Drop-seq
-`LAT` splicing.
+Explore public cohorts covering EBV latency and sibling cross-mapping, rare
+HHV-6B-positive cells with STAR confirmation, KSHV gene-programme
+classification under the beta-binomial mixed-state veto, and HSV-1 `LAT`
+splicing in Drop-seq.
 
 <span class="vs-badge">4 notebooks</span>
 <span class="vs-badge">Public cohorts</span>
@@ -54,16 +57,16 @@ cells and STAR confirmation, KSHV beta-binomial mixed veto, and HSV-1 Drop-seq
 :link: bulk_and_showcase
 :link-type: doc
 
-Experimental `viralscan bulk --evidence` on segmented Influenza A RNA-seq plus
-Drop-seq Ebolavirus quantification across all 7 genes.
+Apply experimental `viralscan bulk --evidence` to segmented influenza A RNA-seq
+libraries and quantify all 7 Ebolavirus genes in Drop-seq data.
 
 <span class="vs-badge">1 notebook</span>
 <span class="vs-badge">Public cohorts</span>
 :::
 ::::
 
-Looking for the complete 13-notebook index table and local execution commands?
-See {doc}`/vignettes/README`.
+For the complete 13-notebook index and local execution instructions, see
+{doc}`/vignettes/README`.
 
 ```{toctree}
 :maxdepth: 2

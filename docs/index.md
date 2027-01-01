@@ -1,24 +1,26 @@
 # Documentation
 
-`ViralScan` is a Python package and workflow for quantifying viral RNA from
-single-cell and bulk RNA-seq data, developed at Leiden University Medical
-Centre (LUMC) and distinct from `huangyh09/ViralScan` (Ban et al., *Brain*
-2024). ViralScan has two main components:
+`ViralScan` is a Python package and Snakemake workflow for quantifying viral RNA
+in single-cell and bulk RNA-seq data, developed at the Leiden University Medical
+Centre (LUMC) and independent of the earlier `huangyh09/ViralScan` pipeline
+(Ban et al., *Brain*, 2024). ViralScan comprises two workflows:
 
-- **Single-cell viral quantification and forensics (`viralscan run`)**:
-  pseudoaligns paired-end FASTQ reads against a combined host + virus kallisto
-  index, resolves multimapping with host-conservative per-cell EM, calls
-  cells on the host transcriptome, and pairs per-cell molecule tables with
-  depth-aware super-expressor calling, gene-programme scoring, host-response
-  modelling, and competitive read-level verification.
+- **Single-cell viral quantification and characterization (`viralscan run`)**:
+  pseudoaligns paired-end FASTQ reads to a combined host + virus kallisto index,
+  resolves multimapping by host-conservative per-cell expectation–maximization
+  (EM), and calls cells on the host transcriptome. Downstream modules pair
+  per-cell molecule counts with depth-aware super-expressor detection, viral
+  gene-program scoring, host-response modeling, and competitive read-level
+  verification.
 - **Experimental bulk RNA-seq screening (`viralscan bulk`)**: reuses the same
-  combined host + virus kallisto index and virus identity table to produce
-  fragment-level `est_counts`, TPM, RPM, Poisson LOD95 depth floors, and
-  optional competitive `minimap2` viral-vs-host read evidence.
+  combined host + virus kallisto index and viral identity table to estimate
+  fragment-level counts (`est_counts`), TPM, RPM, and Poisson 95%
+  limit-of-detection (LOD95) depth floors, with optional competitive `minimap2`
+  viral-versus-host read verification.
 
 :::{note}
-ViralScan reports *candidate* viral evidence with explicit denominators and
-provenance receipts. A `detected` row is not a clinical diagnosis, and default
+ViralScan reports *candidate* viral evidence accompanied by explicit denominators
+and provenance receipts. A `detected` row is not a clinical diagnosis, and default
 1.0 runs do not certify viral absence. See {doc}`scope` for full evidentiary
 boundaries.
 :::
@@ -36,15 +38,15 @@ boundaries.
 :link: installation
 :link-type: doc
 
-New to *ViralScan*? Install the full conda toolchain or the lightweight pip
-tier, configure `tchem`, and run the offline `viralscan demo` self-check.
+Install the full Conda toolchain or the lightweight pip tier, configure `tchem`,
+and verify your setup with the offline `viralscan demo` check.
 :::
 
 :::{grid-item-card} Tutorials {octicon}`play;1em;`
 :link: tutorials/index
 :link-type: doc
 
-Step-by-step pre-rendered notebooks covering quickstart quantification,
+Pre-rendered step-by-step notebooks covering quickstart quantification,
 multimapping, denominators, herpesvirus case studies, and bulk RNA-seq.
 :::
 
@@ -52,7 +54,7 @@ multimapping, denominators, herpesvirus case studies, and bulk RNA-seq.
 :link: user_guide/index
 :link-type: doc
 
-Mathematical methodology primers and task-oriented guides covering references,
+Methodological primers and task-oriented guides covering reference construction,
 multimapping, super-expressors, read-level verification, and public benchmarks.
 :::
 
@@ -60,16 +62,16 @@ multimapping, super-expressors, read-level verification, and public benchmarks.
 :link: reference/index
 :link-type: doc
 
-Complete technical reference for the `viralscan` Python API, every CLI
-subcommand and flag, and all output tables, layers, and provenance receipts.
+Technical reference for the `viralscan` Python API, every CLI subcommand and
+flag, and all output tables, layers, and provenance receipts.
 :::
 
 :::{grid-item-card} FAQ & Release policy {octicon}`question;1em;`
 :link: faq
 :link-type: doc
 
-Answers to common workflow questions, troubleshooting, and version
-compatibility rules (including {ref}`upgrading from 2.x <upgrading-2x>`).
+Answers to workflow questions, troubleshooting guidance, and version
+compatibility rules, including {ref}`upgrading from 2.x <upgrading-2x>`.
 :::
 
 :::{grid-item-card} Developer & GitHub {octicon}`mark-github;1em;`
@@ -77,15 +79,15 @@ compatibility rules (including {ref}`upgrading from 2.x <upgrading-2x>`).
 :link-type: doc
 
 Codebase architecture, contract generators, release checks, and links to
-[GitHub source & issues](https://github.com/mdmanurung/ViralScan).
+[GitHub source and issues](https://github.com/mdmanurung/ViralScan).
 :::
 ::::
 
 ## Project and support
 
-Upgrading from ViralScan 2.x? See {ref}`Release policy <upgrading-2x>`
-(ViralScan 1.0 does not migrate legacy 2.x outputs in place). For help and
-security reporting, see
+Upgrading from ViralScan 2.x? See the {ref}`Release policy <upgrading-2x>`
+(ViralScan 1.0 does not migrate legacy 2.x outputs in place). For user support
+and security reporting, see
 [SUPPORT.md](https://github.com/mdmanurung/ViralScan/blob/main/SUPPORT.md) and
 [SECURITY.md](https://github.com/mdmanurung/ViralScan/blob/main/SECURITY.md).
 

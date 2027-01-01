@@ -1,14 +1,17 @@
 # Read-level evidence
 
-`viralscan evidence` shows the reads behind one candidate call. It runs after a
-finished run, writes into `posthoc/`, and never changes a call, a count or a
-table of the run. Use it when a call is borderline, when you plan to report it,
-or when a virus is known to share sequence with the host. The question it
-answers is narrow: do the molecules behind this call align better to the virus
-than to the host, and what do those reads look like along the genome?
+`viralscan evidence` inspects the sequencing reads supporting a single
+candidate viral call. Executed after a completed quantification run, it writes
+diagnostic outputs under `posthoc/` without modifying primary calls, count
+matrices, or summary tables. Use this workflow for borderline detections,
+candidates intended for reporting, or viruses sharing sequence similarity with
+the host genome. It addresses a narrow verification question: do the molecules
+behind a call align better to the viral reference than to the host genome, and
+how are those reads distributed across the viral genome?
 
-This page covers what to run, what each output is, and how to read the coverage
-map, the browser page and `strand_qc.tsv`. The full column lists are in the
+This guide explains how to run `viralscan evidence`, defines each output file,
+and describes how to interpret the coverage map, the embedded igv.js read
+browser, and `strand_qc.tsv`. Complete column definitions appear in the
 [output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-run-output).
 
 ```{topic} Related tutorials:
@@ -19,30 +22,33 @@ map, the browser page and `strand_qc.tsv`. The full column lists are in the
 
 ## When to use it
 
-Run `evidence` for one detected virus when any of these holds.
+Run `viralscan evidence` for a detected virus whenever any of the following
+apply:
 
-- The call rests on few molecules or few cells.
-- The virus has sequence that also occurs in the host (the host-homology
-  warning in the [FAQ](faq.md)).
-- You want to see where on the genome the reads fall before you report a call.
-- You want to know whether the reads carry splice junctions.
+- The call is supported by few molecules or few called cells.
+- The target virus shares sequence homology with the host genome (see the
+  host-homology entry in the [FAQ](faq.md)).
+- You want to inspect genomic read distribution before reporting a candidate.
+- You need to evaluate whether supporting reads span splice junctions.
 
-Skip it for a first look at a run. Start with `report.html` and
-`results/viral_summary_core.tsv` ([Read the results](results.md)).
+Skip read-level inspection during initial screening; begin instead with
+`report.html` and `results/viral_summary_core.tsv`
+([Read the results](results.md)).
 
 ## What you need
 
-- A finished run (a run root with `run_manifest.json` and `run_complete.json`). A run that is not
-  finished is refused.
-- The viral genome FASTA (`--viral-fasta`) and the full host genome FASTA
-  (`--host-fasta`). `--viral-fasta` requires `--host-fasta`: reads are aligned
-  to host and virus together, so a read that fits the host better is not
-  counted as viral.
-- `minimap2` and `samtools` on `PATH`. `--blast` also needs BLAST+, and
-  `--splice` needs minimap2 2.29 or newer (no fallback to an older one).
-  Coverage maps need `pyBigWig` ([installation](installation.md)).
-- An exact target for `--virus`: an accession, a registered alias or the
-  detected virus name. Substring matching is not used.
+- A completed quantification run containing both `run_manifest.json` and
+  `run_complete.json`; incomplete runs are rejected.
+- Both the viral genome FASTA (`--viral-fasta`) and the full host genome FASTA
+  (`--host-fasta`). Specifying `--viral-fasta` requires `--host-fasta` so that
+  reads align competitively to host and virus together, preventing host-preferring
+  reads from being scored as viral.
+- `minimap2` and `samtools` available on `PATH`. Enabling `--blast`
+  additionally requires BLAST+, and `--splice` requires `minimap2` 2.29 or
+  newer (older releases are rejected without fallback). Coverage maps require
+  `pyBigWig` ([installation](installation.md)).
+- An exact viral target supplied via `--virus` (an accession, registered alias,
+  or canonical detected virus name; substring matching is disallowed).
 
 ## Run it
 
@@ -54,53 +60,62 @@ viralscan evidence run \
   --blast --splice --html
 ```
 
-`--run-dir` is the run root (the `-o` directory of `viralscan run`). `--sample`
-is needed only when the run has several samples. Output goes to
-`output/SAMPLE/posthoc/evidence/EBV/` unless you pass `-o`. A non-empty
-directory is reused only when its `evidence_manifest.json` matches the target
-and the run fingerprint. Otherwise use a new directory.
+`--run-dir` specifies the primary run root (the `-o` directory from
+`viralscan run`); `--sample` is required only for multi-sample runs. By
+default, outputs are written to `output/SAMPLE/posthoc/evidence/EBV/` unless
+overridden with `-o`. A non-empty output directory is reused only if its
+`evidence_manifest.json` matches both the target virus and the parent run
+fingerprint; otherwise specify a new output directory.
 
-`--splice`, `--html`, `--blast`, `--read-start-profile` and `--cell-tags` are
-off by default. Each adds outputs and none changes the others.
+All optional analyses (`--splice`, `--html`, `--blast`, `--read-start-profile`,
+and `--cell-tags`) are disabled by default; enabling any option adds its own
+outputs without altering the others.
 
 ## The unit: a molecule
 
-The molecule checks count molecules, not reads. A molecule is one corrected barcode
-plus UMI pair. Its member reads are the reads that carry that pair. A molecule
-supports a feature when any member read does. Strand QC (`strand_qc.tsv`), the
-splice analysis (`splice/`) and the HTML browser use only the molecules that are
-counted in the run and align better to the virus than to the host
-(`counted_virus_best`), and report how many molecules fell outside that set (see [Output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-run-output)).
+Molecule-level checks count corrected `(cell barcode, UMI)` molecules rather
+than raw reads. Each molecule comprises all member reads sharing that corrected
+pair, and a molecule supports a feature if any member read does. Strand QC
+(`strand_qc.tsv`), splice-junction analysis (`splice/`), and the interactive
+HTML read browser restrict attention to molecules counted in the primary run
+that align better to the virus than to the host (`counted_virus_best`), while
+reporting how many molecules fell outside that subset (see the
+[Output reference](reference/outputs/evidence_and_qc.md#viralscan-evidence-run-output)).
 
-Coverage (`coverage.raw.tsv`, `coverage.deduplicated.tsv`, the coverage map) and
-alignment QC use a broader population: every read in the competitive BAM, and its
-UMI-deduplicated copy, whatever the molecule's verdict or `counted` flag. A read
-from a tied, host-best or uncounted molecule can add coverage there, so the
-coverage map can look like stronger viral support than the counted molecules
-give. These tables do not report the population counts.
+By contrast, coverage tracks (`coverage.raw.tsv`, `coverage.deduplicated.tsv`,
+and the coverage map) and alignment QC summarize a broader population: every
+read in the competitive BAM, together with its UMI-deduplicated counterpart,
+regardless of molecule verdict or `counted` status. Because reads from tied,
+host-best, or uncounted molecules can contribute depth to those files, the
+coverage map can suggest stronger viral support than the counted-molecule
+subset alone provides; these coverage tables do not report the underlying
+population counts.
 
-Molecules the kallisto index never captured are outside every evidence run.
+Molecules not captured by the kallisto reference index remain outside every
+evidence run.
 
 ## What each output is
 
-| Output | What it holds |
+| Output | Contents |
 |---|---|
-| `read_lineage.tsv.gz` | One row per extracted read: read ID, barcode, UMI, compatible genes, ambiguity class, assigned weight. |
-| `molecule_verdicts.tsv.gz`, `molecule_verdict_summary.tsv` | One verdict per molecule: `virus_best`, `host_best`, `tie` or `unaligned`. A verdict compares alignment scores. It is not a probability. |
-| `competitive_reads.raw.bam`, `competitive_reads.<mode>_dedup.bam` | Reads aligned to host plus virus together. Open them in IGV with `viralscan_evidence.igv.xml`. |
-| `alignment_qc.tsv`, `coverage.*.tsv` | Breadth, depth, identity, mapping quality, duplicates and read-start hotspots per viral reference. |
-| `interpretation_flags.tsv` | Host-homology, low-complexity, ambiguity and hotspot flags. They are labels, not filters. |
-| `strand_qc.tsv` | Gene-relative strand of the viral reads. See below. |
-| `splice/` (with `--splice`) | `splice.bam`, `junctions.tsv`, `splice_summary.tsv`, `splice_manifest.json`. |
-| `igv_browser.html` (with `--html`) | One self-contained read browser. See below. |
-| `coverage_map.<target>.png/.pdf/.tsv.gz/.json` | The coverage map, from `viralscan evidence plot --coverage-map`. See below. |
+| `read_lineage.tsv.gz` | One row per extracted read: read ID, cell barcode, UMI, compatible genes, ambiguity class, and assigned weight. |
+| `molecule_verdicts.tsv.gz`, `molecule_verdict_summary.tsv` | One alignment verdict per molecule (`virus_best`, `host_best`, `tie`, or `unaligned`), comparing alignment scores rather than posterior probabilities. |
+| `competitive_reads.raw.bam`, `competitive_reads.<mode>_dedup.bam` | Reads aligned competitively against combined host and viral sequences; load in IGV with `viralscan_evidence.igv.xml`. |
+| `alignment_qc.tsv`, `coverage.*.tsv` | Coverage breadth, depth, sequence identity, mapping quality, duplication rate, and read-start hotspots per viral reference. |
+| `interpretation_flags.tsv` | Diagnostic labels for host homology, low-complexity sequence, multimapping ambiguity, and read-start hotspots (never filters). |
+| `strand_qc.tsv` | Gene-relative strand orientation of viral alignments (detailed below). |
+| `splice/` (with `--splice`) | `splice.bam`, `junctions.tsv`, `splice_summary.tsv`, and `splice_manifest.json`. |
+| `igv_browser.html` (with `--html`) | Self-contained offline read browser (detailed below). |
+| `coverage_map.<target>.png/.pdf/.tsv.gz/.json` | Genome-wide coverage map generated by `viralscan evidence plot --coverage-map` (detailed below). |
 
-`--splice` realigns the member reads of counted virus-best molecules to the viral
-genome alone with `minimap2 -ax splice:sr`. A junction counts molecules, with
-reads beside them. A junction supports viral RNA processing. It does not show
-where the molecule came from, and it does not show infection or reactivation.
-A genome whose GTF has only CDS rows gets `intron_matching_not_evaluable`,
-because CDS gaps are never treated as introns.
+When `--splice` is enabled, ViralScan realigns member reads of
+`counted_virus_best` molecules to the viral genome alone using
+`minimap2 -ax splice:sr`, tabulating molecule counts alongside supporting read
+counts for each junction. Observed splice junctions support viral RNA
+processing but establish neither the biological origin of the RNA nor cellular
+infection or reactivation. Viral genomes whose GTF contains only `CDS` features
+are labeled `intron_matching_not_evaluable`, because intervals between `CDS`
+rows are never inferred as introns.
 
 ## Read the coverage map
 
@@ -110,160 +125,179 @@ viralscan evidence plot --coverage-map \
   --target 'VIRUS|<accession>' --annotation viral_genes.gtf
 ```
 
-`evidence` itself also writes `<reference>_coveragemap.*` figures when
-`bamCoverage` and `pyGenomeTracks` are installed. They are a different figure
-from the one below.
+`viralscan evidence run` also writes `<reference>_coveragemap.*` plots when
+`bamCoverage` and `pyGenomeTracks` are installed; those figures are distinct
+from the coverage map produced by `evidence plot --coverage-map`.
 
-`--target` is the name of the viral reference inside the evidence BAM.
-`--annotation` is a GTF whose sequence name matches the target (the bare
-accession also works for viral references). The command reads the two retained
-BAMs. It does not replay FASTQs.
+`--target` identifies the viral contig name inside the evidence BAM, and
+`--annotation` supplies a GTF whose sequence name matches that target (bare
+accessions are also resolved for viral references). Plotting reads the retained
+BAM files directly without replaying FASTQs.
 
 ![Coverage map of a synthetic three-gene virus: one deduplicated coverage track above a plus-strand lane with VG_alpha and VG_gamma and a minus-strand lane with VG_beta](_static/evidence/coverage_map_synthetic.png)
 
-*Figure 1. Coverage map of a synthetic example, not a real virus. The genome is
-4,000 bp of seeded random sequence with three genes, and the 74 counted
-molecules come from 40 cells with real 10x v3 barcodes.*
+*Figure 1. Coverage map of a synthetic three-gene viral genome (not a real
+virus). The sequence comprises 4,000 bp of seeded random sequence encoding
+three genes, with 74 counted molecules across 40 cells carrying 10x v3
+barcodes.*
 
-What the figure shows, top to bottom:
+From top to bottom, the figure displays:
 
-- **Coverage track.** Deduplicated depth in molecules, along the viral genome.
-  Raw depth is not drawn. It stays in `coverage_map.<target>.tsv.gz`.
-- **Gene lanes.** A `+` lane and a `-` lane of gene boxes. The box head marks
-  the 3' end of the gene. Boxes come from exons, else CDS rows, else the gene
-  row.
-- **Labels.** Only the 8 most covered genes with reads are labelled, in red,
-  packed so that no two labels overlap. In Figure 1 all three genes are
-  labelled. A label that fits no row is dropped and counted in the JSON.
-- **Caption.** The line under the figure counts genes drawn, genes labelled and
-  genes longer than 20 kb that were left out. Long spliced transcripts, such as
-  EBV latency transcripts, are left out and counted this way.
+- **Coverage track.** UMI-deduplicated molecule depth along the viral genome.
+  Raw read depth is omitted from the plot and retained in
+  `coverage_map.<target>.tsv.gz`.
+- **Gene lanes.** Separate `+` and `-` strand tracks showing annotated gene
+  models, with arrowheads indicating the 3′ end. Models are constructed from
+  `exon` records when present, falling back to `CDS` and then `gene` records.
+- **Labels.** Up to the 8 highest-coverage genes with supporting reads are
+  labeled in red using non-overlapping placement (all three genes are labeled
+  in Figure 1). Any label that cannot be placed without overlap is omitted and
+  counted in the JSON receipt.
+- **Caption.** Summarizes total genes drawn, genes labeled, and genes longer
+  than 20 kb omitted from the track (such as long spliced EBV latency
+  transcripts).
 
-In Figure 1, depth falls inside the gene boxes and nowhere else. Reads cluster
-in the last 600 bases of each gene, because the example reads were generated
-that way (3' biased, as in 10x 3' libraries). Real data can be flatter or more
-uneven. Look for two things:
+In Figure 1, coverage falls strictly within annotated gene bodies and clusters
+within the terminal 600 bp of each gene, reflecting the simulated 3′ bias
+typical of 10x 3′ libraries; empirical libraries can exhibit flatter or more
+irregular profiles. When reviewing a real coverage map, inspect two warning
+signs:
 
-- coverage outside every annotated gene (reads in a region with no gene);
-- one narrow pile-up with nothing around it (a read-start hotspot; see
-  `alignment_qc.tsv`).
+- signal falling entirely outside annotated viral genes; and
+- an isolated, narrow pile-up without surrounding coverage (indicating a
+  read-start hotspot; cross-check `alignment_qc.tsv`).
 
-`coverage_map.<target>.json` records the status (`ok`, `no_coverage`,
-`annotation_missing`, `annotation_mismatch`, `target_not_in_bam` or
-`transcript_reference`), the input BAM hashes and the mean deduplicated depth of
+`coverage_map.<target>.json` logs the plotting status (`ok`, `no_coverage`,
+`annotation_missing`, `annotation_mismatch`, `target_not_in_bam`, or
+`transcript_reference`), input BAM hashes, and mean deduplicated depth for
 every drawn gene.
 
 ## Read the browser page
 
-`evidence run --html` writes `igv_browser.html`. For an existing evidence directory,
-run `viralscan evidence plot --evidence-dir DIR --html --viral-fasta FA
-[--annotation GTF]`. That call writes the page instead of the figures, and it
-does not rewrite `evidence_manifest.json`.
+Running `viralscan evidence run --html` writes `igv_browser.html`. To generate
+the browser from an existing evidence directory, run
+`viralscan evidence plot --evidence-dir DIR --html --viral-fasta FA [--annotation GTF]`;
+this emits the HTML page rather than static coverage figures and leaves
+`evidence_manifest.json` unchanged.
 
-The page is one file of about 1 MB for the example (Figure 1's run). It embeds
-igv.js 2.15.11 (MIT, shipped in the wheel) and loads nothing from the network.
-It shows:
+The standalone HTML file (~1 MB for the Figure 1 example) embeds igv.js 2.15.11
+(MIT license, bundled in the package) and makes no network requests. It
+displays:
 
-- the viral genome and a gene track from the GTF (one row per transcript; genes
-  longer than 20 kb are left out and listed on the page);
-- a seeded sample of the member reads of counted virus-best molecules, at most
-  4,000 per viral contig, drawn without replacement with a fixed seed;
-- the reads of `splice/splice.bam` that carry an accepted junction, when
-  `--splice` ran (at most 1,500).
+- the viral reference sequence and a GTF gene track (one row per transcript;
+  genes longer than 20 kb are omitted and listed in the page summary);
+- a reproducible random sample (drawn without replacement using a fixed seed)
+  of member reads from `counted_virus_best` molecules, capped at 4,000 reads
+  per viral contig; and
+- up to 1,500 reads from `splice/splice.bam` carrying an accepted splice
+  junction when `--splice` was enabled.
 
-The top of the page states the population, the draw and the sampling rule. A
-table gives the size of the population and of the draw for each contig. In the
-example the page reported 74 member reads, all 74 drawn, and 0 spliced reads.
+A header banner states the underlying population size, sampled read count, and
+sampling rule, accompanied by a per-contig summary table. For the synthetic
+example, the page reported 74 member reads, all 74 displayed, and 0 spliced
+reads.
 
-The page is for looking. The coverage track is switched off on purpose, because
-a sample cannot give a depth. Do not count reads on the page. Counts,
-junctions and verdicts come from the TSV tables, which use every molecule. If
-the page would pass 25 MB, the draw is halved until it fits and the page says
-so. With no counted virus-best molecule, no page is written.
+Use `igv_browser.html` strictly for qualitative visual inspection. The coverage
+histogram is disabled intentionally because subsampled alignments do not
+represent true depth; obtain all quantitative counts, junction summaries, and
+verdicts from the full-molecule TSV tables. If the HTML file would exceed
+25 MB, ViralScan halves the read sample iteratively until it fits and notes the
+adjustment on the page. No HTML file is written when a run yields zero
+`counted_virus_best` molecules.
 
-Reads are drawn as aligned to the viral genome. A 10x 3' read lies on the
-sense strand of the gene it covers and a 10x 5' read on the antisense strand,
-so read strand against gene strand depends on the chemistry.
+Reads are rendered in their genomic alignment orientation. Because 10x 3′ reads
+typically map to the sense strand of the expressed gene whereas 10x 5′ reads
+map to the antisense strand, expected read orientation relative to gene strand
+depends on library chemistry.
 
-This release does not ship a screenshot of the page: it needs a browser, and
-the file is too large to keep in the documentation.
+No static screenshot of the browser is bundled in this documentation because
+interactive rendering requires a web browser and the self-contained HTML file
+is large.
 
 ## Read `strand_qc.tsv`
 
-`strand_qc.tsv` has one row per viral reference and one row `ALL_VIRAL`. Each
-read's best viral alignment is cut at gaps into aligned blocks. Each block is
-`sense`, `antisense`, `ambiguous_overlap` (genes on both strands) or
-`outside_annotation`, judged against the panel GTF. The columns `blocks_*`,
-`reads_*` and `molecules_*` count each class.
+`strand_qc.tsv` contains one row per viral reference plus an aggregated
+`ALL_VIRAL` row. Each read's best viral alignment is split at alignment gaps
+into contiguous blocks, and each block is classified against the panel GTF as
+`sense`, `antisense`, `ambiguous_overlap` (overlapping genes on both strands),
+or `outside_annotation`. The `blocks_*`, `reads_*`, and `molecules_*` columns
+tally each category.
 
-What counts as expected depends on the library. ViralScan learns it from the
-host reads of the same run: blocks of host-best molecules that overlap the exons
-of exactly one gene (`--host-gtf` supplies those exons). With at least 200 such
-blocks and 80 % agreement, the row fills `expected_orientation` (`sense` for a
-3' library, `antisense` for a 5' library) and `fraction_expected_orientation`.
-A 10x 5' library therefore is not flagged for antisense viral reads.
+Expected strand orientation is calibrated empirically from the same library's
+host reads using blocks of `host_best` molecules that overlap exons of exactly
+one host gene (supplied via `--host-gtf`). When at least 200 single-gene host
+blocks achieve at least 80% strand agreement, ViralScan populates
+`expected_orientation` (`sense` for a 3′ library, `antisense` for a 5′ library)
+and `fraction_expected_orientation`. Consequently, antisense viral reads in a
+10x 5′ library are recognized as expected rather than flagged as discordant.
 
-The `status` column says whether this worked:
+The `status` column records calibration outcome:
 
-- `assessed`: calibration succeeded and the fraction is filled.
-- `not_assessed`, with a `reason`: `host_gtf_missing`, `too_few_host_blocks` and
-  `host_orientation_mixed` keep the viral class counts and leave the fraction
-  empty. `chemistry_unknown` and `verdicts_not_produced_in_competitor_mode` compute
-  nothing.
-- `not_evaluable`: no counted virus-best molecule has a viral alignment.
+- `assessed`: host calibration succeeded and `fraction_expected_orientation` is
+  populated.
+- `not_assessed` (with a `reason` code): under `host_gtf_missing`,
+  `too_few_host_blocks`, or `host_orientation_mixed`, viral strand counts are
+  still reported while the expected-orientation fraction stays blank. Under
+  `chemistry_unknown` or `verdicts_not_produced_in_competitor_mode`, no strand
+  metrics are computed.
+- `not_evaluable`: no `counted_virus_best` molecule has a viral alignment.
 
-In the example run, the row reads `not_assessed` with `too_few_host_blocks`
-(the example has only 40 host reads, so no calibration is possible), and all 74
-viral blocks, reads and molecules are `sense`. That fits reads taken from the
-sense strand of three genes. It is a consistency check and not a verdict. The
-file is written only with competitive alignment (`--viral-fasta` and
-`--host-fasta`). It changes no other table, and the default of `--strand` is not
-decided by it.
+In the Figure 1 synthetic run, `status` is `not_assessed` with reason
+`too_few_host_blocks` (the fixture contains only 40 host reads, below the
+calibration floor), and all 74 viral blocks, reads, and molecules are `sense`,
+matching the sense-strand origin of the simulated reads. `strand_qc.tsv` is an
+advisory consistency diagnostic—not a detection verdict—written only during
+competitive host-versus-virus alignment (`--viral-fasta` and `--host-fasta`);
+it neither modifies other tables nor sets the default `--strand` parameter.
 
 ## What this does not claim
 
-- **It is post hoc.** `evidence` reads a finished run and writes under `posthoc/`.
-  `detected`, the counts and every table of the run stay as they were.
-- **A verdict is a score comparison.** `virus_best` means the best viral
-  alignment scored above the best host alignment. It is not a probability, not
-  a host-contamination call, and not a diagnosis. Candidate search is limited
-  to the alignments the aligner emitted.
-- **It does not show origin.** Ambient RNA and integrated genomes (for example
-  chromosomally integrated HHV-6) give viral molecules too. A splice junction
-  or a read on the browser page supports neither infection nor reactivation by
-  itself.
-- **No evidence verdict is in this release.** A post hoc verdict that separates
-  origin evidence from supporting reads (`EVID-06`), a competitive realignment
-  with `splice:sr` against host plus virus (`EVID-07`) and chemistry-specific
-  TSO and poly-A trimming (`EVID-08`) wait for a named held-out set and are not
-  built. No threshold on this page is calibrated.
-- **Competitor mode is partial.** With `--competitor-fasta` there are no
-  host-versus-virus verdicts, so `--splice` and `strand_qc.tsv` are
-  `not_assessed` and `--html` is refused.
+- **Post-hoc diagnostics only.** `viralscan evidence` inspects a completed run
+  and writes solely under `posthoc/`; primary `detected` calls, counts, and
+  tables remain unchanged.
+- **Score comparison, not probability.** A `virus_best` verdict indicates only
+  that the best viral alignment outscored the best host alignment among
+  alignments emitted by the aligner. It is not a calibrated probability, a
+  formal contamination test, or a clinical diagnosis.
+- **No proof of biological origin.** Ambient RNA and chromosomally integrated
+  viral genomes (such as chromosomally integrated HHV-6) also yield viral
+  molecules. Neither an observed splice junction nor visual read inspection
+  alone proves active infection or viral reactivation.
+- **No calibrated evidence verdict in this release.** Automated classification
+  separating viral origin from read-level support, competitive spliced
+  realignment (`splice:sr`) against host and virus simultaneously, and
+  chemistry-specific template-switching oligo (TSO) and poly(A) trimming are
+  not yet implemented pending evaluation on a held-out benchmark set. None of
+  the diagnostic thresholds on this page are calibrated.
+- **Partial support in competitor mode.** Running with `--competitor-fasta`
+  does not generate host-versus-virus verdicts; accordingly, `--splice` and
+  `strand_qc.tsv` report `not_assessed`, and `--html` is refused.
 
 ### A real example: HPV16
 
 ![Coverage map of HPV16 (NC_001526.4): a deduplicated coverage track above a plus-strand lane with E1, E1^E4, E2, E5, L2, L1, E6 and E7; the minus lane is empty](_static/evidence/coverage_map_hpv16_SRR19537341.png)
 
-*Figure 2. Coverage map of HPV16 (`NC_001526.4`) in a public 10x 3' v3 library of
-HPV16-infected keratinocyte rafts (SRA `SRR19537341`, GEO `GSM5705760`). Gene
-coordinates follow the RefSeq record, so E6 and E7 sit at the right end.*
+*Figure 2. Coverage map of HPV16 (`NC_001526.4`) from a public 10x 3′ v3
+single-cell library of HPV16-infected keratinocyte rafts (SRA `SRR19537341`,
+GEO `GSM5705760`). Coordinates follow the RefSeq record, placing `E6` and `E7`
+at the right end.*
 
-All eight annotated genes lie on the plus strand, so the minus lane is empty.
-Depth is highest in two narrow regions, one inside E5 and one at the end of E7;
-E5 is the most covered gene and E7 the second. The late genes L2 and L1 carry
-almost no reads. A 3' library collects reads near the 3' ends of transcripts,
-so peaks tend to sit near where transcripts end; peak height is not a measure of
-how much each gene is expressed. The
-figure describes coverage only: it does not call a gene expressed or a cell
-infected, and coverage here counts every read of the competitive BAM (see "The
-unit: a molecule").
+All eight annotated HPV16 genes reside on the plus strand, leaving the minus
+lane empty. Deduplicated depth concentrates in two narrow peaks—one within `E5`
+and one near the 3′ end of `E7`—with `E5` exhibiting the highest coverage
+followed by `E7`, whereas late capsid genes `L2` and `L1` carry negligible
+depth. Because 3′-capture libraries enrich fragments near transcript poly(A)
+tails, peak locations reflect transcript termination sites rather than direct
+relative expression levels across genes. This map summarizes read coverage
+across all reads in the competitive BAM (see "The unit: a molecule") and does
+not independently call gene expression or cellular infection.
 
 ## How Figure 1 was made
 
-The inputs are synthetic and seeded. The script
-[`make_example_fixture.py`](_static/evidence/make_example_fixture.py) writes the
-genome, the host transcript, 114 read pairs and the cell list. Then:
+Figure 1 was generated from a seeded synthetic dataset. The helper script
+[`make_example_fixture.py`](_static/evidence/make_example_fixture.py) creates
+the viral genome, host transcript, 114 read pairs, and cell barcode list,
+followed by:
 
 ```bash
 python make_example_fixture.py fx
@@ -281,19 +315,22 @@ viralscan evidence plot --coverage-map --evidence-dir evidence \
   --target 'VIRUS|VIRAL_GENOME' --annotation fx/combined.gtf
 ```
 
-The run used `--infected-min-molecules 1` because each example cell holds one to
-three molecules. The PNG is `evidence/coverage_map.VIRUS|VIRAL_GENOME.png`,
-copied unchanged to `docs/_static/evidence/coverage_map_synthetic.png`.
-The checkout was commit `70742f44` with minimap2 2.31 and samtools from the
-`viralscan_test_full` environment.
+`--infected-min-molecules 1` was specified because each simulated cell contains
+one to three viral molecules. The resulting PNG
+(`evidence/coverage_map.VIRUS|VIRAL_GENOME.png`) was copied unchanged to
+`docs/_static/evidence/coverage_map_synthetic.png` from commit `70742f44`
+using `minimap2` 2.31 and `samtools` in the `viralscan_test_full` environment.
 
 ## How Figure 2 was made
 
-The evidence folder is the HPV16 run of the reproducibility repository
+Figure 2 derives from the HPV16 evidence directory in the reproducibility
+repository
 (`data/runs/round_2026-11-04_target_verdicts/hpv16/SRR19537341/evidence_splice`,
-made with `viralscan evidence run --splice`). It was copied to a scratch directory,
-so the run was not changed. The panel GTF names the contig `NC_001526.4` and the
-BAM names it `VIRUS|NC_001526.4`, so the GTF got the same prefix first:
+generated with `viralscan evidence run --splice`), copied to a scratch
+directory so the archived run remained unmodified. Because the panel GTF names
+the contig `NC_001526.4` whereas the competitive BAM prefixes it as
+`VIRUS|NC_001526.4`, the matching prefix was added to the GTF prior to
+plotting:
 
 ```bash
 sed 's/^NC_001526\.4\t/VIRUS|NC_001526.4\t/' \
@@ -303,19 +340,20 @@ viralscan evidence plot --coverage-map --evidence-dir evidence_splice \
   --target 'VIRUS|NC_001526.4' --annotation hpv16.gtf -o hpv16_fig
 ```
 
-The PNG is `hpv16_fig/evidence_splice/coverage_map.VIRUS|NC_001526.4.png`, copied
-unchanged to `docs/_static/evidence/coverage_map_hpv16_SRR19537341.png`. The
-package was at historical pre-1.0 development version `3.0.0b1` (commit `632e9ae7`,
-prior to the `1.0.0rc1` release-line rename); the JSON receipt reports status
-`ok`, 8 genes drawn and none left out.
+The resulting PNG
+(`hpv16_fig/evidence_splice/coverage_map.VIRUS|NC_001526.4.png`) was copied
+unchanged to `docs/_static/evidence/coverage_map_hpv16_SRR19537341.png`. This
+figure was produced under historical pre-1.0 development version `3.0.0b1`
+(commit `632e9ae7`, prior to the `1.0.0rc1` release-line rename); the JSON
+receipt records status `ok`, 8 genes drawn, and 0 omitted.
 
 ## Orthogonal STARsolo confirmation (`--star-confirm`)
 
-Use `--star-confirm` with `viralscan build star-index` to run an orthogonal
-STARsolo alignment over host-unmapped reads against a combined host + virus
-STAR index. This compares gene-level molecule support (`star_molecules`) against
-read-level alignments (`star_reads_any`) and host-competing alignments
-(`star_host_competing`):
+Combine `--star-confirm` with an index built by `viralscan build star-index` to
+perform orthogonal STARsolo alignment of host-unmapped reads against a combined
+host + virus STAR index. This workflow compares gene-level molecule counts
+(`star_molecules`) against total read-level alignments (`star_reads_any`) and
+host-competing alignments (`star_host_competing`):
 
 ```bash
 viralscan build star-index \

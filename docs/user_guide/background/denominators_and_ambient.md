@@ -1,9 +1,10 @@
 # Denominators, ambient RNA & LOD95
 
-Viral abundance in single-cell data is easily distorted by three denominator
-traps: empty droplets diluting percentages, host filtering shifting the
-called-cell universe, and unmeasured k-mer capture making a zero count look
-like proven viral absence. ViralScan exposes each term explicitly in
+Estimates of viral prevalence and detection sensitivity in single-cell RNA-seq
+are distorted by three recurring pitfalls: empty droplets diluting infected-cell
+percentages, host-read filtering shifting the set of called cells, and
+unmeasured k-mer capture making a zero count appear to prove viral absence.
+ViralScan quantifies and reports each factor explicitly in
 `results/viral_summary.tsv` and `results/sensitivity.tsv`.
 
 ::::{grid} 1 2 2 2
@@ -12,57 +13,60 @@ like proven viral absence. ViralScan exposes each term explicitly in
 :::{grid-item-card} Strengths
 :class-card: vs-card-pro
 
-- Calls cells strictly on the host transcriptome so viral bursts never alter the denominator.
-- Reports a calibration-free $\rho = 1$ upper bound for ambient RNA (`soup_screen`) without assuming a contamination parameter.
-- Separates Poisson depth floors from k-mer capture and attaches exact 95% Clopper-Pearson intervals when a positive control is present.
+- Calls cells strictly from host transcripts so high-burden viral bursts cannot alter the cell denominator.
+- Computes a calibration-free $\rho = 1$ upper bound on ambient-RNA false positives (`soup_screen`) without assuming a contamination fraction.
+- Separates Poisson sequencing-depth floors from k-mer capture efficiency and attaches exact 95% Clopper–Pearson confidence intervals when a positive control is available.
 :::
 
 :::{grid-item-card} Limitations
 :class-card: vs-card-con
 
-- `soup_screen` is descriptive only: `soup_rejected_rho1` rules out uniform ambient soup, not doublets or barcode swapping.
-- Under ViralScan 1.0's default gate (`infected_min_molecules = 2.0`), `lod95_is_floor` is `true` and `informative_negative` is always `false`.
-- Diverged strains can evade exact 31-mer matching regardless of sequencing depth.
+- `soup_screen` is strictly diagnostic: `soup_rejected_rho1` rules out uniform ambient RNA as the sole source of signal, but does not exclude doublets or barcode swapping.
+- Under ViralScan 1.0's default cell gate (`infected_min_molecules = 2.0`), `lod95_is_floor` is `true` and `informative_negative` is always `false`.
+- Divergent viral strains can evade exact 31-mer matching regardless of sequencing depth.
 :::
 ::::
 
 ```{topic} Related tutorials:
 
 - {doc}`/vignettes/cell_calling_denominators` — comparing all-barcode, called-cell, and external-list denominators
-- {doc}`/vignettes/specificity_true_negative` — reading `sensitivity.tsv` and `negative_blockers` on negative controls
+- {doc}`/vignettes/specificity_true_negative` — interpreting `sensitivity.tsv` and `negative_blockers` on negative controls
 ```
 
 ## Three per-cell denominators
 
-Let $\mathcal{B}$ be all barcodes in the count matrix, $\mathcal{C} \subseteq
-\mathcal{B}$ the host-called cell set (EmptyDrops on host gene columns only, or
-an external `--called-cells-file`), and $\mathcal{C}_{200} = \{i \in
-\mathcal{C} : H_i \ge 200\}$ the subset clearing an absolute floor of $200$
-host molecules. For a virus $v$ with cell-level threshold $\tau_{\text{cell}}$
+Let $\mathcal{B}$ be the set of all barcodes in the count matrix,
+$\mathcal{C} \subseteq \mathcal{B}$ the set of called cells (determined by
+running EmptyDrops on host gene columns alone, or supplied via
+`--called-cells-file`), and $\mathcal{C}_{200} = \{i \in \mathcal{C} : H_i \ge
+200\}$ the subset of called cells containing at least $200$ host molecules. For
+a virus $v$ evaluated at cell-level threshold $\tau_{\text{cell}}$
 (`--infected-min-molecules`, default `2.0`), let $I(S) = |\{i \in S : V_{i,v}
-\ge \tau_{\text{cell}}\}|$:
+\ge \tau_{\text{cell}}\}|$ denote the number of barcodes in set $S$ meeting the
+threshold:
 
 | Summary column | Definition | Intended use |
 |---|---|---|
 | `pct_infected_barcodes` | $100 \times I(\mathcal{B}) / |\mathcal{B}|$ | Screening view; diluted by empty droplets (`NA` in two-step runs) |
 | `pct_infected_called` | $100 \times I(\mathcal{C}) / |\mathcal{C}|$ | Primary within-run per-cell rate |
-| `pct_infected_comparable` | $100 \times I(\mathcal{C}_{200}) / |\mathcal{C}_{200}|$ | Cross-strategy comparison immune to host-filter cell-calling shifts |
+| `pct_infected_comparable` | $100 \times I(\mathcal{C}_{200}) / |\mathcal{C}_{200}|$ | Cross-strategy comparison unaffected by host-filtering shifts in cell calling |
 
 ## Calibration-free ambient RNA screen (`soup_screen`)
 
 Empty droplets (non-called barcodes with total molecules $\le$
 `ambient_max_molecules`, default `100`) provide a direct empirical sample of
-the ambient RNA soup. Let $V_{\text{amb}}$ and $T_{\text{amb}}$ denote the
-summed viral and total molecules across those ambient barcodes, and let
+ambient RNA. Let $V_{\text{amb}}$ and $T_{\text{amb}}$ denote the summed viral
+and total molecules across those ambient barcodes, and let
 $f_U = \min\!\left(1,\, \mathrm{PoissonUB}_{0.95}(V_{\text{amb}}) / T_{\text{amb}}\right)$
 be the exact 95% upper Poisson confidence bound on the ambient viral fraction
 $\hat{f} = V_{\text{amb}} / T_{\text{amb}}$.
 
 Under the maximally conservative assumption that **100%** ($\rho = 1$) of every
-called cell's $N_i$ molecules could arise from ambient soup, cell $i$ draws at
-most $\mathrm{Poisson}(f_U N_i)$ soup viral molecules. With integer rule
-$k = \max(1, \lceil \tau_{\text{cell}} \rceil)$, the upper bound on expected
-false-positive called cells from soup alone is:
+called cell's $N_i$ molecules originate from ambient RNA, cell $i$ receives at
+most $\mathrm{Poisson}(f_U N_i)$ ambient viral molecules. Using the integer
+threshold $k = \max(1, \lceil \tau_{\text{cell}} \rceil)$, the upper bound on
+the expected number of false-positive called cells attributable to ambient RNA
+alone is:
 
 $$
 E_1 = \sum_{i \in \mathcal{C}} P\!\left(\mathrm{Poisson}(f_U N_i) \ge k\right),
@@ -70,26 +74,27 @@ E_1 = \sum_{i \in \mathcal{C}} P\!\left(\mathrm{Poisson}(f_U N_i) \ge k\right),
 p_{\text{tail}} = P\!\left(\mathrm{Poisson}(E_1) \ge I(\mathcal{C})\right).
 $$
 
-- When $p_{\text{tail}} < 0.01$, `ambient_assessment` is `soup_rejected_rho1`:
-  even a $\rho = 1$ ambient soup cannot explain the observed infected-cell
-  count.
-- Otherwise, `ambient_assessment` is `soup_sufficient`: ambient RNA alone is
-  sufficient to account for the called-cell counts (as seen in co-sequenced
-  index-hopping mocks).
+- When $p_{\text{tail}} < 0.01$, `ambient_assessment` is set to
+  `soup_rejected_rho1`: even a $\rho = 1$ ambient background cannot account for
+  the observed number of threshold-passing called cells.
+- Otherwise, `ambient_assessment` is set to `soup_sufficient`: ambient RNA
+  alone is sufficient to account for the observed called-cell counts (as seen
+  in co-sequenced mock libraries affected by index hopping).
 
 `soup_screen` is strictly diagnostic and never alters `detected`.
 
 ## Poisson LOD95 depth floor and k-mer capture
 
-Three independent terms govern whether a truly present virus is detected:
+Detection sensitivity depends on sequencing depth and k-mer capture efficiency,
+with a fragment-level counterpart for bulk RNA-seq:
 
-1. **Sequencing depth ($D$):** over called-cell host molecules $D = \sum_{i \in
-   \mathcal{C}} H_i$, a virus at true library fraction $a$ with capture
-   efficiency $c \in (0, 1]$ yields $\lambda = D \cdot a \cdot c$ expected
-   observed molecules. Under a single-molecule Poisson process, observing at
-   least one molecule with 95% probability requires
-   $\lambda_{95} = -\ln(0.05) \approx 2.996$, giving the conservative linear
-   depth floor at threshold $\tau$ (`--detection-threshold`):
+1. **Sequencing depth ($D$):** across $D = \sum_{i \in \mathcal{C}} H_i$ total
+   host molecules in called cells, a virus present at true library fraction $a$
+   and captured with efficiency $c \in (0, 1]$ yields $\lambda = D \cdot a
+   \cdot c$ expected observed molecules. Under a single-molecule Poisson
+   process, observing at least one molecule with 95% probability requires
+   $\lambda_{95} = -\ln(0.05) \approx 2.996$, yielding the conservative linear
+   depth floor at detection threshold $\tau$ (`--detection-threshold`):
 
    $$
    \mathrm{LOD}_{95}(D, c, \tau) = \frac{2.996 \cdot \tau}{D \cdot \min(1, c)},
@@ -98,22 +103,25 @@ Three independent terms govern whether a truly present virus is detected:
    $$
 
    Whenever `--infected-min-molecules > 1` (default `2.0`) or
-   `--detection-min-cells > 1`, molecules must concentrate inside individual
-   cells rather than anywhere in the library, so the pooled formula is a
-   **lower bound** (`lod95_is_floor = true`, `negative_blockers` includes
-   `lod95-is-floor`, and `informative_negative = false`).
+   `--detection-min-cells > 1`, viral molecules must concentrate within
+   individual cells rather than appear anywhere in the pooled library; the
+   pooled formula therefore acts as a **lower bound** (`lod95_is_floor = true`,
+   `negative_blockers` includes `lod95-is-floor`, and
+   `informative_negative = false`).
 
 2. **Exact 31-mer capture ($c$):** pseudoalignment requires at least one exact
-   $k = 31$ match across a fragment of length $L$. Under an i.i.d. substitution
-   heuristic at per-base divergence $d$, an exact dynamic programme
-   (`fragment_capture_exact`, $L = 90\text{ bp}$) yields $c = 0.71$ at $d = 5\%$,
-   $0.25$ at $10\%$, $0.063$ at $15\%$, and $0.013$ at $20\%$. Because real
-   recall also suffers from indels and competing references, this heuristic
-   never certifies a negative; measured capture requires an `exact_sequence`
-   positive control, whose uncertainty is reported as the exact 95%
-   Clopper-Pearson interval (`capture_lo`, `capture_hi`).
+   31-bp ($k = 31$) match within a fragment of length $L$. Under an
+   independent-substitution heuristic at per-base sequence divergence $d$, an
+   exact dynamic program (`fragment_capture_exact`, $L = 90\text{ bp}$) yields
+   $c = 0.71$ at $d = 5\%$, $0.25$ at $10\%$, $0.063$ at $15\%$, and $0.013$ at
+   $20\%$. Because empirical sensitivity is also reduced by indels and
+   competing reference sequences, this heuristic never certifies a negative
+   result; empirical capture estimation requires an `exact_sequence` positive
+   control, for which ViralScan reports the exact 95% Clopper–Pearson
+   confidence interval (`capture_lo`, `capture_hi`).
 
-3. **Bulk RNA-seq floor (`viralscan bulk`):** uses the same Poisson framework
-   at the **fragment** unit (`unit = fragments`) with an exact chi-square
-   quantile matching `--min-counts` and `--min-rpm`, and marks `lod95_is_floor`
-   whenever multi-gene or RPM gates exceed the pooled count floor.
+3. **Bulk RNA-seq floor (`viralscan bulk`):** applies the same Poisson
+   framework at the **fragment** unit (`unit = fragments`) using an exact
+   chi-square quantile corresponding to `--min-counts` and `--min-rpm`, and
+   sets `lod95_is_floor` whenever multi-gene or RPM gates exceed the pooled
+   count floor.

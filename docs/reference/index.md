@@ -1,8 +1,8 @@
 # API & Reference
 
-Use ViralScan from the command line (`viralscan`) for end-to-end workflows, or
-import the Python API to inspect finished runs, build references, and run
-downstream analyses in notebooks:
+Run ViralScan from the command line (`viralscan`) for end-to-end FASTQ
+quantification, or import the Python API to inspect completed runs, construct
+reference indices, and perform downstream analyses in notebooks or scripts:
 
 ```python
 import viralscan
@@ -19,24 +19,24 @@ viralscan --help
 :link: /api
 :link-type: doc
 
-`open_run`, `open_runs`, `list_samples`, `Run` methods (including
-`enrichment`, `coinfection`, `evidence`), and `viralscan.references`.
+`open_run`, `open_runs`, `list_samples`, `Run` analysis methods (including
+`enrichment`, `coinfection`, and `evidence`), and `viralscan.references`.
 :::
 
 :::{grid-item-card} CLI reference {octicon}`terminal;1em;`
 :link: /cli_reference
 :link-type: doc
 
-Every `viralscan` subcommand, flag, default value, exit code, and removed
-2.x command mapping.
+Every `viralscan` subcommand, option, default value, exit code, and migration
+mapping from removed 2.x commands.
 :::
 
 :::{grid-item-card} Output reference {octicon}`table;1em;`
 :link: /output_reference
 :link-type: doc
 
-Exact run directory layout, core TSV column dictionaries, AnnData layers,
-QC receipts, and optional arm tables.
+Run directory layout, tab-separated output schemas, AnnData count layers,
+quality-control receipts, and optional-module tables.
 :::
 ::::
 
