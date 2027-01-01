@@ -378,9 +378,9 @@ protein-level candidate requires read-level verification before reporting.
 - **Integrity checks:** `viralscan build ref` checks for missing accessions,
   duplicate identifiers or sequences, and near-duplicate records on either
   strand (logging a warning when near-duplicates are detected).
-- **Third-party licenses:** External sequence and annotation resources are
-  downloaded at build or fetch time under their upstream terms and are not
-  redistributed inside the Python wheel:
+- **Third-party licenses (Status: reviewed):** External sequence and annotation
+  resources are downloaded at build or fetch time under their upstream terms and
+  are not redistributed inside the Python wheel:
   - `NCBI nuccore`: NCBI places no restrictions on GenBank/RefSeq data;
     per-record redistribution is not independently cleared.
   - `Ensembl cDNA`: Ensembl data are freely available under the EMBL-EBI terms
