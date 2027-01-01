@@ -223,3 +223,39 @@ def test_hbv_hcv_sibling_groups_and_gb_virus_c_family() -> None:
     assert gbvc["species"] == "GB virus C"
     assert gbvc["family"] == "Flaviviridae"
     assert "; Flaviviridae; Pegivirus;" in gbvc["lineage"]
+
+
+def test_ictv_flaviviridae_sweep_and_anello_orf1_genus_upgrade() -> None:
+    """No obsolete Hepaciviridae rows remain and Lareau 2026 orf1_genus resolves unassigned anelloviruses."""
+    catalog = virus_catalog.load_catalogue()
+    hepa = [
+        r["accession_version"]
+        for r in catalog
+        if r["family"] == "Hepaciviridae" or "Hepaciviridae" in r["lineage"]
+    ]
+    assert hepa == [], f"Obsolete Hepaciviridae rows remain: {hepa}"
+
+    rows_by_acc = {r["accession"]: r for r in catalog}
+    for acc in ("NC_004102", "NC_027998", "NC_038426"):
+        assert rows_by_acc[acc]["family"] == "Flaviviridae", acc
+        assert "; Flaviviridae;" in rows_by_acc[acc]["lineage"], acc
+
+    rows = {r["accession_version"]: r for r in catalog}
+
+    # Key 2021+ human blood anellovirus genomes resolved via MIT clareaulab ORF1 phylogeny
+    expected_genera = {
+        "MW455399.1": "Alphatorquevirus",
+        "MZ286221.1": "Alphatorquevirus",
+        "MW455384.1": "Alphatorquevirus",
+        "MN765200.1": "Alphatorquevirus",
+        "MH648892.1": "Betatorquevirus",
+    }
+    for acc, genus in expected_genera.items():
+        assert rows[acc]["genus"] == genus, acc
+        assert rows[acc]["lineage"].endswith(f"; {genus}"), acc
+
+    # Unassigned Anelloviridae catalog rows dropped from 706 to <= 25
+    remaining_unassigned = [
+        r for r in catalog if r["family"] == "Anelloviridae" and not r["genus"].strip()
+    ]
+    assert len(remaining_unassigned) <= 25

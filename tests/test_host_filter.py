@@ -384,3 +384,48 @@ class TestStarsoloFilterWhitelist:
 
         assert not arg.endswith(".gz")
         assert Path(arg).read_text() == "AAACCCAAGAAACACT\n"
+
+
+class TestFastGzipFile:
+    """_gzip_file uses pigz -1 when available and falls back to fast Python gzip."""
+
+    def test_python_fallback_produces_exact_uncompressed_bytes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        src = tmp_path / "unmapped.fq"
+        payload = "@r1/1\nACGTACGT\n+\nIIIIIIII\n" * 200
+        src.write_text(payload, encoding="utf-8")
+        dst = tmp_path / "out.fq.gz"
+
+        monkeypatch.setattr(host_filter.shutil, "which", lambda _name: None)
+        host_filter._gzip_file(src, str(dst), threads=4)
+
+        with gzip.open(dst, "rt", encoding="utf-8") as fh:
+            assert fh.read() == payload
+
+    def test_pigz_path_passes_threads_and_fast_level(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        src = tmp_path / "unmapped.fq"
+        payload = b"@r1/1\nACGT\n+\nIIII\n"
+        src.write_bytes(payload)
+        dst = tmp_path / "out.fq.gz"
+        seen_cmds = []
+
+        class _FakeProc:
+            def __init__(self, cmd, stdout):
+                seen_cmds.append(cmd)
+                stdout.write(gzip.compress(payload, compresslevel=1))
+
+            def wait(self) -> int:
+                return 0
+
+        monkeypatch.setattr(
+            host_filter.shutil, "which", lambda name: "/usr/bin/pigz" if name == "pigz" else None
+        )
+        monkeypatch.setattr(host_filter.subprocess, "Popen", _FakeProc)
+        host_filter._gzip_file(src, str(dst), threads=4)
+
+        assert seen_cmds == [["/usr/bin/pigz", "-p", "4", "-1", "-c", str(src)]]
+        with gzip.open(dst, "rb") as fh:
+            assert fh.read() == payload
